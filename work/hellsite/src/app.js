@@ -100,28 +100,8 @@
     window.HellIntro.start(()=>{
       if(mode!=='intro')return;
       if(variant==='legacy'){view('run');window.HellRun.start();}
-      else{view('demo');window.HellDemoCampaign.start(variant);}
-    },{witch:variant!=='legacy'});
-  }
-  function chooseDemo(){
-    if(mode!=='title'||modal)return;
-    sound('menu');
-    pop('demo-picker','마녀의 원정 선택','<div class="demo-picker"></div>',[
-      {name:'기존 관문 원정',fn:()=>start('legacy'),secondary:true},
-    ]);
-    const picker=$('popBody').firstElementChild;
-    const examples={
-      a:'광석 채집 → 대장간 제련 → 합동 탈출 → 마녀의 세 결계',
-      b:'광차 운반 → 제련 공정 → 감옥 릴레이 → 변칙 마녀전',
-    };
-    for(const [id,variant] of Object.entries(window.HellDemoCampaign.variants)){
-      const button=document.createElement('button');
-      button.type='button';button.className='demo-variant';button.dataset.variant=id;
-      const name=document.createElement('strong'),summary=document.createElement('span'),path=document.createElement('small');
-      name.textContent=variant.name;summary.textContent=variant.summary;path.textContent=examples[id];
-      button.append(name,summary,path);button.onclick=()=>start(id);picker.append(button);
-    }
-    picker.firstElementChild?.focus({preventScroll:true});
+      else{view('demo');window.HellDemoCampaign.start();}
+    });
   }
   function selectMenu(i) {
     selected=i;
@@ -140,14 +120,29 @@
   }
   const okay = () => [{name:'돌아가기',fn:closePopup}];
   function showMinigames(previousId) {
+    if(mode==='demo')title();
     if(mode==='minigame'){
       window.HellRun.menu();
       $('minigameBtn').focus({preventScroll:true});
     }
     if(mode!=='title'||modal)return;
     sound('menu');
-    pop('minigames','미니게임 선택','<div class="minigame-list"></div>',[]);
-    const list=$('popBody').firstElementChild;
+    pop('minigames','미니게임 선택',
+      '<h3 class="game-set-heading">마녀 원정 · 변신 연습</h3><div class="practice-list minigame-list"></div>'+
+      '<div class="classic-heading"><h3 class="game-set-heading">기존 미니게임</h3><button type="button" class="legacy-start">기존 관문 원정</button></div>'+
+      '<div class="classic-list minigame-list"></div>',[]);
+    const practice=$('popBody').querySelector('.practice-list');
+    window.HellDemoCampaign.stages.forEach((name,stage)=>{
+      const button=document.createElement('button');
+      button.type='button';button.textContent=name;button.dataset.stage=stage;
+      button.onclick=()=>{
+        closePopup();activateAudio();sound('confirm');view('demo');
+        window.HellDemoCampaign.start(stage,true);
+      };
+      practice.append(button);
+    });
+    $('popBody').querySelector('.legacy-start').onclick=()=>start('legacy');
+    const list=$('popBody').querySelector('.classic-list');
     let initialButton;
     window.HellMinis.games.forEach(game=>{
       const button=document.createElement('button'),name=document.createElement('strong'),time=document.createElement('small');
@@ -160,13 +155,13 @@
       list.append(button);
       if(game.id===previousId)initialButton=button;
     });
-    (initialButton||list.firstElementChild)?.focus();
+    (initialButton||practice.firstElementChild)?.focus();
   }
   function help() {
     sound('menu');pop('help','둘이서 조작하기',
       '<div class="help-player"><b>1P　검</b><span>W A S D로 이동 · 스페이스로 행동</span></div>'+
       '<div class="help-player wand"><b>2P　지팡이</b><span>방향키로 이동 · Enter로 행동</span></div>'+
-      '<p>마녀 원정에서 이기면 현재 물건이 강화되고, 지면 한 사람이 방 안의 물건으로 변신합니다.</p>'+
+      '<p>마녀 원정에서 이기면 현재 물건이 강화되고, 지면 한 사람이 방 안의 물건으로 변신합니다. 새 물건의 능력에 따라 다음 관문과 마녀의 주문이 바뀝니다.</p>'+
       '<p><kbd>1</kbd> 돋보기는 3초간 멈춰 공략을 보여 줍니다. <kbd>2</kbd> 모래시계는 4초간 시간을 늦춥니다. 왕좌에서 모래시계가 떨어지면 금화 7개로 한 번 더 쓸 수 있습니다.</p>',okay());
   }
   function bag() {
@@ -183,6 +178,13 @@
   }
   function pauseMenu() {
     if(mode==='title')return;
+    if(mode==='demo'&&window.HellDemoCampaign.inspect()?.practice){
+      pop('pause','일시정지','',[
+        {name:'관문 선택',fn:()=>showMinigames()},
+        {name:'계속하기',fn:closePopup},
+      ]);
+      return;
+    }
     if(mode==='demo'){
       pop('pause','일시정지','',[
         {name:'타이틀로',secondary:true,fn:()=>pop('abandon','원정을 끝낼까요?','<p>현재 원정의 진행이 종료됩니다.</p>',[
@@ -233,7 +235,7 @@
     edges.add(code);
   }
   window.addEventListener('keydown',e=>{
-    if(e.altKey||e.ctrlKey||e.metaKey)return;
+    if(e.altKey||e.ctrlKey||e.metaKey||e.target.closest?.('select'))return;
     if(e.code==='Escape'){e.preventDefault();if(!e.repeat){if(modal)closePopup();else pauseMenu()}return}
     if(isActionKey(e.code)){
       const control=e.target.closest?.('button,a,summary,input,label');
@@ -254,7 +256,7 @@
   $('surface').addEventListener('contextmenu',e=>e.preventDefault());
   menuItems.forEach((id,i)=>$(id).addEventListener('focus',()=>selectMenu(i)));
   $('minigameBtn').onclick=()=>showMinigames();
-  $('startBtn').onclick=chooseDemo;$('helpBtn').onclick=help;$('bagBtn').onclick=bag;$('popClose').onclick=closePopup;$('pauseBtn').onclick=pauseMenu;
+  $('startBtn').onclick=()=>start('b');$('helpBtn').onclick=help;$('bagBtn').onclick=bag;$('popClose').onclick=closePopup;$('pauseBtn').onclick=pauseMenu;
   $('creditsBtn').onclick=credits;$('soundBtn').onclick=toggleSound;$('optionsBtn').onclick=options;optionButton();
   $('fullBtn').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{pop('screen','전체 화면','<p>이 브라우저에서는 F11 키로 전체 화면을 전환할 수 있습니다.</p>',okay())}};
   document.addEventListener('fullscreenchange',()=>{const t=document.fullscreenElement?'전체 화면 해제':'전체 화면';$('fullBtn').title=t;$('fullBtn').setAttribute('aria-label',t)});

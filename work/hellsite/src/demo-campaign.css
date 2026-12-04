@@ -1,16 +1,3 @@
-#popup[data-dialog="demo-picker"] .popup-card{width:min(740px,100%);border-image:none;border:1px solid #a47cc4;background:#211931;border-radius:16px}
-#popup[data-dialog="demo-picker"] .popup-header{background:#35244d}
-.demo-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.demo-variant{
-  display:grid;align-content:start;gap:9px;padding:18px;min-height:125px;
-  color:#ffedf9;background:linear-gradient(140deg,#4c305d,#241c3a);border:1px solid #ad81ca;border-radius:12px;
-  text-align:left;word-break:keep-all
-}
-.demo-variant:nth-child(2){background:linear-gradient(145deg,#322d5f,#251b3c);border-color:#a196e5}
-.demo-variant:hover{filter:brightness(1.16)}
-.demo-variant strong{color:#ffe1a1;font-size:clamp(16px,2.3vw,21px)}
-.demo-variant span{font-size:14px;color:#e8daee}
-.demo-variant small{font-size:12px;color:#d9c0e9;line-height:1.45}
 .demo-room{
   height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) 5px;
   background:radial-gradient(ellipse at 50% 30%,#32253f,#151228 75%);color:#f6eafd
@@ -48,8 +35,54 @@ body[data-view="demo"] .p-one{background:linear-gradient(90deg,#503049,#2d2440)}
 body[data-view="demo"] .p-two{background:linear-gradient(270deg,#304d63,#2d2440)}
 body[data-view="demo"] .player-name span{white-space:nowrap}
 @media(max-width:530px){
-  .demo-picker{grid-template-columns:1fr}
-  .demo-variant{min-height:0;padding:11px}
   .demo-room-header{gap:3px}
   .demo-track span{padding-inline:4px}
+}
+
+
+.game-set-heading{margin:4px 0 9px;color:#f8deb1;font-size:16px}
+.classic-heading{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:21px}
+.legacy-start{background:none;border:0;border-bottom:1px solid #baa281;padding:3px 0;color:#ffe3ad;font-size:14px}
+.practice-list button{background:linear-gradient(125deg,#483452,#32293f);border-color:#98709e;color:#fff0d8;font-weight:700}
+.practice-forms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;text-align:left;margin:12px 0}
+.practice-forms label{display:grid;gap:4px;font:600 13px system-ui,sans-serif;color:#e5cfed}
+.practice-forms select{min-width:0;border-radius:5px;padding:6px 8px;background:#392b49;border:1px solid #9d80ac;color:#fff3df;font:inherit}
+#runView .demo-card p.form-rule{color:#e7b9ff;font-weight:700}
+
+/* The three global controls float over the artwork. HUD rows reserve their corner. */
+:root{--tool-space:calc(139px + env(safe-area-inset-right))}
+.cabinet{position:relative}
+.header-tools{position:absolute;z-index:12;right:0;top:0;background:none;border:0;box-shadow:none;padding-top:calc(7px + env(safe-area-inset-top))}
+.header-tools .iconbtn{
+  border:1px solid #b7a0be99;border-radius:9px;color:#fcecd5;
+  background:#251c32e6;box-shadow:0 2px 7px #140e2280;
+}
+.demo-room-header,.ci-header,body[data-view="run"] .run-status{
+  padding-right:var(--tool-space);min-height:48px
+}
+body[data-view="minigame"] #runView .hr-tophud{padding-right:var(--tool-space)}
+#runView .demo-scene-header{padding-right:var(--tool-space)}
+body[data-view="title"] .surface::after,body[data-view="demo"] .surface::after{display:none}
+#titleView .start-row button,.header-tools .iconbtn,.demo-room,.demo-scene,.game-set-heading,.practice-list button{
+  font-family:system-ui,"Malgun Gothic",sans-serif
+}
+#titleView .start-row button{
+  border:1px solid #a88ba7;border-radius:10px;background:linear-gradient(170deg,#493454f5,#261d38f5);
+  box-shadow:inset 0 1px #ece4ff29,0 4px 12px #120d1ebf;color:#f7e9f1;
+}
+#titleView #startBtn{
+  color:#34213f;border:1px solid #ffdfaa;outline:0;
+  background:linear-gradient(165deg,#ffe5b4,#edbe78);box-shadow:0 3px 12px #170b1da6;
+}
+#titleView .weapon-tag strong{
+  border:1px solid #b39086;border-radius:6px;background:#312337dc;box-shadow:none;
+  font:700 clamp(13px,1.4vw,20px)/1.4 system-ui,sans-serif;
+}
+#titleView .tag-wand strong{border-color:#87b6b0}
+@media(max-width:560px){
+  :root{--tool-space:calc(107px + env(safe-area-inset-right))}
+  .header-tools{gap:3px;padding-right:5px}
+  .header-tools .iconbtn{width:29px;height:29px}
+  .demo-room-header,.ci-header,body[data-view="run"] .run-status{min-height:43px}
+  .ci-heading i,.ci-heading .ci-place{display:none}
 }

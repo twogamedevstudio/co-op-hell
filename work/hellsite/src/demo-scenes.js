@@ -195,7 +195,7 @@
     button.textContent = '연출 건너뛰기';
     redraw();
     if (elapsed < length) frame = requestAnimationFrame(advance);
-    HellArt.preload(['demo-witch']).then(() => {
+    HellArt.preload([kind === 'defeat' ? 'demo-witch-defeat' : 'demo-witch']).then(() => {
       if (!closed && completed) redraw();
     }).catch(() => {});
     return cleanup;
@@ -289,7 +289,7 @@
     return makeScene(host, 'defeat', '마녀의 승리', describe(0), length, (ctx, t) => {
       ctx.fillStyle = '#1b1026';
       ctx.fillRect(0, 0, W, H);
-      HellArt.cover(ctx, 'demo-witch', 0, 0, W, H);
+      HellArt.cover(ctx, 'demo-witch-defeat', 0, 0, W, H);
       ctx.fillStyle = '#1b1026a6';
       ctx.fillRect(0, 0, W, H);
       const spent = ease(t / length);

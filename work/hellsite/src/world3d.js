@@ -16,7 +16,8 @@
     tailor:['#303440','#797179','#52474f','#65565a','#ac956e'],
     transparent:['#000000','#211b2b','#000000','#000000','#000000']
   };
-  function palette(id){const family=id==='rail-side'?'rail':id==='kitchen-lift'?'banquet':id;const [sky,mist,stone,light,trim]=palettes[family]||palettes.throne;return {sky,mist,stone,light,trim,transparent:id==='transparent'}}
+  const families={'rail-side':'rail','kitchen-lift':'banquet','demo-prison':'crypt'};
+  function palette(id){const [sky,mist,stone,light,trim]=palettes[families[id]||id]||palettes.throne;return {sky,mist,stone,light,trim,transparent:id==='transparent'}}
   function prism(d,x,y,z,r0,r1,h,c,n=8){d.tube([x,y,z],[x,y+h,z],r0,r1,c,n)}
   const glow=c=>({color:c,emissive:.85});
   // Lead ground, lower lights, side lights, crown, paired central facets, jewel.
@@ -204,6 +205,7 @@
   function build(d,id){
     if(id==='transparent'||id==='rail-side')return;
     if(id==='kitchen-lift'){window.HellLift3D.shaft(d);return;}
+    if(id==='demo-prison'){build(d,'crypt');window.HellDemoPrison3D.room(d);return;}
     const p=palette(id);
     if(id==='bridge'){
       farPeaks(d,p);d.box(0,-2.95,-3,51,.08,43,glow('#bb4d39'));

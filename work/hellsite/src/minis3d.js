@@ -495,7 +495,10 @@
       }
     }
   }
-  function draw(ctx,id,s,geo,{showHud=true}={}){
+  function draw(ctx,id,s,geo,options){
+    return window.Hell3D.withPlayfield(ctx,()=>drawFrame(ctx,id,s,geo,options));
+  }
+  function drawFrame(ctx,id,s,geo,{showHud=true}={}){
     if(!s.result&&id==='mirrors')return window.HellOpticsFPS.draw(ctx,s,geo,showHud);
     const {canvas,scene}=window.Hell3D.stage(),frame=new Frame(scene,id,s,geo);
     if(!s.result&&id==='rail')return window.HellRailSide.draw(ctx,s,geo,frame,showHud);

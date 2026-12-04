@@ -44,7 +44,7 @@ def build():
     code.extend(read(file) for file in ("lessons.js","intro.js","gate-intro.js","run.js"))
     meshes = json.loads((ART / "models" / "demo-meshes.json").read_text(encoding="utf-8"))
     code.append("window.HellDemoMeshes=" + json.dumps(meshes, separators=(",", ":")) + ";")
-    code.extend(read(file) for file in ("demo-art.js","demo-scenes.js","demo-a.js","demo-b.js","demo-campaign.js"))
+    code.extend(read(file) for file in ("demo-art.js","demo-scenes.js","demo-models-3d.js","demo-mine-forge-3d.js","demo-prison-3d.js","demo-witch-3d.js","demo-b.js","demo-campaign.js"))
     if not DRAFT:
         music = read("music.js")
         for key, file in [("MUSIC_THEME_URI", "castle.ogg"), ("MUSIC_BATTLE_URI", "battle.ogg")]:

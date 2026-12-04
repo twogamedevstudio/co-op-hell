@@ -12,7 +12,7 @@
       const eye=[Math.sin(t*.28)*.11,2.25,12],target=[0,2.12,0],fov=31;
       s.begin('transparent',{eye,target,fov},t);
       const depth=2*12*Math.tan(fov*Math.PI/360), h=depth*(title?.86:.83);
-      const sep=depth*aspect*(title?.282:reference?.25:.181);
+      const sep=depth*aspect*(title?(aspect>1.35?.342:.288):reference?.25:.181);
       for(const [i,id] of ['sword','wand'].entries()){
         const side=i?1:-1,dt=t-(i?.12:0);
         const drop=mode==='reveal'?(dt<.47?3.7*(1-Math.min(1,Math.max(0,dt)/.47)**2):.48*Math.abs(Math.sin((dt-.47)*9.7))*Math.exp(-(dt-.47)*3.8)):0;
@@ -62,7 +62,7 @@
       const hit=strike&&p>.27?Math.sin(Math.PI*limit((p-.27)/.70,0,1)):0;
       s.begin('throne',{eye:[Math.sin(t*.32)*.68+hit*.045*Math.sin(p*80),3.12,10.9-swipe*.73],target:[0,2.39,-1.45],fov:40},t);
       if(failed){obj('doors',0,2.3,-3,6.5,{open:0});}
-      else{obj('boss',0,2.36,-3.36-hit*.23,5.25,{ry:.04*Math.sin(t*.6),rx:-hit*.095,action:hit*.87,time:t});}
+      else{window.HellDemoModels3D.witch(s,{x:-.42,y:.53-hit*.12,z:-3.36-hit*.23,size:4.02-hit*.22,rx:-hit*.12,action:hit*.87,time:t});}
       const mood=i=>ending?'win':failed?'lose':strike||o.ready?.[i]?'action':'idle';
       const cutStrength=strike ? .82 : (o.ready?.[0] ? .52 : 0);
       const castStrength=strike ? .86 : (o.ready?.[1] ? .60 : 0);

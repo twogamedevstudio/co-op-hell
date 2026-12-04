@@ -1,14 +1,14 @@
-/* All three recovered tools act on the same king's bolt. The next tool receives
+/* All three recovered tools act on the same witch's bolt. The next tool receives
    its mass, lift and angular momentum, and the return shot uses those values. */
 (() => {
   'use strict';
   const PI=Math.PI,TAU=2*PI,clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const mix=(a,b,f)=>a+(b-a)*f,lerp=(a,b,f)=>a.map((n,i)=>mix(n,b[i],f));
   const norm=(n,target,tolerance)=>Math.abs(n-target)<=tolerance;
-  const mint='#8cebd3',gold='#ffd482',orange='#ffad81',red='#f57980',ivory='#fff1cd',brass='#ba8b58',iron='#46505c';
+  const mint='#8cebd3',gold='#ffd482',orange='#ffad81',red='#f57980',violet='#c477f7',ivory='#fff1cd',brass='#ba8b58',iron='#46505c';
   const sound=(s,n)=>{if(!s.showcase)window.HellApp?.sound?.(n);};
   const seals=[{color:'#ffb05b',sides:3},{color:'#68e6db',sides:4},{color:'#c6a6ff',sides:6}];
-  const slots=[[-2.7,.79,1.05],[0,.91,-.10],[2.7,.79,1.05]],mouth=[0,2.52,-2.77],heart=[0,2.87,-3.09];
+  const slots=[[-2.7,.79,1.05],[0,.91,-.10],[2.7,.79,1.05]],castPoint=[0,2.52,-2.77],heart=[0,2.87,-3.09];
   const tags={
     shatter:['금고','padlock','#edbd70',.23,-.10,.38],rail:['선로','boulder','#b2b8c7',.60,-.18,.13],
     forge:['모루','gear','#f19763',.47,-.12,.08],mirrors:['반사경','mirror','#8ad9d4',-.13,.35,-.23],
@@ -174,7 +174,7 @@
   }
   for(const [id,device] of Object.entries(fair))operations[id]=device.tick;
   function newBolt(s){
-    return {p:mouth.slice(),v:[0,0,0],mass:1,spin:0,lift:0,layers:[],rotation:0};
+    return {p:castPoint.slice(),v:[0,0,0],mass:1,spin:0,lift:0,layers:[],rotation:0};
   }
   function destination(s){const p=slots[s.index];return [p[0],p[1]+.91,p[2]+.02];}
   function fly(s,phase,to,duration,arc){
@@ -217,7 +217,7 @@
   function backlash(s){
     s.flare=.44;sound(s,'door');s.counter=[0,0];s.returnTo=s.phase;s.elapsed=0;
     if(s.ward){
-      s.ward=false;s.wardSpent=true;s.onWardUsed?.();s.wardFlash=1.75;s.recover='부엉이 부적 · 왕좌탄 회수';
+      s.ward=false;s.wardSpent=true;s.onWardUsed?.();s.wardFlash=1.75;s.recover='부엉이 부적 · 마녀탄 회수';
       const home=destination(s);fly(s,'ward',home,.60,8.0);
     }else{
       s.recover='탄이 튕겼다 · 다시 받자!';const p=destination(s);
@@ -305,9 +305,6 @@
       case 'lanterns':return [aim(0,'x',g,'SPACE 유지 · 인형 고정'),aim(1,'y',-g,'ENTER 유지 · 등불 고정')];
       case 'resonance':return [aim(0,'x',g,k.phase?'SPACE · 발판 도약':'깃발 기다리기'),key(1,k.note)+' · '+sides[k.note]+' 깃발 ENTER'];
     }
-  }
-  function translate(v,id,p,scale,rotation={}){
-    v.model(id,{x:p[0],y:p[1],z:p[2],scale,...rotation});
   }
   const add=(p,x,y,z)=>[p[0]+x,p[1]+y,p[2]+z];
   const glow=color=>({color,emissive:.92});
@@ -421,7 +418,7 @@
       if(k.id==='skewer'&&k.phase)p[1]+=.13*Math.sin(Math.min(1,(k.t-k.tool)*3)*PI);
     }
     const radius=.30+.052*(b.mass-1),heat=s.phase==='work'&&k.id==='forge'?k.value:0;
-    const color=heat>.39?'#ec855a':b.layers.length?tags[b.layers.at(-1)][2]:'#c36081';
+    const color=heat>.39?'#ec855a':b.layers.length?tags[b.layers.at(-1)][2]:'#ac6bed';
     d.group({x:p[0],y:p[1],z:p[2],ry:b.rotation,rz:.16*Math.sin(b.rotation*.7),sx:shape[0],sy:shape[1],sz:shape[2]},()=>{
       d.ball(0,0,0,radius,radius*1.13,radius,glow(color),0);
       for(let j=0;j<6;j++){const a=j*TAU/6,r=radius*.94;
@@ -481,13 +478,18 @@
       }
     }
   }
-  function frame(s,ctx,{showHud=true}={}){
+  function frame(s,ctx,options){
+    return window.Hell3D.withPlayfield(ctx,()=>drawFrame(s,ctx,options));
+  }
+  function drawFrame(s,ctx,{showHud=true}={}){
     const {scene:v,canvas}=window.Hell3D.stage(),t=s.clock,impact=s.phase==='impact'&&!s.result;
     const nod=impact?Math.sin(clamp(s.elapsed/.60,0,1)*PI):0,pan=s.phase==='cast'?0:s.ball.p[0]*.13;
     v.begin('throne',{eye:[.58+pan*.56,3.27+nod*.045,10.90],target:[pan,1.60,-.70],fov:40},t);
     const win=s.result==='win',lose=s.result==='lose';
     const collapse=win?clamp(s.resultAge*.73,0,1):0;
-    translate(v,'boss',[nod*.11,2.08-collapse*.33,-3.43-nod*.15],4.54,{ry:.035*Math.sin(t*.75),rx:nod*-.14-collapse*.16,action:s.phase==='cast'?Math.sin(s.elapsed/.83*PI)*.94:impact?.85:lose?.5:0,time:t});
+    window.HellDemoModels3D.witch(v,{x:-.37+nod*.11,y:.64-collapse*.42,z:-3.43-nod*.15,
+      size:3.50-.44*collapse,time:t,rx:nod*-.14-collapse*.16,
+      action:s.phase==='cast'?Math.sin(s.elapsed/.83*PI)*.94:impact?.85:lose?.50:0});
     const shields=Math.max(0,3-s.wave-(impact?1:0));
     for(let j=0;j<shields;j++){
       const a=PI*(.30+.20*j),x=1.27*Math.cos(a),y=2.86+1.19*Math.sin(a);
@@ -505,11 +507,11 @@
       for(const side of [-1,1])v.line([a[0]+.25,.21,a[2]+side*.20],[b[0]-.25,.21,b[2]+side*.20],.050,lit?glow(seals[i].color):brass);
     }
     if(s.phase==='cast'){
-      const u=clamp(s.elapsed/.83,0,1);v.ring(...mouth,.15+u*.53,.043,glow(red),'xy',20);
+      const u=clamp(s.elapsed/.83,0,1);v.ring(...castPoint,.15+u*.53,.043,glow(violet),'xy',20);
       const dest=destination(s);
       for(let i=0;i<11;i++){
-        const f=(i+u)/11,p=lerp(mouth,dest,f);p[1]+=.60*Math.sin(PI*f);
-        v.ball(...p,.030,.030,.030,glow(red),0);
+        const f=(i+u)/11,p=lerp(castPoint,dest,f);p[1]+=.60*Math.sin(PI*f);
+        v.ball(...p,.030,.030,.030,glow(violet),0);
       }
     }
     const station=slots[s.index],k=s.work,work=s.phase==='work';
@@ -614,7 +616,7 @@
     if(work)aimGuides(c,k);
     const width=136+80*lanes,left=(960-width)/2;
     plate(left,486,width,37,brass);
-    text('왕좌탄 '+lanes+' / 3',left+58,505,15,ivory);
+    text('마녀탄 '+lanes+' / 3',left+58,505,15,ivory);
     for(let j=0;j<lanes;j++){
       const x=left+120+j*80,active=j===s.index,stamped=j<s.ball.layers.length;
       const seal=seals[j],color=active||stamped?seal.color:'#9c8e87';
@@ -657,11 +659,11 @@
     const s=setup(route,mods),duration=s.remaining;
     wave(s);
     function react(result){if(result==='win'||result==='lose'){if(!s.result)s.resultAge=0;s.result=result;}}
-    return {id:'fusion',name:'왕좌의 역류',verb:'세 관문의 힘을 되돌려!',view:'CO-OP HELL · 왕좌',duration,
+    return {id:'fusion',name:'마녀의 역류',verb:'세 관문의 힘을 되돌려!',view:'CO-OP HELL · 마녀의 전장',duration,
       get wardSpent(){return s.wardSpent;},
       settled:()=>finalShot(s),
       hint(){if(s.phase==='work'){const [a,b]=help(s);return tags[s.work.id][0]+'　검은 '+a+' / 지팡이는 '+b;}
-        return s.phase==='counter'?'금빛 틈에서 한 사람씩 눌러도 된다. 검은 SPACE, 지팡이는 ENTER.':(s.wave+1)+'번째 왕좌탄 · '+s.route.slice(0,s.wave+1).map(id=>tags[id][0]).join(' → ');},
+        return s.phase==='counter'?'금빛 틈에서 한 사람씩 눌러도 된다. 검은 SPACE, 지팡이는 ENTER.':(s.wave+1)+'번째 마녀탄 · '+s.route.slice(0,s.wave+1).map(id=>tags[id][0]).join(' → ');},
       cues(){
         if(s.phase==='work')return help(s);
         if(s.phase==='counter'){
@@ -669,11 +671,11 @@
           return [s.counter[0]?'검 준비 완료':ready?'지금 SPACE':'금빛 틈에 SPACE',
             s.counter[1]?'지팡이 준비 완료':ready?'지금 ENTER':'금빛 틈에 ENTER'];
         }
-        if(s.phase==='return'||s.phase==='impact')return ['반격탄 발사','왕좌로!'];
+        if(s.phase==='return'||s.phase==='impact')return ['반격탄 발사','마녀에게!'];
         const next=tags[s.route[s.index]][0];
         return [next+'에서 받기',next+'에 마법 준비'];
       },
-      sword:'검으로 왕좌탄을 가공하고 스페이스로 반격',wand:'마법으로 장치를 조작하고 ENTER로 함께 발사',
+      sword:'검으로 마녀탄을 가공하고 스페이스로 반격',wand:'마법으로 장치를 조작하고 ENTER로 함께 발사',
       tick(dt,i){
         if(s.result)return s.result;
         const committed=finalShot(s);
@@ -708,10 +710,10 @@
         }
       },
       draw:(ctx,options)=>frame(s,ctx,options),keys:()=>lastKeys,
-      cues(){return s.result?['세 힘이 담긴 탄','왕좌에 명중!']:s.phase==='work'?help(s):
+      cues(){return s.result?['세 힘이 담긴 탄','마녀에게 명중!']:s.phase==='work'?help(s):
         s.phase==='counter'?['금빛 틈에 함께 반격','왕좌를 향해 발사']:
         s.phase==='transfer'?[tags[s.route[s.index-1]][0]+'의 힘을 실었다',tags[s.route[s.index]][0]+'에서 받는다']:
-        s.phase==='return'||s.phase==='impact'?['세 겹의 궤적을 따라','왕좌로 되돌아간다']:['첫 장치에서 탄 받기','탄이 도착할 곳을 봐요'];}
+        s.phase==='return'||s.phase==='impact'?['세 겹의 궤적을 따라','마녀에게 되돌아간다']:['첫 장치에서 탄 받기','탄이 도착할 곳을 봐요'];}
     };
   }
   window.HellFusionBoss=Object.freeze({preview,create});

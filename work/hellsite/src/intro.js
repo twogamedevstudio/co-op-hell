@@ -1,24 +1,15 @@
 (() => {
   'use strict';
 
-  const legacyShots = [
-    { id:'swordsman', dwell:4800, scene:'마왕성 정문', who:'검사', role:'sword', art:'intro-swordsman', line:'드디어... 마지막 보스야. 내 검이 울부짖는군 바로 처치해주지...!', alt:'붉은 목도리의 검사가 검을 어깨에 걸친다. 치켜올린 짙은 눈썹 아래 금빛 눈을 반짝이며 한쪽 입꼬리를 올린다.' },
-    { id:'mage', dwell:5150, scene:'마왕성 정문', who:'마법사', role:'wand', art:'intro-mage', line:'내 지팡이도 마찬가지야... 내 마법은 절대 빗나가지 않지! 각오해라!', alt:'보랏빛 모자를 쓴 금발 마법사가 수정 지팡이를 들고 활짝 웃는다. 둥근 청록색 눈에서 별빛이 반짝이고 두 볼에 홍조가 돈다.' },
-    { id:'throne', dwell:3800, scene:'검은 왕좌', who:'마왕성', role:'narrator', art:'intro-throne', line:'문이 열리자, 대마왕이 왕좌에서 두 사람을 내려다보았다.', alt:'육중한 성문이 양옆으로 열리며 왕좌에 앉은 거대한 뿔의 대마왕과 계단 아래 선 두 주인공이 드러난다.' },
-    { id:'charge', dwell:1800, scene:'왕좌의 계단', who:'검사와 마법사', role:'both', art:'intro-charge', line:'죽어라아앗!!!', alt:'두 사람이 함께 왕좌의 계단을 뛰어오른다. 검사 뒤로 붉은 목도리가, 마법사 뒤로 모자 리본이 휘날린다.' },
-    { id:'cast', dwell:2850, scene:'리버스 인외', who:'대마왕', role:'king', art:'intro-cast', line:'리버스 인외', alt:'왕좌에 앉은 대마왕이 양손을 펼친다. 왼쪽 손바닥에서 발사된 빛이 검사를, 오른쪽 빛이 마법사를 관통한다. 섬광이 걷히자 계단만 남는다.' },
-    { id:'dark', dwell:7250, scene:'암전', who:'대마왕', role:'king', line:'인간은 너무나도 약하구나... 더 강해지고 더 변한 모습으로 나를 찾아와라... 그 때 상대해주지...', alt:'암전. 대마왕의 두 눈만 어둠에 희미하게 떠오른다.' },
+  const shots = [
+    { id:'swordsman', dwell:4800, scene:'마녀의 성 정문', who:'검사', role:'sword', art:'intro-swordsman', line:'드디어 마녀의 성이야. 내 검도 준비됐어!', alt:'붉은 목도리의 검사가 검을 어깨에 걸치고 웃는다.' },
+    { id:'mage', dwell:5150, scene:'마녀의 성 정문', who:'마법사', role:'wand', art:'intro-mage', line:'나도 준비됐어. 둘이서라면 이길 수 있을 거야!', alt:'청록색 보석 지팡이를 든 금발 마법사가 환하게 웃는다.' },
+    { id:'throne', dwell:4150, scene:'달빛 왕좌', who:'마녀', role:'witch', art:'intro-witch-throne', line:'어서 오렴. 너희에게 어울리는 모습을 찾아줄까?', alt:'은빛 머리와 보랏빛 모자의 마녀가 달빛 왕좌에 앉아 두 손님을 맞는다.' },
+    { id:'charge', dwell:2000, scene:'왕좌의 계단', who:'검사와 마법사', role:'both', art:'intro-witch-charge', line:'지금이야!', alt:'검사와 마법사가 계단을 뛰어올라 마녀에게 돌진한다.' },
+    { id:'cast', dwell:2800, scene:'리버스 인외', who:'마녀', role:'witch', art:'intro-witch-cast', line:'리버스 인외!', alt:'마녀의 두 손에서 나온 보랏빛 마법이 검사와 마법사를 휘감는다.' },
+    { id:'witch-taunt', dwell:5150, scene:'달빛 왕좌', who:'마녀', role:'witch', art:'intro-witch-taunt', line:'내 성의 관문을 통과해 다시 찾아오렴. 그때는 또 어떤 모습일까?', alt:'은발의 마녀가 모자챙을 들어 올리며 장난스럽게 웃는다.' },
     { id:'reveal', dwell:4400, scene:'왕좌 아래', who:'검과 지팡이', role:'both', art:'intro-landing', line:'검사는 한 자루의 검이, 마법사는 한 자루의 지팡이가 되었다.', alt:'두 사람이 사라진 자리에 얼굴 표정이 새겨진 검과 수정 지팡이가 데굴데굴 떨어진다.' }
   ];
-
-  const witchShots = legacyShots.map(shot=>({
-    ...shot,
-    scene:shot.scene.replace('마왕성','마녀의 성').replace('검은 왕좌','달빛 왕좌'),
-    ...(shot.id==='throne'?{art:'demo-witch',who:'마녀',role:'wand',line:'오랜만에 손님이 왔네. 어디, 너희에게 딱 맞는 모습을 찾아줄까?',alt:'달빛 아래 은빛 머리의 마녀가 보랏빛 마법을 피워 올린다.'}:{}),
-    ...(shot.id==='cast'?{art:'demo-witch',who:'마녀',role:'wand',line:'리버스 인외!',alt:'마녀의 손끝에서 퍼진 빛이 검사와 마법사를 집어삼킨다.'}:{}),
-    ...(shot.id==='dark'?{id:'witch-taunt',art:'demo-witch',who:'마녀',role:'wand',scene:'달빛 왕좌',dwell:4700,line:'내 성의 세 관문을 지나오렴. 그때도 지금과 같은 모습일지는 모르겠지만!',alt:'작은 미소를 지은 마녀가 두 모험가를 성 안으로 보낸다.'}:{}),
-  }));
-  let shots=legacyShots;
   let shell = null, page = -1, onDone = null, animationFrame = 0, drawModel = null;
   let auto = true, frozen = false, popupOpen = false, unfocused = false, lifecyclePaused = false;
   let elapsed = 0, remaining = 0, lastTime = 0, lastProgress = -1, lastAutoCut = -Infinity;
@@ -40,8 +31,7 @@
   }
 
   function backdrop(frame, shot) {
-    const image = shot.id === 'reveal' || shot.art==='demo-witch' ? shot.art :
-      shot.id === 'swordsman' || shot.id === 'mage' ? 'intro-doors' : 'intro-landing';
+    const image = shot.id === 'swordsman' || shot.id === 'mage' ? 'intro-doors' : shot.art;
     const background = el('div','ci-scenery');
     background.append(picture(image,'ci-scenery-art'));
     frame.append(background);
@@ -93,43 +83,6 @@
     frame.append(drift);
   }
 
-  // Coordinates refer to visible palms and human figures in the exact 3:2 cast cel.
-  function addRay(plate, from, hit, isFirst) {
-    const dx=hit[0]-from[0], dy=(hit[1]-from[1])*2/3;
-    const ray = el('div','ci-ray');
-    ray.style.left = from[0]+'%';
-    ray.style.top = from[1]+'%';
-    ray.style.width = Math.hypot(dx,dy)*1.2+'%';
-    ray.style.transform = 'rotate('+Math.atan2(dy,dx)+'rad)';
-    const beam = el('i','ci-ray-core');
-    if (isFirst) beam.dataset.cue = 'spell';
-    ray.append(beam);
-    const palm = el('div','ci-palm');
-    palm.style.left = from[0]+'%';
-    palm.style.top = from[1]+'%';
-    palm.append(el('i'));
-    const burst=el('div','ci-impact');
-    burst.style.left = hit[0]+'%';
-    burst.style.top = hit[1]+'%';
-    const star=el('i','ci-burst'), ring=el('i','ci-impact-ring');
-    if(isFirst) star.dataset.cue = 'hit';
-    burst.append(star,ring);
-    plate.append(palm,ray,burst);
-  }
-
-  function cast(plate, frame) {
-    plate.append(picture('intro-afterflash','ci-afterflash'));
-    addRay(plate,[18.1,34.4],[20.7,81.8],true);
-    addRay(plate,[83.3,34.6],[80.2,84.4],false);
-    frame.append(el('div','ci-flash'));
-  }
-
-  function dark(frame) {
-    const eyes = el('div','ci-dark-eyes');
-    eyes.append(picture('intro-gaze',''));
-    frame.append(eyes);
-  }
-
   function reveal(frame) {
     const duo = el('div','ci-duo');
     const canvas = el('canvas','ci-reveal-models');
@@ -151,7 +104,6 @@
     const frame = shell.querySelector('.ci-frame');
     frame.replaceChildren();
     frame.setAttribute('aria-label',shot.alt);
-    if (shot.id === 'dark') { dark(frame); return; }
     backdrop(frame,shot);
     if (shot.id === 'reveal') {
       reveal(frame);
@@ -161,15 +113,13 @@
     const plate=el('div','ci-plate');
     plate.append(picture(shot.art,'ci-film'));
     frame.append(plate);
-    if(shot.id==='cast'){
-      if(shot.art==='demo-witch'){
-        addRay(plate,[55,48],[86,32],true);
-        addRay(plate,[55,48],[91,72],false);
-        frame.append(el('div','ci-flash'));
-      }else cast(plate,frame);
+    if (shot.id === 'cast') {
+      const flash = el('div','ci-flash');
+      flash.dataset.cue = 'spell';
+      frame.append(flash);
     }
     if (shot.id === 'charge') frame.append(el('div','ci-speed'));
-    if(shot.id==='throne'&&shot.art!=='demo-witch')doorFrame(frame);
+    if (shot.id === 'throne') doorFrame(frame);
     drift(frame,shot);
   }
 
@@ -255,9 +205,8 @@
     button.querySelector('.ci-auto-state').textContent=auto?'켬':'끔';
   }
 
-  function start(callback,{witch=false}={}) {
+  function start(callback) {
     stop();
-    shots=witch?witchShots:legacyShots;
     const host=document.getElementById('introView');
     if (!host) throw new Error('introView is missing');
     onDone=typeof callback==='function' ? callback : null;

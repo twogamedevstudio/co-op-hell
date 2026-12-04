@@ -14,7 +14,7 @@
     wick:{id:'wick',name:'서리 심지',icon:'wick',desc:'모래시계 1개를 받는다. 서리를 쓰고 그 시도에 일반 관문을 돌파하면 1개를 되찾는다.',price:8},
     echo:{id:'echo',name:'잔향 손잡이',icon:'sword',desc:'스페이스를 짧게 쳤다 떼면 검의 행동이 한 번 더 울린다.',price:7},
     ticket:{id:'ticket',name:'거울 극장 입장권',icon:'mirror',desc:'튜토리얼에서 한 번 직접 연습한다. 실전의 표적은 달라진다.',consumable:true,price:3},
-    ward:{id:'ward',name:'부엉이 깃털',icon:'feather',desc:'왕좌에서 반격을 놓치면 부엉이가 첫 왕좌탄을 되돌려 준다.',price:5}
+    ward:{id:'ward',name:'부엉이 깃털',icon:'feather',desc:'왕좌에서 반격을 놓치면 부엉이가 첫 마녀탄을 되돌려 준다.',price:5}
   };
   let run, phase='idle', age=0, paused=false, random=Math.random, mini, current, ctx, clock=0;
   let shop, incident, choice, messageNext, cleared, payout, testPass=false;
@@ -73,7 +73,7 @@
     return {stage:run.stage,phase,boss:run.stage===4,hp:run.hp,maxHp:run.maxHp,coins:run.coins,cleared:run.cleared,
       score:run.score,mult:run.mult,combo:run.combo,best:best(),relics:[...run.relics],boosters:[...run.boosters],
       activeBoosters:[...run.activeBoosters],seed:run.seed,lastGain:run.lastGain,assisted:run.assisted,
-      nextStop:run.stage<=2?(run.visits[run.stage-1]==='shop'?'상점':'NPC 조우'):run.stage===3?'마왕의 왕좌':'최종전',route:run.route.map(g=>g.id),contract:run.wagerStage?'샛문 판돈 3G':'',cleanBonusEligible:!boss()&&run.cleanEligible};
+      nextStop:run.stage<=2?(run.visits[run.stage-1]==='shop'?'상점':'NPC 조우'):run.stage===3?'마녀의 달빛 왕좌':'최종전',route:run.route.map(g=>g.id),contract:run.wagerStage?'샛문 판돈 3G':'',cleanBonusEligible:!boss()&&run.cleanEligible};
   }
   function publish(){app().hud?.(inspect());}
   function enter(p){
@@ -192,7 +192,7 @@
     testPass=!run.minigame&&!win&&!!app().passMode?.();
     if(testPass)run.assisted=true;
     const f=host().querySelector('.hr-field');f.classList.remove('hr-opening');f.classList.add('hr-reaction');
-    f.querySelector('.hr-feedback').textContent=win?(boss()?'왕좌 파괴!':'돌파!'):testPass?'테스트 통과':'관문 실패';
+    f.querySelector('.hr-feedback').textContent=win?(boss()?'마녀의 결계 돌파!':'돌파!'):testPass?'테스트 통과':'관문 실패';
     mini.react(win?'win':'lose');enter('reaction');snd(win?'win':'lose');publish();
   }
   function pulse(text,seconds){
@@ -372,7 +372,7 @@
         {name:'별길을 돌린다',detail:alternate.name+'로 경로 변경 · 돋보기 1개',result(){
           sendTo(alternate);acquire(inventory.lens);return ['새 별길',alternate.name+'의 문이 열렸다. 별을 들여다보는 돋보기 하나를 받았다.'];
         }},
-        {name:'부엉이를 부른다',detail:'보스전에서 놓친 왕좌탄을 한 번 회수',result(){acquire(inventory.ward);
+        {name:'부엉이를 부른다',detail:'보스전에서 놓친 마녀탄을 한 번 회수',result(){acquire(inventory.ward);
           return ['깃털에 깃든 약속','점술사가 지팡이에 깃털을 묶었다. 왕좌에서 첫 반격이 빗나가면 부엉이가 탄을 물고 돌아온다.'];}}
       ]}:{
       name:'해골 도박사의 내기',tag:'주사위 골목',portrait:'gambler',text:'“거울은 공짜야. 주사위는 세 닢 걸고 굴려.”',
@@ -486,10 +486,10 @@
   function finish(win){
     if(win){if(!testPass)stampScore(true);run.cleared=4;}
     const previousBest=best(),path=run.route.slice(0,run.stage).map(g=>g.name);
-    if(boss())path.push('마왕의 왕좌');
+    if(boss())path.push('마녀의 달빛 왕좌');
     enter(win?'victory':'defeat');remember();
     const bestNow=best(),bestLabel=bestNow>previousBest?'최고 기록 갱신':'최고 점수';
-    host().innerHTML='<section class="hr-scene hr-end"><div class="hr-endart">'+plate(win?'victory':'defeat',win?'왕좌를 돌파한 두 무기':'다시 닫힌 성문')+'</div><div class="hr-endcopy">'+
+    host().innerHTML='<section class="hr-scene hr-end"><div class="hr-endart">'+plate(win?'victory':'defeat',win?'마녀의 결계를 돌파한 두 무기':'다시 닫힌 성문')+'</div><div class="hr-endcopy">'+
       '<h2>'+(win?'지옥성 함락!':'원정 종료')+'</h2><p>'+path.join(' › ')+'</p>'+
       '<div class="hr-stats"><div>돌파<b>'+run.cleared+' / 4</b></div><div>이번 점수<b>'+run.score.toLocaleString()+'</b></div><div>'+bestLabel+'<b>'+bestNow.toLocaleString()+'</b></div></div>'+
       (run.assisted?'<small>통과모드 사용 · 최고 기록 집계 제외</small>':'')+

@@ -16,10 +16,6 @@
       prop('torch','횃불','2P','light'),prop('chain','쇠사슬','공용','pull'),prop('barrel','나무통','공용','carry'),
     ]),
   ]);
-  const variants = Object.freeze({
-    a:{name:'A · 같은 관문, 다른 해법',summary:'목표는 같고, 변신한 물건의 능력으로 풀어가는 방법이 달라집니다.'},
-    b:{name:'B · 변신하면 규칙도 변화',summary:'이어지는 관문에서 수행할 과제와 판정 순서가 물건의 능력에 따라 바뀝니다.'},
-  });
   const stages = ['광산','대장간','지하 감옥','마녀의 전장'];
   const baseForms = [prop('sword','검','1P','cut'),prop('wand','지팡이','2P','cast')];
   const host = () => document.getElementById('runView');
@@ -77,10 +73,9 @@
     updateProfiles(baseForms);
   }
 
-  function start(variant){
-    if(!Object.hasOwn(variants,variant))return;
+  function start(stage=0,practice=false){
     clearScene();
-    run={variant,stage:0,forms:baseForms.map(form=>({...form,level:0})),assisted:false};
+    run={variant:'b',stage,practice,forms:baseForms.map(form=>({...form,level:0})),assisted:false};
     lastCues=[];updateProfiles(run.forms);mount();
   }
 
@@ -111,9 +106,8 @@
 
   function mount(){
     clearScene();
-    const module=run.variant==='a'?window.HellDemoA:window.HellDemoB;
     const seed=Math.floor(Math.random()*0x100000000)>>>0;
-    game=module.create(run.stage,run.forms.map(form=>({...form})),seed);
+    game=window.HellDemoB.create(run.stage,run.forms.map(form=>({...form})),seed);
     remaining=game.duration;setPhase('brief');
     const labels=stages.map((stage,index)=>'<span'+(index===run.stage?' aria-current="step"':'')+'>'+stage+'</span>').join('');
     host().innerHTML='<section class="demo-room" aria-label="'+stages[run.stage]+'"><div class="demo-room-header">'+
@@ -129,7 +123,34 @@
     debugButton.onclick=()=>result(null);
     const heading=game.name||stages[run.stage];
     card(heading,game.verb,[button('시작',begin,{next:true})],{roles:true});
+    if(run.practice) practiceForms();
+    else if(run.forms.some((form,i)=>form.id!==baseForms[i].id)){
+      const cause=document.createElement('p');
+      cause.className='form-rule';
+      cause.textContent=run.forms.filter((form,i)=>form.id!==baseForms[i].id).map(form=>form.name).join(' · ')+
+        (run.stage===3?'의 힘이 마녀의 세 주문을 바꿉니다.':'의 힘으로 규칙이 바뀌었습니다.');
+      panel.prepend(cause);
+    }
     paint();app()?.refreshMusic();
+  }
+
+  function practiceForms(){
+    const choices=document.createElement('div');
+    choices.className='practice-forms';
+    for(const [i,current] of run.forms.entries()){
+      const select=document.createElement('select'),label=document.createElement('label');
+      label.textContent=(i+1)+'P 형태';
+      const forms=[baseForms[i],...props.flat().filter(item=>
+        (item.role==='공용'||item.role===(i+1)+'P')&&item.id!==run.forms[1-i].id)];
+      for(const form of forms) select.add(new Option(form.name,form.id,false,form.id===current.id));
+      select.onchange=()=>{
+        run.forms[i]={...forms.find(form=>form.id===select.value),level:0};
+        updateProfiles(run.forms);mount();
+        panel.querySelectorAll('select')[i].focus();
+      };
+      label.append(select);choices.append(label);
+    }
+    panel.querySelector('.demo-roles').before(choices);
   }
 
   function begin(){
@@ -138,8 +159,8 @@
     app()?.sound(run.stage===3?'boss':'go');paint();
   }
 
-  function paint(){
-    game.draw(ctx);
+  function paint(result){
+    window.Hell3D.withPlayfield(ctx,()=>game.draw(ctx,result),{wide:true});
     const value=Math.round(100*Math.min(1,Math.max(0,game.progress())));
     timer.textContent=Math.max(0,remaining).toFixed(1)+'초';
     timer.parentElement.classList.toggle('low',remaining<5);
@@ -169,16 +190,24 @@
     setPhase('summary');
     const win=outcome==='win';
     app()?.sound(win?'win':'lose');
+    if(run.stage===3)paint(outcome);
+    if(run.practice){
+      card(win?'연습 성공':'연습 종료',game.name,[
+        button('다시 연습',mount,{next:true}),
+        button('관문 선택',()=>app()?.showMinigames(),{secondary:true}),
+      ]);
+      return;
+    }
     if(run.stage===3){
       if(win){
         const names=run.forms.map(form=>form.name+(form.level?' +'+form.level:'')).join(' · ');
         card('마녀의 결계 돌파!',names+(run.assisted?' · 디버그 사용':''),[
-          button('다시 플레이',()=>start(run.variant),{next:true}),
+          button('다시 플레이',()=>start(),{next:true}),
           button('타이틀로',()=>app()?.title(),{secondary:true}),
         ]);
       }else{
         setPhase('defeat');
-        cleanupScene=window.HellDemoScenes.defeat(host(),()=>start(run.variant));
+        cleanupScene=window.HellDemoScenes.defeat(host(),()=>start());
       }
       return;
     }
@@ -216,7 +245,11 @@
     if(phase==='play'){
       const step=Math.min(dt,remaining);
       remaining=Math.max(0,remaining-step);
+      const previous=game.progress();
       const outcome=game.tick(step,input);
+      if(!outcome && game.progress()>previous){
+        app()?.sound(['coin','hit','door','spell'][run.stage]);
+      }
       paint();
       if(outcome||remaining<=0)result(outcome||'lose');
     }else if(frameAge>.18&&(input.p1.action||input.p2.action)){
@@ -232,7 +265,7 @@
   }
 
   window.HellDemoCampaign=Object.freeze({
-    props,variants,start,update,exit,suspend,selectForm,
+    props,stages,start,update,exit,suspend,selectForm,
     get stage(){return run?.stage??0;},
     inspect(){return run?{...run,phase,remaining,forms:run.forms.map(form=>({...form}))}:null;},
   });

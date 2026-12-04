@@ -216,7 +216,7 @@
   }
   function draw(ctx,s,geo,showHud=true){
     const g=geometry(s,geo),views=cameras(g,s);
-    const {canvas,scene}=window.Hell3D.buffer(W,H),points=[],aim=[];
+    const {canvas,scene}=window.Hell3D.stage(W,H),points=[],aim=[];
     ctx.save();
     for(let station=0;station<2;station++){
       scene.begin('hall',views[station],s.clock);
