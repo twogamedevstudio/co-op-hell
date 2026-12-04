@@ -7,8 +7,10 @@
   let audio = null, master = null, muted = false, menuFocus = false, passMode=false;
   try {passMode=localStorage.getItem('hell.test.pass')==='on';} catch {}
   function optionButton(){
-    $('optionsBtn').classList.toggle('test-on',passMode);
-    $('optionsBtn').textContent=passMode?'옵션 · 통과 ON':'옵션';
+    const button=$('optionsBtn');
+    button.classList.toggle('test-on',passMode);
+    button.title=passMode?'옵션 · 통과모드 켜짐':'옵션';
+    button.setAttribute('aria-label',button.title);
   }
   function options(){
     pop('options','게임 옵션','<label class="pass-option"><input type="checkbox" id="passCheck"'+(passMode?' checked':'')+'><span><b>통과모드</b><small>테스트용</small></span></label><p>실패한 관문과 보스를 체력 소모 없이 통과합니다. 일반 관문을 건너뛰면 거래용 금화 4개를 받습니다. 통과를 사용한 원정은 최고 점수에서 제외됩니다.</p>',okay());

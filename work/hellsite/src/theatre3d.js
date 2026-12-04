@@ -142,9 +142,10 @@
   const icons=new Map();
   function icon(id){
     if(icons.has(id))return icons.get(id);
-    const out=document.createElement('canvas');out.width=128;out.height=128;render(out,id,.42);
+    const weapon=id==='sword'||id==='wand';
+    const out=document.createElement('canvas');out.width=out.height=weapon?256:128;render(out,id,.42);
     const url=out.toDataURL('image/png'),skin=window.HellArt.get('expressions');
-    if((id!=='sword'&&id!=='wand'&&!id.startsWith('token-'))||(skin.complete&&skin.naturalWidth))icons.set(id,url);
+    if((!weapon&&!id.startsWith('token-'))||(skin.complete&&skin.naturalWidth))icons.set(id,url);
     return url;
   }
   function fitted(el,max=950){

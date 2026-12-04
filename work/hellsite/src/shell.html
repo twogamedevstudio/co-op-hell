@@ -13,6 +13,7 @@
     <symbol id="ic-imp" viewBox="0 0 36 36"><path fill="currentColor" d="m2 3 10 7 6-2 6 2 10-7-2 14 3 4-4 1-2 6-6 3-5 4-5-4-6-3-2-6-4-1 3-4Z"/><path fill="var(--imp-eye,#18181a)" d="m7 16 9 3-2 4-5-2Zm22 0-9 3 2 4 5-2ZM12 25l6 2 6-2-2 4-4 1-4-1Z"/></symbol>
     <symbol id="ic-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8q5 4 0 8m3-11q8 7 0 14"/></symbol>
     <symbol id="ic-mute" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l5 6m0-6-5 6"/></symbol>
+    <symbol id="ic-options" viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 12h10m4 0h4M3 18h2m4 0h12M8 4v4m4-4v4m1 2v4m4-4v4M5 16v4m4-4v4"/></symbol>
     <symbol id="ic-full" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol>
     <symbol id="ic-book" viewBox="0 0 24 24"><path d="M12 6q-4-3-9-1v14q5-2 9 1 4-3 9-1V5q-5-2-9 1Zm0 0v14"/></symbol>
     <symbol id="ic-sword" viewBox="0 0 24 24"><path d="m4 20 4-4m-3-3 6 6m-4-5L17 4l4-1-1 5L10 17"/></symbol>
@@ -27,9 +28,10 @@
     <symbol id="ic-play" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="m5 3 15 9-15 9Z"/></symbol>
   </defs></svg>
   <div class="cabinet">
-    <header class="mast">
-      <div class="brand"><span class="logomark"><svg viewBox="0 0 36 36"><use href="#ic-imp"/></svg></span><div><strong>협동 게임 지옥</strong><small>CO-OP HELL</small></div></div>
-      <div class="header-tools"><span class="online">로컬 2인</span><b class="head-rule"></b><button id="optionsBtn" class="iconbtn settings-btn">옵션</button><button id="soundBtn" class="iconbtn" aria-label="소리 끄기" title="소리 끄기"><svg><use href="#ic-sound"/></svg></button><button id="fullBtn" class="iconbtn" aria-label="전체 화면" title="전체 화면"><svg><use href="#ic-full"/></svg></button></div>
+    <header class="header-tools" aria-label="게임 설정">
+      <button id="optionsBtn" class="iconbtn" type="button" aria-label="옵션" title="옵션"><svg aria-hidden="true"><use href="#ic-options"/></svg></button>
+      <button id="soundBtn" class="iconbtn" type="button" aria-label="소리 끄기" title="소리 끄기"><svg aria-hidden="true"><use href="#ic-sound"/></svg></button>
+      <button id="fullBtn" class="iconbtn" type="button" aria-label="전체 화면" title="전체 화면"><svg aria-hidden="true"><use href="#ic-full"/></svg></button>
     </header>
     <main class="console">
       <div id="runStatus" class="run-status" role="group" aria-label="원정 현황" hidden>
@@ -39,20 +41,18 @@
         <button id="bagBtn" type="button"><img data-art="chest" alt="">공동 주머니</button>
         <span id="activeContract" hidden></span>
       </div>
-      <div class="monitor">
-        <div class="surface" id="surface">
-          <section id="titleView" aria-label="타이틀 화면">
-            <img class="cover-art" data-art="cover" alt=""><div class="cover-shade"></div><canvas id="titleModels" class="title-cast" aria-label="금빛 눈의 검과 청록빛 눈의 지팡이"></canvas><div class="embers" aria-hidden="true"></div>
+      <div class="surface" id="surface">
+        <section id="titleView" aria-label="타이틀 화면">
+          <img class="cover-art" data-art="cover" alt=""><div class="cover-shade"></div><canvas id="titleModels" class="title-cast" aria-label="금빛 눈의 검과 청록빛 눈의 지팡이"></canvas><div class="embers" aria-hidden="true"></div>
 
-            <h1 class="title-sign" aria-label="협동 게임 지옥"><!-- GAME_LOGO --></h1>
-            <div class="weapon-tag tag-sword"><strong>1P　검</strong></div>
-            <div class="weapon-tag tag-wand"><strong>2P　지팡이</strong></div>
-            <div class="title-actions"><div class="start-row"><button id="startBtn"><svg><use href="#ic-play"/></svg>게임 시작 <kbd id="menuKey">SPACE</kbd></button><button id="minigameBtn"><svg><use href="#ic-pad"/></svg>미니게임 선택</button><button id="helpBtn"><svg><use href="#ic-book"/></svg>조작법</button></div></div>
-          </section>
-          <section id="introView" hidden aria-label="인트로"></section>
-          <section id="runView" hidden aria-label="챕터 진행"></section>
-          <section id="popup" role="dialog" aria-modal="true" aria-labelledby="popTitle" hidden><div class="popup-card"><div class="popup-header"><div><h2 id="popTitle"></h2></div><button id="popClose" class="iconbtn" aria-label="닫기"><svg><use href="#ic-close"/></svg></button></div><div id="popBody"></div><div id="popFoot"></div></div></section>
-        </div>
+          <h1 class="title-sign" aria-label="협동 게임 지옥"><!-- GAME_LOGO --></h1>
+          <div class="weapon-tag tag-sword"><strong>1P　검</strong></div>
+          <div class="weapon-tag tag-wand"><strong>2P　지팡이</strong></div>
+          <div class="title-actions"><div class="start-row"><button id="startBtn"><svg><use href="#ic-play"/></svg>게임 시작 <kbd id="menuKey">SPACE</kbd></button><button id="minigameBtn"><svg><use href="#ic-pad"/></svg>미니게임 선택</button><button id="helpBtn"><svg><use href="#ic-book"/></svg>조작법</button></div></div>
+        </section>
+        <section id="introView" hidden aria-label="인트로"></section>
+        <section id="runView" hidden aria-label="챕터 진행"></section>
+        <section id="popup" role="dialog" aria-modal="true" aria-labelledby="popTitle" hidden><div class="popup-card"><div class="popup-header"><div><h2 id="popTitle"></h2></div><button id="popClose" class="iconbtn" aria-label="닫기"><svg><use href="#ic-close"/></svg></button></div><div id="popBody"></div><div id="popFoot"></div></div></section>
       </div>
       <div class="controller-deck" aria-label="플레이어 프로필과 조작 안내">
         <div class="player-ctl p-one">
