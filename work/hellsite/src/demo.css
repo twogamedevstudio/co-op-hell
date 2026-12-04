@@ -1,0 +1,93 @@
+#runView .demo-scene {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  isolation: isolate;
+  padding: clamp(8px, 2.7cqh, 24px) clamp(10px, 3cqw, 34px);
+  overflow: hidden;
+  background: radial-gradient(ellipse at 62% 43%, #49316e 0%, #21142f 44%, #160e24 85%);
+  color: #fff0ff;
+}
+#runView .demo-scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(180deg, #10091cb8, transparent 23%, transparent 73%, #120a1dc9);
+}
+.demo-scene .demo-scene-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  z-index: -2;
+}
+#runView .demo-scene-header {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  padding-inline-start: min(48cqw, 28rem);
+  text-align: right;
+}
+#runView .demo-scene-header h2 {
+  margin: 0;
+  color: #fff1ff;
+  font: 900 clamp(19px, 4.7cqh, 35px)/1.1 system-ui, sans-serif;
+  letter-spacing: -.055em;
+  text-shadow: 0 2px #4f1f5b, 0 4px 12px #10051a;
+}
+#runView .demo-scene-status {
+  margin: 0;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: #1f1029dd;
+  color: #f4def7;
+  font-size: clamp(11px, 1.8cqh, 15px);
+  line-height: 1.3;
+  word-break: keep-all;
+}
+#runView .demo-scene-footer {
+  grid-row: 3;
+  display: flex;
+  justify-content: flex-start;
+  align-items: end;
+}
+#runView .demo-scene .pop-action {
+  min-height: 38px;
+  padding: 6px 13px;
+  border: 1px solid #ba83db;
+  border-radius: 8px;
+  background: linear-gradient(#563371, #362048);
+  box-shadow: 0 3px 9px #0f081c;
+  color: #ffeaff;
+  font: 800 clamp(12px, 1.9cqh, 15px)/1.3 system-ui, sans-serif;
+}
+#runView .demo-scene[data-complete] .pop-action {
+  border-color: #e4b5ff;
+  background: linear-gradient(#9a5fc8, #63378e);
+}
+#runView .demo-scene .pop-action:hover {
+  filter: brightness(1.18);
+}
+#runView .demo-scene .pop-action:focus-visible {
+  outline: 2px solid #fff0bb;
+  outline-offset: 3px;
+}
+@container (max-width: 520px) {
+  #runView .demo-scene-header {
+    padding-inline-start: 10cqw;
+  }
+}
+@container (max-height: 260px) {
+  #runView .demo-scene-header {
+    padding-inline-start: 40cqw;
+  }
+  #runView .demo-scene .pop-action {
+    min-height: 29px;
+    padding: 4px 8px;
+  }
+}

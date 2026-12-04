@@ -29,7 +29,7 @@ def credits():
 
 
 def build():
-    styles = "\n".join(read(s) for s in ["shell.css", "intro.css", "run.css", "finish.css", "frames.css", "gate-intro.css"])
+    styles = "\n".join(read(s) for s in ["shell.css", "intro.css", "run.css", "finish.css", "frames.css", "gate-intro.css", "demo.css", "demo-campaign.css"])
     for key, file, mime in [
         ("FONT_REGULAR_URI", "fonts/Galmuri11.woff2", "font/woff2"),
         ("FONT_BOLD_URI", "fonts/Galmuri11-Bold.woff2", "font/woff2"),
@@ -42,6 +42,9 @@ def build():
     code = [engine] + [read(file) for file in ("render3d.js","models3d.js","weapon-craft.js","gambler-sculpt.js","throne-sculpt.js","model-finish.js","lift3d.js","world3d.js","theatre3d.js","optics-fps.js","rail-side.js","overhead.js","minis3d.js","cues.js","minis.js","arcade-sun.js","arcade-moon.js",*new_rooms,"fusion-fair.js","fusion-boss.js","lesson-takes.js")]
     code.append("Object.assign(window.HellLessonTakes," + recordings + ");")
     code.extend(read(file) for file in ("lessons.js","intro.js","gate-intro.js","run.js"))
+    meshes = json.loads((ART / "models" / "demo-meshes.json").read_text(encoding="utf-8"))
+    code.append("window.HellDemoMeshes=" + json.dumps(meshes, separators=(",", ":")) + ";")
+    code.extend(read(file) for file in ("demo-art.js","demo-scenes.js","demo-a.js","demo-b.js","demo-campaign.js"))
     if not DRAFT:
         music = read("music.js")
         for key, file in [("MUSIC_THEME_URI", "castle.ogg"), ("MUSIC_BATTLE_URI", "battle.ogg")]:

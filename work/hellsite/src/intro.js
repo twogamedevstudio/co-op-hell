@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const shots = [
+  const legacyShots = [
     { id:'swordsman', dwell:4800, scene:'마왕성 정문', who:'검사', role:'sword', art:'intro-swordsman', line:'드디어... 마지막 보스야. 내 검이 울부짖는군 바로 처치해주지...!', alt:'붉은 목도리의 검사가 검을 어깨에 걸친다. 치켜올린 짙은 눈썹 아래 금빛 눈을 반짝이며 한쪽 입꼬리를 올린다.' },
     { id:'mage', dwell:5150, scene:'마왕성 정문', who:'마법사', role:'wand', art:'intro-mage', line:'내 지팡이도 마찬가지야... 내 마법은 절대 빗나가지 않지! 각오해라!', alt:'보랏빛 모자를 쓴 금발 마법사가 수정 지팡이를 들고 활짝 웃는다. 둥근 청록색 눈에서 별빛이 반짝이고 두 볼에 홍조가 돈다.' },
     { id:'throne', dwell:3800, scene:'검은 왕좌', who:'마왕성', role:'narrator', art:'intro-throne', line:'문이 열리자, 대마왕이 왕좌에서 두 사람을 내려다보았다.', alt:'육중한 성문이 양옆으로 열리며 왕좌에 앉은 거대한 뿔의 대마왕과 계단 아래 선 두 주인공이 드러난다.' },
@@ -11,6 +11,14 @@
     { id:'reveal', dwell:4400, scene:'왕좌 아래', who:'검과 지팡이', role:'both', art:'intro-landing', line:'검사는 한 자루의 검이, 마법사는 한 자루의 지팡이가 되었다.', alt:'두 사람이 사라진 자리에 얼굴 표정이 새겨진 검과 수정 지팡이가 데굴데굴 떨어진다.' }
   ];
 
+  const witchShots = legacyShots.map(shot=>({
+    ...shot,
+    scene:shot.scene.replace('마왕성','마녀의 성').replace('검은 왕좌','달빛 왕좌'),
+    ...(shot.id==='throne'?{art:'demo-witch',who:'마녀',role:'wand',line:'오랜만에 손님이 왔네. 어디, 너희에게 딱 맞는 모습을 찾아줄까?',alt:'달빛 아래 은빛 머리의 마녀가 보랏빛 마법을 피워 올린다.'}:{}),
+    ...(shot.id==='cast'?{art:'demo-witch',who:'마녀',role:'wand',line:'리버스 인외!',alt:'마녀의 손끝에서 퍼진 빛이 검사와 마법사를 집어삼킨다.'}:{}),
+    ...(shot.id==='dark'?{id:'witch-taunt',art:'demo-witch',who:'마녀',role:'wand',scene:'달빛 왕좌',dwell:4700,line:'내 성의 세 관문을 지나오렴. 그때도 지금과 같은 모습일지는 모르겠지만!',alt:'작은 미소를 지은 마녀가 두 모험가를 성 안으로 보낸다.'}:{}),
+  }));
+  let shots=legacyShots;
   let shell = null, page = -1, onDone = null, animationFrame = 0, drawModel = null;
   let auto = true, frozen = false, popupOpen = false, unfocused = false, lifecyclePaused = false;
   let elapsed = 0, remaining = 0, lastTime = 0, lastProgress = -1, lastAutoCut = -Infinity;
@@ -32,7 +40,7 @@
   }
 
   function backdrop(frame, shot) {
-    const image = shot.id === 'reveal' ? shot.art :
+    const image = shot.id === 'reveal' || shot.art==='demo-witch' ? shot.art :
       shot.id === 'swordsman' || shot.id === 'mage' ? 'intro-doors' : 'intro-landing';
     const background = el('div','ci-scenery');
     background.append(picture(image,'ci-scenery-art'));
@@ -153,9 +161,15 @@
     const plate=el('div','ci-plate');
     plate.append(picture(shot.art,'ci-film'));
     frame.append(plate);
-    if (shot.id === 'cast') cast(plate,frame);
+    if(shot.id==='cast'){
+      if(shot.art==='demo-witch'){
+        addRay(plate,[55,48],[86,32],true);
+        addRay(plate,[55,48],[91,72],false);
+        frame.append(el('div','ci-flash'));
+      }else cast(plate,frame);
+    }
     if (shot.id === 'charge') frame.append(el('div','ci-speed'));
-    if (shot.id === 'throne') doorFrame(frame);
+    if(shot.id==='throne'&&shot.art!=='demo-witch')doorFrame(frame);
     drift(frame,shot);
   }
 
@@ -241,8 +255,9 @@
     button.querySelector('.ci-auto-state').textContent=auto?'켬':'끔';
   }
 
-  function start(callback) {
+  function start(callback,{witch=false}={}) {
     stop();
+    shots=witch?witchShots:legacyShots;
     const host=document.getElementById('introView');
     if (!host) throw new Error('introView is missing');
     onDone=typeof callback==='function' ? callback : null;
