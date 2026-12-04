@@ -1,0 +1,12 @@
+#runView [data-phase="gateIntro"] :is(.hr-tophud,.hr-meter,.quick-items){visibility:hidden}
+#runView [data-phase="gateIntro"] .hr-gamecanvas{filter:brightness(.62) saturate(.85)}
+#runView .gate-intro{position:absolute;inset:0;z-index:3;display:flex;align-items:flex-end;padding:clamp(16px,4.8cqw,64px);background:linear-gradient(0deg,#171a1cf5 0%,#1d1d20d0 27%,transparent 70%);color:#fff2d5;text-align:left}
+#runView .gate-intro-copy{max-width:95%;border-left:3px solid #eeae67;padding-left:clamp(12px,1.8cqw,28px)}
+#runView .gate-intro-copy>span{display:block;color:#ffd598;font:700 clamp(12px,1.8cqw,23px)/1.2 Galmuri11,monospace}
+#runView .gate-intro h2{margin:.17em 0 .2em;color:#fff2d5;font:700 clamp(25px,5.25cqw,66px)/1.2 Galmuri11,monospace;letter-spacing:-.055em;text-shadow:0 .05em #5f3b30;word-break:keep-all}
+#runView .gate-intro p{margin:0;max-width:39em;color:#f6e8cd;font-size:clamp(13px,1.85cqw,24px);font-weight:650;line-height:1.55;word-break:keep-all}
+#runView .gate-intro button{margin:clamp(8px,2.1cqh,20px) 0 0;border:0;border-bottom:1px solid #b69a70;border-radius:0;background:transparent;box-shadow:none;color:#e8ce9f;padding:2px 1px;font:700 clamp(11px,1.25cqw,17px)/1.4 Galmuri11,monospace;cursor:pointer}
+#runView .gate-intro button:focus-visible{outline:2px solid #f8bd69;outline-offset:3px}
+#runView [data-phase="demo"] .gate-signal:not([hidden]){font-size:clamp(28px,9cqh,86px);color:#bdf3df;background:#15221e38;text-shadow:0 .055em #345e53,0 .1em #172b29,0 3px 14px #0e151e}
+#runView [data-phase="demo"]:has(.gate-signal:not([hidden])) .hr-tophud{visibility:hidden}
+.in-room .aside-foot,body:has(#runView [data-phase="demoEnd"]) .aside-foot{visibility:hidden}

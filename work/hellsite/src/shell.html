@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#171719">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='8' fill='%23ed795f'/%3E%3Cpath d='m4 5 9 5 5-2 5 2 9-5-2 13 2 3-4 5-10 6-10-6-4-5 2-3Z' fill='%23221b1b'/%3E%3Cpath d='m8 16 8 3-2 4-5-3Zm20 0-8 3 2 4 5-3ZM13 25l5 2 5-2-5 5Z' fill='%23ed795f'/%3E%3C/svg%3E">
+  <title>협동 게임 지옥 · CO-OP HELL</title>
+  <style>/* ALL_STYLES */</style>
+</head>
+<body data-view="title">
+  <svg id="sprite" aria-hidden="true" width="0" height="0" xmlns="http://www.w3.org/2000/svg"><defs>
+    <symbol id="ic-imp" viewBox="0 0 36 36"><path fill="currentColor" d="m2 3 10 7 6-2 6 2 10-7-2 14 3 4-4 1-2 6-6 3-5 4-5-4-6-3-2-6-4-1 3-4Z"/><path fill="var(--imp-eye,#18181a)" d="m7 16 9 3-2 4-5-2Zm22 0-9 3 2 4 5-2ZM12 25l6 2 6-2-2 4-4 1-4-1Z"/></symbol>
+    <symbol id="ic-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8q5 4 0 8m3-11q8 7 0 14"/></symbol>
+    <symbol id="ic-mute" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l5 6m0-6-5 6"/></symbol>
+    <symbol id="ic-full" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol>
+    <symbol id="ic-book" viewBox="0 0 24 24"><path d="M12 6q-4-3-9-1v14q5-2 9 1 4-3 9-1V5q-5-2-9 1Zm0 0v14"/></symbol>
+    <symbol id="ic-sword" viewBox="0 0 24 24"><path d="m4 20 4-4m-3-3 6 6m-4-5L17 4l4-1-1 5L10 17"/></symbol>
+    <symbol id="ic-wand" viewBox="0 0 24 24"><path d="m4 21 11-12m-6 1 4-1m2 6 1-5m-2-8 5 1 3 4-7 3-3-3Z"/></symbol>
+    <symbol id="ic-heart" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 7 5 4h4l3 3 3-3h4l3 3v5L12 22 2 12Z"/></symbol>
+    <symbol id="ic-flame" viewBox="0 0 24 24"><path d="M6 11c-4 7 0 10 6 11 8-1 11-7 6-13 0 3-1 4-3 4 1-5 0-9-4-12 0 5-2 6-3 9l-1 4Z"/></symbol>
+    <symbol id="ic-coin" viewBox="0 0 24 24"><path d="m8 2 8 0 6 6v8l-6 6H8l-6-6V8Z"/><path d="m12 6 4 6-4 6-4-6Z"/></symbol>
+    <symbol id="ic-map" viewBox="0 0 24 24"><path d="m3 5 6-2 6 3 6-2v15l-6 2-6-3-6 2Zm6-2v15m6-12v15"/></symbol>
+    <symbol id="ic-pad" viewBox="0 0 24 24"><path d="M7 6h10q3 0 4 5l1 6q0 3-3 2l-4-3H9l-4 3q-3 1-3-2l1-6q1-5 4-5Z"/><path d="M7 9v5m-2.5-2.5h5M16 11h.1m2 2h.1"/></symbol>
+    <symbol id="ic-close" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
+    <symbol id="ic-pause" viewBox="0 0 24 24"><path d="M8 4v16m8-16v16" stroke-width="4"/></symbol>
+    <symbol id="ic_mouse" viewBox="0 0 24 24"><path d="M6 10q0-7 6-7t6 7v5q0 6-6 6t-6-6Zm0 0h12M12 3v7"/><path d="M7 9q0-5 4-5v5Z" fill="currentColor"/></symbol>
+    <symbol id="ic-play" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="m5 3 15 9-15 9Z"/></symbol>
+  </defs></svg>
+  <div class="cabinet">
+    <header class="mast">
+      <div class="brand"><span class="logomark"><svg viewBox="0 0 36 36"><use href="#ic-imp"/></svg></span><div><strong>협동 게임 지옥</strong><small>CO-OP HELL</small></div></div>
+      <div class="header-tools"><span class="online">로컬 2인</span><b class="head-rule"></b><button id="optionsBtn" class="iconbtn settings-btn">옵션</button><button id="soundBtn" class="iconbtn" aria-label="소리 끄기" title="소리 끄기"><svg><use href="#ic-sound"/></svg></button><button id="fullBtn" class="iconbtn" aria-label="전체 화면" title="전체 화면"><svg><use href="#ic-full"/></svg></button></div>
+    </header>
+    <main class="console">
+      <aside class="status-panel" aria-label="런 현황">
+        <div class="chapter-box">
+          <div class="chapter-number"><span>제1장</span></div>
+          <img class="chapter-paint" data-art="cover" alt="">
+          <div class="chapter-name">마왕성의 문턱</div>
+        </div>
+        <section class="route"><div class="subhead"><span>던전 경로</span><small id="routeCount">0 / 4</small></div>
+          <div class="route-stops" id="routeStops"><b>1</b><i></i><b>2</b><i></i><b>3</b><i></i><b class="boss-stop"><svg><use href="#ic-imp"/></svg></b></div>
+          <div class="route-legend"><span id="wayLabel">미니게임</span><span id="wayValue">보스</span></div>
+        </section>
+        <div class="stats">
+          <div class="statrow"><span>공유 체력</span><div id="hearts"></div></div>
+          <div class="statrow"><span>지옥 금화</span><div class="coin-num"><svg><use href="#ic-coin"/></svg><b id="coins">0</b></div></div>
+        </div>
+        <button id="bagBtn" class="bag-btn" aria-label="공동 주머니 열기"><img class="bag-paint" data-art="chest" alt=""><span class="bag-copy"><strong>공동 주머니</strong><span id="bagCount">0개</span></span></button>
+        <div class="multbox"><span>연속 돌파 배율</span><strong id="multValue">×1</strong></div>
+        <div class="scorebox"><span id="scoreLabel">최고 점수</span><strong id="scoreValue">0</strong></div>
+        <p id="activeContract" hidden></p><div class="aside-foot"><span id="sideState">입장 대기</span></div>
+      </aside>
+      <div class="right-column">
+        <div class="monitor">
+          <div class="surface" id="surface">
+            <section id="titleView" aria-label="타이틀 화면">
+              <img class="cover-art" data-art="cover" alt=""><div class="cover-shade"></div><canvas id="titleModels" class="title-cast" aria-label="금빛 눈의 검과 청록빛 눈의 지팡이"></canvas><div class="embers" aria-hidden="true"></div>
+              
+              <h1 class="title-sign" aria-label="협동 게임 지옥"><!-- GAME_LOGO --></h1>
+              <div class="weapon-tag tag-sword"><strong>1P　검</strong></div>
+              <div class="weapon-tag tag-wand"><strong>2P　지팡이</strong></div>
+              <div class="title-actions"><div class="start-row"><button id="startBtn"><svg><use href="#ic-play"/></svg>게임 시작 <kbd id="menuKey">SPACE</kbd></button><button id="minigameBtn"><svg><use href="#ic-pad"/></svg>미니게임 선택</button><button id="helpBtn"><svg><use href="#ic-book"/></svg>조작법</button></div></div>
+            </section>
+            <section id="introView" hidden aria-label="인트로"></section>
+            <section id="runView" hidden aria-label="챕터 진행"></section>
+            <section id="popup" role="dialog" aria-modal="true" aria-labelledby="popTitle" hidden><div class="popup-card"><div class="popup-header"><div><h2 id="popTitle"></h2></div><button id="popClose" class="iconbtn" aria-label="닫기"><svg><use href="#ic-close"/></svg></button></div><div id="popBody"></div><div id="popFoot"></div></div></section>
+          </div>
+        </div>
+        <div class="controller-deck" aria-label="플레이어 조작 안내">
+          <div class="player-ctl p-one"><span class="player-num">1P</span><span class="ctl-name"><b>검</b></span><span class="key-group"><span>이동</span><em>W</em><em>A</em><em>S</em><em>D</em></span><span class="key-group actionkeys"><span>행동</span><em>SPACE</em></span></div>
+          <div class="player-ctl p-two"><span class="player-num">2P</span><span class="ctl-name"><b>지팡이</b></span><span class="key-group arrowkeys"><span>이동</span><em>↑</em><em>←</em><em>↓</em><em>→</em></span><span class="key-group actionkeys"><span>행동</span><em><svg><use href="#ic_mouse"/></svg> 좌클릭</em></span></div>
+        </div>
+      </div>
+    </main>
+    <footer class="footer"><div><span id="bestRecord" hidden></span><button id="creditsBtn">음악 · 글꼴</button><span class="foot-rule"></span><button id="pauseBtn" disabled><kbd>ESC</kbd> 일시정지</button></div></footer>
+  </div>
+  <template id="creditTemplate"><!-- CREDITS --></template>
+  <template id="designNotes"><details class="coop-notes"><summary>협동 규칙에 영감을 준 게임</summary><ul><li><a href="https://www.nintendo.com/ph/switch/aw7n/index.html" target="_blank" rel="noopener">닌텐도 · 메이드 인 와리오</a></li><li><a href="https://www.team17.com/games/overcooked" target="_blank" rel="noopener">Team17 · Overcooked</a></li><li><a href="https://keeptalkinggame.com/" target="_blank" rel="noopener">Steel Crate Games · Keep Talking and Nobody Explodes</a></li><li><a href="https://www.nintendo.com/en-gb/Games/Nintendo-Switch-download-software/Snipperclips-Cut-it-out-together--1173331.html" target="_blank" rel="noopener">닌텐도 · Snipperclips</a></li><li><a href="https://hazelight.se/games/it-takes-two" target="_blank" rel="noopener">Hazelight · It Takes Two</a></li><li><a href="https://www.team17.com/games/moving-out-2" target="_blank" rel="noopener">Team17 · Moving Out 2</a></li></ul></details></template>
+  <script>/* GAME_CODE */</script>
+</body></html>

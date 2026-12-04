@@ -1,0 +1,31 @@
+@font-face{font-family:Galmuri11;src:url("FONT_REGULAR_URI") format("woff2");font-style:normal;font-weight:400;font-display:swap}
+@font-face{font-family:Galmuri11;src:url("FONT_BOLD_URI") format("woff2");font-style:normal;font-weight:700 950;font-display:swap}
+:root{--retro:Galmuri11,"Malgun Gothic",sans-serif}
+.brand strong,.aside-title>strong,.subhead,.chapter-name,.bag-copy strong,.start-row button,.cover-kicker,.weapon-tag strong,.ctl-name b,.popup-header h2,.pop-action,.help-player b,.scorebox strong,#runView h2,#runView h3,.ci-shell .ci-speaker,.ci-shell .ci-line,.ci-shell button,.ci-shell .ci-heading{font-family:var(--retro)}
+.brand strong,.start-row button,.aside-title>strong,.weapon-tag strong,.bag-copy strong,.ctl-name b,.subhead,.popup-header h2{letter-spacing:-.065em}
+.cover-kicker{letter-spacing:.06em}
+.scorebox{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#b8aea0;padding:0 1px}.scorebox strong{font:700 15px var(--mono);color:#dfceb2}
+#sprite{position:absolute;pointer-events:none;overflow:hidden}.logomark{--imp-eye:#ed795f}
+@media(min-width:981px) and (min-height:651px){.surface{height:clamp(380px,calc(100svh - clamp(66px,9vh,92px) - clamp(15px,2.3vh,27px) - 165px),850px)}}
+.gear-entry{grid-template-columns:46px 1fr auto;align-items:center;gap:2px 7px}.gear-entry canvas{width:45px;height:34px;grid-row:1/3}.gear-entry span{grid-column:2/-1}.credits-group{padding:9px 0;border-bottom:1px solid #50493f}.credits-group h3{font:700 16px var(--retro);color:#eccc90;margin:0 0 5px}.credits-group a{color:var(--aqua);text-underline-offset:3px}.credits-group p,.credits-group details{font-size:12px!important}.credits-group pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.55 var(--mono);color:#c5bba9}.credits-group summary{cursor:pointer}.credits-group:last-child{border-bottom:0}
+@media(max-width:760px){.scorebox{display:none}.footer>div{gap:11px}}
+@media(max-width:520px){.cover-art{background-size:145% 100%}}
+@media(max-height:730px) and (min-width:761px){.status-panel{gap:12px}.chapter-box{height:109px;min-height:109px}.bag-btn{min-height:67px;padding-top:4px;padding-bottom:4px}}
+.chapter-box{background:#292222;isolation:isolate}.chapter-paint{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 44%;opacity:.65;z-index:-1;mask-image:linear-gradient(100deg,transparent,#0009 30%,black 67%)}.chapter-number{text-shadow:0 2px 4px #1b100c}.chapter-name{background:#292322eb}
+.bag-paint{width:48px;height:55px;object-fit:contain;filter:drop-shadow(1px 3px 1px #171317);flex-shrink:0}.bag-btn{gap:9px}.bag-copy small{letter-spacing:.12em}.multbox{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#d4c5b1;margin-bottom:-5px}.multbox strong{font:800 17px var(--mono);color:#ffd188;background:#503c32;border:1px solid #705543;padding:0 8px;border-radius:4px}.status-panel{gap:clamp(12px,1.9vh,20px)}.scorebox strong{font-size:17px}.gear-entry img{width:45px;height:37px;object-fit:contain;grid-row:1/3}.empty-pouch{text-align:center;padding:10px}.empty-pouch img{height:88px;width:115px;object-fit:contain;margin-bottom:8px}
+.cover-art{z-index:-5;object-fit:cover;width:100%;height:100%;object-position:50% 46%}.cover-shade{z-index:-4;background:linear-gradient(180deg,#190f0d4a,transparent 19%,transparent 55%,#1d121493 90%,#1c1113e6),radial-gradient(ellipse at 50% 45%,#280c1440,transparent 48%)}.title-cast{position:absolute;inset:0;z-index:-2;pointer-events:none;overflow:hidden}.hero-side{position:absolute;top:7%;height:88%;width:37%;display:flex;align-items:center;justify-content:center;transform-origin:50% 66%}.hero-left{left:.3%;transform:rotate(13deg)}.hero-right{right:0;transform:rotate(-12deg)}.hero-side img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(2px 4px 0 #281611) drop-shadow(0 9px 8px #200b115c);animation:weapon-float 4.8s ease-in-out infinite}.hero-right img{animation-delay:-2.3s}
+@keyframes weapon-float{0%,100%{transform:translateY(0) rotate(-.9deg)}50%{transform:translateY(-1.4%) rotate(1deg)}}
+.title-sign{z-index:1}.weapon-tag{z-index:2;bottom:17%}.cover-kicker{z-index:2}.crop{z-index:2}
+#titleModels{width:100%;height:100%;display:block;z-index:-2;filter:drop-shadow(2px 4px 2px #25171a96)}
+#runView canvas.hr-theatre{display:block;width:100%;height:100%;object-fit:contain}
+#runView .hr-gates{display:none;background:rgba(37,26,32,var(--door-fill,1))}
+#runView .hr-shut .hr-gates,#runView .hr-opening .hr-gates,#runView .hr-closing .hr-gates{display:block}
+#runView .hr-reaction .hr-brief{visibility:hidden}
+#runView .hr-field:not(.hr-shut) .hr-brief{pointer-events:none;visibility:hidden}
+#runView .hr-reaction .hr-tophud,#runView .hr-reaction .hr-meter{opacity:0}
+#runView .hr-reaction .hr-feedback{inset:auto 0 4%;font-size:clamp(25px,4.6cqw,64px);z-index:3;animation:hr2-pop .23s ease forwards}
+#runView .hr-bleed{height:100%;margin:0;mask-image:linear-gradient(90deg,black 77%,transparent)}
+.empty-pouch img{height:100px;width:125px}
+@media(max-height:760px) and (min-width:761px){.status-panel{gap:10px}.multbox{margin-bottom:0}.bag-paint{height:43px;width:42px}.bag-btn{min-height:62px}}
+@media(max-width:760px){.multbox{display:none}.hero-side{width:41%;height:80%;top:12%}.hero-left{left:-3%}.hero-right{right:-3%}.bag-paint{width:25px;height:28px}.bag-copy small{display:none}}
+@media(max-width:520px){.hero-side{width:44%;height:69%;top:16%}.hero-left{left:-7%;transform:rotate(8deg)}.hero-right{right:-5%;transform:rotate(-8deg)}.weapon-tag{bottom:25%}.title-sign{width:50%}.cover-art{object-fit:cover}}
