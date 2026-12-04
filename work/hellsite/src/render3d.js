@@ -9,7 +9,8 @@
   const unit=a=>{const n=Math.hypot(...a)||1;return a.map(v=>v/n)};
   const pigments=new Map();
   function rgb(value) {
-    if(typeof value==='object')value=value.color;
+    if(value&&!Array.isArray(value)&&typeof value==='object')value=value.color;
+    if(Array.isArray(value))return value;
     if(!pigments.has(value)){
       let s=String(value||'#c49b77').replace('#','');if(s.length===3)s=s.split('').map(c=>c+c).join('');
       const n=parseInt(s,16);pigments.set(value,[(n>>16&255)/255,(n>>8&255)/255,(n&255)/255]);
@@ -60,6 +61,11 @@
   class Sculpt {
     constructor(){this.mat=identity;this.data=[];this.decals=Array.from({length:8},()=>[]);this.detailBoost=0}
     group(o,make){const prev=this.mat;this.mat=mul(prev,local(o));try{make()}finally{this.mat=prev}}
+    point(p){return trans(this.mat,p)}
+    worldMesh(vertices,faces,color){
+      const previous=this.mat;this.mat=identity;
+      try{this.mesh(vertices,faces,color);}finally{this.mat=previous;}
+    }
     mesh(vertices,faces,color,outline,localNormals=null) {
       const pts=vertices.map(p=>trans(this.mat,p)), arr=this.data, [r,g,b]=rgb(color);
       const glow=typeof color==='object'?(color.emissive||0):0;
@@ -81,19 +87,22 @@
         for(let j=1;j<face.length-1;j++){vertex(face[0]);vertex(face[j]);vertex(face[j+1])}
       }
     }
-    asset(mesh){
+    asset(mesh,paint){
       const source=assetStream(mesh),target=this.data,m=this.mat;
       const x=[m[0],m[4],m[8]],y=[m[1],m[5],m[9]],z=[m[2],m[6],m[10]];
       const u=cross(y,z),v=cross(z,x),w=cross(x,y),sign=dot(x,u)<0?-1:1;
+      const shade=paint?.shade??1,[red,green,blue]=paint?.tint??[0,0,0],emissive=paint?.emissive??0;
       for(let i=0;i<source.length;i+=36){
         const a=source[i+3],b=source[i+4],c=source[i+5];
         const nx=a*u[0]+b*v[0]+c*w[0],ny=a*u[1]+b*v[1]+c*w[1],nz=a*u[2]+b*v[2]+c*w[2];
         const normalScale=sign/(Math.hypot(nx,ny,nz)||1);
+        const r=source[i+6]*shade+red,g=source[i+7]*shade+green,bColor=source[i+8]*shade+blue;
         for(let j=i;j<i+36;j+=12){
           const px=source[j],py=source[j+1],pz=source[j+2];
           target.push(
             m[0]*px+m[1]*py+m[2]*pz+m[3],m[4]*px+m[5]*py+m[6]*pz+m[7],m[8]*px+m[9]*py+m[10]*pz+m[11],
-            nx*normalScale,ny*normalScale,nz*normalScale,source[j+6],source[j+7],source[j+8],source[j+9],source[j+10],source[j+11],
+            nx*normalScale,ny*normalScale,nz*normalScale,
+            r,g,bColor,emissive,source[j+10],source[j+11],
           );
         }
       }
@@ -352,7 +361,9 @@
       this.r=unit(cross(this.f,Math.abs(this.f[1])>.998?[0,0,-1]:[0,1,0]));this.up=cross(this.r,this.f);
       this.lens=1/Math.tan((camera.fov||42)*Math.PI/360);
       this.viewWidth=this.logicalWidth??this.canvas.width;this.viewHeight=this.logicalHeight??this.canvas.height;
-      this.aspect=(this.fieldWidth??this.viewWidth)/this.viewHeight;
+      const frameHeight=this.fieldHeight??this.viewHeight;
+      this.aspect=(this.fieldWidth??this.viewWidth)/frameHeight;
+      this.viewportLens=this.lens*this.viewHeight/frameHeight;
       this.ink.mat=identity;this.ink.data.length=0;for(const batch of this.ink.decals)batch.length=0;
       this.palette=window.HellWorld.palette(theme);
       if(!this.staticCache.has(theme)){
@@ -406,7 +417,7 @@
           for(const name of ['aPos','aNormal','aTint','aUV'])gl.disableVertexAttribArray(this.loc[name]);
           gl.useProgram(this.inkProg);
           for(const [n,v] of [['uEye',this.eye],['uR',this.r],['uU',this.up],['uF',this.f]])gl.uniform3fv(L[n],v);
-          gl.uniform2f(L.uLens,this.lens/this.aspect,this.lens);
+          gl.uniform2f(L.uLens,this.viewportLens/this.aspect,this.viewportLens);
           gl.activeTexture(gl.TEXTURE0);gl.uniform1i(L.uInk,0);
           gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
           gl.enable(gl.CULL_FACE);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-.25,-1);
@@ -465,7 +476,7 @@
         gl.uniform3fv(L.uGradeTint,look.tint);gl.uniform3fv(L.uGradeLift,look.lift);
         gl.uniform4fv(L.uPointOrigin,look.origins);gl.uniform4fv(L.uPointColor,look.colors);
       }
-      gl.uniform2f(L.uLens,this.lens/this.aspect,this.lens);
+      gl.uniform2f(L.uLens,this.viewportLens/this.aspect,this.viewportLens);
       gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.matTex);
       if(!this.matLoaded&&window.HellArt?.ids.includes('materials')){
         const tex=window.HellArt.get('materials');if(tex.complete&&tex.naturalWidth){
@@ -489,7 +500,7 @@
         this.cpu={w,h,image,pixels:new Uint32Array(image.data.buffer),depth:new Float32Array(size),
           background:new Uint32Array(size),backgroundDepth:new Float32Array(size)};
       }
-      const frame=this.cpu,{pixels,depth}=frame,near=.12,focal=this.lens*h*.5;
+      const frame=this.cpu,{pixels,depth}=frame,near=.12,focal=this.viewportLens*h*.5;
       const pack=(r,g,b)=>(255<<24)|(Math.min(255,b+.5)<<16)|(Math.min(255,g+.5)<<8)|Math.min(255,r+.5);
       const cameraPoint=(data,k)=>{
         const x=data[k]-this.eye[0],y=data[k+1]-this.eye[1],z=data[k+2]-this.eye[2];
@@ -552,7 +563,7 @@
           for(let j=1;j+1<clip.length;j++)raster(clip[0],clip[j],clip[j+1],color,tint);
         }
       };
-      const camera=[...this.eye,...this.f,this.lens,look?.room].join(',');
+      const camera=[...this.eye,...this.f,this.viewportLens,look?.room].join(',');
       if(frame.world!==staticData||frame.camera!==camera){
         depth.fill(0);
         if(t.transparent)pixels.fill(0);
@@ -592,8 +603,8 @@
   }
   const playfieldWidth=960,playfieldHeight=540;
   let shared,activePlayfield;
-  function buffer(width,height,scale=1,fieldWidth=width){
-    const pixelWidth=Math.round(fieldWidth*scale),pixelHeight=Math.round(height*scale);
+  function buffer(width,height,scale=1,fieldWidth=width,fieldHeight=height){
+    const pixelWidth=Math.round(fieldWidth*scale),pixelHeight=Math.round(fieldHeight*scale);
     if(!shared){
       const canvas=document.createElement('canvas');
       canvas.width=pixelWidth;canvas.height=pixelHeight;
@@ -602,40 +613,46 @@
     if(shared.canvas.width!==pixelWidth)shared.canvas.width=pixelWidth;
     if(shared.canvas.height!==pixelHeight)shared.canvas.height=pixelHeight;
     shared.scene.logicalWidth=width;shared.scene.logicalHeight=height;
-    shared.scene.fieldWidth=fieldWidth;
+    shared.scene.fieldWidth=fieldWidth;shared.scene.fieldHeight=fieldHeight;
     return shared;
   }
-  function stage(width=playfieldWidth,height=playfieldHeight){
+  function stage(width=playfieldWidth,height=playfieldHeight,view){
     const fullField=width===playfieldWidth&&height===playfieldHeight;
-    return buffer(width,height,activePlayfield?.scale??1,fullField?activePlayfield?.fieldWidth:width);
+    return buffer(width,height,activePlayfield?.scale??1,
+      view?.width??(fullField?activePlayfield?.fieldWidth:width),
+      view?.height??(fullField?activePlayfield?.fieldHeight:height));
   }
   function playfieldBounds(ctx){
-    const margin=activePlayfield?.ctx===ctx?activePlayfield.margin:0;
-    return {left:-margin,right:playfieldWidth+margin};
+    const active=activePlayfield?.ctx===ctx?activePlayfield:null;
+    const x=active?.extraX??0,y=active?.extraY??0;
+    return {left:-x,right:playfieldWidth+x,top:-y,bottom:playfieldHeight+y};
   }
   function present(ctx,canvas){
-    const {left,right}=playfieldBounds(ctx);
-    ctx.drawImage(canvas,left,0,right-left,playfieldHeight);
+    const {left,right,top,bottom}=playfieldBounds(ctx);
+    ctx.drawImage(canvas,left,top,right-left,bottom-top);
   }
   function withPlayfield(ctx,draw,{wide=false}={}){
     if(activePlayfield?.ctx===ctx)return draw();
     if(!shared)buffer(playfieldWidth,playfieldHeight);
     const canvas=ctx.canvas,dpr=window.devicePixelRatio||1;
     const gpu=shared.scene.gl&&!shared.scene.lost;
-    const logicalWidth=gpu&&wide&&canvas.clientHeight?
-      Math.round(canvas.clientWidth*playfieldHeight/canvas.clientHeight):playfieldWidth;
-    const fieldWidth=Math.max(playfieldWidth,logicalWidth),margin=(fieldWidth-playfieldWidth)/2;
-    // The 16:9 safe area keeps world coordinates and split overlays stable.
-    // Only wide gameplay widens the camera, leaving its vertical framing intact.
-    const units=gpu?Math.max(60,Math.floor(Math.min(120,canvas.clientWidth*dpr/16,canvas.clientHeight*dpr/9))):60;
-    const scale=margin?Math.min(1920/fieldWidth,Math.max(1,canvas.clientHeight*dpr/playfieldHeight),2):units/60;
-    const width=Math.round(fieldWidth*scale),height=Math.round(playfieldHeight*scale);
+    const fit=!!(wide&&canvas.clientWidth&&canvas.clientHeight);
+    const aspect=fit?canvas.clientWidth/canvas.clientHeight:playfieldWidth/playfieldHeight;
+    const fieldWidth=Math.max(playfieldWidth,Math.round(playfieldHeight*aspect));
+    const fieldHeight=Math.max(playfieldHeight,Math.round(playfieldWidth/aspect));
+    const extraX=(fieldWidth-playfieldWidth)/2,extraY=(fieldHeight-playfieldHeight)/2;
+    // The authored action area stays centered. Extra screen space reveals the
+    // surrounding 3D scene through the same focal length in logical pixels.
+    const density=Math.min(canvas.clientWidth/fieldWidth,canvas.clientHeight/fieldHeight)*dpr;
+    const scale=gpu?Math.min(1920/fieldWidth,1080/fieldHeight,Math.max(1,density||1))
+      :Math.sqrt(playfieldWidth*playfieldHeight/(fieldWidth*fieldHeight));
+    const width=Math.round(fieldWidth*scale),height=Math.round(fieldHeight*scale);
     if(canvas.width!==width)canvas.width=width;
     if(canvas.height!==height)canvas.height=height;
     const previous=activePlayfield;
-    activePlayfield={ctx,scale,fieldWidth,margin};
+    activePlayfield={ctx,scale,fieldWidth,fieldHeight,extraX,extraY};
     ctx.save();
-    ctx.setTransform(width/fieldWidth,0,0,height/playfieldHeight,margin*width/fieldWidth,0);
+    ctx.setTransform(width/fieldWidth,0,0,height/fieldHeight,extraX*width/fieldWidth,extraY*height/fieldHeight);
     try{return draw();}
     finally{ctx.restore();activePlayfield=previous;}
   }

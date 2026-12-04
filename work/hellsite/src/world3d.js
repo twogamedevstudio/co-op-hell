@@ -203,6 +203,7 @@
     d.box(0,4.12,-6.68,15,.19,.34,p.light);
   }
   function build(d,id){
+    if(id==='witch-rotor'){window.HellDemoWitch3D.buildEnvironment(d);return;}
     if(id==='transparent'||id==='rail-side')return;
     if(id==='kitchen-lift'){window.HellLift3D.shaft(d);return;}
     if(id==='demo-prison'){build(d,'crypt');window.HellDemoPrison3D.room(d);return;}

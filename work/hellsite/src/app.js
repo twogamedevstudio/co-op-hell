@@ -2,9 +2,9 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const svg = id => '<svg aria-hidden="true"><use href="#ic-' + id + '"/></svg>';
-  const menuItems = ['startBtn','minigameBtn','helpBtn'];
-  let mode = 'title', modal = '', selected = 0, returnFocus = null, currentHUD;
-  let audio = null, master = null, muted = false, menuFocus = false, passMode=false;
+  const menuBackground = document.querySelectorAll('.header-tools, #runStatus, #surface > :not(#popup)');
+  let mode = 'title', modal = '', returnFocus = null, onPopupBack, currentHUD;
+  let audio = null, master = null, muted = false, passMode=false;
   try {passMode=localStorage.getItem('hell.test.pass')==='on';} catch {}
   function optionButton(){
     const button=$('optionsBtn');
@@ -12,9 +12,18 @@
     button.title=passMode?'옵션 · 결과 디버그 켜짐':'옵션';
     button.setAttribute('aria-label',button.title);
   }
-  function options(){
-    pop('options','게임 옵션','<label class="pass-option"><input type="checkbox" id="passCheck"'+(passMode?' checked':'')+'><span><b>자동 클리어 · 결과 디버그</b><small>테스트용</small></span></label><p>마녀 원정에서는 관문과 보스전 결과를 성공 또는 실패로 지정할 수 있습니다. 전투 중 ‘디버그 결과 선택’을 누르면 바로 결과로 이동합니다. 기존 원정에서는 실패한 관문과 보스를 자동으로 통과합니다.</p>',okay());
+  function options(focusId){
+    const buttons = [
+      {id:'minigameBtn',name:'미니게임 선택',fn:()=>minigamePicker(undefined,()=>options('minigameBtn')),secondary:true},
+      {id:'helpBtn',name:'조작법',fn:()=>help(()=>options('helpBtn')),secondary:true},
+      {id:'creditsBtn',name:'음악 · 글꼴',fn:()=>credits(()=>options('creditsBtn')),secondary:true},
+      ...okay(),
+    ];
+    if(mode!=='title')buttons.unshift({name:'일시정지',fn:pauseMenu,secondary:true});
+    const best=mode==='title'&&currentHUD?.best?'<p class="option-record">최고 기록 '+currentHUD.best.toLocaleString('ko-KR')+'</p>':'';
+    pop('options','게임 옵션','<label class="pass-option"><input type="checkbox" id="passCheck"'+(passMode?' checked':'')+'><span><b>자동 클리어 · 결과 디버그</b><small>테스트용</small></span></label><p>마녀 원정에서는 관문과 보스전 결과를 성공 또는 실패로 지정할 수 있습니다. 전투 중 ‘디버그 결과 선택’을 누르면 바로 결과로 이동합니다. 기존 원정에서는 실패한 관문과 보스를 자동으로 통과합니다.</p>'+best,buttons);
     $('passCheck').onchange=e=>{passMode=e.target.checked;try{localStorage.setItem('hell.test.pass',passMode?'on':'off');}catch{}optionButton();};
+    if(focusId)$(focusId)?.focus({preventScroll:true});
   }
   try {muted = localStorage.getItem('hell.audio.v1') === 'off'} catch {}
   const keys = new Set(), edges = new Set();
@@ -22,7 +31,15 @@
   const wandKeys = ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter','NumpadEnter'];
   const controls = new Set([...swordKeys,...wandKeys,'Digit1','Digit2','Numpad1','Numpad2']);
   const isActionKey = code => code==='Space'||code==='Enter'||code==='NumpadEnter';
-  const clearInput = () => {keys.clear();edges.clear()};
+  const keycaps = new Map([...document.querySelectorAll('.player-hud kbd')].map(cap=>[cap.dataset.key,cap]));
+  function updateKeycap(code){
+    const key=code==='NumpadEnter'?'Enter':code;
+    keycaps.get(key)?.classList.toggle('key-held',keys.has(key)||(key==='Enter'&&keys.has('NumpadEnter')));
+  }
+  const clearInput = () => {
+    keys.clear();edges.clear();
+    keycaps.forEach(cap=>cap.classList.remove('key-held'));
+  };
   const playing = () => ['run','minigame','demo'].includes(mode);
   const musicMode = () => mode==='demo'?(window.HellDemoCampaign.stage===3?'boss':'run'):mode==='minigame'?'run':mode==='run'&&currentHUD?.boss?'boss':mode;
   function activateAudio() {
@@ -36,16 +53,23 @@
     if (audio?.state === 'suspended') audio.resume().catch(()=>{});
     window.HellMusic?.play(musicMode());
   }
-  function tone(freq, delay, duration, wave = 'triangle', level = .12, end = freq) {
+  function tone(freq, delay, duration, wave = 'triangle', level = .12, end = freq, pan = 0) {
     if (!audio || muted || audio.state !== 'running') return;
     const start = audio.currentTime + delay, osc = audio.createOscillator(), g = audio.createGain();
     osc.type = wave; osc.frequency.setValueAtTime(freq,start); osc.frequency.exponentialRampToValueAtTime(Math.max(28,end),start+duration);
     g.gain.setValueAtTime(.0001,start);g.gain.exponentialRampToValueAtTime(level,start+.008);g.gain.exponentialRampToValueAtTime(.0001,start+duration);
-    osc.connect(g);g.connect(master);osc.start(start);osc.stop(start+duration+.02);osc.onended=()=>{osc.disconnect();g.disconnect()};
+    const panner=pan&&audio.createStereoPanner?audio.createStereoPanner():null;
+    osc.connect(g);
+    if(panner){panner.pan.value=pan;g.connect(panner);panner.connect(master);}
+    else g.connect(master);
+    osc.start(start);osc.stop(start+duration+.02);
+    osc.onended=()=>{osc.disconnect();g.disconnect();panner?.disconnect();};
   }
   function sound(name) {
     if (name.startsWith('note')) {tone([261.63,329.63,392][Number(name.slice(-1))] || 392,0,.38,'triangle',.34);return}
     switch (name) {
+      case 'relaySword':tone(392,0,.09,'triangle',.075,430,-.55);tone(587,.065,.17,'sine',.08,587,-.4);break;
+      case 'relayWand':tone(494,0,.09,'sine',.08,530,.55);tone(740,.065,.17,'triangle',.07,740,.4);break;
       case 'count':tone(330,0,.12,'triangle',.19);break;
       case 'go':tone(523,0,.13,'triangle',.21);tone(784,.075,.20,'triangle',.18);break;
       case 'door':tone(95,0,.42,'sawtooth',.12,36);tone(158,.28,.13,'triangle',.13,66);break;
@@ -55,6 +79,15 @@
       case 'spell':tone(390,0,.18,'triangle',.12,960);break;
       case 'hit':tone(190,0,.10,'sawtooth',.10,48);break;
       case 'boss':tone(155,0,.55,'sawtooth',.11,58);break;
+      case 'turnLeft':
+      case 'turnRight': {
+        const side=name==='turnLeft'?-1:1;
+        tone(84,0,.50,'triangle',.17,47,side*-.45);
+        [0,.13,.28].forEach((delay,i)=>tone(190+i*58,delay,.12,'triangle',.082,94+i*20,(i-1)*side*.65));
+        break;
+      }
+      case 'witchCurse':tone(262,0,.49,'sine',.18,466);tone(311,.15,.46,'triangle',.12,698);break;
+      case 'wardBreak':[196,294,392,494,587].forEach((n,i)=>tone(n,i*.1,.74,'triangle',.18,n*1.12));break;
       case 'flip':tone(310,0,.065,'square',.038,425);break;
       default:tone(480,0,.08,'triangle',.15,700);break;
     }
@@ -79,19 +112,17 @@
       $('activeContract').hidden=!state.contract;
       $('activeContract').textContent=state.contract||'';
     }
-    $('bestRecord').hidden=mode!=='title'||!state.best;
-    $('bestRecord').textContent=state.best?'최고 기록 '+state.best.toLocaleString('ko-KR'):'';
     if(mode==='run')window.HellMusic?.play(musicMode());
   }
   function view(next) {
     mode=next;document.body.dataset.view=next;clearInput();$('titleView').hidden=next!=='title';$('runView').hidden=!playing();$('introView').hidden=next!=='intro';
     $('runView').setAttribute('aria-label',next==='minigame'?'미니게임':next==='demo'?'마녀 원정':'챕터 진행');
     $('runStatus').hidden=next!=='run';
-    $('pauseBtn').disabled=next==='title';$('surface').dataset.view=next;
+    $('surface').dataset.view=next;
     document.activeElement?.blur?.();setMusic();
   }
   function title() {
-    window.HellIntro?.stop();window.HellDemoCampaign?.exit();closePopup();view('title');selected=0;menuFocus=false;selectMenu(0);$('runView').replaceChildren();
+    window.HellIntro?.stop();window.HellDemoCampaign?.exit();closePopup();view('title');$('runView').replaceChildren();
     hud(window.HellRun.preview());
   }
   function start(variant) {
@@ -103,66 +134,92 @@
       else{view('demo');window.HellDemoCampaign.start();}
     });
   }
-  function selectMenu(i) {
-    selected=i;
-    menuItems.forEach((id,n)=>$(id).classList.toggle('key-selected',menuFocus&&i===n));
-    $(menuItems[i]).append($('menuKey'));
-  }
-  function pop(name,heading,body,buttons) {
-    if(!modal) returnFocus=document.activeElement; modal=name;clearInput();window.HellRun.suspend(true);window.HellDemoCampaign?.suspend(true);window.HellIntro?.suspend(true);window.HellMusic?.pause(true);
+  function pop(name,heading,body,buttons,back=closePopup) {
+    if(!modal){
+      returnFocus=document.activeElement;
+      menuBackground.forEach(item=>{item.inert=true;});
+    }
+    modal=name;onPopupBack=back;clearInput();window.HellRun.suspend(true);window.HellDemoCampaign?.suspend(true);window.HellIntro?.suspend(true);window.HellMusic?.pause(true);
     $('popTitle').textContent=heading;$('popBody').innerHTML=body;$('popBody').hidden=!body;$('popBody').scrollTop=0;
-    $('popFoot').replaceChildren();buttons.forEach(({name:label,fn,secondary})=>{const el=document.createElement('button');el.className='pop-action'+(secondary?' secondary':'');el.textContent=label;el.onclick=fn;$('popFoot').append(el)});
-    $('popup').dataset.dialog=name;$('popup').hidden=false;$('popup').querySelector('.popup-card').scrollTop=0;$('popClose').focus({preventScroll:true});
+    $('popFoot').replaceChildren();buttons.forEach(({id,name:label,fn,secondary})=>{
+      const el=document.createElement('button');
+      if(id)el.id=id;
+      el.type='button';el.className='pop-action'+(secondary?' secondary':'');el.textContent=label;el.onclick=fn;$('popFoot').append(el);
+    });
+    const backButton=$('popClose');
+    backButton.setAttribute('aria-label',back===closePopup?'닫기':'뒤로');
+    backButton.innerHTML=svg(back===closePopup?'close':'back');
+    $('popup').dataset.dialog=name;$('popup').hidden=false;$('popup').querySelector('.popup-card').scrollTop=0;backButton.focus({preventScroll:true});
   }
   function closePopup() {
-    if(!modal)return;modal='';clearInput();$('popup').hidden=true;window.HellRun.suspend(false);window.HellDemoCampaign?.suspend(false);window.HellIntro?.suspend(false);window.HellMusic?.pause(document.hidden);
-    if(returnFocus?.isConnected && returnFocus!==document.body)returnFocus.focus({preventScroll:true});returnFocus=null;
+    if(!modal)return;
+    modal='';onPopupBack=null;clearInput();$('popup').hidden=true;
+    $('popBody').replaceChildren();$('popFoot').replaceChildren();
+    menuBackground.forEach(item=>{item.inert=false;});
+    window.HellRun.suspend(false);window.HellDemoCampaign?.suspend(false);window.HellIntro?.suspend(false);window.HellMusic?.pause(document.hidden);
+    if(returnFocus?.isConnected&&returnFocus!==document.body)returnFocus.focus({preventScroll:true});returnFocus=null;
   }
-  const okay = () => [{name:'돌아가기',fn:closePopup}];
+  const okay = (fn=closePopup) => [{name:'돌아가기',fn}];
   function showMinigames(previousId) {
     if(mode==='demo')title();
-    if(mode==='minigame'){
-      window.HellRun.menu();
-      $('minigameBtn').focus({preventScroll:true});
-    }
+    else if(mode==='minigame')window.HellRun.menu();
     if(mode!=='title'||modal)return;
+    $('optionsBtn').focus({preventScroll:true});
+    minigamePicker(previousId);
+  }
+  function selectMinigame(launch,back){
+    const begin=()=>{
+      if(mode==='run'||mode==='minigame')window.HellRun.menu();
+      else if(mode!=='title')title();
+      closePopup();launch();
+    };
+    if(mode==='run'||(mode==='demo'&&!window.HellDemoCampaign.inspect()?.practice)){
+      pop('switch-minigame','미니게임으로 이동할까요?','<p>현재 원정이 종료됩니다.</p>',[
+        {name:'돌아가기',fn:back,secondary:true},{name:'이동하기',fn:begin},
+      ],back);
+      return;
+    }
+    begin();
+  }
+  function minigamePicker(previousId,back=closePopup) {
     sound('menu');
     pop('minigames','미니게임 선택',
       '<h3 class="game-set-heading">마녀 원정 · 변신 연습</h3><div class="practice-list minigame-list"></div>'+
       '<div class="classic-heading"><h3 class="game-set-heading">기존 미니게임</h3><button type="button" class="legacy-start">기존 관문 원정</button></div>'+
-      '<div class="classic-list minigame-list"></div>',[]);
+      '<div class="classic-list minigame-list"></div>',okay(back),back);
+    const returnToPicker=()=>minigamePicker(previousId,back);
     const practice=$('popBody').querySelector('.practice-list');
     window.HellDemoCampaign.stages.forEach((name,stage)=>{
       const button=document.createElement('button');
       button.type='button';button.textContent=name;button.dataset.stage=stage;
-      button.onclick=()=>{
-        closePopup();activateAudio();sound('confirm');view('demo');
+      button.onclick=()=>selectMinigame(()=>{
+        activateAudio();sound('confirm');view('demo');
         window.HellDemoCampaign.start(stage,true);
-      };
+      },returnToPicker);
       practice.append(button);
     });
-    $('popBody').querySelector('.legacy-start').onclick=()=>start('legacy');
+    $('popBody').querySelector('.legacy-start').onclick=()=>selectMinigame(()=>start('legacy'),returnToPicker);
     const list=$('popBody').querySelector('.classic-list');
     let initialButton;
     window.HellMinis.games.forEach(game=>{
       const button=document.createElement('button'),name=document.createElement('strong'),time=document.createElement('small');
       button.type='button';name.textContent=game.name;time.textContent=game.duration+'초';
       button.append(name,time);
-      button.onclick=()=>{
-        closePopup();activateAudio();sound('confirm');view('minigame');
+      button.onclick=()=>selectMinigame(()=>{
+        activateAudio();sound('confirm');view('minigame');
         window.HellRun.startMinigame(game.id);
-      };
+      },returnToPicker);
       list.append(button);
       if(game.id===previousId)initialButton=button;
     });
     (initialButton||practice.firstElementChild)?.focus();
   }
-  function help() {
+  function help(back=closePopup) {
     sound('menu');pop('help','둘이서 조작하기',
       '<div class="help-player"><b>1P　검</b><span>W A S D로 이동 · 스페이스로 행동</span></div>'+
       '<div class="help-player wand"><b>2P　지팡이</b><span>방향키로 이동 · Enter로 행동</span></div>'+
       '<p>마녀 원정에서 이기면 현재 물건이 강화되고, 지면 한 사람이 방 안의 물건으로 변신합니다. 새 물건의 능력에 따라 다음 관문과 마녀의 주문이 바뀝니다.</p>'+
-      '<p><kbd>1</kbd> 돋보기는 3초간 멈춰 공략을 보여 줍니다. <kbd>2</kbd> 모래시계는 4초간 시간을 늦춥니다. 왕좌에서 모래시계가 떨어지면 금화 7개로 한 번 더 쓸 수 있습니다.</p>',okay());
+      '<p><kbd>1</kbd> 돋보기는 3초간 멈춰 공략을 보여 줍니다. <kbd>2</kbd> 모래시계는 4초간 시간을 늦춥니다. 왕좌에서 모래시계가 떨어지면 금화 7개로 한 번 더 쓸 수 있습니다.</p>',okay(back),back);
   }
   function bag() {
     const s=mode==='run'?window.HellRun.inspect():window.HellRun.preview();
@@ -180,7 +237,7 @@
     if(mode==='title')return;
     if(mode==='demo'&&window.HellDemoCampaign.inspect()?.practice){
       pop('pause','일시정지','',[
-        {name:'관문 선택',fn:()=>showMinigames()},
+        {name:'관문 선택',fn:()=>minigamePicker(undefined,pauseMenu)},
         {name:'계속하기',fn:closePopup},
       ]);
       return;
@@ -197,7 +254,7 @@
     if(mode==='minigame'){
       pop('pause','일시정지','',[
         {name:'타이틀로',secondary:true,fn:()=>window.HellRun.menu()},
-        {name:'관문 선택',secondary:true,fn:()=>{closePopup();showMinigames(window.HellRun.inspect().route[0]);}},
+        {name:'관문 선택',secondary:true,fn:()=>minigamePicker(window.HellRun.inspect().route[0],pauseMenu)},
         {name:'계속하기',fn:closePopup}]);
       return;
     }
@@ -205,73 +262,64 @@
       {name:'타이틀로',secondary:true,fn:()=>pop('abandon','원정을 끝낼까요?','<p>현재 챕터의 진행이 종료됩니다.</p>',[{name:'계속하기',fn:closePopup},{name:'타이틀로',secondary:true,fn:()=>{closePopup();window.HellRun.menu()}}])},
       {name:'계속하기',fn:closePopup}]);
   }
-  function credits() {
-    pop('credits','음악과 글꼴',$('creditTemplate').innerHTML+$('designNotes').innerHTML,okay());
+  function credits(back=closePopup) {
+    pop('credits','음악과 글꼴',$('creditTemplate').innerHTML+$('designNotes').innerHTML,okay(back),back);
   }
   function player(n) {
     const [left,right,up,down,...actions]=n===1?swordKeys:wandKeys;
     let x=Number(keys.has(right))-Number(keys.has(left)),y=Number(keys.has(down))-Number(keys.has(up));
     if(x&&y){x*=Math.SQRT1_2;y*=Math.SQRT1_2}
-    return {x,y,lens:n===1&&(edges.has('Digit1')||edges.has('Numpad1')),frost:n===1&&(edges.has('Digit2')||edges.has('Numpad2')),
+    return {x,y,movementHeld:[left,right,up,down].some(code=>keys.has(code)),lens:n===1&&(edges.has('Digit1')||edges.has('Numpad1')),frost:n===1&&(edges.has('Digit2')||edges.has('Numpad2')),
       left:edges.has(left),right:edges.has(right),up:edges.has(up),down:edges.has(down),
       action:actions.some(code=>edges.has(code)),held:actions.some(code=>keys.has(code))};
   }
   function press(code) {
     if(keys.has(code))return;keys.add(code);
-    if(modal) {
-      if(isActionKey(code)){closePopup();return}
-      return;
-    }
     if(mode==='intro'){if(isActionKey(code)){sound('flip');window.HellIntro.advance()}return}
     if(mode==='title'){
-      if(['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(code)){
-        const offset=code==='KeyA'||code==='ArrowLeft'?-1:1;
-        menuFocus=true;selectMenu((selected+offset+menuItems.length)%menuItems.length);
-        $(menuItems[selected]).focus({preventScroll:true});sound('flip');
-      }
-      if(isActionKey(code))$(menuItems[selected]).click();
+      if(['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(code))$('startBtn').focus({preventScroll:true});
+      if(isActionKey(code))$('startBtn').click();
       return;
     }
     edges.add(code);
+    updateKeycap(code);
   }
   window.addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey||e.target.closest?.('select'))return;
-    if(e.code==='Escape'){e.preventDefault();if(!e.repeat){if(modal)closePopup();else pauseMenu()}return}
+    if(e.code==='Escape'){e.preventDefault();if(!e.repeat){if(modal)onPopupBack();else pauseMenu()}return}
+    if(modal)return;
     if(isActionKey(e.code)){
       const control=e.target.closest?.('button,a,summary,input,label');
-      if(control&&(!playing()||modal||control.matches('.gate-intro button,.hr-rehearse,.minigame-result-actions button,.demo-card button,.demo-cutscene button')))return;
+      if(control&&(!playing()||control.matches('#bagBtn,.header-tools button,.gate-intro button,.hr-rehearse,.minigame-result-actions button,.hr-example-tools button,.demo-card button,.demo-cutscene button,.spell-skip')))return;
     }
     if(controls.has(e.code)){e.preventDefault();if(!e.repeat){activateAudio();press(e.code)}}
   });
-  window.addEventListener('keyup',e=>keys.delete(e.code));
+  window.addEventListener('keyup',e=>{keys.delete(e.code);updateKeycap(e.code)});
   window.addEventListener('pointerdown',e=>{
     if(e.button!==0)return;activateAudio();
-    if(modal){if(e.target===$('popup'))closePopup();return}
+    if(modal){if(e.target===$('popup'))onPopupBack();return}
     if(playing()||e.target.closest('button,a,summary,details,[data-intro-control]'))return;
     if(mode==='intro'){e.preventDefault();sound('flip');window.HellIntro.advance();}
-    else if(e.target.closest('#titleView')){e.preventDefault();$(menuItems[selected]).click();}
   });
   window.addEventListener('blur',()=>{clearInput();if(playing()&&!modal)pauseMenu()});
   document.addEventListener('visibilitychange',()=>{clearInput();if(document.hidden&&playing()&&!modal)pauseMenu();window.HellMusic?.pause(document.hidden||!!modal)});
   $('surface').addEventListener('contextmenu',e=>e.preventDefault());
-  menuItems.forEach((id,i)=>$(id).addEventListener('focus',()=>selectMenu(i)));
-  $('minigameBtn').onclick=()=>showMinigames();
-  $('startBtn').onclick=()=>start('b');$('helpBtn').onclick=help;$('bagBtn').onclick=bag;$('popClose').onclick=closePopup;$('pauseBtn').onclick=pauseMenu;
-  $('creditsBtn').onclick=credits;$('soundBtn').onclick=toggleSound;$('optionsBtn').onclick=options;optionButton();
+  $('startBtn').onclick=()=>start('b');$('bagBtn').onclick=bag;$('popClose').onclick=()=>onPopupBack();
+  $('soundBtn').onclick=toggleSound;$('optionsBtn').onclick=()=>{$('optionsBtn').focus({preventScroll:true});options();};optionButton();
   $('fullBtn').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{pop('screen','전체 화면','<p>이 브라우저에서는 F11 키로 전체 화면을 전환할 수 있습니다.</p>',okay())}};
   document.addEventListener('fullscreenchange',()=>{const t=document.fullscreenElement?'전체 화면 해제':'전체 화면';$('fullBtn').title=t;$('fullBtn').setAttribute('aria-label',t)});
   const wind=document.querySelector('.embers');
   for(let i=0;i<17;i++){const el=document.createElement('i');el.style.cssText='--x:'+((i*61+7)%100)+'%;--dur:'+(7+i%6)+'s;--delay:-'+(i*1.21)+'s';wind.append(el)}
   let last=performance.now(),titleTime=0,lastTitleFrame=-100;
   function frame(now) {
-    const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
+    const elapsed=Math.max(0,(now-last)/1000),dt=Math.min(.05,elapsed);last=now;
     if(mode==='title'&&!modal&&!document.hidden && now-lastTitleFrame>=40){
       lastTitleFrame=now;titleTime+=.04;const canvas=$('titleModels');
       if(Hell3D.fit(canvas,1150))Hell3D.poster(canvas,'title',titleTime);
     }
     if(playing()&&!modal&&!document.hidden){
       const input={p1:player(1),p2:player(2)};
-      if(mode==='demo')window.HellDemoCampaign.update(dt,input);
+      if(mode==='demo')window.HellDemoCampaign.advanceFrame(Math.min(.25,elapsed),input);
       else window.HellRun.update(dt,input);
     }
     edges.clear();requestAnimationFrame(frame);

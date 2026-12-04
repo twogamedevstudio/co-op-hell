@@ -124,8 +124,8 @@
   }
   const facePatches=[facePatch(bladeRings,bladeSection,4,.35,.305,1.28),facePatch(gemRings,gemSection,3,.39,.32,1.655)];
   const expressionTiles={idle:0,action:1,win:2,lose:3};
-  function facialSurface(d,wand,mood){
-    d.decal(facePatches[wand?1:0],(wand?4:0)+(expressionTiles[mood]??0));
+  function facialSurface(d,wand,mood,player=wand?1:0){
+    d.decal(facePatches[wand?1:0],(player===1?4:0)+(expressionTiles[mood]??0));
   }
   function steelBlade(d){
     const cross=bladeSection,levels=bladeRings;
@@ -142,12 +142,22 @@
       poly(d,inset.map(([x,y])=>[x*s,y,.055]),P.light,triangles(inset));
     }
   }
-  function sword(d,opt) {
+  function weaponTransform(kind,opt){
     const t=opt.time||0,a=clamp(opt.action||0,0,1),m=opt.face||'idle',win=m==='win',lose=m==='lose';
+    if(kind==='wand'){
+      const channel=opt.held||opt.pose==='channel';
+      const lean=lose?-.08*Math.sin(t*23):win?.12+.05*Math.sin(t*5):channel?.08*a*Math.sin(t*14):.39*a;
+      const bob=win?.05+.08*Math.abs(Math.sin(t*4.4+.65)):lose?.03+.055*Math.abs(Math.sin(t*9)):.01*Math.sin(t*3.2+.9);
+      return {y:bob,rz:lean,ry:win?-.085*Math.sin(t*4):a*.12,rx:channel?.03*Math.sin(t*13):-a*.075};
+    }
     const guard=opt.pose==='guard',hammer=opt.pose==='hammer',charge=opt.pose==='charge';
     const lean=lose?.10*Math.sin(t*21):win?-.10+.025*Math.sin(t*6):guard?-.17*a:hammer?.35*a:charge?-.20*a:-.51*a;
     const bob=win?.025+.060*Math.abs(Math.sin(t*4.4)):lose?.035+.040*Math.abs(Math.sin(t*10)):.010*Math.sin(t*3.2);
-    d.group({y:bob,rz:lean,rx:lose?-.06:hammer?-.11*a:.035*a,ry:win?.09*Math.sin(t*4):-.13*a},()=>{
+    return {y:bob,rz:lean,rx:lose?-.06:hammer?-.11*a:.035*a,ry:win?.09*Math.sin(t*4):-.13*a};
+  }
+  function sword(d,opt) {
+    const t=opt.time||0,a=clamp(opt.action||0,0,1),m=opt.face||'idle';
+    d.group(weaponTransform('sword',opt),()=>{
       steelBlade(d);
       tubeY(d,0,.077,.66,0,.052,.060,P.leather,10);
       helix(d,.103,.641,.056,4.9,.010,'#2f2630');helix(d,.11,.646,.057,4.9,.0035,'#997256');
@@ -174,14 +184,12 @@
       d.group({x:-.108,y:.802,z:.016,rz:-.45},()=>d.ball(0,0,0,.041,.037,.045,'#aa293c',1));
       bezel(d,0,.745,.035,.096,'#cc2841','#ff6959','#89223e');
       window.HellModelFinish?.weapon(d,'sword',opt);
-      facialSurface(d,false,m);
+      facialSurface(d,false,m,opt.player);
     });
   }
   function wand(d,opt){
-    const t=opt.time||0,a=clamp(opt.action||0,0,1),m=opt.face||'idle',win=m==='win',lose=m==='lose',channel=opt.held||opt.pose==='channel';
-    const lean=lose?-.08*Math.sin(t*23):win?.12+.05*Math.sin(t*5):channel?.08*a*Math.sin(t*14):.39*a;
-    const bob=win?.05+.08*Math.abs(Math.sin(t*4.4+.65)):lose?.03+.055*Math.abs(Math.sin(t*9)):.01*Math.sin(t*3.2+.9);
-    d.group({y:bob,rz:lean,ry:win?-.085*Math.sin(t*4):a*.12,rx:channel?.03*Math.sin(t*13):-a*.075},()=>{
+    const t=opt.time||0,a=clamp(opt.action||0,0,1),m=opt.face||'idle',channel=opt.held||opt.pose==='channel';
+    d.group(weaponTransform('wand',opt),()=>{
       tubeY(d,0,.096,1.36,0,.039,.058,'#574036',11);
       tubeY(d,0,.11,.144,0,.051,.047,P.gilt);ringBody(d,[[.002,.004,.004],[.082,.053,.047],[.133,.032,.032]],['#42d6c1','#83efcf','#1ca997','#1c6e74'],7);
       tubeY(d,0,.105,.129,0,.060,.050,P.gold);
@@ -223,7 +231,7 @@
         [.012,.021,.035,.032,.024,.001],'#217d85','#65c8ae','#185660');
       d.ball(.054,1.265,0,.040,.040,.045,'#2c9f92',1);
       window.HellModelFinish?.weapon(d,'wand',opt);
-      facialSurface(d,true,m);
+      facialSurface(d,true,m,opt.player);
       if(a>.15&&channel){
         const pts=Array.from({length:11},(_,i)=>{const ang=t*5.5+i*.40;return [Math.cos(ang)*.255,1.59+Math.sin(ang)*.12,Math.sin(ang)*.23];});
         d.line(pts,.006,glow('#a0f7da',1),4);
@@ -551,6 +559,8 @@
   }
   const draws={sword,wand,chest,gear,key,crystal,shield,torch,bell,pumpkin,cauldron,padlock,boulder,bomb,ghost,skullball:skull,skull,
     target,mirror,coin,satchel,doors,door:doors,merchant,oracle,gambler,boss,throne:boss,die,dice:die,hourglass:gear};
+  const weaponAnchors={sword:[0,1.28,.070+(.061-.070)*(1.28-.93)/(1.72-.93)],
+    wand:[0,1.655,.97*(.122+(.123-.122)*(1.655-1.624)/(1.713-1.624))]};
   window.HellModels=Object.freeze({
     draw(d,kind,opt={}){
       const fn=draws[kind];
@@ -558,6 +568,11 @@
       if(window.HellModelFinish?.character && (kind==='merchant'||kind==='oracle'||kind==='gambler'||kind==='boss'||kind==='throne'))
         window.HellModelFinish.character(d,kind==='throne'?'boss':kind,opt);
       else fn(d,opt);
+    },
+    facePoint(d,kind,opt={}){
+      let point;
+      d.group(weaponTransform(kind,opt),()=>{point=d.point(weaponAnchors[kind]);});
+      return point;
     },kinds:Object.freeze(Object.keys(draws))
   });
 })();

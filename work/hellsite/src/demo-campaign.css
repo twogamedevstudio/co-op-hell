@@ -25,15 +25,21 @@
 .demo-roles div{display:grid;grid-template-columns:minmax(80px,.37fr) 1fr;gap:5px;padding:5px 8px;background:#433157;border-radius:7px;font-size:clamp(11px,1.5cqw,15px);word-break:keep-all}
 .demo-roles b{color:#ffc49f}
 .demo-roles div+div b{color:#aef0db}
+.demo-roles [data-player="1"] b{color:#ffd197}
+.demo-roles [data-player="2"] b{color:#9ae9d7}
+.demo-relay{gap:0}
+.demo-relay [data-player]{position:relative;border-left:3px solid #ffd197}
+.demo-relay [data-player="2"]{border-color:#9ae9d7}
+.demo-relay [data-player]+[data-player]{margin-top:12px}
+.demo-relay [data-player]+[data-player]::before{
+  content:"";position:absolute;left:18px;top:-10px;width:5px;height:5px;
+  border:solid #dbbfdf;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)
+}
 .demo-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin-top:8px}
 .demo-actions .pop-action{background:#bfa2ef;color:#241632;border:1px solid #efdaf6;border-radius:9px;padding:5px 14px;box-shadow:none}
 .demo-actions .pop-action.secondary{background:#49356b;color:#f1e1ff;border-color:#a989c1}
 .demo-progress{background:#35244a}
 .demo-progress i{display:block;height:100%;transform:scaleX(0);transform-origin:left;background:linear-gradient(90deg,#a88ff4,#efb4fb,#ffe4ae)}
-body[data-view="demo"] .controller-deck{border-image:none;border:1px solid #543969;background:#2d2440}
-body[data-view="demo"] .p-one{background:linear-gradient(90deg,#503049,#2d2440)}
-body[data-view="demo"] .p-two{background:linear-gradient(270deg,#304d63,#2d2440)}
-body[data-view="demo"] .player-name span{white-space:nowrap}
 @media(max-width:530px){
   .demo-room-header{gap:3px}
   .demo-track span{padding-inline:4px}
@@ -85,4 +91,25 @@ body[data-view="title"] .surface::after,body[data-view="demo"] .surface::after{d
   .header-tools .iconbtn{width:29px;height:29px}
   .demo-room-header,.ci-header,body[data-view="run"] .run-status{min-height:43px}
   .ci-heading i,.ci-heading .ci-place{display:none}
+}
+
+.spell-skip{border:1px solid #ac88ba;border-radius:6px;background:#32263e;color:#f6dfed;padding:4px 9px;font:600 12px system-ui,sans-serif}
+.demo-time[hidden],.spell-skip[hidden]{display:none}
+.spell-status{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* Keep the full camera viewport available under the campaign HUD. */
+.demo-room{position:relative;display:block}
+.demo-stage{position:absolute;inset:0}
+.demo-room-header{
+  position:absolute;z-index:3;top:0;left:0;right:var(--tool-space);min-height:0;
+  align-items:start;gap:4px;padding:7px 5px 0 9px;background:transparent;pointer-events:none
+}
+.demo-room-header button{pointer-events:auto}
+.demo-room-tools{justify-content:flex-end;margin-left:auto}
+.demo-track,.demo-time{padding:3px 7px;background:#1b1425dd;border-radius:7px}
+.demo-time b{font:700 clamp(14px,1.4cqw,20px)/1.15 system-ui,sans-serif}
+.demo-progress{position:absolute;left:0;bottom:0;width:0;height:0;overflow:hidden}
+@media(max-width:720px){
+  .demo-track span:not([aria-current]){display:none}
+  .demo-time>span{display:none}
 }

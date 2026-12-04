@@ -467,12 +467,22 @@
     if(silent)s.silent=true;
     const roomHelpers={...helpers,rand:(lo,hi)=>between(s,lo,hi),note:n=>note(s,n)};
     scene.init(s,roomHelpers);
-    let outcome;
+    let outcome,owner=-1,relay;
+    const cues=()=>scene.cues?scene.cues(s):window.HellCue(id,s,geometry);
     function react(result){
       if(result!=='win'&&result!=='lose'||s.result===result)return;
       outcome=result;s.result=result;s.resultAge=0;
     }
-    function draw(ctx,options){window.HellMiniStage.draw(ctx,id,s,geometry,options);}
+    function draw(ctx,options){
+      const team=options?.showHud===false||s.result?[]:cues().map(window.HellCue.read);
+      const next=team[0]?.active===team[1]?.active?-1:team.findIndex(player=>player.active);
+      if(next>=0){
+        if(owner>=0&&next!==owner)relay={from:owner,to:next,since:s.clock};
+        owner=next;
+      }
+      const handoff=relay&&!s.result&&s.clock-relay.since<.66?{...relay,progress:(s.clock-relay.since)/.66}:null;
+      window.HellMiniStage.draw(ctx,id,s,geometry,{...options,team,handoff});
+    }
     return {
       tick(dt,input={}){
         if(outcome)return outcome;
@@ -489,14 +499,19 @@
         const result=scene.tick(s,i,dt,roomHelpers);if(result)react(result);return outcome;
       },
       progress(){return outcome==='win'?1:clamp(scene.progress(s),0,1);},
+      milestone(){
+        const goal=window.HellGoals[id];
+        if(!goal)return 0;
+        return outcome==='win'?goal[1].length:goal[2]?.(s)??s.n??0;
+      },
       settled(){return !!scene.settled?.(s);},
       draw,react,
       hint:()=>typeof scene.hint==='function'?scene.hint(s):scene.hint??window.HellHint(id,s,geometry),
-      cues:()=>scene.cues?scene.cues(s):window.HellCue(id,s,geometry),
+      cues,
       checkpoint(){return structuredClone(s);},
       restore(snapshot){
         for(const key of Object.keys(s))if(!(key in snapshot))delete s[key];
-        Object.assign(s,structuredClone(snapshot));outcome=undefined;s.result=null;s.resultAge=0;
+        Object.assign(s,structuredClone(snapshot));outcome=undefined;s.result=null;s.resultAge=0;owner=-1;relay=null;
       },
       celebrate(dt,ctx){
         const elapsed=clamp(Number(dt)||0,0,.1);

@@ -179,9 +179,12 @@
   }
   function stationHUD(ctx,x,w,g,s){
     const col=w?cyan:orange,rank=Math.min((s.n||0)+1,2);
+    const signal=w&&g.aimReceiver&&g.targets[g.aligned].rune!==g.requested;
     const status=w
-      ?!g.aimMirror?(g.source[1]<g.m[1]?'↑ 포신 올리기':'↓ 포신 내리기'):g.ready?'지금 발사!':g.aimReceiver&&g.targets[g.aligned].rune!==g.requested?'ENTER · 문양 알려주기':!g.locked?'1P 고정 대기':'1P 조준 대기'
+      ?!g.aimMirror?(g.source[1]<g.m[1]?'포신 올리기':'포신 내리기'):g.ready?'지금 발사!':signal?'문양 알려주기':!g.locked?'1P 고정 대기':'1P 조준 대기'
       :!g.aimReceiver?'2P가 읽은 문양을 조준':glyph[g.targets[g.aligned].rune]+'  '+(g.locked?'반사각 고정':'SPACE로 고정');
+    const key=w ? !g.aimMirror ? (g.source[1]<g.m[1]?'↑':'↓') : g.ready||signal ? 'ENTER' : '' :
+      !g.aimReceiver ? 'W / S' : g.locked ? 'SPACE 유지' : 'SPACE';
     const top=H-72;
     ctx.fillStyle='#171b25f5';ctx.fillRect(x,top,W,72);ctx.fillStyle=col;ctx.fillRect(x,top,4,72);
     ctx.strokeStyle='#675952';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,top+.5);ctx.lineTo(x+W,top+.5);ctx.stroke();
@@ -198,9 +201,14 @@
     }
     ctx.font='bold 16px Galmuri11,"Malgun Gothic",sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle=col;
     ctx.fillText(w?'2P  지팡이 · 발사석':'1P  검 · 거울 조준석',x+14,top+21);
-    ctx.textAlign='right';ctx.fillStyle=g.ready?ivory:'#efc889';ctx.fillText(status,x+W-15,top+21);
-    ctx.textAlign='left';ctx.font='14px Galmuri11,"Malgun Gothic",sans-serif';ctx.fillStyle='#d3c8b8';
-    ctx.fillText(w?'↑·↓ 높이   /   ENTER 교신·발사':'W 위 · S 아래   /   SPACE 고정',x+14,top+49);
+    ctx.textAlign='right';ctx.fillStyle=g.ready?ivory:'#efc889';ctx.fillText(window.HellCue.read(status).label,x+W-15,top+21);
+    ctx.font='bold 14px Galmuri11,"Malgun Gothic",sans-serif';
+    if(key){
+      const width=ctx.measureText(key).width+15;
+      ctx.fillStyle='#30263c';ctx.beginPath();ctx.roundRect(x+14,top+36,width,25,5);ctx.fill();
+      ctx.strokeStyle=col;ctx.lineWidth=1;ctx.stroke();
+      ctx.textAlign='center';ctx.fillStyle=col;ctx.fillText(key,x+14+width/2,top+49);
+    }
     ctx.fillStyle='#acaca1';ctx.textAlign='right';ctx.fillText('봉인 '+rank+' / 2',x+W-15,top+49);
     if(w||s.ping>0){
       const word=(w?'주문':'2P 신호')+'   '+glyph[g.requested]+' '+runeNames[g.requested];
@@ -216,7 +224,11 @@
   }
   function draw(ctx,s,geo,showHud=true){
     const g=geometry(s,geo),views=cameras(g,s);
-    const {canvas,scene}=window.Hell3D.stage(W,H),points=[],aim=[];
+    const bounds=window.Hell3D.playfieldBounds(ctx);
+    const view={width:(bounds.right-bounds.left)/2,height:bounds.bottom-bounds.top};
+    const leftOf=i=>bounds.left+i*view.width;
+    const origin=i=>leftOf(i)+(view.width-W)/2;
+    const {canvas,scene}=window.Hell3D.stage(W,H,view),points=[],aim=[];
     ctx.save();
     for(let station=0;station<2;station++){
       scene.begin('hall',views[station],s.clock);
@@ -226,15 +238,16 @@
       scene.end();
       // The GPU canvas is shared by both eyes. Copy each finished render
       // immediately, before beginning the next perspective.
-      ctx.drawImage(canvas,station*W,0,W,H);
+      ctx.drawImage(canvas,leftOf(station),bounds.top,view.width,view.height);
     }
     if(showHud){
       for(let i=0;i<2;i++){
-        sights(ctx,i*W,points[i],aim[i],i?cyan:gold,i?g.aimMirror:g.aimReceiver);
-        stationHUD(ctx,i*W,i,g,s);
+        sights(ctx,origin(i),points[i],aim[i],i?cyan:gold,i?g.aimMirror:g.aimReceiver);
+        stationHUD(ctx,origin(i),i,g,s);
       }
     }
-    ctx.fillStyle='#211d25';ctx.fillRect(W-3,0,6,H);ctx.fillStyle='#a68e72';ctx.fillRect(W-1,0,1,H);
+    ctx.fillStyle='#211d25';ctx.fillRect(W-3,bounds.top,6,view.height);
+    ctx.fillStyle='#a68e72';ctx.fillRect(W-1,bounds.top,1,view.height);
     ctx.restore();
   }
   window.HellOpticsFPS=Object.freeze({draw});

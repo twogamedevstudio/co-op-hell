@@ -1,0 +1,380 @@
+/* Portrait and landscape layouts keep the logo and the two real models in separate space. */
+#titleView {
+  background: #21162f;
+}
+
+#titleView .cover-art {
+  object-position: center 53%;
+}
+
+#titleView .cover-shade {
+  background:
+    linear-gradient(180deg, #170e2c68, transparent 19% 54%, #150d2aa8 89%, #110d20 100%),
+    radial-gradient(ellipse at 50% 46%, #150e2980 0%, #15102b28 38%, transparent 65%);
+}
+
+#titleView #titleModels {
+  transform: none;
+  filter: drop-shadow(0 5px 6px #0d091840);
+}
+
+#titleView .title-sign {
+  top: 10%;
+  width: min(43%, 59cqh);
+  height: 63%;
+  filter: drop-shadow(0 5px 4px #170e2ddb) drop-shadow(0 12px 26px #1f0c3388);
+}
+
+#titleView .title-actions {
+  bottom: clamp(9px, 3.3cqh, 26px);
+}
+
+#titleView #startBtn {
+  min-width: clamp(170px, 24cqw, 286px);
+  min-height: 44px;
+  height: clamp(44px, 7.4cqh, 62px);
+  padding-inline: 1.4em;
+  font-size: clamp(18px, 2.2cqw, 26px);
+}
+
+#titleView #startBtn:focus-visible {
+  outline: 2px solid #fff4cd;
+  outline-offset: 4px;
+}
+
+#titleView .weapon-tag {
+  bottom: 12.4%;
+  text-align: center;
+}
+
+#titleView .tag-sword {
+  left: 18%;
+  transform: translateX(-50%);
+}
+
+#titleView .tag-wand {
+  right: 18%;
+  transform: translateX(50%);
+}
+
+#titleView .weapon-tag strong {
+  margin: 0;
+  padding: .24em .65em;
+  color: #ffe8c1;
+  background: #221b33e8;
+  backdrop-filter: blur(5px);
+}
+
+#titleView .tag-wand strong {
+  color: #c4f4de;
+}
+
+#titleView .embers i {
+  background: #ddabfc;
+}
+#titleView .embers i:nth-child(3n) {
+  background: #ffe0a7;
+}
+
+@container (max-aspect-ratio: 4 / 3) {
+  #titleView .cover-art {
+    object-position: center 52%;
+  }
+
+  #titleView .cover-shade {
+    background:
+      linear-gradient(180deg, #170e2c7a 0%, #1c113c85 28%, transparent 52%, #150d2aa8 88%, #110d20 100%),
+      radial-gradient(ellipse at 50% 25%, #150e296e 0%, transparent 65%);
+  }
+
+  #titleView .title-sign {
+    top: 4%;
+    width: min(70%, 40cqh);
+    height: 32%;
+  }
+
+  #titleView .tag-sword {
+    left: 28%;
+  }
+
+  #titleView .tag-wand {
+    right: 28%;
+  }
+}
+
+@container (max-aspect-ratio: 4 / 3) and (max-height: 475px) {
+  #titleView .title-actions {
+    bottom: 6px;
+  }
+
+  #titleView .weapon-tag {
+    bottom: 57px;
+  }
+}
+
+/* In a short landscape window, tags align with the objects and stay clear of the controls. */
+@container (min-aspect-ratio: 4 / 3) and (max-height: 440px) {
+  #titleView .weapon-tag {
+    bottom: 10%;
+  }
+
+  #titleView .tag-sword {
+    left: 16.5%;
+  }
+
+  #titleView .tag-wand {
+    right: 16.5%;
+  }
+
+  #titleView #startBtn {
+    height: 44px;
+  }
+}
+
+/* Independent player portraits sit on the field so the arena can fill the screen. */
+.player-hud {
+  --portrait-size: clamp(92px, min(13vw, 21dvh), 176px);
+  --key-size: clamp(19px, min(2.15vw, 3.9dvh), 29px);
+  --portrait-gap: clamp(6px, 1vw, 14px);
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+}
+
+body:is([data-view="minigame"], [data-view="run"]).in-room .player-hud,
+body[data-view="demo"] .surface:has(.demo-room) .player-hud {
+  display: block;
+}
+
+.player-ctl {
+  --player-trim: #ebbb92;
+  --player-bright: #ffe2b7;
+  --player-glow: #765045;
+  --player-shade: #36243b;
+  position: absolute;
+  left: max(var(--portrait-gap), env(safe-area-inset-left));
+  bottom: max(var(--portrait-gap), env(safe-area-inset-bottom));
+  display: flex;
+  gap: var(--portrait-gap);
+  align-items: flex-end;
+}
+
+.player-ctl.p-two {
+  --player-trim: #8bd4c4;
+  --player-bright: #c3f9df;
+  --player-glow: #416b67;
+  --player-shade: #233846;
+  left: auto;
+  right: max(var(--portrait-gap), env(safe-area-inset-right));
+  flex-direction: row-reverse;
+}
+
+.player-profile {
+  position: relative;
+  width: var(--portrait-size);
+  aspect-ratio: 1;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--player-trim);
+  border-radius: clamp(10px, 1.1vw, 16px);
+  background: radial-gradient(ellipse at 53% 38%, var(--player-glow), var(--player-shade) 76%);
+  box-shadow: inset 0 0 0 3px #f8e6df18, 0 5px 18px #120c20a0;
+}
+
+.player-portrait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 4px #160c2888);
+  transform: scale(1.06);
+}
+
+.player-name span {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  padding: 2px 5px;
+  border: 1px solid color-mix(in srgb, var(--player-trim) 65%, transparent);
+  border-radius: 5px;
+  color: var(--player-bright);
+  background: #21182ce8;
+  white-space: nowrap;
+  font: 750 clamp(10px, 1.1vw, 14px)/1.18 system-ui, sans-serif;
+}
+
+.p-two .player-name span {
+  right: 5px;
+  left: auto;
+}
+
+.player-name b {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.player-keys {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding-block: 3px;
+}
+
+.key-direction {
+  display: grid;
+  grid-template-columns: repeat(3, var(--key-size));
+  gap: 3px;
+}
+
+.key-up {
+  grid-column: 2;
+}
+
+.key-direction kbd:not(.key-up) {
+  grid-row: 2;
+}
+
+.player-keys kbd {
+  display: flex;
+  width: 100%;
+  min-height: var(--key-size);
+  justify-content: center;
+  align-items: center;
+  border: 1px solid color-mix(in srgb, var(--player-trim) 70%, #241c30);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: linear-gradient(#3f3149f5, #231b32f5);
+  box-shadow: inset 0 1px #f6e4f424, 0 2px 4px #120c20c9;
+  color: #fbefd9;
+  font: 800 clamp(12px, 1.32vw, 17px)/1 system-ui, sans-serif;
+}
+
+.player-keys .key-action {
+  gap: 4px;
+  padding: 0 3px;
+  color: var(--player-bright);
+  font-size: clamp(9px, 1.1vw, 13px);
+}
+
+.player-keys svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.player-hud .live-cue {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  display: none;
+  width: max-content;
+  max-width: min(41vw, 242px);
+  padding: 4px 7px;
+  border: 1px solid color-mix(in srgb, var(--player-trim) 64%, #272033);
+  border-radius: 6px;
+  background: #20162de8;
+  color: var(--player-bright);
+  font: 650 clamp(10px, 1.12vw, 14px)/1.35 system-ui, sans-serif;
+  word-break: keep-all;
+}
+
+.player-hud .p-two .live-cue {
+  right: 0;
+  left: auto;
+  text-align: right;
+}
+
+.in-room .player-hud .live-cue:not(:empty) {
+  display: block;
+}
+
+/* The physical keys and the keys demonstrated in the legacy lesson share the same highlight. */
+.player-ctl:has(.live-cue[data-keys~="W"]) [data-key="KeyW"],
+.player-ctl:has(.live-cue[data-keys~="A"]) [data-key="KeyA"],
+.player-ctl:has(.live-cue[data-keys~="S"]) [data-key="KeyS"],
+.player-ctl:has(.live-cue[data-keys~="D"]) [data-key="KeyD"],
+.player-ctl:has(.live-cue[data-keys~="↑"]) [data-key="ArrowUp"],
+.player-ctl:has(.live-cue[data-keys~="←"]) [data-key="ArrowLeft"],
+.player-ctl:has(.live-cue[data-keys~="↓"]) [data-key="ArrowDown"],
+.player-ctl:has(.live-cue[data-keys~="→"]) [data-key="ArrowRight"],
+.player-ctl:has(.live-cue[data-keys~="SPACE"]) [data-key="Space"],
+.player-ctl:has(.live-cue[data-keys~="ENTER"]) [data-key="Enter"],
+.p-one:has(.live-cue[data-keys~="WASD"]) .key-direction kbd,
+.p-two:has(.live-cue[data-keys~="방향키"]) .key-direction kbd {
+  border-color: var(--player-trim);
+  color: var(--player-bright);
+  background: var(--player-glow);
+  box-shadow: inset 0 1px #f6e4f448, 0 0 8px var(--player-glow);
+}
+
+.player-hud .player-ctl .player-keys kbd.key-held {
+  border-color: var(--player-bright);
+  color: #20162d;
+  background: var(--player-bright);
+  box-shadow: inset 0 1px #fff9, 0 0 9px var(--player-trim);
+}
+
+body[data-view="demo"] .surface:has(.spell-skip:not([hidden])) .player-keys {
+  visibility: hidden;
+}
+
+body[data-view="demo"] .surface:has(.demo-card:not([hidden])) .key-direction {
+  display: none;
+}
+
+.console { position: relative; }
+.header-tools[inert] { z-index: 0; }
+
+body[data-view="run"] .console .run-status {
+  position: absolute;
+  top: calc(8px + env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  z-index: 7;
+  min-height: 0;
+  max-width: calc(100% - var(--tool-space) - 12px);
+  justify-content: flex-start;
+  gap: 4px 9px;
+  padding: 3px 6px;
+  border: 1px solid #a0b3a177;
+  border-radius: 6px;
+  background: #263334e3;
+}
+
+body[data-view="run"] .console:has(.hr-field) .run-status {
+  top: calc(54px + env(safe-area-inset-top));
+}
+
+#popup[data-dialog="options"] #popFoot { flex-wrap: wrap; }
+
+@media (max-width: 560px) {
+  .player-hud {
+    --portrait-size: clamp(70px, 23.4vw, 122px);
+    --key-size: clamp(15px, 4.7vw, 22px);
+    --portrait-gap: 5px;
+  }
+
+  .player-keys { gap: 3px; }
+  .player-keys .key-action { gap: 2px; }
+  .player-keys svg { width: 12px; height: 12px; }
+  .key-direction { gap: 2px; }
+}
+
+@media (max-height: 500px) {
+  .player-hud {
+    --portrait-size: clamp(62px, 17.8dvh, 92px);
+  }
+
+  body[data-view="demo"] .surface:has(.demo-card:not([hidden])) .player-hud {
+    display: none;
+  }
+}

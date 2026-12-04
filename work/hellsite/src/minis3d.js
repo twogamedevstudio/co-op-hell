@@ -4,6 +4,7 @@
   const PI=Math.PI, TAU=2*PI;
   const orange='#ff9a55', cyan='#75f5d6', gold='#ffdb71', rose='#ff6b83', cream='#fff1d0';
   const iron='#393346', steel='#887e93', brass='#c39658', wood='#75483e';
+  const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), mix=(a,b,t)=>a+(b-a)*t;
   const at=(x,y,z)=>[x,y,z], above=(p,h)=>[p[0],p[1]+h,p[2]];
   const themes={shatter:'vault',rail:'rail',forge:'forge',mirrors:'hall',volley:'stage',bridge:'bridge',hunt:'crypt',brew:'banquet',bells:'tower',aegis:'rift'};
@@ -42,8 +43,9 @@
     c.fillStyle=color;c.fillRect(x,y,filled,7);if(filled>2){c.fillStyle=cream;c.fillRect(x+filled-2,y,2,7);}
   }
   class Frame {
-    constructor(scene,id,s,geo){
+    constructor(scene,id,s,geo,team,handoff){
       this.v=scene;this.id=id;this.s=s;this.geo=geo;this.notes=[];this.players=[];this.hud=[];this.lift=0;
+      this.team=team;this.handoff=handoff;
     }
     model(kind,p,scale,rot={}){
       this.v.model(kind,{x:p[0],y:p[1],z:p[2],scale,rx:0,ry:0,rz:0,...rot});
@@ -95,11 +97,31 @@
         .filter(player=>player.point?.visible!==false&&Number.isFinite(player.point?.x)&&Number.isFinite(player.point?.y));
       const crowded=markers.length===2&&Math.abs(markers[0].point.x-markers[1].point.x)<40&&Math.abs(markers[0].point.y-markers[1].point.y)<19;
       const mid=crowded?(markers[0].point.x+markers[1].point.x)/2:0;
+      if(this.handoff&&markers.length===2&&!crowded&&!reduceMotion){
+        const {from,to,progress}=this.handoff;
+        const a=markers.find(p=>Number(p.wand)===from)?.point,b=markers.find(p=>Number(p.wand)===to)?.point;
+        if(a&&b){
+          const angle=Math.atan2(b.y-a.y,b.x-a.x),directionX=Math.cos(angle),directionY=Math.sin(angle);
+          c.save();c.strokeStyle=to?cyan:orange;c.lineWidth=2;c.globalAlpha*=Math.sin(Math.PI*progress)*.77;
+          for(let i=0;i<3;i++){
+            const t=clamp(progress*.78+.10-i*.065,.06,.94),x=mix(a.x,b.x,t),y=mix(a.y,b.y,t)+17;
+            c.beginPath();c.moveTo(x-directionX*7-directionY*5,y-directionY*7+directionX*5);
+            c.lineTo(x,y);c.lineTo(x-directionX*7+directionY*5,y-directionY*7-directionX*5);c.stroke();
+          }
+          c.restore();
+        }
+      }
       for(const {point,wand} of markers){
-        const x=clamp(crowded?mid+(wand?16:-16):point.x,18,942),y=clamp(point.y+11,9,529);
-        c.fillStyle='#201d25';c.beginPath();c.moveTo(x-13,y-8);c.lineTo(x+13,y-8);c.lineTo(x+13,y+5);c.lineTo(x+9,y+8);c.lineTo(x-13,y+8);c.closePath();c.fill();
-        c.fillStyle=wand?cyan:orange;c.fillRect(x-13,y-8,2,16);
-        c.font='bold 12px Galmuri11,monospace';c.textAlign='center';c.textBaseline='middle';c.fillText(wand?'2P':'1P',x+1,y+.5);
+        const who=Number(wand),cue=this.team[who];
+        const command=cue?.active&&!crowded?cue.keys.map(key=>key==='방향키'?'↑↓←→':key).join(' '):'';
+        const text=(wand?'2P':'1P')+(command?'  '+command:'');
+        c.font='bold 12px Galmuri11,monospace';c.textAlign='center';c.textBaseline='middle';
+        const width=Math.max(26,c.measureText(text).width+12),leftEdge=width/2+5;
+        const x=clamp(crowded?mid+(wand?16:-16):point.x,leftEdge,960-leftEdge),y=clamp(point.y+11,9,529);
+        c.fillStyle=cue?.active?'#2e2334':'#201d25';c.beginPath();c.roundRect(x-width/2,y-9,width,18,3);c.fill();
+        c.fillStyle=wand?cyan:orange;c.fillRect(x-width/2,y-7,2,14);
+        if(cue?.active)c.fillRect(x-width/2+4,y+8,width-8,1);
+        c.fillText(text,x+1,y+.5);
       }
       for(const item of this.notes){
         const p=this.v.project(item.p[0],item.p[1]+this.lift,item.p[2]);
@@ -496,11 +518,11 @@
     }
   }
   function draw(ctx,id,s,geo,options){
-    return window.Hell3D.withPlayfield(ctx,()=>drawFrame(ctx,id,s,geo,options));
+    return window.Hell3D.withPlayfield(ctx,()=>drawFrame(ctx,id,s,geo,options),{wide:true});
   }
-  function drawFrame(ctx,id,s,geo,{showHud=true}={}){
+  function drawFrame(ctx,id,s,geo,{showHud=true,team=[],handoff=null}={}){
     if(!s.result&&id==='mirrors')return window.HellOpticsFPS.draw(ctx,s,geo,showHud);
-    const {canvas,scene}=window.Hell3D.stage(),frame=new Frame(scene,id,s,geo);
+    const {canvas,scene}=window.Hell3D.stage(),frame=new Frame(scene,id,s,geo,team,handoff);
     if(!s.result&&id==='rail')return window.HellRailSide.draw(ctx,s,geo,frame,showHud);
     if(s.result)reaction(frame);
     else{
@@ -520,7 +542,7 @@
       }else{render[id](frame);effects(frame);}
     }
     scene.end();
-    ctx.save();ctx.drawImage(canvas,0,0,960,540);if(showHud)frame.overlay(ctx);ctx.restore();
+    ctx.save();window.Hell3D.present(ctx,canvas);if(showHud)frame.overlay(ctx);ctx.restore();
   }
   function register(config,helpers){
     const id=config.id;

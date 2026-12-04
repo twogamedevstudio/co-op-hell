@@ -1,0 +1,125 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const world = {};
+const sandbox = vm.createContext({window:world});
+for (const module of ['demo-campaign','demo-form-tools','demo-b']) {
+  const source = path.join(__dirname,'hellsite','src',module+'.js');
+  vm.runInContext(fs.readFileSync(source,'utf8'),sandbox,{filename:source});
+}
+
+const {props} = world.HellDemoCampaign;
+const gameKeys = ['p1','p2'];
+const moveKeys = ['left','right','up','down'];
+const starter = [{id:'sword',role:'1P'},{id:'wand',role:'2P'}];
+const forms = props.flat();
+const available = starter.map(native=>[native,...forms.filter(form=>form.role===native.role||form.role==='공용')]);
+const dt = 1/60;
+
+function direction(input, x=0, y=0) {
+  const divisor = x&&y ? Math.SQRT2 : 1;
+  input.x = x/divisor;
+  input.y = y/divisor;
+  input.left = x<0;
+  input.right = x>0;
+  input.up = y<0;
+  input.down = y>0;
+}
+
+function moveToPad(input, actor, pad) {
+  const dx = pad[0]-actor.x, dy = pad[1]-actor.y;
+  direction(input,Math.abs(dx)>12?Math.sign(dx):0,Math.abs(dy)>12?Math.sign(dy):0);
+}
+
+function pressTool(input, tool, control, time) {
+  const gap = time-control.lastPress;
+  const request = tool.request;
+  if(tool.gesture==='native')return request==='hold'||!control.held&&gap>=.25;
+  if(tool.gesture==='double') {
+    if(request==='hold'&&tool.step==='work')return false;
+    return !control.held&&gap>=(tool.step==='again'?.14:.27);
+  }
+  if(tool.gesture==='release'){
+    if(tool.step==='work'||tool.step==='release')return false;
+    return control.held||gap>=.36;
+  }
+  if(tool.direction){
+    if(tool.direction==='down')direction(input,0,1);
+    else direction(input,tool.direction==='right'?1:-1);
+  }
+  return request==='hold'||tool.step!=='work'&&(control.held||gap>=.32);
+}
+
+function plan(view, stage, controls) {
+  const {state,prompt,tools,pads,near} = view;
+  const inputs = [{},{}];
+  if(!state.flash&&stage<2){
+    const aligning = state.phase===(stage===0?'aim':'ready')&&state.lane!==state.target;
+    if(aligning&&state.elapsed-controls[1].lastLanePress>=.14){
+      const sign = Math.sign(state.target-state.lane);
+      direction(inputs[1],stage===0?0:sign,stage===0?sign:0);
+      controls[1].lastLanePress=state.elapsed;
+    }
+  }else if(stage===2){
+    for(let i=0;i<2;i++)if(!near[i])moveToPad(inputs[i],state.actors[i],pads[i]);
+  }
+  return Object.fromEntries(inputs.map((input,i)=>{
+    const tool=tools[i], control=controls[i];
+    const navigate=!!(input.x||input.y);
+    const needsTool=tool.request==='hold'||tool.request==='tap'&&prompt?.player===i&&prompt.ready;
+    const held=!state.flash&&!navigate&&needsTool&&pressTool(input,tool,control,state.elapsed);
+    const action=held&&!control.held;
+    if(action)control.lastPress=state.elapsed;
+    control.held=held;
+    const moves=moveKeys.map(key=>!!input[key]);
+    moveKeys.forEach((key,j)=>{input[key]=moves[j]&&!control.moves[j];});
+    control.moves=moves;
+    return [gameKeys[i],{...input,movementHeld:moves.some(Boolean),action,held}];
+  }));
+}
+
+const covered = new Set(), modes = [new Set(),new Set(),new Set()];
+const seeds = [0x83a17,20261204,0x71359ed];
+const longest = [0,0,0];
+let cleared = 0;
+for(const [index,left] of available[0].entries())for(const right of available[1]){
+  if(left.id===right.id)continue;
+  for(const seed of seeds)for(let stage=0;stage<3;stage++){
+    const pair=[left,right].map((form,i)=>({...form,level:(index+i)%4}));
+    const game=world.HellDemoB.create(stage,pair,seed);
+    assert.equal(game.progress(),0);
+    const controls=pair.map(()=>({held:false,lastPress:-Infinity,lastLanePress:-Infinity,moves:[false,false,false,false]}));
+    const fires=[false,false];
+    let result, oldProgress=0;
+    let frame=0;
+    for(;frame<game.duration/dt&&!result;frame++){
+      const view=game.view();
+      modes[stage].add(view.mode);
+      assert.equal(view.tools.length,2);
+      assert.equal(view.tools[0].id,left.id);
+      assert.equal(view.tools[1].id,right.id);
+      view.tools.forEach((tool,i)=>{fires[i]||=tool.fired>0;});
+      result=game.tick(dt,plan(view,stage,controls));
+      const progress=game.progress();
+      assert(progress>=oldProgress&&progress<=1);
+      oldProgress=progress;
+    }
+    const caseName=['광산','대장간','지하 감옥'][stage]+' '+left.id+' + '+right.id+' seed '+seed;
+    assert.equal(result,'win',caseName+' did not clear using its public tool prompts');
+    assert.equal(game.progress(),1,caseName);
+    const final=game.view();
+    final.tools.forEach((tool,i)=>{
+      if(fires[i]||tool.fired>0)covered.add(stage+':'+i+':'+tool.id);
+      assert(fires[i]||tool.fired>0,caseName+' never activated '+tool.id);
+    });
+    longest[stage]=Math.max(longest[stage],frame*dt);
+    cleared++;
+  }
+}
+for(let stage=0;stage<3;stage++){
+  assert.equal(modes[stage].size,3,'room rule coverage '+stage);
+  available.forEach((pool,i)=>pool.forEach(form=>assert(covered.has(stage+':'+i+':'+form.id),'Missing form activation: '+form.id)));
+}
+console.log(JSON.stringify({cleared,formUses:covered.size,roomModes:modes.map(set=>[...set].sort()),longestSeconds:longest}));

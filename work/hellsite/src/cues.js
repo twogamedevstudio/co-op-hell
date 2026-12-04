@@ -1,8 +1,41 @@
-/* The control strip follows the same chamber state as the actors. */
+/* Committed objective steps for the shared goal and the live control strip. */
+window.HellGoals=Object.freeze({
+  shatter:['핀 2개 꽂기',['핀 고정','금고 개방']],
+  rail:['광석을 깨고 해골 받아치기',['광석 격파','해골 격파']],
+  forge:['양쪽을 펴고 담금질하기',['첫 타격','양쪽 펴기','담금질 완료'],s=>s.n+Number(s.phase==='steam')],
+  mirrors:['반사광으로 문양 2개 맞히기',['문양 해제','반사 성공']],
+  volley:['토스 → 세트 → 스매시',['토스 연결','세트 연결','스매시'],s=>['rally','return','shot'].indexOf(s.phase)+1],
+  bridge:['폭탄을 되쏴 징 2번 울리기',['첫 반격','두 번째 반격']],
+  hunt:['열쇠를 든 혼 찾아 포획하기',['열쇠 도둑 발견','포획 성공'],s=>Number(s.phase==='chase')],
+  brew:['호박 수프 2그릇 받기',['호박 받기','두 그릇 완성']],
+  bells:['같은 음으로 3번 화답하기',['첫 화답','두 번째 화답','세 번째 화답']],
+  aegis:['함께 핵을 끌어 홈 2개 밝히기',['첫 홈 점화','핵 봉인'],s=>s.stops],
+  siege:['성벽 과녁 2곳 터뜨리기',['과녁 명중','성벽 격파']],
+  portrait:['유령의 주문 포즈 2장 찍기',['첫 촬영','두 번째 촬영']],
+  glass:['금빛 크기의 유리 2개 만들기',['유리 성형','두 번째 성형']],
+  post:['같은 문장으로 편지 3통 보내기',['첫 편지 발송','두 번째 편지 발송','세 번째 편지 발송']],
+  floe:['유령을 태워 계류장에 도착하기',['유령 탑승','무사 귀환'],s=>s.phase==='safe'?2:Number(s.phase==='tow')],
+  tram:['광차를 세워 유령 2명 태우기',['첫 손님 승차','두 번째 승차']],
+  loom:['주문 무늬대로 실 3줄 짜기',['첫 무늬 완성','두 번째 무늬 완성','세 번째 무늬 완성']],
+  drill:['빛나는 균열 2곳 뚫기',['첫 광맥 채굴','두 번째 채굴']],
+  lanterns:['그림자 2개 겹쳐 고정하기',['첫 그림자 고정','두 번째 그림자 고정']],
+  resonance:['박자에 맞춰 발판 3개 건너기',['첫 발판 착지','두 번째 발판 착지','세 번째 발판 착지']],
+  parachute:['부두 고리 2곳에 닻 내리기',['첫 부두 정박','두 번째 정박']],
+  marionette:['번갈아 4걸음 건너기',['첫 걸음','두 번째 걸음','세 번째 걸음','건너기 성공']],
+  skewer:['재료 2개를 꿰어 양면 굽기',['첫 재료','꼬치 완성','한 면 굽기','양면 완성'],s=>s.n+s.faces],
+  magnet:['철구 2개를 금빛 홈에서 집기',['첫 철구 분류','두 번째 분류']],
+  sneeze:['용을 두 번 재채기시키기',['첫 재채기','두 번째 재채기']],
+  buoy:['해파리 2마리를 뜰채로 구조하기',['첫 해파리 구조','두 번째 구조']],
+  peel:['매듭을 잘라 껍질 끝까지 벗기기',['매듭 제거','껍질 완성'],s=>s.phase==='finish'?2:Number(s.knotCut)],
+  safe:['빛나는 눈금에 숨은 음 2개 맞히기',['첫 음 고정','두 번째 음 고정']],
+  suture:['깃발의 찢어진 곳 3개 잇기',['첫 땀','두 번째 꿰매기','깃발 수선']],
+  hatch:['금빛 틈 2곳에 온기 보내기',['첫 틈 가열','불사조 부화']],
+  fusion:['마녀탄을 가공해 3번 되돌리기',[]]
+});
 window.HellCue=(id,s,g)=>{
   const k=s.phase, side=n=>n<0?'왼쪽':'오른쪽', keys=['A','W','D'], arrows=['←','↑','→'];
   switch(id){
-    case 'shatter':return [s.meshed?'손 떼고 홈 유지':'SPACE 꾹 · 손잡이 돌리기',s.meshed?'ENTER · 지금 핀 꽂기':'두 홈이 겹치면 ENTER'];
+    case 'shatter':return k==='pin'?['손잡이 고정','핀 장착 중']:[s.meshed?'손 떼고 홈 유지':'SPACE 꾹 · 손잡이 돌리기',s.meshed?'ENTER · 지금 핀 꽂기':'홈이 겹칠 때까지 대기'];
     case 'rail':{
       const c=g.railContact(s),operator=c.wand?1:0,pair=[k==='sealed'?'W/S · 광석 선로로':'검 준비',s.n?'↑↓ · 착지 선로로':'지팡이 준비'];
       pair[operator]=!c.aligned?(c.wand?'↑↓':'W/S')+' · 빛난 선로로':!c.inRange?'선로 유지 · 표적 기다리기':c.wand?'지금 ENTER · 사격':'지금 SPACE · 베기';
@@ -48,6 +81,15 @@ window.HellCue=(id,s,g)=>{
     case 'resonance':return [k==='jump'||k==='exit'?'건너는 중':s.flag>=0&&s.aimed?(s.ready?'금빛 박자! SPACE':'조준 완료 · 박자 기다리기'):'A/D로 깃발에 링 맞추기',s.flag>=0?'깃발 고정됨':'빛난 건반 ←↑→ 선택 후 ENTER'];
     default:return ['SPACE · 가까이에서 행동','ENTER · 마법 사용'];
   }
+};
+window.HellCue.read=cue=>{
+  const key=/SPACE|ENTER|WASD|방향키|[←↑→↓]|\b[WASD]\b/g;
+  const keys=[...new Set(cue.match(key)||[])];
+  const waiting=/기다리|기다려|기다렸|대기|준비 완료/.test(cue);
+  const label=cue.replace(key,'§').replace(/§(?:\s*[\/·+]\s*§)*\s*(?:으로|로|을|를)?/g,'')
+    .replace(/^[\s·+\/]+|[\s·+\/]+$/g,'').replace(/\s*[·+](?:\s*[·+])*\s*/g,' · ')
+    .replace(/꾹/g,'길게 누르기');
+  return {keys,label:label||(keys.length?'지금 입력':cue),active:keys.length>0&&!waiting};
 };
 window.HellHint=(id,s,g)=>{
   const positions=['왼쪽','가운데','오른쪽'],lanes=['위','중간','아래'],tones=['도','미','솔'];

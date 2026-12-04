@@ -479,7 +479,7 @@
     }
   }
   function frame(s,ctx,options){
-    return window.Hell3D.withPlayfield(ctx,()=>drawFrame(s,ctx,options));
+    return window.Hell3D.withPlayfield(ctx,()=>drawFrame(s,ctx,options),{wide:true});
   }
   function drawFrame(s,ctx,{showHud=true}={}){
     const {scene:v,canvas}=window.Hell3D.stage(),t=s.clock,impact=s.phase==='impact'&&!s.result;
@@ -561,7 +561,7 @@
         v.ball(heart[0]+r*Math.cos(a),heart[1]+r*Math.sin(a)-u*u*.38,heart[2]+(i%3)*.16,.048,.066,.043,glow(i%2?gold:mint),0);
       }
     }
-    v.end();ctx.save();ctx.drawImage(canvas,0,0,960,540);if(showHud)hud(s,ctx);ctx.restore();
+    v.end();ctx.save();window.Hell3D.present(ctx,canvas);if(showHud)hud(s,ctx);ctx.restore();
   }
   function aimTracks(k){
     const g=k.goal;

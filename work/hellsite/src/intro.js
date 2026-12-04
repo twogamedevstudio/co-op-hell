@@ -6,7 +6,7 @@
     { id:'mage', dwell:5150, scene:'마녀의 성 정문', who:'마법사', role:'wand', art:'intro-mage', line:'나도 준비됐어. 둘이서라면 이길 수 있을 거야!', alt:'청록색 보석 지팡이를 든 금발 마법사가 환하게 웃는다.' },
     { id:'throne', dwell:4150, scene:'달빛 왕좌', who:'마녀', role:'witch', art:'intro-witch-throne', line:'어서 오렴. 너희에게 어울리는 모습을 찾아줄까?', alt:'은빛 머리와 보랏빛 모자의 마녀가 달빛 왕좌에 앉아 두 손님을 맞는다.' },
     { id:'charge', dwell:2000, scene:'왕좌의 계단', who:'검사와 마법사', role:'both', art:'intro-witch-charge', line:'지금이야!', alt:'검사와 마법사가 계단을 뛰어올라 마녀에게 돌진한다.' },
-    { id:'cast', dwell:2800, scene:'리버스 인외', who:'마녀', role:'witch', art:'intro-witch-cast', line:'리버스 인외!', alt:'마녀의 두 손에서 나온 보랏빛 마법이 검사와 마법사를 휘감는다.' },
+    { id:'cast', dwell:2800, scene:'리버스 인외', who:'마녀', role:'witch', art:'intro-witch-cast', line:'리버스 인외!', alt:'왕좌에 앉은 마녀가 양손에서 동시에 빔을 쏘아 검사와 마법사를 각각 맞힌다.' },
     { id:'witch-taunt', dwell:5150, scene:'달빛 왕좌', who:'마녀', role:'witch', art:'intro-witch-taunt', line:'내 성의 관문을 통과해 다시 찾아오렴. 그때는 또 어떤 모습일까?', alt:'은발의 마녀가 모자챙을 들어 올리며 장난스럽게 웃는다.' },
     { id:'reveal', dwell:4400, scene:'왕좌 아래', who:'검과 지팡이', role:'both', art:'intro-landing', line:'검사는 한 자루의 검이, 마법사는 한 자루의 지팡이가 되었다.', alt:'두 사람이 사라진 자리에 얼굴 표정이 새겨진 검과 수정 지팡이가 데굴데굴 떨어진다.' }
   ];
@@ -99,6 +99,104 @@
     animateModel(canvas,time=>window.Hell3D.poster(canvas,'reveal',time));
   }
 
+  function castSpell(plate) {
+    // Anchor the effects to the painted palms and chests in the 1672 × 941 plate.
+    const artWidth=1672,artHeight=941;
+    const beams=[
+      {from:[527,417],bend:[418,455],to:[285,621],color:'255,117,228'},
+      {from:[1123,415],bend:[1245,455],to:[1381,622],color:'194,143,255'}
+    ];
+    const canvas=el('canvas','ci-spell');
+    canvas.width=1280;
+    canvas.height=720;
+    canvas.setAttribute('aria-hidden','true');
+    plate.append(canvas);
+    const ctx=canvas.getContext('2d');
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const progress=(time,start,end)=>Math.min(1,Math.max(0,(time-start)/(end-start)));
+    let fired=false,hit=false;
+
+    function glow(x,y,radius,color,alpha) {
+      const light=ctx.createRadialGradient(x,y,0,x,y,radius);
+      light.addColorStop(0,`rgba(255,245,255,${alpha})`);
+      light.addColorStop(.19,`rgba(${color},${alpha*.9})`);
+      light.addColorStop(.48,`rgba(${color},${alpha*.28})`);
+      light.addColorStop(1,`rgba(${color},0)`);
+      ctx.fillStyle=light;
+      ctx.fillRect(x-radius,y-radius,radius*2,radius*2);
+    }
+
+    function drawBeam(beam,length,alpha,time) {
+      const {from,bend,to,color}=beam;
+      ctx.beginPath();
+      ctx.moveTo(...from);
+      for(let i=1;i<=24;i++) {
+        const t=length*i/24,inv=1-t;
+        const ripple=reduced?0:Math.sin(43*t-time/36)*Math.sin(Math.PI*t)*7;
+        ctx.lineTo(inv*inv*from[0]+2*inv*t*bend[0]+t*t*to[0]+ripple,
+                   inv*inv*from[1]+2*inv*t*bend[1]+t*t*to[1]-ripple*.6);
+      }
+      ctx.lineCap='round';
+      ctx.lineJoin='round';
+      for(const [width,ink,opacity] of [[58,color,.08],[34,color,.17],[18,color,.42],[10,color,.95],[3.5,'255,244,255',1]]) {
+        ctx.lineWidth=width;
+        ctx.strokeStyle=`rgba(${ink},${alpha*opacity})`;
+        ctx.stroke();
+      }
+    }
+
+    function impact(beam,age,alpha) {
+      const [x,y]=beam.to;
+      glow(x,y,102+105*age,beam.color,alpha);
+      if(reduced) return;
+      ctx.beginPath();
+      ctx.ellipse(x,y,12+69*age,9+48*age,-.24,0,Math.PI*2);
+      ctx.lineWidth=4*(1-age)+1;
+      ctx.strokeStyle=`rgba(${beam.color},${alpha*.84})`;
+      ctx.stroke();
+      for(let i=0;i<13;i++) {
+        const angle=i*Math.PI*2/13, distance=15+(60+i%4*22)*age;
+        const dx=Math.cos(angle),dy=Math.sin(angle);
+        ctx.beginPath();
+        ctx.moveTo(x+distance*dx,y+distance*dy+26*age*age);
+        ctx.lineTo(x+(distance+19*(1-age))*dx,y+(distance+19*(1-age))*dy+26*age*age);
+        ctx.lineWidth=2.5;
+        ctx.strokeStyle=`rgba(255,226,255,${alpha*.92})`;
+        ctx.stroke();
+      }
+    }
+
+    drawModel=time=>{
+      if(time>=700 && !fired) { fired=true; window.HellApp?.sound('spell'); }
+      if(time>=995 && !hit) { hit=true; window.HellApp?.sound('hit'); }
+      if(!ctx) return;
+      ctx.setTransform(canvas.width/artWidth,0,0,canvas.height/artHeight,0,0);
+      ctx.clearRect(0,0,artWidth,artHeight);
+      const charge=progress(time,215,700);
+      const darkness=.35*charge*(1-progress(time,900,1130))+.90*progress(time,1110,1670);
+      if(darkness) {
+        ctx.fillStyle=`rgba(12,4,25,${darkness})`;
+        ctx.fillRect(0,0,artWidth,artHeight);
+      }
+
+      const travel=progress(time,700,reduced?715:995);
+      const beamAlpha=1-progress(time,reduced?1550:1195,reduced?1760:1380);
+      const chargeAlpha=charge*(1-progress(time,1000,1400));
+      const age=progress(time,995,1600);
+      for(const beam of beams) {
+        if(travel && beamAlpha) drawBeam(beam,travel,beamAlpha,time);
+        if(chargeAlpha) glow(...beam.from,36+42*charge,beam.color,chargeAlpha*.96);
+        if(time>=995 && age<1) impact(beam,age,(1-age)*.94);
+      }
+      const flash=reduced?0:progress(time,975,1020)*(1-progress(time,1020,1260));
+      if(flash) {
+        ctx.fillStyle=`rgba(255,218,254,${flash*.67})`;
+        ctx.fillRect(0,0,artWidth,artHeight);
+      }
+      if(time>=1780) drawModel=null;
+    };
+  }
+
   function paint(shot) {
     drawModel=null;
     const frame = shell.querySelector('.ci-frame');
@@ -113,11 +211,7 @@
     const plate=el('div','ci-plate');
     plate.append(picture(shot.art,'ci-film'));
     frame.append(plate);
-    if (shot.id === 'cast') {
-      const flash = el('div','ci-flash');
-      flash.dataset.cue = 'spell';
-      frame.append(flash);
-    }
+    if (shot.id === 'cast') castSpell(plate);
     if (shot.id === 'charge') frame.append(el('div','ci-speed'));
     if (shot.id === 'throne') doorFrame(frame);
     drift(frame,shot);
@@ -233,10 +327,6 @@
         else advance();
       });
     }
-    shell.addEventListener('animationstart',e=>{
-      const cue=e.target.dataset.cue;
-      if(cue && !frozen) window.HellApp?.sound(cue);
-    });
     render();
     schedule();
   }

@@ -15,6 +15,33 @@
 #runView .hr-timer small {font-size:clamp(9px,1.05cqw,13px);color:#d6b4a0;}
 #runView .hr-timer b {font-size:clamp(14px,1.8cqw,24px);font-variant-numeric:tabular-nums;line-height:1.1;}
 #runView .hr-timer.low {border-color:#e67f6f;color:#ffae8e;}
+#runView .hr-objective {
+  position:absolute;left:50%;top:clamp(5px,.9cqw,13px);transform:translateX(-50%);max-width:36%;
+  display:flex;align-items:center;justify-content:center;gap:8px;padding:4px 9px;min-height:28px;
+  color:#fff1d9;background:#221927ee;border:1px solid #96757f;border-radius:7px;
+  font-size:clamp(11px,1.18cqw,16px);line-height:1.28;font-weight:750;text-align:center;
+}
+#runView .hr-goal-copy {word-break:keep-all;min-width:0;}
+#runView .hr-goal-steps {display:flex;gap:3px;align-items:center;flex:none;}
+#runView .hr-goal-steps:empty {display:none;}
+#runView .hr-goal-steps i {width:6px;height:6px;background:#473c4c;border:1px solid #b59db5;border-radius:50%;}
+#runView .hr-goal-steps i.done {background:#a9edcd;border-color:#d9ffed;box-shadow:0 0 7px #91d6b270;}
+#runView .hr-new-step {animation:hr-goal-lift .76s ease-out both;}
+#runView .hr-goal-beat {position:absolute;top:calc(100% + 5px);left:50%;transform:translateX(-50%);white-space:nowrap;color:#bdffdf;text-shadow:0 2px 4px #160d21;background:#251a2cdf;padding:2px 7px;border-radius:4px;}
+#runView .hr-goal-beat:empty {display:none;}
+@keyframes hr-goal-lift {0%,100%{border-color:#96757f;}24%{border-color:#bdfce3;box-shadow:0 0 12px #91d6b280;}}
+#runView .gate-intro .hr-ready-actions {display:flex;gap:8px;flex-wrap:wrap;margin-top:clamp(9px,2cqh,18px);}
+#runView .gate-intro .hr-ready-actions button {margin:0;border:1px solid #b999a0;border-radius:5px;padding:5px 10px;background:#271d2de8;color:#fff0d9;min-height:30px;}
+#runView .gate-intro .hr-ready-actions button:first-child {color:#261b29;background:#f2c888;border-color:#ffe2b4;}
+#runView .gate-intro .hr-ready-actions button:hover {border-color:#ffe3ab;box-shadow:0 0 0 1px #ffc88450;}
+#runView .gate-intro .hr-ready-actions kbd {padding-inline:3px;font-size:.73em;}
+#runView .hr-example-tools:not([hidden]) {position:absolute;z-index:2;top:clamp(5px,.9cqw,13px);right:var(--tool-space,104px);}
+#runView .hr-example-tools button {background:#221927ee;color:#eadbd3;font-size:clamp(10px,1.13cqw,14px);font-weight:700;border:1px solid #96757f;border-radius:5px;padding:4px 8px;min-height:28px;}
+#runView .hr-example-tools button:is(:hover,:focus-visible) {border-color:#f6d097;color:#fff6e2;}
+#runView .hr-retry-hint {max-width:38em;padding:7px 10px;background:#302436;border-left:2px solid #c9a1c0;}
+@container (max-width:680px) {
+  #runView .hr-objective {top:34px;max-width:56%;padding:3px 7px;min-height:22px;gap:5px;}
+}
 #runView .hr-meter {position:absolute;inset:auto 0 0;height:4px;background:#201d24;pointer-events:none;}
 #runView .hr-meter i {display:block;height:100%;background:linear-gradient(90deg,#fb996d,#f4cc84,#8bd8bc);transform-origin:left;}
 #runView .hr-gates,#runView .hr-door,#runView .hr-brief,#runView .hr-feedback {position:absolute;inset:0;}

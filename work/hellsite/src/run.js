@@ -21,15 +21,34 @@
   let bookmark=null,practiceStart=null,echoWait=0,swordHold=0,echoArmed=false,effectTime=0;
   let lesson,paintIn=0,signal,openingPress=[false,false];
   let cursorResize=null, freezeTime=0, frostTime=0, cueNodes=[];
+  let milestone=0, beatUntil=0;
   const getCues=()=>mini.cues?.()||[current.sword,current.wand];
-  function updateCues(cues=getCues(),keys=[]){
-    if(!cueNodes.length)cueNodes=[...document.querySelectorAll('.player-ctl')].map(row=>{
-      const label=document.createElement('span');label.className='live-cue';row.append(label);return label;
-    });
+  function updateCues(cues=getCues(),keys){
+    if(!cueNodes.length)cueNodes=[...document.querySelectorAll('.player-ctl .live-cue')];
     cueNodes.forEach((el,i)=>{
-      if(el.textContent!==cues[i])el.textContent=cues[i];
-      if(keys[i])el.dataset.keys=keys[i];else delete el.dataset.keys;
+      const cue=window.HellCue.read(cues[i]||'');
+      const shown=keys?.[i]??(cue.active?cue.keys.join(' '):'');
+      if(el.textContent!==cue.label)el.textContent=cue.label;
+      if(shown && el.dataset.keys!==shown)el.dataset.keys=shown;
+      else if(!shown && el.dataset.keys)delete el.dataset.keys;
     });
+  }
+  function announceMilestone(outcome){
+    const step=mini.milestone?.();
+    const goal=host().querySelector('.hr-objective');
+    if(!goal || step===undefined)return;
+    const beat=goal.querySelector('.hr-goal-beat');
+    if(step>milestone){
+      milestone=step;
+      const label=window.HellGoals[current.id][1][step-1];
+      goal.querySelectorAll('.hr-goal-steps i').forEach((mark,index)=>mark.classList.toggle('done',index<step));
+      beat.textContent=label||'';
+      beatUntil=age+.86;
+      goal.classList.remove('hr-new-step');
+      void goal.offsetWidth;
+      goal.classList.add('hr-new-step');
+      if(!outcome)snd('go');
+    }else if(beat.textContent && age>=beatUntil)beat.textContent='';
   }
   function quickMarkup(){
     return '<div class="quick-items" aria-label="공동 소모품">'+[['lens','1','돋보기'],['frost','2','모래시계']].map(([id,key,label])=>'<button type="button" data-quick="'+id+'" title="'+inventory[id].desc+'"><kbd>'+key+'</kbd> '+label+' <b></b></button>').join('')+'</div><div class="lens-reading" role="status" hidden><small>도깨비 돋보기 · 시간 정지</small><p></p></div>';
@@ -133,7 +152,7 @@
   const digits=n=>String(n).padStart(2,'0');
   function paintLesson(dt=0){
     lesson.tick(dt);
-    if(lesson.done){finishDemo('튜토리얼 종료');return;}
+    if(lesson.done){if(run.minigame)room();else finishDemo('튜토리얼 종료');return;}
     paintIn-=dt;if(dt&&paintIn>0)return;
     paintIn=1/30;lesson.draw(ctx);updateCues(lesson.cues(),lesson.keys());
   }
@@ -147,31 +166,46 @@
   function startLesson(){
     if(phase!=='gateIntro'||paused)return;
     host().querySelector('.gate-intro').remove();
-    enter('demo');paintLesson();announce('튜토리얼','flip');publish();
+    enter('demo');paintLesson();
+    if(run.minigame){
+      host().querySelector('.hr-example-tools').hidden=false;
+      host().querySelector('.hr-roomtag b').textContent='예시';
+      snd('flip');
+    }else announce('튜토리얼','flip');
+    publish();
   }
-  function room(withLesson=true){
+  function startSelected(){
+    if(phase!=='gateIntro'||paused)return;
+    host().querySelector('.gate-intro').remove();
+    countdown();
+  }
+  function room(){
     if(boss()){mini=window.HellFusionBoss.create(run.route,{...run.mods,seed:run.roomSeed});current=mini;}
     else{current=run.route[run.stage-1];mini=window.HellMinis.create(current.id,{mods:run.mods,seed:run.roomSeed});}
     freezeTime=0;frostTime=0;clock=current.duration;testPass=false;bookmark=null;practiceStart=null;effectTime=0;
-    openingPress=[false,false];
+    openingPress=[false,false];milestone=0;beatUntil=0;
     echoWait=0;echoArmed=false;swordHold=0;enter('gateIntro');
-    lesson=withLesson?(boss()?window.HellFusionBoss.preview(run.route):window.HellLessons.create(current.id,mini)):null;
+    lesson=boss()?window.HellFusionBoss.preview(run.route):window.HellLessons.create(current.id,mini);
     paintIn=0;
     const gates='<div class="hr-gates">'+plate('portal','관문의 양쪽 문짝')+'</div>';
     const canPractice=!boss()&&run.boosters.some(item=>item.id==='ticket');
-    host().innerHTML='<section class="hr-room '+(boss()?'hr-boss':'')+'"><div class="hr-field" data-phase="gateIntro"><canvas class="hr-gamecanvas" width="960" height="540" aria-label="'+current.name+'"></canvas>'+
-      '<div class="hr-tophud"><div class="hr-roomtag"><b>튜토리얼</b><strong>'+current.name+'</strong></div><div class="hr-timer"><small>남은 시간</small><b></b></div></div>'+
+    const goal=window.HellGoals[current.id];
+    const objective=goal?'<div class="hr-objective"><span class="hr-goal-copy">'+goal[0]+'</span><span class="hr-goal-steps" aria-hidden="true">'+goal[1].map(()=>'<i></i>').join('')+'</span><span class="hr-goal-beat" role="status"></span></div>':'';
+    host().innerHTML='<section class="hr-room '+(boss()?'hr-boss':run.minigame?'hr-standalone':'')+'"><div class="hr-field" data-phase="gateIntro"><canvas class="hr-gamecanvas" width="960" height="540" aria-label="'+current.name+'"></canvas>'+
+      '<div class="hr-tophud"><div class="hr-roomtag"><b>튜토리얼</b><strong>'+current.name+'</strong></div>'+objective+'<div class="hr-timer"><small>남은 시간</small><b></b></div></div>'+
+      (run.minigame?'<div class="hr-example-tools" hidden><button type="button">준비로 돌아가기</button></div>':'')+
       (canPractice?'<button type="button" class="hr-rehearse">W / ↑　직접 연습</button>':'')+
       '<div class="hr-meter"><i></i></div>'+gates+'<div class="gate-signal" role="status" aria-live="polite" aria-atomic="true" hidden></div>'+
       (run.minigame?'':quickMarkup())+'<div class="hr-feedback"></div><div class="hr-effect" role="status" hidden></div></div></section>';
     signal=host().querySelector('.gate-signal');
+    const endExample=host().querySelector('.hr-example-tools button');
+    if(endExample)endExample.onclick=()=>{if(phase==='demo'&&!paused)room();};
     const practiceButton=host().querySelector('.hr-rehearse');
     if(practiceButton)practiceButton.onclick=()=>{if(phase==='demo'&&!paused)rehearsal();};
     host().querySelectorAll('[data-quick]').forEach(b=>b.onclick=()=>useItem(b.dataset.quick));refreshQuick();
     ctx=host().querySelector('.hr-gamecanvas').getContext('2d');
-    if(!lesson){countdown();return;}
     lesson.draw(ctx,{showHud:false});
-    window.HellGateIntro.mount(host().querySelector('.hr-field'),current,startLesson);
+    window.HellGateIntro.mount(host().querySelector('.hr-field'),current,startLesson,run.minigame?startSelected:null);
     showClock();publish();
   }
   function showClock(){
@@ -259,7 +293,7 @@
       const knot=Math.floor(mini.progress()*4);
       if(knot>0&&knot>(bookmark?.knot||0))bookmark={knot,snapshot:mini.checkpoint(),time:clock};
     }
-    mini.draw(ctx);showClock();updateCues();
+    mini.draw(ctx);showClock();updateCues();if(!practicing)announceMilestone(outcome);
     if(practicing){if(outcome||expired)endRehearsal();return;}
     if(outcome==='win')close(true);
     else if(outcome==='lose'||expired){
@@ -289,11 +323,12 @@
     enter('minigameResult');
     host().innerHTML='<section class="hr-scene hr-message"><div class="hr-storyart">'+image('doors')+
       '</div><div class="hr-textblock"><div class="hr-kicker">'+current.name+'</div><h2>'+
-      (cleared?'관문 돌파!':'관문 실패')+'</h2><div class="minigame-result-actions">'+
+      (cleared?'관문 돌파!':'관문 실패')+'</h2>'+(cleared?'':'<p class="hr-retry-hint"></p>')+'<div class="minigame-result-actions">'+
       '<button type="button" class="pop-action">다시 플레이</button>'+
       '<button type="button" class="pop-action secondary">관문 선택</button></div></div></section>';
     const [retry,choose]=host().querySelectorAll('.minigame-result-actions button');
-    retry.onclick=()=>room(false);
+    if(!cleared)host().querySelector('.hr-retry-hint').textContent=mini.hint()||window.HellGoals[current.id][0];
+    retry.onclick=()=>room();
     choose.onclick=()=>app().showMinigames(current.id);
     retry.focus({preventScroll:true});publish();
   }
@@ -504,9 +539,14 @@
     }
     switch(phase){
       case 'gateIntro':
-        if(age>=4.4||(age>.25&&action))startLesson();
+        if(run.minigame){if(action)startSelected();}
+        else if(age>=4.4||(age>.25&&action))startLesson();
         break;
       case 'demo':
+        if(run.minigame){
+          if(action&&age>.25)room();else paintLesson(dt);
+          break;
+        }
         if(age<.72)break;
         announce('');
         if(age>.12&&(input.p1.up||input.p2.up)&&!boss()&&run.boosters.some(i=>i.id==='ticket'))rehearsal();

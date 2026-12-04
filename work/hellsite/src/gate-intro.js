@@ -24,7 +24,7 @@
     fusion:['마녀탄, 주인에게 돌려줘!','마녀탄을 방금 익힌 장치에 차례로 통과시키고 금빛 틈이 열리면 둘이 함께 쳐낸다.']
   };
 
-  function mount(field,room,advance){
+  function mount(field,room,advance,ready){
     const [headline,action]=room.intro||lines[room.id];
     const section=document.createElement('section');
     section.className='gate-intro';
@@ -34,7 +34,23 @@
     section.querySelector('span').textContent=room.name;
     section.querySelector('h2').textContent=headline;
     section.querySelector('p').textContent=action;
-    section.querySelector('button').onclick=advance;
+    const sample=section.querySelector('button');
+    sample.onclick=advance;
+    if(ready){
+      const actions=document.createElement('div');
+      actions.className='hr-ready-actions';
+      const play=document.createElement('button');
+      play.type='button';
+      play.setAttribute('aria-label','시작');
+      play.setAttribute('aria-keyshortcuts','Space Enter');
+      play.innerHTML='시작 <kbd>SPACE</kbd> <kbd>ENTER</kbd>';
+      play.onclick=ready;
+      sample.textContent='예시 보기';
+      sample.before(actions);
+      actions.append(play,sample);
+      section.querySelector('h2').textContent=room.name;
+      section.querySelector('span').textContent=window.HellGoals[room.id]?.[0]||headline;
+    }
     field.append(section);
   }
   window.HellGateIntro={mount};
