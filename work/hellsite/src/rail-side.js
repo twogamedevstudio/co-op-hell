@@ -166,7 +166,7 @@
     const cue=!reach.aligned?(reach.wand?'↑↓':'W/S')+' · 선로 맞추기':!reach.inRange?'선로 유지':labels[s.phase];
     f.tag([p[0]+.30,p[1]+1.02,p[2]],cue,reach.ready?cream:col,-4,15);
     weaponEffects(f,s,travel,origin);
-    f.top(s.n?'2 / 2　해골을 넘겨!':'1 / 2　봉인을 풀고 깨라!',cream);
+    f.top(s.n?'2 / 2　해골을 띄워 쏴!':'1 / 2　봉인을 풀고 광석을 깨!',cream);
     scene.end();ctx.save();window.Hell3D.present(ctx,canvas);if(showHud)f.overlay(ctx);ctx.restore();
   }
   window.HellRailSide=Object.freeze({draw});

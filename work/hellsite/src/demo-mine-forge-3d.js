@@ -7,7 +7,6 @@
   const rails = [-2.35, 0, 2.35];
   const stations = [-3.28, 0, 3.28];
   const laneNames = ['상', '중', '하'];
-  const emblems = ['달', '별', '왕관'];
   const limit = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
   const mix = (from, to, fraction) => from + (to-from)*fraction;
   const glow = (color, emissive = .75) => ({color, emissive});
@@ -22,11 +21,12 @@
     return next;
   }
 
-  function heroes(scene, forms, actors, transform) {
+  function heroes(scene, forms, actors, transform, upgrade) {
     const models = window.HellDemoModels3D, effects = window.HellDemoTransform3D;
     actors.forEach((actor,player)=>{
       if (transform && effects && !effects.showPlayer(transform,player)) return;
-      if (models) models.hero(scene,forms[player],{player,...actor});
+      if (upgrade) window.HellDemoUpgrade3D.drawHero(scene,upgrade,{...actor,player});
+      else if (models) models.hero(scene,forms[player],{player,...actor});
       else scene.hero(player?'wand':'sword',actor);
     });
   }
@@ -139,6 +139,49 @@
       d.box(dx,y,z,.149,.056,.099,'#5a4769');
       if(fill>.035)d.box(dx-(1-fill)*.067,y+.017,z,.144*fill,.046,.103,glow(countdown&&value<.28?rose:color,.88));
     }
+  }
+
+  function relayHUD(ctx,prompts,y=488) {
+    ctx.save();
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    for(const [i,prompt] of prompts.entries()){
+      if(!prompt)continue;
+      const x=i?650:310,tint=i?mint:gold;
+      const key=(prompt.key??'—')+(prompt.hold?' 꾹':'');
+      ctx.font='800 15px "Malgun Gothic", sans-serif';
+      const keyWidth=ctx.measureText(key).width+22;
+      const width=keyWidth+ctx.measureText(prompt.label).width+67;
+      const left=x-width/2;
+      ctx.beginPath();ctx.roundRect(left,y-17,width,34,9);
+      ctx.fillStyle='#21182eee';ctx.fill();
+      ctx.strokeStyle=prompt.key?tint:'#806d92';ctx.lineWidth=1.4;ctx.stroke();
+      ctx.fillStyle=tint;ctx.fillText((i+1)+'P',left+19,y);
+      ctx.beginPath();ctx.roundRect(left+36,y-11,keyWidth,22,5);
+      ctx.fillStyle=prompt.key?tint:'#443850';ctx.fill();
+      ctx.fillStyle=prompt.key?ink:cream;ctx.fillText(key,left+36+keyWidth/2,y);
+      ctx.textAlign='left';ctx.fillStyle=cream;ctx.fillText(prompt.label,left+46+keyWidth,y);
+      ctx.textAlign='center';
+    }
+    ctx.restore();
+  }
+
+  function pathMarks(d,from,to,color,time,y) {
+    const dx=to[0]-from[0],dz=to[1]-from[1],length=Math.hypot(dx,dz);
+    if(length<.60)return;
+    const ux=dx/length,uz=dz/length;
+    for(let step=.32+(time*.80)%.34;step<length-.16;step+=.34){
+      const x=from[0]+ux*step,z=from[1]+uz*step;
+      d.line([[x-.12*ux-.11*uz,y,z-.12*uz+.11*ux],[x+.12*ux,y,z+.12*uz],
+        [x-.12*ux+.11*uz,y,z-.12*uz-.11*ux]],.023,glow(color,.78),4);
+    }
+  }
+
+  function beatMarks(d,x,y,z,pattern,done,armed,scale=1) {
+    pattern.forEach((player,i)=>{
+      const px=x+(i-(pattern.length-1)/2)*.32*scale, tint=player?mint:gold;
+      d.ring(px,y,z,.108*scale,.025*scale,glow(tint,armed&&i===done?.99:.43),'xy',player?14:4);
+      if(i<done)d.ball(px,y,z,.072*scale,.072*scale,.056*scale,glow(tint,.89),0);
+    });
   }
 
   function burst(scene, origin, flash, color) {
@@ -372,9 +415,9 @@
     return anchors;
   }
 
-  function forge(scene,state,mode,forms,prompt,transform,pads,near) {
+  function forge(scene,state,mode,forms,prompt,transform,pads,near,upgrade) {
     const time = state.elapsed, flashing = state.flash>0;
-    const charged = state.heat>=1, resonant = state.phase==='resonate';
+    const charged = state.window, resonant = state.beats>0;
     const active = flashing ? state.served ?? state.target : state.target;
     const targetX = stations[active], hotX = targetX;
     const marked = pads??[[targetX-.82,1.73],[targetX+.82,1.73]];
@@ -390,8 +433,9 @@
       else if(mode===2)emblemStand(scene,position,target,selected,resonant&&target,time);
       else anvil(scene,position,target?state.heat:0,target);
     });
-    if(!flashing&&(state.heat>.04||resonant||state.window)){
-      gauge(scene,targetX,1.00,.94,state.meter??state.heat,state.window,mode===1?mint:gold);
+    if(!flashing){
+      if(mode!==2)gauge(scene,targetX,.98,.94,state.meter,state.window,mode===1?mint:gold);
+      if(mode!==1)beatMarks(scene.ink,targetX,1.64,.50,mode===0?[0,0]:[0,1,0],state.beats,mode===2||charged);
       if(state.window)scene.ring(targetX,.10,.19,1.06+.052*Math.sin(time*15),.024,glow(resonant?lilac:gold),'xz',24);
     }
     if(mode===0&&state.heat>.1){
@@ -404,18 +448,19 @@
         scene.ball(sx,y,.27+Math.cos(k*6.4)*u*.38,radius,radius,radius,glow(k%2?gold:rose),0);
       }
     }
-    if(mode===1&&state.heat>.04&&!flashing){
-      const y = 1.13+.25*state.heat;
+    if(mode===1&&state.clamped&&!flashing){
+      const y = 1.66-.27*state.meter;
       prop(scene,'tongs',targetX-.34,y,.39,.66,{ry:-.22,rz:-.65});
-      prop(scene,'barrel',targetX+.10,y+.09,.38,.24,{ry:-.2,rz:state.heat*.32});
+      scene.ink.box(targetX+.15,y,.38,.48,.092,.25,glow(state.meter>.6?mint:rose,.72),0,.16);
       const caster=positions[0];
-      if(near?.[0])scene.ink.line([[caster.x,1.29,caster.y],[targetX-.34,y+.32,.41]],.024,glow(mint,.42+.36*state.heat),5);
-    }
-    if(mode===0&&state.miss&&state.heat>.1){
-      const lift = 1-state.miss/.72;
-      for(let i=0;i<4;i++){
-        const radius = .05+lift*.09;
-        scene.ball(targetX+.09*Math.sin(i+time)*lift,1.34+lift*.85+i*.12,.28-i*.06,radius,radius,radius,glow('#e3a9a5',.26),0);
+      scene.line([caster.x,1.29,caster.y],[targetX-.34,y+.23,.41],.024,glow(gold,.66));
+      if(state.meter>.02){
+        const caster=positions[1];
+        scene.line([caster.x,1.27,caster.y],[targetX+.18,y,.39],.033,glow(mint,.80));
+        for(let i=0;i<5;i++){
+          const lift=(time*2+i/5)%1,r=.032+.03*lift;
+          scene.ball(targetX+(lift-.4)*Math.sin(i*2),y+.10+lift*.65,.36+i*.046,r,r,r,glow(cream,.59),0);
+        }
       }
     }
     const actors=positions.map((actor,i)=>({x:actor.x,y:.16,z:actor.y,size:1.86,time,
@@ -424,34 +469,23 @@
     }));
     if(!flashing)marked.forEach(([x,z],i)=>{
       const hot=near?.[i], color=colors[i];
-      scene.ring(x,.074,z,.69,.035,glow(color,hot?.86:.46),'xz',23);
-      scene.ring(x,.078,z,.57,.017,glow(color,hot?.69:.28),'xz',19);
+      scene.ring(x,.074,z,.69,.035,glow(color,hot?.86:.46),'xz',i?23:4);
+      scene.ring(x,.078,z,.57,.017,glow(color,hot?.69:.28),'xz',i?19:4);
       const d=scene.ink;
       d.box(x,.09,z+.61,.24,.027,.09,glow(color,.86));
-      if(!hot&&!transform){
-        const from=positions[i], dx=x-from.x, dz=z-from.y;
-        const length=Math.hypot(dx,dz);
-        if(length>1.1){
-          for(let k=1;k<=3;k++){
-            const fraction=k*.21;
-            const tx=mix(from.x,x,fraction), tz=mix(from.y,z,fraction);
-            d.box(tx,.074,tz,.105,.017,.074,glow(color,.45+k*.10),0,Math.atan2(dx,dz));
-          }
-        }
-      }
+      if(!hot&&!transform)pathMarks(d,[positions[i].x,positions[i].y],[x,z],color,time,.09);
     });
-    heroes(scene,forms,actors,transform);
+    heroes(scene,forms,actors,transform,upgrade);
     burst(scene,[targetX,1.19,.16],state.flash,mode===1?mint:mode===2?lilac:gold);
-    const labels = stations.map((position,i)=>marker(scene,[position,.59,.89],emblems[i],active===i?gold:cream,active===i));
-    if(flashing)labels.push(marker(scene,[targetX,2.38,.34],mode===1?'담금질 완료':mode===2?'공명 완성':'단조 완료',mint,true));
-    if(state.miss&&state.notice)labels.push(marker(scene,[targetX,.15,3.12],state.notice,rose,true));
+    const labels = flashing?[marker(scene,[targetX,2.38,.34],'완성!',mint,true)]:
+      marked.map(([x,z],i)=>({...marker(scene,[x,.13,z+.75],(i+1)+'P',colors[i],prompt?.player===i),size:13}));
     const toolTarget = [targetX,mode===1?1.34:1.20,.30];
     const focus=marked[prompt?.player]??[targetX,.37];
     const turnPoint=[focus[0],prompt?.ready?2.10:1.46,focus[1]];
     return {labels,actors,anchors,toolTarget,turnPoint,witch:{x:0,y:1.55,z:-4.90,size:2.70}};
   }
 
-  function draw(ctx,stage,{state,mode,forms,needed,mission,prompt,tools,transform,pads,near}) {
+  function draw(ctx,stage,{state,mode,forms,needed,mission,prompt,prompts,tools,transform,pads,near,upgrade}) {
     const {canvas,scene}=window.Hell3D.stage(), time=state.elapsed;
     const impact=state.flash*Math.sin(time*55)*.12;
     const camera=stage===0?
@@ -460,16 +494,17 @@
     scene.begin(stage===0?'rail-side':'forge',camera,time);
     if(stage===0)scene.lightCampaign?.('mine',[-4.25,1.05,rails[state.target]]);
     else scene.lightCampaign?.('forge',[stations[state.target],1.24,.27],.20+state.heat*.80);
-    const layout = stage===0?mine(scene,state,mode,forms,mission,prompt,transform):forge(scene,state,mode,forms,prompt,transform,pads,near);
+    const layout = stage===0?mine(scene,state,mode,forms,mission,prompt,transform):forge(scene,state,mode,forms,prompt,transform,pads,near,upgrade);
     if(transform) window.HellDemoTransform3D?.draw(scene,transform,layout);
-    else window.HellToolEffects3D?.draw(scene,tools??state.tools,layout.actors,layout.toolTarget,time);
+    else if(!upgrade)window.HellToolEffects3D?.draw(scene,tools??state.tools,layout.actors,layout.toolTarget,time);
     scene.end();
     window.Hell3D.present(ctx,canvas);
-    if (transform) return;
+    if (transform||upgrade) return;
     tags(ctx,layout.labels.concat([{x:480,y:497,label:state.complete+' / '+needed,
       color:state.flash?gold:cream,size:18,strong:state.complete===needed}]));
-    turnTag(ctx,scene,layout.turnPoint,prompt);
+    if(prompts)relayHUD(ctx,prompts);
+    else turnTag(ctx,scene,layout.turnPoint,prompt);
   }
 
-  window.HellDemoMineForge3D=Object.freeze({draw});
+  window.HellDemoMineForge3D=Object.freeze({draw,relayHUD,pathMarks,beatMarks});
 })();

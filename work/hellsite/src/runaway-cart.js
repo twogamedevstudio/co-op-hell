@@ -5,12 +5,12 @@
   const base = [{id:'sword',name:'검'},{id:'wand',name:'지팡이'}];
   const classicLength = {rails:104,ambush:224,climax:305,finish:350};
   const configurations = [
-    {cruise:6.35,max:10.3,acceleration:4.7,jumpSpeed:7.70,steering:3.7,reach:19,melee:6.35},
-    {cruise:5.90,max:9.65,acceleration:4.3,jumpSpeed:7.17,steering:3.5,reach:20,melee:6.10},
-    {cruise:6.77,max:10.8,acceleration:5.15,jumpSpeed:8.05,steering:4.3,reach:19.5,melee:6.80},
+    {cruise:6.35,max:10.3,acceleration:4.7,steering:3.7,reach:19,melee:6.35},
+    {cruise:5.90,max:9.65,acceleration:4.3,steering:3.5,reach:20,melee:6.10},
+    {cruise:6.77,max:10.8,acceleration:5.15,steering:4.3,reach:19.5,melee:6.80},
   ];
   const trials = [
-    {rule:'광차 제동과 도약', description:'광차의 속도와 선로를 맞춰 무사히 건너세요.'},
+    {rule:'광차 제동과 도약', description:'끊어진 선로 앞에서 SPACE 표지가 밝아질 때 도약하세요.'},
     {rule:'유령 선로', description:'광차로 틈을 뛰어넘고, 2P가 유령을 물리치세요.'},
     {rule:'해골 수문장', description:'광차로 틈을 뛰어넘고, 방패와 해골을 차례로 무너뜨리세요.'},
   ];
@@ -22,6 +22,7 @@
   const resolved = hazard=>hazard.status==='broken'||hazard.status==='passed'||hazard.status==='hit';
   const attackable = hazard=>Number.isInteger(hazard.role)&&!resolved(hazard);
   const key = ['SPACE','ENTER'];
+  const gapRadius=2.07,jumpLanding=.55;
   const axis = (input,k)=>Number(input?.[k])||0;
   const slot = (x,z)=>({x,z,boarded:false,boarding:0,hop:0,moving:false,action:0});
   const seatX = i=>i?.55:-.55;
@@ -97,9 +98,9 @@
     const state={
       phase:practice?'climax':trial?'rails':'boarding',phaseTime:0,elapsed:0,timeLeft:duration,complete:0,flash:0,reset:0,
       hp:maxHp,maxHp,distance:practice?lengths.ambush:0,length,speed:trial||practice?tune.cruise:0,startSpeed:tune.cruise,maxSpeed:tune.max,
-      jumpSpeed:tune.jumpSpeed,attackRange:reach,wandRange:reach,meleeRange:tune.melee,invulnerable:0,hit:0,jump:0,turn:0,firstPerson:0,
+      attackRange:reach,wandRange:reach,meleeRange:tune.melee,invulnerable:0,hit:0,jump:0,turn:0,firstPerson:0,
       throttle:0,acceleration:0,drive:0,braking:0,laneHop:0,hopProgress:0,hopTime:0,landing:0,
-      jumpAge:0,targetLane:1,lane:1,target:1,laneWait:0,result:null,reason:null,trialJump:false,
+      jumpAge:0,jumpTarget:null,targetLane:1,lane:1,target:1,laneWait:0,result:null,reason:null,trialJump:false,
       actors:trial||practice?base.map((_,i)=>({...slot(seatX(i),seatZ),boarded:true,boarding:1})):[slot(-1.64,1.16),slot(1.64,1.16)],
       attack:[0,0],pulse:[0,0],combat:[null,null],hazards:route(random,mode,trial,0,!!armedView),brake,events:[],controls:[sample(),sample()],
     };
@@ -211,10 +212,10 @@
       }
     }
 
-    function beginAttack(inputs) {
+    function beginAttack(inputs, jumping) {
       const wanted=targets();
       for(const [i,input] of inputs.entries()){
-        if(!input.action||cooldown[i]>0)continue;
+        if(!input.action||cooldown[i]>0||(i===0&&jumping))continue;
         const active=state.combat[i]?.phase;
         if(active==='windup'||active==='flight')continue;
         cooldown[i]=.21;
@@ -282,9 +283,9 @@
       event('hit',hazard);
     }
 
-    function steer(dt,input) {
-      const intent=input.up?-1:input.down?1:Math.sign(axis(input,'y'));
-      if(intent&&(input.up||input.down||state.laneWait===0)){
+    function steer(dt,axis,previous,nextEdge) {
+      const intent=previous?-1:nextEdge?1:Math.sign(axis);
+      if(intent&&(previous||nextEdge||state.laneWait===0)){
         const next=clamp(state.targetLane+intent,0,2);
         if(next!==state.targetLane){
           const fromLane=state.lane;
@@ -304,11 +305,65 @@
       return hazard.lanes.some(lane=>Math.abs(lane-state.lane)<.53);
     }
 
+    function gap() {
+      return state.hazards.find(hazard=>hazard.type==='pit'&&hazard.warning&&
+        hazard.ahead>=gapRadius&&(hazard.lanes.includes(state.targetLane)||occupies(hazard)));
+    }
+
+    function jumpCue() {
+      const pit=gap();
+      if(!pit)return null;
+      const edge=pit.ahead-gapRadius;
+      const lane=pit.lanes.includes(state.targetLane)?state.targetLane:
+        pit.lanes.reduce((a,b)=>Math.abs(b-state.lane)<Math.abs(a-state.lane)?b:a);
+      return {id:pit.id,lane,edge,ready:!state.jumpTarget&&edge<=state.speed*.52};
+    }
+
+    function beginJump(input) {
+      if(!(input.jump??input.action))return false;
+      const cue=jumpCue();
+      if(!cue?.ready)return false;
+      const pit=state.hazards.find(hazard=>hazard.id===cue.id);
+      state.jumpTarget=cue.id;
+      state.attack[0]=state.pulse[0]=1;
+      state.combat[0]={age:0,duration:.36,phase:'jump',targetId:pit.id};
+      event('jump',pit,0);
+      return true;
+    }
+
+    function advanceJump(dt) {
+      if(!state.jumpTarget)return;
+      state.jumpAge+=dt;
+      const pit=state.hazards.find(hazard=>hazard.id===state.jumpTarget);
+      const across=clamp((state.distance-pit.at+gapRadius)/(2*gapRadius),0,1);
+      const landing=clamp((state.distance-pit.at-gapRadius)/jumpLanding,0,1);
+      const rise=state.distance<pit.at-gapRadius?ease(clamp(state.jumpAge/.15,0,1)):1;
+      state.jump=(.70+.30*Math.sin(across*Math.PI))*rise*(1-ease(landing));
+      if(landing===1){
+        state.jumpTarget=null;
+        state.jumpAge=0;
+        state.landing=1;
+        event('land',pit,0,{kind:'pit'});
+      }
+    }
+
     function travel(dt) {
       const previous=state.distance;
       let next=previous+state.speed*dt;
       for(const hazard of state.hazards){
         if(resolved(hazard))continue;
+        if(hazard.type==='pit'){
+          const near=hazard.at-gapRadius,far=hazard.at+gapRadius;
+          if(next<near)continue;
+          const jumped=state.jumpTarget===hazard.id;
+          if(previous<far&&occupies(hazard)&&!jumped){
+            hazard.status='hit';
+            hazard.hit=1;
+            damage(hazard);
+          }else if(next>=far)hazard.status='passed';
+          if(jumped&&hazard.lanes.length===lanes.length)state.trialJump=true;
+          continue;
+        }
         if(hazard.mandatory&&next>=hazard.at-.69){
           next=hazard.at-.69;
           if(hazard.status!=='engaged'){
@@ -320,15 +375,9 @@
           state.speed=Math.min(state.speed,minimum*.55);
           break;
         }
-        if(hazard.type==='pit'&&occupies(hazard)&&next>=hazard.at-2.2&&previous<hazard.at&&state.speed>=tune.jumpSpeed&&state.jumpAge===0){
-          state.jumpAge=.66;
-          event('jump',hazard,0);
-        }
         if(previous>=hazard.at||next<hazard.at)continue;
-        const jumped=hazard.type==='pit'&&(state.jumpAge>0||state.speed>=tune.jumpSpeed);
-        if(!occupies(hazard)||jumped){
+        if(!occupies(hazard)){
           hazard.status='passed';
-          if(jumped&&hazard.lanes.length===lanes.length)state.trialJump=true;
         }else{
           hazard.status='hit';
           hazard.hit=1;
@@ -343,7 +392,7 @@
       state.flash=success?.55:0;
       if(state.complete>=needed)return 'win';
       const complete=state.complete;
-      Object.assign(state,{distance:0,speed:tune.cruise,hp:maxHp,invulnerable:0,jump:0,jumpAge:0,trialJump:false,
+      Object.assign(state,{distance:0,speed:tune.cruise,hp:maxHp,invulnerable:0,jump:0,jumpAge:0,jumpTarget:null,trialJump:false,
         laneHop:0,hopProgress:0,hopTime:0,landing:0,combat:[null,null],
         reset:success?.52:.76,hazards:route(random,mode,true,complete),phase:'rails',phaseTime:0});
       updateHazards();
@@ -369,7 +418,8 @@
     function driving(dt,{p1=blank,p2=blank}) {
       const beforeSpeed=state.speed;
       const cockpit=aiming();
-      const accelerate=cockpit?Math.sign(axis(p1,'throttle')):p1.left?-1:p1.right?1:Math.sign(axis(p1,'x'));
+      const jumping=!cockpit&&beginJump(originalInput?.p1??p1);
+      const accelerate=cockpit?Math.sign(axis(p1,'throttle')):p1.up?1:p1.down?-1:-Math.sign(axis(p1,'y'));
       const settling=state.phase==='braking'&&brake.hold>=brake.required;
       const brakeSpeed=settling?clamp((length-state.distance)*.58,1.25,minimum):minimum;
       const target=accelerate<0?brakeSpeed:accelerate>0?tune.max:tune.cruise;
@@ -377,10 +427,15 @@
       const rolling=!trial&&state.phase==='rails'&&state.phaseTime<=1.08;
       const motor=rolling?tune.cruise*ease(state.phaseTime/1.08):target;
       state.speed=moveToward(state.speed,Math.min(target,motor),dt*(rolling?9.5:accelerate?tune.acceleration:1.95));
-      steer(dt,cockpit?{up:p2.railUp,down:p2.railDown,y:axis(p2,'rail')}:p2);
+      if(cockpit)steer(dt,axis(p2,'rail'),p2.railUp,p2.railDown);
+      else steer(dt,axis(p2,'x'),p2.left,p2.right);
       updateHazards();
-      if(!cockpit){advanceAttacks(dt);beginAttack([p1,p2]);}
+      if(!cockpit){
+        advanceAttacks(dt);
+        beginAttack([p1,p2],jumping);
+      }
       travel(dt);
+      advanceJump(dt);
       if(cockpit){
         const allowed=crossfire.limit(state.distance);
         if(allowed<state.distance){state.distance=allowed;state.speed=Math.min(state.speed,minimum*.54);}
@@ -400,7 +455,6 @@
         if(state.phase==='braking')braking(dt,accelerate);
         if(state.hp===0&&!state.result)finish('lose','crash');
       }
-      state.jump=state.jumpAge>0?Math.sin(Math.PI*state.jumpAge/.66):0;
       state.firstPerson=moveToward(state.firstPerson,state.phase==='climax'?1:0,dt*1.13);
       state.throttle=moveToward(state.throttle,accelerate,dt*4.5);
       state.acceleration=dt>0?(state.speed-beforeSpeed)/dt:0;
@@ -423,15 +477,14 @@
       state.flash=Math.max(0,state.flash-dt);
       state.hit=Math.max(0,state.hit-dt*2.05);
       state.invulnerable=Math.max(0,state.invulnerable-dt);
-      const previousJump=state.jumpAge,previousHop=state.hopTime;
-      state.jumpAge=Math.max(0,state.jumpAge-dt);
+      const previousHop=state.hopTime;
       state.hopTime=Math.max(0,state.hopTime-dt);
       state.landing=Math.max(0,state.landing-dt*4.4);
       state.hopProgress=previousHop>0?1-state.hopTime/hopDuration:0;
       state.laneHop=state.hopTime>0?Math.sin(Math.PI*state.hopProgress):0;
-      if(previousJump>0&&!state.jumpAge||previousHop>0&&!state.hopTime){
+      if(previousHop>0&&!state.hopTime){
         state.landing=1;
-        event('land',null,previousHop>0&&!state.hopTime?1:0,{kind:previousHop>0&&!state.hopTime?'lane':'pit'});
+        event('land',null,1,{kind:'lane'});
       }
       state.laneWait=Math.max(0,state.laneWait-dt);
       for(let i=0;i<2;i++){
@@ -469,13 +522,13 @@
     function cues() {
       if(state.phase==='boarding')return ['WASD · 광차 탑승','방향키 · 광차 탑승'];
       if(state.result)return ['',''];
-      if(state.phase==='braking')return ['A 유지 · 광차 정차','↑↓ · 정차선으로 이동'];
-      if(aiming())return ['WASD · 약점 조준 / SPACE','방향키 · 공중 조준 / ENTER'];
-      const upcoming=state.hazards.find(hazard=>hazard.warning);
+      if(state.phase==='braking')return ['S 유지 · 광차 정차','← → · 정차선으로 이동'];
+      if(aiming())return ['W/S · 베기 높이 / SPACE · 베기','방향키 · 공중 조준 / ENTER'];
+      const cue=jumpCue();
       const requested=targets();
       return [
-        requested[0]?'SPACE · '+labels[requested[0].type]:upcoming?.type==='pit'?'D 유지 · 틈 뛰어넘기':'A / D · 속도 조절',
-        requested[1]?'ENTER · '+(requested[1].shielded?'방패 파괴':labels[requested[1].type]):'↑↓ · 선로 전환',
+        cue?'SPACE · '+(cue.ready?'지금 도약!':'도약 준비'):requested[0]?'SPACE · '+labels[requested[0].type]:'W / S · 속도 조절',
+        requested[1]?'ENTER · '+(requested[1].shielded?'방패 파괴':labels[requested[1].type]):'← → · 선로 전환',
       ];
     }
 
@@ -485,12 +538,12 @@
       const toolRequests=cockpit?crossfire.requests():actionable.map(enemy=>enemy?'tap':null);
       const player=actionable[1]?1:actionable[0]?0:null;
       const enemy=player===null?null:actionable[player];
-      const incoming=state.hazards.find(hazard=>hazard.warning);
-      const prompt=enemy?{player,key:key[player],label:enemy.shielded?'방패 파괴':labels[enemy.type],anchor:'target',ready:true}
-        :incoming?.type==='pit'?{player:0,key:'D',label:'도약',anchor:'cart',ready:state.speed>=tune.jumpSpeed}:null;
+      const cue=jumpCue();
+      const prompt=cue?{player:0,key:'SPACE',label:'도약',anchor:'cart',ready:cue.ready}
+        :enemy?{player,key:key[player],label:enemy.shielded?'방패 파괴':labels[enemy.type],anchor:'target',ready:true}:null;
       const next=state.hazards.find(hazard=>!resolved(hazard)&&hazard.ahead>=-.12)??null;
       const firstDistance=practice?lengths.ambush:0;
-      return {...state,state,mode,forms,duration,needed,mission:trials[mode],prompt,toolRequests,next,practice,
+      return {...state,state,mode,forms,duration,needed,mission:trials[mode],prompt,jumpCue:cue,toolRequests,next,practice,
         crossfire:crossfire?.view(cockpit)??null,
         progress:trial?state.complete/needed:state.result==='win'?1:Math.min(.99,(state.distance-firstDistance)/(length-firstDistance)),
       };
@@ -498,11 +551,11 @@
 
     return {
       name:'미친 폭주 광차',rule:trials[mode].rule,verb:'같은 광차를 몰아 틈을 건너고, 힘을 합쳐 해골 수문장을 뚫으세요.',
-      sword:'A / D · 속도 / SPACE · 물리 공격',wand:'↑ ↓ · 선로 / ENTER · 방패와 유령',
+      sword:'W / S · 속도 / SPACE · 베기와 도약',wand:'← → · 선로 / ENTER · 방패와 유령',
       duration,view,tick,cues,progress:()=>view().progress,
       finishAs(outcome){
         if(trial||outcome!=='win'&&outcome!=='lose')return;
-        Object.assign(state,{result:outcome,reason:'debug',speed:0,jump:0,jumpAge:0,turn:0,firstPerson:0,
+        Object.assign(state,{result:outcome,reason:'debug',speed:0,jump:0,jumpAge:0,jumpTarget:null,turn:0,firstPerson:0,
           throttle:0,acceleration:0,drive:0,braking:0,laneHop:0,hopProgress:0,hopTime:0,landing:0,combat:[null,null],
           controls:[sample(),sample()]});
         if(outcome==='win'){
@@ -545,14 +598,15 @@
     for(const [i,input] of [p1,p2].entries()){
       const from=combat.aim[i];
       const target=threats.filter(enemy=>enemy.role===i&&!enemy.pending).sort((a,b)=>a.ahead-b.ahead)[0];
-      const to=outcome==='win'?target?.weak:{x:i?.88:.12,y:i?.84:.18};
+      const to=outcome==='win'?target?.weak:{x:.88,y:i?.84:.59};
       if(to){
         const x=to.x-from.x,y=to.y-from.y;
-        input.x=Math.abs(x)>.016?Math.sign(x):0;
+        input.x=i&&Math.abs(x)>.016?Math.sign(x):0;
         input.y=Math.abs(y)>.016?Math.sign(y):0;
       }
-      const close=target&&Math.hypot((target.weak.x-from.x)/target.weak.radiusX,(target.weak.y-from.y)/target.weak.radiusY)<.49;
-      const ready=outcome==='win'&&!!(target?.vulnerable&&close);
+      const close=target&&(i?Math.hypot((target.weak.x-from.x)/target.weak.radiusX,(target.weak.y-from.y)/target.weak.radiusY)<.49
+        :Math.abs(target.weak.y-from.y)<(from.band.bottom-from.band.top)*.38);
+      const ready=outcome==='win'&&!!(target?.armed&&close);
       const wrongId=threats.find(enemy=>enemy.vulnerable)?.id;
       const wrong=outcome==='lose'&&wrongId&&!view.toolRequests[i]&&!attempts.has(`${wrongId}-${i}`);
       if(wrong)attempts.add(`${wrongId}-${i}`);
@@ -580,31 +634,31 @@
     let wrongAttack=-1;
     if(view.phase==='braking'){
       desired=outcome==='lose'?(view.brake.targetLane===1?0:1):view.brake.targetLane;
-      p1.x=outcome==='lose'?1:-1;
+      p1.y=outcome==='lose'?-1:1;
     }else if(hazard&&hazard.ahead<=34){
       if(outcome==='lose'){
         desired=hazard.lane;
-        if(hazard.type==='pit')p1.x=-1;
         if(hazard.ahead<8&&!attempts.has(hazard.id)){
           attempts.add(hazard.id);
           wrongAttack=Number.isInteger(hazard.role)?1-hazard.role:hazard.type==='pit'?0:1;
           if(view.toolRequests[wrongAttack])wrongAttack=-1;
         }
-      }else if(hazard.type==='pit'){
-        p1.x=1;
-      }else if(hazard.mandatory||hazard.type==='monster'||hazard.type==='ward'){
+      }else if(hazard.type!=='pit'&&(hazard.mandatory||hazard.type==='monster'||hazard.type==='ward')){
         desired=hazard.lane;
         const approach=hazard.role===0?view.meleeRange+6:hazard.mandatory?view.wandRange+2:0;
-        if(hazard.ahead<approach)p1.x=-1;
+        if(hazard.ahead<approach)p1.y=1;
         collect.push(hazard.role);
-      }else{
+      }else if(hazard.type!=='pit'){
         desired=lanes.filter(lane=>!hazard.lanes.includes(lane))
           .sort((a,b)=>Math.abs(a-view.targetLane)-Math.abs(b-view.targetLane))[0]??desired;
       }
     }
-    if(desired!==view.targetLane)p2.y=Math.sign(desired-view.targetLane);
+    if(desired!==view.targetLane)p2.x=Math.sign(desired-view.targetLane);
     for(const [i,input] of [p1,p2].entries()){
       pressAction(view,i,input,collect.includes(i),wrongAttack===i,pressed);
+    }
+    if(outcome==='win'&&view.jumpCue?.ready&&!pressed[0]){
+      p1.jump=p1.action=p1.held=pressed[0]=true;
     }
     return {p1,p2};
   }
@@ -639,5 +693,5 @@
     return makeSimulation(forms,mode,random,{trial:true,needed});
   }
 
-  window.HellRunawayCart=Object.freeze({create,createTrial});
+  window.HellRunawayCart=Object.freeze({create,createTrial,gapRadius});
 })();

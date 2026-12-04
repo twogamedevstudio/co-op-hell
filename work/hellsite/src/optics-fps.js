@@ -181,8 +181,8 @@
     const col=w?cyan:orange,rank=Math.min((s.n||0)+1,2);
     const signal=w&&g.aimReceiver&&g.targets[g.aligned].rune!==g.requested;
     const status=w
-      ?!g.aimMirror?(g.source[1]<g.m[1]?'포신 올리기':'포신 내리기'):g.ready?'지금 발사!':signal?'문양 알려주기':!g.locked?'1P 고정 대기':'1P 조준 대기'
-      :!g.aimReceiver?'2P가 읽은 문양을 조준':glyph[g.targets[g.aligned].rune]+'  '+(g.locked?'반사각 고정':'SPACE로 고정');
+      ?!g.aimMirror?(g.source[1]<g.m[1]?'포신 올리기':'포신 내리기'):g.ready?'지금 발사!':signal?'문양 알려 주기':!g.locked?'거울 고정 대기':'1P 조준 대기'
+      :!g.aimReceiver?'2P가 알려 준 문양에 맞추기':glyph[g.targets[g.aligned].rune]+'  '+(g.locked?'거울 고정':'SPACE로 고정');
     const key=w ? !g.aimMirror ? (g.source[1]<g.m[1]?'↑':'↓') : g.ready||signal ? 'ENTER' : '' :
       !g.aimReceiver ? 'W / S' : g.locked ? 'SPACE 유지' : 'SPACE';
     const top=H-72;
@@ -200,7 +200,7 @@
       }
     }
     ctx.font='bold 16px Galmuri11,"Malgun Gothic",sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle=col;
-    ctx.fillText(w?'2P  지팡이 · 발사석':'1P  검 · 거울 조준석',x+14,top+21);
+    ctx.fillText(w?'2P 지팡이 · 발사':'1P 검 · 거울',x+14,top+21);
     ctx.textAlign='right';ctx.fillStyle=g.ready?ivory:'#efc889';ctx.fillText(window.HellCue.read(status).label,x+W-15,top+21);
     ctx.font='bold 14px Galmuri11,"Malgun Gothic",sans-serif';
     if(key){

@@ -2,7 +2,7 @@
   'use strict';
 
   const timeline = Object.freeze({cast:1.04, impact:1.34, roulette:1.48, lock:3.36, bind:4.05, duration:5.4});
-  const manifestTime = .60, castTime = timeline.cast, rejoinStart = 4.36, rejoinEnd = 5.18;
+  const manifestTime = .60, castTime = timeline.cast, rejoinStart = 4.82, rejoinEnd = 5.36;
   const plum = '#b974fb', deepPlum = '#6c398a', lavender = '#e0b3ff', pale = '#f8ddff';
   const gold = '#ffcd87', mint = '#9aefd6';
   const tau = Math.PI*2;
@@ -133,7 +133,13 @@
     const back=[witch.x,witch.y+height*.49,witch.z-height*.24];
     scene.ring(...back,radius*.84,.023,glow(deepPlum,.57),'xy',24);
     if(!reduced&&time<manifestTime+.19)scatter(scene,center,{time:vocalClock||time,ratio:into,radius,count:6,width:.095});
-    if(manifest)window.HellDemoModels3D.witch(scene,pose);
+    if(manifest){
+      window.HellDemoModels3D.witch(scene,pose);
+      if(talk){
+        const head=scene.project(pose.x,pose.y+pose.size*.69,pose.z);
+        scene.overlay(ctx=>window.HellWitchDialogue.anchor(ctx,head));
+      }
+    }
     const hands=witch.hands??witchHands(scene,pose);
     const strength=beat?.charge??(time>=.58&&time<timeline.impact+.15?smooth(interval(time,.58,castTime)):0);
     handGlints(scene,hands,pose.size,strength,vocalClock||time,reduced,talk?.step===2||!talk);
@@ -188,7 +194,7 @@
     const marked = time>=timeline.lock ? id(transform.result) : transform.focusId;
     if(time<timeline.roulette || !marked || !anchors[marked]) return;
     const spot=anchors[marked], locked = time>=timeline.lock;
-    if(time>=rejoinStart+.26)return;
+    if(time>=timeline.bind)return;
     const radius=spot.size*.59;
     const above=[spot.x,spot.y+spot.size*.94,spot.z];
     scene.ring(spot.x,spot.y+.046,spot.z,radius,.025,glow(locked?gold:lavender),'xz',16);
@@ -226,28 +232,6 @@
     window.HellDemoModels3D.face(scene,{x:point[0],y:point[1],z:point[2],player,size,mood});
   }
 
-  function joinedBody(scene,transform,anchor,destination,player,elapsed,reduced,mood) {
-    const winner=transform.result, travel=interval(elapsed,rejoinStart,rejoinEnd), movement=smooth(travel);
-    const from=[anchor.x,anchor.y,anchor.z], to=[destination.x,destination.y,destination.z];
-    const [x, pathY, z]=lerp(from,to,movement);
-    const extraHeight=Math.sin(Math.PI*travel)*(reduced?.18:.68);
-    const bounce = !reduced && travel>0 && travel<1 ? .13*Math.abs(Math.sin(travel*Math.PI*3))*Math.sin(Math.PI*travel) : 0;
-    const camera=eyeProgress(scene), ambientTurn=Math.atan2(camera[0]-destination.x,camera[2]-destination.z);
-    const size=between(anchor.size,destination.size,movement);
-    window.HellDemoModels3D.hero(scene,winner,{
-      x,y:pathY+extraHeight+bounce,z,size,player,anchored:true,billboard:false,time:elapsed,mood,
-      rx:between(anchor.rx??0,destination.rx??0,movement),
-      ry:between(anchor.ry??0,ambientTurn+(destination.ry??0),movement),
-      rz:between(anchor.rz??0,destination.rz??0,movement)+(reduced?0:.12*Math.sin(travel*tau))
-    });
-    if(elapsed<timeline.bind+.40){
-      const settling=interval(elapsed,timeline.bind,timeline.bind+.40);
-      const color=player===0?gold:mint;
-      scene.ring(x,pathY+.08,z,size*(.38+settling*.49),.029*(1-settling),glow(color),'xz',18);
-      if(!reduced) scatter(scene,[x,pathY+.14,z],{time:elapsed,ratio:settling,radius:size*.52,count:8,width:.115,tint:color});
-    }
-  }
-
   function beside(scene,actor,partner) {
     const dx=actor.x-partner.x,dz=actor.z-partner.z;
     const distance=Math.hypot(dx,dz),gap=clamp(partner.size*.73,1,1.58);
@@ -257,6 +241,68 @@
     const side=distance>.10?dx/distance:zBias/cameraDist;
     const depth=distance>.10?dz/distance:-xBias/cameraDist;
     return {...actor,x:partner.x+side*gap,y:partner.y,z:partner.z+depth*gap};
+  }
+
+  function resultText({player,result}) {
+    const name=result.name;
+    const last=name.charCodeAt(name.length-1);
+    const particle=last>=0xac00&&last<=0xd7a3&&(last-0xac00)%28!==0?'이':'가';
+    return `${player+1}P는 '${name}'${particle} 돼 버렸다!`;
+  }
+
+  function resultCaption(ctx,scene,transform,tint,opacity) {
+    const {left,right,top,bottom}=window.Hell3D.playfieldBounds(ctx);
+    const x=(left+right)/2,y=(top+bottom)/2+scene.viewHeight*.235;
+    ctx.save();
+    ctx.globalAlpha*=opacity;
+    ctx.font='800 26px system-ui, "Malgun Gothic", sans-serif';
+    const text=resultText(transform),width=ctx.measureText(text).width+36;
+    ctx.beginPath();
+    ctx.roundRect(x-width/2,y-22,width,44,11);
+    ctx.fillStyle='#231832';
+    ctx.fill();
+    ctx.strokeStyle=tint;
+    ctx.lineWidth=1.5;
+    ctx.stroke();
+    ctx.fillStyle='#fff2e6';
+    ctx.textBaseline='middle';
+    ctx.textAlign='center';
+    ctx.fillText(text,x,y);
+    ctx.restore();
+  }
+
+  function transformedBody(scene,transform,anchor,destination,reduced,mood) {
+    const {time,result,player}=transform;
+    const models=window.HellDemoModels3D,tint=player===0?gold:mint;
+    const {midY,span}=models.bounds(result);
+    const into=smooth(interval(time,timeline.bind,timeline.bind+(reduced?.26:.43)));
+    const rejoin=smooth(interval(time,rejoinStart,rejoinEnd));
+    const emphasis=into*(1-rejoin),depth=2.65;
+    const viewSize=depth*.71/(span*scene.lens);
+    const front=scene.eye.map((c,i)=>c+scene.f[i]*depth-scene.up[i]*midY*viewSize);
+    const {r,up,f}=scene;
+    const from=[anchor.x,anchor.y,anchor.z], to=[destination.x,destination.y,destination.z];
+    const [x,y,z]=lerp(lerp(from,front,into),to,rejoin);
+    const yaw=(px,pz)=>Math.atan2(scene.eye[0]-px,scene.eye[2]-pz);
+    const turn=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
+    const size=between(between(anchor.size,viewSize,into),destination.size,rejoin);
+    const pitch=Math.asin(clamp(f[1],-1,1));
+    models.hero(scene,result,{
+      x,y,z,size,player,time,mood,anchored:true,billboard:false,shadow:false,
+      ry:turn(turn(anchor.ry??0,yaw(front[0],front[2]),into),yaw(destination.x,destination.z)+(destination.ry??0),rejoin),
+      rx:between(between(anchor.rx??0,pitch,into),destination.rx??0,rejoin),
+      rz:between(between(anchor.rz??0,0,into),destination.rz??0,rejoin)
+    });
+    if(emphasis>.10){
+      const center=[x,y,z].map((c,i)=>c+midY*size*up[i]);
+      const radius=size*span*(.49+.13*into);
+      const points=Array.from({length:25},(_,i)=>{
+        const angle=i*tau/24;
+        return center.map((c,j)=>c+f[j]*.16+radius*(r[j]*Math.cos(angle)+up[j]*Math.sin(angle)));
+      });
+      scene.ink.line(points,.016*emphasis,glow(tint,.55+.28*into),5);
+      scene.overlay(ctx=>resultCaption(ctx,scene,transform,tint,emphasis));
+    }
   }
 
   function draw(scene,transform,{actors,anchors,witch={x:0,y:.26,z:-2.6,size:2.55},manifest=true,live=false,witchTalk=transform?.witchTalk}) {
@@ -271,7 +317,7 @@
     const landing=models.facePoint(scene,result,{...anchor,player,anchored:true,billboard:false});
     const focus=anchors[transform.focusId];
     if(focus){
-      const light=smooth(interval(time,timeline.roulette,timeline.roulette+.20))*(1-smooth(interval(time,timeline.bind,rejoinEnd)));
+      const light=smooth(interval(time,timeline.roulette,timeline.roulette+.20))*(1-smooth(interval(time,timeline.lock,timeline.bind)));
       scene.spotlight?.(focus,light*(live?.34:1));
     }
     const hands=portal(scene,witch,time,lowMotion,manifest,witchTalk,live,transform.elapsed);
@@ -283,11 +329,11 @@
       hoveringFace(scene,player,face,landing,time,lowMotion,old.size,mood,
         models.faceSize(forms[player],old.size),models.faceSize(result,anchor.size));
     }
-    if(time>=timeline.bind)joinedBody(scene,transform,anchor,live?old:beside(scene,old,partner),player,time,lowMotion,mood);
+    if(time>=timeline.bind)transformedBody(scene,transform,anchor,live?old:beside(scene,old,partner),lowMotion,mood);
   }
 
   window.HellDemoTransform3D=Object.freeze({
-    timeline,showPlayer,showProp,propLook,witchHands,witchGesture,handGlints,
+    timeline,showPlayer,showProp,propLook,witchHands,witchGesture,handGlints,resultText,
     propReveal:(transform,form)=>propLook(transform,form).reveal,
     propOutline:(transform,form)=>propLook(transform,form).outline,
     draw

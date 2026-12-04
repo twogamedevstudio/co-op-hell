@@ -1,6 +1,6 @@
 /* Portrait and landscape layouts keep the logo and the two real models in separate space. */
 #titleView {
-  background: #21162f;
+  background: #1b1531;
 }
 
 #titleView .cover-art {
@@ -9,19 +9,19 @@
 
 #titleView .cover-shade {
   background:
-    linear-gradient(180deg, #170e2c68, transparent 19% 54%, #150d2aa8 89%, #110d20 100%),
-    radial-gradient(ellipse at 50% 46%, #150e2980 0%, #15102b28 38%, transparent 65%);
+    linear-gradient(180deg, #18122c50, transparent 20% 57%, #16112d8c 87%, #151026 100%),
+    radial-gradient(ellipse at 50% 35%, #1c12316b, transparent 56%);
 }
 
 #titleView #titleModels {
   transform: none;
-  filter: drop-shadow(0 5px 6px #0d091840);
+  filter: drop-shadow(0 7px 5px #0d091896);
 }
 
 #titleView .title-sign {
-  top: 10%;
-  width: min(43%, 59cqh);
-  height: 63%;
+  top: 11%;
+  width: min(38%, 55cqh);
+  height: 59%;
   filter: drop-shadow(0 5px 4px #170e2ddb) drop-shadow(0 12px 26px #1f0c3388);
 }
 
@@ -35,6 +35,16 @@
   height: clamp(44px, 7.4cqh, 62px);
   padding-inline: 1.4em;
   font-size: clamp(18px, 2.2cqw, 26px);
+  color: #2a1a36;
+  background: linear-gradient(#fff0c4, #e5b77d);
+  border: 1px solid #fff0ce;
+  border-radius: 9px;
+  box-shadow: 0 3px #704763, 0 7px 18px #100a20b0;
+  text-shadow: none;
+}
+
+#titleView #startBtn:hover {
+  background: linear-gradient(#fff6da, #f1c991);
 }
 
 #titleView #startBtn:focus-visible {
@@ -62,11 +72,14 @@
   padding: .24em .65em;
   color: #ffe8c1;
   background: #221b33e8;
+  border: 1px solid #e7bb865e;
+  border-radius: 5px;
   backdrop-filter: blur(5px);
 }
 
 #titleView .tag-wand strong {
   color: #c4f4de;
+  border-color: #a2d9c45e;
 }
 
 #titleView .embers i {

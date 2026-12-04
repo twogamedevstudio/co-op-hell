@@ -20,16 +20,13 @@ const snapshot = battle => battle.sectors.map(sector=>({
 }));
 const {timeline} = window.HellDemoTransform3D;
 const {props} = window.HellDemoCampaign;
-const witchLines = {
-  fail:['정말 협동심이 없는 녀석들이군...','둘 중 하나는 벌을 받아야겠지?','리버스 인외'],
-  turn:['흐음...너무 쉬운가?','다른 게임으로!'],
-  curse:['생각보다 잘하는군... 그렇다면...','리버스 인외!'],
-};
+const witchLines=Object.fromEntries(Object.entries({fail:3,turn:2,curse:2}).map(([kind,count])=>
+  [kind,Array.from({length:count},(_,step)=>window.HellWitchDialogue.line({kind,step}))]));
 const whileSpeaking={turn:0,curse:0,beam:0};
 let dialogues=0,repeatedDialogues=0,heldSeals=0,closingSpellFrames=0;
 
 function solveArea(sector) {
-  const input = neutral(), {stage,state,mode,pads,near} = sector;
+  const input = neutral(), {stage,state,pads,near} = sector;
   if (state.flash||state.reset) return input;
   const requests=sector.tools?.map(tool=>tool.request)??sector.toolRequests;
   function requestTools(){
@@ -43,30 +40,26 @@ function solveArea(sector) {
     const hazard=sector.next;
     if(hazard&&hazard.ahead<29){
       let lane=state.targetLane;
-      if(hazard.type==='pit')input.p1.x=1;
+      if(hazard.type==='pit'){
+        input.p1.y=-1;
+        input.p1.jump=!!sector.jumpCue?.ready;
+      }
       else if(hazard.mandatory){
         lane=hazard.lane;
-        if(hazard.ahead<state.attackRange+1)input.p1.x=-1;
+        if(hazard.ahead<state.attackRange+1)input.p1.y=1;
       }else if(hazard.lanes.includes(lane))lane=lane===1?0:1;
-      if(lane!==state.targetLane)input.p2.y=Math.sign(lane-state.targetLane);
-    }else input.p1.x=1;
+      if(lane!==state.targetLane)input.p2.x=Math.sign(lane-state.targetLane);
+    }else input.p1.y=-1;
     return requestTools();
   }
   keys.forEach((key,i)=>{
     if (near[i]) return;
     const [x,y] = pads[i], actor = state.actors[i];
     const dx=x-actor.x,dy=y-actor.y,length=Math.hypot(dx,dy);
+    if(!sector.prompts[i]?.key)return;
     input[key].x=dx/length;input[key].y=dy/length;
   });
-  if (stage===1) return requestTools();
-  if (!near.every(Boolean)) return input;
-  if (mode===2) input[state.latch[0]?'p2':'p1'].tap=true;
-  else {
-    const holder = sector.holder??(mode===1?1:0);
-    input[keys[holder]].held=true;
-    input[keys[1-holder]].tap=state.hold>=1;
-  }
-  return input;
+  return requestTools();
 }
 
 function useTool(tool,held,tap,wasHeld,controls){
@@ -383,6 +376,35 @@ for (let seed=1;seed<=count;seed++) {
 const repeatedSpells=play(455021937,[],{curses:3});
 timeout();
 testPhysicalTools();
+function testBossMineControls(){
+  const game=window.HellDemoB.create(3,[],9301,[0,0,0]);
+  while(game.view().phase==='countdown')game.tick(dt,neutral(),wall);
+  const mine=()=>game.view().sectors[0];
+  const before=mine();
+  game.tick(dt,{p1:{y:-1,up:true},p2:{x:1,right:true}},wall);
+  assert(mine().speed>before.speed,'W must speed up the boss cart');
+  assert(mine().targetLane>before.targetLane,'right arrow must change lanes');
+  const faster=mine().speed,lane=mine().targetLane;
+  game.tick(dt,{p1:{y:1,down:true},p2:{y:-1,up:true}},wall);
+  assert(mine().speed<faster,'S must slow down the boss cart');
+  assert.equal(mine().targetLane,lane,'up arrow must not change lanes');
+  game.tick(dt,{p1:{jump:true,action:true}},wall);
+  assert(!mine().events.some(event=>event.type==='jump'),'an early Space press must not jump');
+  for(let i=0;i<160;i++){
+    const view=mine();
+    if(view.jumpCue?.ready){
+      assert.match(game.cues()[0],/\bSPACE\b/,'the ready gap must show the jump key');
+      game.tick(dt,{p1:{jump:true,action:true}},wall);
+      assert(mine().events.some(event=>event.type==='jump'),'timed Space did not jump');
+      return;
+    }
+    if(view.jumpCue)assert.doesNotMatch(game.cues()[0],/\bSPACE\b/,'the gap must not show Space before it is ready');
+    game.tick(dt,{p1:{y:-1}},wall);
+    assert(!mine().events.some(event=>event.type==='jump'),'acceleration alone must not jump');
+  }
+  assert.fail('No leap cue before the first gap');
+}
+testBossMineControls();
 testFailureDialogue();
 const expedition=window.HellDemoB.create(3,[],272,[1,0,2]);
 assert.deepEqual(Array.from(expedition.view().sectors,sector=>sector.mode),[1,0,2]);

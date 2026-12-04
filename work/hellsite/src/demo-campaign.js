@@ -16,7 +16,7 @@
       prop('torch','횃불','2P','light'),prop('chain','쇠사슬','공용','pull'),prop('barrel','나무통','공용','carry'),
     ]),
   ]);
-  const stages = ['미친 폭주 광차','대장간','지하 감옥','마녀의 전장'];
+  const stages = ['미친 폭주 광차','대장간','지하 감옥','마녀의 회전 결계'];
   const baseForms = [prop('sword','검','1P','cut'),prop('wand','지팡이','2P','cast')];
   const host = () => document.getElementById('runView');
   const app = () => window.HellApp;
@@ -116,7 +116,7 @@
       const read=window.HellCue.read(cues[i]);
       if(read.active)cue.dataset.keys=read.keys.join(' ');
       else delete cue.dataset.keys;
-      cue.textContent=read.label;
+      cue.textContent='';
     });
   }
 
@@ -223,8 +223,7 @@
     else if(run.forms.some((form,i)=>form.id!==baseForms[i].id)){
       const cause=document.createElement('p');
       cause.className='form-rule';
-      cause.textContent=run.forms.filter((form,i)=>form.id!==baseForms[i].id).map(form=>form.name).join(' · ')+
-        (run.stage===3?'의 힘이 마녀의 세 주문을 바꿉니다.':'의 힘으로 규칙이 바뀌었습니다.');
+      cause.textContent='변신 · '+run.forms.filter((form,i)=>form.id!==baseForms[i].id).map(form=>form.name).join(' · ');
       panel.prepend(cause);
     }
     if(run.scenario||run.section)begin();else paint();
@@ -301,7 +300,7 @@
     presentWitchLine(null);
     setPhase('result');debugButton.hidden=true;app()?.clearInput();
     if(app()?.passMode()&&!run.scenario){
-      const status=outcome==='win'?'실제 결과 · 성공':outcome==='lose'?'실제 결과 · 실패':'시뮬레이션 결과를 선택하세요.';
+      const status=outcome==='win'?'실제 결과 · 성공':outcome==='lose'?'실제 결과 · 실패':null;
       card('디버그 결과 선택',status,[
         button('성공 처리',()=>settle('win',true),{next:true}),
         button('실패 처리',()=>settle('lose',true),{secondary:true}),
@@ -314,21 +313,18 @@
   function settle(outcome,assisted=false){
     if(phase!=='result')return;
     run.assisted||=assisted;
-    setPhase('summary');
     const win=outcome==='win';
     if(run.stage===0&&assisted)game.finishAs(outcome);
     if(run.stage===0)app()?.cartWheels?.(0);
     app()?.sound(win?'win':'lose');
-    if(run.stage<3&&!win){
-      beginSpell();
-      return;
-    }
-    if(run.stage===0&&win){
-      upgrade={time:0,bind:.92,duration:2.1,forms:run.forms.map(f=>({...f})),next:run.forms.map(f=>({...f,level:f.level+1}))};
+    if(run.stage<3){
+      if(!win){beginSpell();return;}
+      upgrade=window.HellDemoUpgrade3D.create(run.forms);
       setPhase('upgrade');panel.hidden=true;skipButton.hidden=true;setCues(['','']);paint();
       return;
     }
-    if(run.stage===3)paint(outcome);
+    setPhase('summary');
+    paint(outcome);
     if(run.practice){
       card(win?'연습 성공':'연습 종료',game.name,[
         button('다시 연습',mount,{next:true}),
@@ -336,24 +332,16 @@
       ]);
       return;
     }
-    if(run.stage===3){
-      if(win){
-        const names=run.forms.map(form=>form.name+(form.level?' +'+form.level:'')).join(' · ');
-        card('마녀의 결계 돌파!',names+(run.assisted?' · 디버그 사용':''),[
-          button('다시 플레이',()=>start(),{next:true}),
-          button('타이틀로',()=>app()?.title(),{secondary:true}),
-        ]);
-      }else{
-        setPhase('defeat');
-        cleanupScene=window.HellDemoScenes.defeat(host(),()=>start());
-      }
-      return;
+    if(win){
+      const names=run.forms.map(form=>form.name+(form.level?' +'+form.level:'')).join(' · ');
+      card('결계 돌파!',names+(run.assisted?' · 디버그 사용':''),[
+        button('다시 플레이',()=>start(),{next:true}),
+        button('타이틀로',()=>app()?.title(),{secondary:true}),
+      ]);
+    }else{
+      setPhase('defeat');
+      cleanupScene=window.HellDemoScenes.defeat(host(),()=>start());
     }
-    run.forms=run.forms.map(form=>({...form,level:form.level+1}));
-    updateProfiles(run.forms);
-    card('관문 돌파', '두 물건의 형태를 유지하고 강화 +1을 얻었습니다.', [
-      button(run.stage===2?'마녀에게 도전':'다음 관문',advance,{next:true}),
-    ]);
   }
 
   function practiceActions(){
@@ -365,17 +353,27 @@
   }
 
   function updateUpgrade(elapsed){
-    const before=upgrade.time;
-    upgrade.time=Math.min(upgrade.duration,before+elapsed);
-    if(before<upgrade.bind&&upgrade.time>=upgrade.bind){
-      run.forms=upgrade.next.map(f=>({...f}));
+    const {bound,done}=window.HellDemoUpgrade3D.advance(upgrade,elapsed);
+    if(bound){
+      run.forms=upgrade.next;
       updateProfiles(run.forms);app()?.sound('cartUpgrade');
     }
     paint();
-    if(upgrade.time<upgrade.duration)return;
+    if(!done)return;
     setPhase('summary');
-    const names=run.forms.map(f=>f.name+' +'+f.level).join('　·　');
-    card('광차 도착',names,run.practice?practiceActions():[button('다음 관문',advance,{next:true})]);
+    if(run.stage===0){
+      const names=run.forms.map(f=>f.name+' +'+f.level).join('　·　');
+      card('광차 도착',names,run.practice?practiceActions():[button('다음 관문',advance,{next:true})]);
+    }else if(run.practice){
+      card('연습 성공',game.name,[
+        button('다시 연습',mount,{next:true}),
+        button('관문 선택',()=>app()?.showMinigames(),{secondary:true}),
+      ]);
+    }else{
+      card('관문 돌파!', '두 도구 강화 +1', [
+        button(run.stage===2?'마녀에게 도전':'다음 관문',advance,{next:true}),
+      ]);
+    }
   }
 
   function beginSpell(){
@@ -386,7 +384,7 @@
     setPhase('transform');app()?.clearInput();setCues(['','']);
     panel.hidden=true;debugButton.hidden=true;skipButton.hidden=false;
     timer.parentElement.hidden=true;
-    spellStatus.textContent='마녀가 나타나 '+(spell.player+1)+'P에게 리버스 인외 빔을 겨눕니다.';
+    spellStatus.textContent='';
     paint();
   }
 
@@ -400,12 +398,12 @@
     if(previous<cast&&t>=cast)app()?.sound('spell');
     if(previous<impact&&t>=impact){
       app()?.sound('hit');updateProfiles(run.forms,spell.player);
-      spellStatus.textContent=(spell.player+1)+'P의 영혼이 몸에서 빠져나왔습니다.';
+      spellStatus.textContent='';
     }
     if(previous<bind&&t>=bind){
       run.forms[spell.player]={...spell.result,level:0};
       updateProfiles(run.forms);app()?.sound('note2');
-      spellStatus.textContent=(spell.player+1)+'P의 영혼이 '+spell.result.name+'에 깃들었습니다.';
+      spellStatus.textContent=(spell.player+1)+'P → '+spell.result.name;
     }
     paint();
     if(t<duration)return;
@@ -499,7 +497,7 @@
   function advanceFrame(elapsed,input){
     const count=Math.max(1,Math.ceil(elapsed/.05));
     if(count===1||phase!=='play'){update(Math.min(.05,elapsed),input,elapsed);return;}
-    const held=player=>({...player,action:false,up:false,down:false,left:false,right:false,railUp:false,railDown:false});
+    const held=player=>({...player,action:false,jump:false,up:false,down:false,left:false,right:false,railUp:false,railDown:false});
     const continuous={p1:held(input.p1),p2:held(input.p2)};
     const step=elapsed/count;
     // Slower GPUs may present fewer frames. Consume a key edge once while

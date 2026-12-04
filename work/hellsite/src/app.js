@@ -21,10 +21,10 @@
     ];
     if(mode!=='title')buttons.unshift({name:'일시정지',fn:pauseMenu,secondary:true});
     const best=mode==='title'&&currentHUD?.best?'<p class="option-record">최고 기록 '+currentHUD.best.toLocaleString('ko-KR')+'</p>':'';
-    pop('options','게임 옵션','<label class="pass-option"><input type="checkbox" id="passCheck"'+(passMode?' checked':'')+'><span><b>자동 클리어 · 결과 디버그</b><small>테스트용</small></span></label><p>마녀 원정에서는 관문과 보스전 결과를 성공 또는 실패로 지정할 수 있습니다. 전투 중 ‘디버그 결과 선택’을 누르면 바로 결과로 이동합니다. 기존 원정에서는 실패한 관문과 보스를 자동으로 통과합니다.</p>'+best,buttons);
+    pop('options','옵션','<label class="pass-option"><input type="checkbox" id="passCheck"'+(passMode?' checked':'')+'><span><b>결과 테스트</b><small>마녀 원정: 성공·실패 선택 / 기존 원정: 실패해도 통과</small></span></label>'+best,buttons);
     const scenarios=document.createElement('section');
     scenarios.className='cart-tryout';
-    scenarios.innerHTML='<strong>미친 폭주 광차</strong><div><button id="cartScenarioWin" type="button">성공 시나리오</button><button id="cartScenarioLose" type="button">실패 시나리오</button><button id="cartCockpit" type="button">1인칭 구간 연습</button></div>';
+    scenarios.innerHTML='<strong>미친 폭주 광차</strong><div><button id="cartScenarioWin" type="button">성공 예시</button><button id="cartScenarioLose" type="button">실패 예시</button><button id="cartCockpit" type="button">1인칭 연습</button></div>';
     $('popBody').prepend(scenarios);
     $('cartCockpit').onclick=()=>selectMinigame(()=>{
       activateAudio();sound('confirm');view('demo');window.HellDemoCampaign.start(0,true,null,'climax');
@@ -390,13 +390,12 @@
     (initialButton||practice.firstElementChild)?.focus();
   }
   function help(back=closePopup) {
-    sound('menu');pop('help','둘이서 조작하기',
-      '<div class="help-player"><b>1P　검</b><span>W A S D로 이동 · 스페이스로 행동</span></div>'+
-      '<div class="help-player wand"><b>2P　지팡이</b><span>방향키로 이동 · Enter로 행동</span></div>'+
-      '<p>미친 폭주 광차에서는 1P가 A와 D로 감속·가속하고 2P가 ↑와 ↓로 선로를 바꿉니다. 고블린은 1P의 검, 유령의 보호막은 2P의 마법으로 상대하세요.</p>'+
-      '<p>광차가 1인칭으로 바뀌면 1P는 WASD로 검의 조준점을 옮기고 적이 다가왔을 때 Space로 벱니다. 2P는 방향키로 지팡이를 조준하고 Enter로 비행 적과 날아오는 마법탄을 요격합니다. 이때 Q·E로 속도, Page Up·Page Down 또는 I·K로 선로를 조절할 수 있습니다.</p>'+
-      '<p>마녀 원정에서 이기면 현재 물건이 강화되고, 지면 한 사람이 방 안의 물건으로 변신합니다. 새 물건의 능력에 따라 다음 관문과 마녀의 주문이 바뀝니다.</p>'+
-      '<p><kbd>1</kbd> 돋보기는 3초간 멈춰 공략을 보여 줍니다. <kbd>2</kbd> 모래시계는 4초간 시간을 늦춥니다. 왕좌에서 모래시계가 떨어지면 금화 7개로 한 번 더 쓸 수 있습니다.</p>',okay(back),back);
+    sound('menu');pop('help','조작법',
+      '<div class="help-player"><b>1P · 검</b><span>WASD 이동 / SPACE 행동</span></div>'+
+      '<div class="help-player wand"><b>2P · 지팡이</b><span>방향키 이동 / ENTER 행동</span></div>'+
+      '<p><b>광차</b> · 1P: W 가속, S 감속. 끊어진 선로에서 SPACE 표지가 밝아지면 뛰세요. 2P: ← → 선로 변경. 금색 검 표식은 1P, 민트색 지팡이 표식은 2P가 맡으세요.</p>'+
+      '<p><b>광차 1인칭</b> · 1P: W/S로 베기 높이 조절, 적이 가까워져 금빛 띠가 밝아지면 SPACE. Q 감속, E 가속. 2P: 방향키로 조준, ENTER로 발사. I/K 또는 Page Up/Page Down으로 선로 변경.</p>'+
+      '<p><kbd>1</kbd> 돋보기: 3초 멈춤·공략 보기. <kbd>2</kbd> 모래시계: 4초 감속. 왕좌에서는 금화 7개로 모래시계를 한 번 더 쓸 수 있어요.</p>',okay(back),back);
   }
   function bag() {
     const s=mode==='run'?window.HellRun.inspect():window.HellRun.preview();
@@ -406,7 +405,7 @@
       const owned=contents.get(item.id);if(owned)owned.count++;else contents.set(item.id,{...item,count:1});
     }
     const content=items.length?'<div class="gear-list">'+[...contents.values()].map(item=>'<div class="gear-entry"><img data-art="'+item.icon+'" alt=""><b>'+item.name+(item.count>1?' ×'+item.count:'')+'</b><small>'+item.type+'</small><span>'+item.desc+'</span></div>').join('')+'</div>':
-      '<div class="empty-pouch"><img data-art="satchel" alt="상인의 유물 가방"><p>상점과 길목에서 얻은 물건을 여기에 보관합니다.</p></div>';
+      '<div class="empty-pouch"><img data-art="satchel" alt=""><p>주머니가 비었어요.</p></div>';
     pop('bag','공동 주머니',content,okay());
     mountPaintings($('popBody'));
   }
@@ -450,7 +449,7 @@
       rail:Number(keys.has('PageDown')||keys.has('KeyK'))-Number(keys.has('PageUp')||keys.has('KeyI')),
       railDown:edges.has('PageDown')||edges.has('KeyK'),railUp:edges.has('PageUp')||edges.has('KeyI')
     };
-    return {x,y,...driving,movementHeld:[left,right,up,down].some(code=>keys.has(code)),lens:n===1&&(edges.has('Digit1')||edges.has('Numpad1')),frost:n===1&&(edges.has('Digit2')||edges.has('Numpad2')),
+    return {x,y,...driving,jump:n===1&&edges.has('Space'),movementHeld:[left,right,up,down].some(code=>keys.has(code)),lens:n===1&&(edges.has('Digit1')||edges.has('Numpad1')),frost:n===1&&(edges.has('Digit2')||edges.has('Numpad2')),
       left:edges.has(left),right:edges.has(right),up:edges.has(up),down:edges.has(down),
       action:actions.some(code=>edges.has(code)),held:actions.some(code=>keys.has(code))};
   }

@@ -1,17 +1,14 @@
 (() => {
   'use strict';
 
-  // Measured on the Blender fronts (+Z). Each mark holds a separate face film
-  // through hops, turns and body swaps. The last value is its relative size.
-  const faces={
-    sword:[0,.655,.043,.34],wand:[0,.83,.072,.38],
-    pickaxe:[-.014,.903,.060,.29],cart:[0,.65,.380,.41],lantern:[0,.439,.182,.35],
-    crystal:[-.02,.568,.277,.41],rope:[-.024,.395,.374,.39],hammer:[.038,.807,.144,.34],
-    anvil:[0,.675,.313,.41],bellows:[-.163,.645,.465,.42],tongs:[.015,.480,.079,.29],
-    bucket:[0,.369,.300,.39],key:[.009,.713,.072,.30],shield:[0,.561,.109,.43],
-    torch:[.028,.626,.097,.28],chain:[.014,.472,.122,.29],barrel:[0,.546,.327,.41],
+  // Front UV windows: center, width, height and the back of the receiving surface.
+  const faceWindows={
+    pickaxe:[-.127,.906,.145,.125,.017],cart:[0,.665,.39,.30,.23],lantern:[0,.343,.124,.128,.149],
+    crystal:[.012,.527,.283,.283,.12],rope:[0,.397,.34,.27,.14],hammer:[.028,.809,.286,.286,.012],
+    anvil:[0,.697,.39,.29,.09],bellows:[-.162,.64,.41,.31,.24],tongs:[.01,.462,.168,.133,.008],
+    bucket:[0,.382,.365,.29,.19],key:[-.003,.717,.108,.126,.026],shield:[0,.56,.40,.31,.016],
+    torch:[0,.583,.157,.178,.022],chain:[.024,.816,.068,.068,.054],barrel:[0,.545,.37,.285,.23],
   };
-  const filmInset={bellows:.24,cart:.14,bucket:.14,rope:.13};
   const motions={
     sword:[.15,.20,12],wand:[.10,.13,9],pickaxe:[.14,.26,12],
     cart:[.05,.16,14],lantern:[.13,.23,9],crystal:[.17,.12,8],
@@ -22,13 +19,57 @@
   };
   const moodTiles={idle:0,action:1,win:2,lose:3};
   const outlineEdges=new WeakMap();
+  const propBounds=new WeakMap();
+  const facePatches=new WeakMap();
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const idOf=form=>typeof form==='string'?form:form?.id;
   const model=id=>window.HellDemoMeshes?.[id];
   const levelOf=form=>clamp(Math.floor(Number(form?.level)||0),0,3);
   const faceTile=(player,mood)=>(player===1?4:0)+(moodTiles[mood]??0);
-  const mount=id=>faces[id]||[0,.55,.16,.36];
-  const faceSize=(form,size=1)=>size*mount(idOf(form))[3];
+  const faceSize=(form,size=1)=>{
+    const window=faceWindows[idOf(form)];
+    return size*(window?Math.sqrt(window[2]*window[3]):.34);
+  };
+
+  function cut(points,axis,limit,sign){
+    if(!points.length)return points;
+    const result=[];
+    let previous=points.at(-1),before=(previous[axis]-limit)*sign;
+    for(const point of points){
+      const after=(point[axis]-limit)*sign;
+      if((before<0)!==(after<0)){
+        const f=before/(before-after);
+        result.push(previous.map((value,i)=>value+(point[i]-value)*f));
+      }
+      if(after>=0)result.push(point);
+      previous=point;before=after;
+    }
+    return result;
+  }
+
+  function surfaceFace(id,asset){
+    if(facePatches.has(asset))return facePatches.get(asset);
+    const [x,y,w,h,back]=faceWindows[id],left=x-w*.5,top=y+h*.5;
+    const planes=[[0,left,1],[0,left+w,-1],[1,top-h,1],[1,top,-1],[2,back,1]];
+    const vertices=[],body=asset.vertices.map(point=>point.map(Math.fround));
+    let centerZ=back;
+    for(const face of asset.faces)for(let i=1;i+1<face.length;i++){
+      const a=body[face[0]],b=body[face[i]],c=body[face[i+1]];
+      const ax=b[0]-a[0],ay=b[1]-a[1],bx=c[0]-a[0],by=c[1]-a[1];
+      const area=ax*by-ay*bx;
+      if(area<=0)continue;
+      const u=((x-a[0])*by-(y-a[1])*bx)/area,v=(ax*(y-a[1])-ay*(x-a[0]))/area;
+      if(u>=0&&v>=0&&u+v<=1)centerZ=Math.max(centerZ,a[2]+u*(b[2]-a[2])+v*(c[2]-a[2]));
+      let polygon=[a,b,c];
+      for(const [axis,limit,sign] of planes)polygon=cut(polygon,axis,limit,sign);
+      for(let j=1;j+1<polygon.length;j++)for(const p of [polygon[0],polygon[j],polygon[j+1]]){
+        vertices.push([...p,(p[0]-left)/w,(top-p[1])/h]);
+      }
+    }
+    const patch={vertices,point:[x,y,centerZ]};
+    facePatches.set(asset,patch);
+    return patch;
+  }
 
   function meshEdges(asset){
     if(outlineEdges.has(asset))return outlineEdges.get(asset);
@@ -89,6 +130,19 @@
     return false;
   }
 
+  function bounds(form){
+    const asset=model(idOf(form));
+    if(!propBounds.has(asset)){
+      const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+      for(const point of asset.vertices)point.forEach((value,i)=>{
+        min[i]=Math.min(min[i],value);
+        max[i]=Math.max(max[i],value);
+      });
+      propBounds.set(asset,{midY:(min[1]+max[1])*.5,span:Math.max(...max.map((value,i)=>value-min[i]))});
+    }
+    return propBounds.get(asset);
+  }
+
   function heroPose(scene,id,o){
     const {player=0,x=0,y=0,z=0,size=1,time=scene.time,moving=0,action=0,held=false,
       rx=0,ry=0,rz=0,billboard=true,face=true,pose,anchored=false}=o;
@@ -103,7 +157,7 @@
     const starter=id==='wand'||id==='sword'?id:player?'wand':'sword';
     const transform={x,y:y+lift,z,rx:rx+(anchored?0:.08*step*strength),ry:yaw,rz:lean,
       sx:1+squash,sy:1-squash,sz:1+squash};
-    const weapon={size,billboard:false,face:mood,inkFace:false,shadow:false,action:hit,held,pose,time,player};
+    const weapon={size,billboard:false,face:mood,inkFace:face!==false,shadow:false,action:hit,held,pose,time,player};
     return {transform,starter,weapon,player,size,face,mood,lift};
   }
 
@@ -121,13 +175,10 @@
       d.group(scalePose(transform,size),()=>{
         d.asset(asset);
         if(level>0)formTrim(d,asset,id,level,player);
+        if(face!==false)d.decal(surfaceFace(id,asset).vertices,faceTile(player,mood));
       });
     }else{
       d.group(transform,()=>scene.hero(starter,{...weapon,level}));
-    }
-    if(face!==false){
-      const [x,y,z]=facePoint(scene,form,o);
-      drawFace(scene,{player,x,y,z,size:faceSize(form,size),mood});
     }
   }
 
@@ -135,7 +186,7 @@
   function formTrim(d,asset,id,level,player){
     let anchors=trimAnchors.get(asset);
     if(!anchors){
-      const [x,y]=mount(id);
+      const [x,y]=faceWindows[id];
       const span=Math.max(...asset.vertices.map(p=>Math.abs(p[0])));
       anchors=[-1,1].map(side=>[0,1,2].map(i=>{
         const cy=Math.max(.12,y-.235-i*.071),cx=x+side*span*.68;
@@ -159,14 +210,11 @@
     const {transform,starter,weapon,size}=heroPose(scene,id,o);
     let point;
     d.group(scalePose(transform,asset?size:size/2),()=>{
-      point=asset?d.point(mount(id).slice(0,3)):window.HellModels.facePoint(d,starter,weapon);
+      point=asset?d.point(surfaceFace(id,asset).point):window.HellModels.facePoint(d,starter,weapon);
     });
-    // Bias along this pixel's own view ray. The expression keeps its visual
-    // point on the object's surface while clearing its beveled foreground.
     const ray=point.map((value,i)=>value-scene.eye[i]);
     const length=Math.hypot(...ray)||1;
-    const clearance=asset?(filmInset[id]??.11):.063;
-    const inset=Math.min(.36,length*.1,clearance*size)/length;
+    const inset=Math.min(length*.1,.025*size)/length;
     return point.map((value,i)=>value-ray[i]*inset);
   }
 
@@ -197,5 +245,5 @@
     });
   }
 
-  window.HellDemoModels3D=Object.freeze({hero,witch,prop,face:drawFace,facePoint,faceSize});
+  window.HellDemoModels3D=Object.freeze({hero,witch,prop,face:drawFace,facePoint,faceSize,bounds});
 })();

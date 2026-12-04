@@ -53,16 +53,16 @@ function pressTool(input, tool, control, time) {
 }
 
 function plan(view, stage, controls) {
-  const {state,prompt,tools,pads,near} = view;
+  const {state,prompts,tools,pads,near} = view;
   const inputs = [{},{}];
   const deadZone=stage===1?.17:9;
   for(let i=0;i<2;i++){
-    if(!near[i])moveToPad(inputs[i],state.actors[i],pads[i],deadZone);
+    if(!near[i]&&prompts[i]?.key)moveToPad(inputs[i],state.actors[i],pads[i],deadZone);
   }
   return Object.fromEntries(inputs.map((input,i)=>{
     const tool=tools[i], control=controls[i];
     const navigate=!!(input.x||input.y);
-    const needsTool=tool.request==='hold'||tool.request==='tap'&&prompt?.player===i&&prompt.ready;
+    const needsTool=!!tool.request&&prompts[i]?.ready;
     const held=!state.flash&&!navigate&&needsTool&&pressTool(input,tool,control,state.elapsed);
     const action=held&&!control.held;
     if(action)control.lastPress=state.elapsed;
@@ -112,6 +112,96 @@ for(const [index,left] of available[0].entries())for(const right of available[1]
     cleared++;
   }
 }
+function onPads(game,players=[0,1]){
+  for(let step=0;step<160;step++){
+    const {state,pads,near}=game.view();
+    if(players.every(i=>near[i]))return;
+    const inputs=[{},{}];
+    for(const i of players)if(!near[i])moveToPad(inputs[i],state.actors[i],pads[i],.15);
+    game.tick(dt,{p1:inputs[0],p2:inputs[1]});
+  }
+  assert.fail('Could not reach the lit pads');
+}
+
+function holdFor(game,seconds,inputs){
+  for(let i=0;i<Math.ceil(seconds/dt);i++)game.tick(dt,inputs);
+}
+
+function testForgeCooperation(){
+  const forge=world.HellDemoB.create(1,starter,0x83a17);
+  onPads(forge);
+  const tap={held:true,action:true};
+  forge.tick(dt,{p1:tap});
+  holdFor(forge,1,{p2:{held:true}});
+  holdFor(forge,.3,{p2:{y:1}});
+  assert(!forge.view().prompts[1]?.key,'the heater must not be sent back during the strike window');
+  forge.tick(dt,{p1:tap});
+  assert.equal(forge.progress(),0,'one hit must not finish a hot billet');
+  forge.tick(dt);
+  forge.tick(dt,{p1:tap});
+  assert.equal(forge.progress(),1/3,'two hits on one hot billet must count as one piece');
+
+  const clamp=world.HellDemoB.create(1,[forms.find(({id})=>id==='shield'),starter[1]],0x83a17);
+  onPads(clamp);
+  holdFor(clamp,1.2,{p2:{held:true}});
+  assert.equal(clamp.progress(),0,'cooling without a clamp must not finish');
+  holdFor(clamp,1.2,{p1:{held:true},p2:{held:true}});
+  assert.equal(clamp.progress(),1/3,'overlapping clamp and cooling must finish');
+
+  const echo=world.HellDemoB.create(1,[forms.find(({id})=>id==='pickaxe'),starter[1]],0x83a17);
+  onPads(echo);
+  const carve=()=>{
+    echo.tick(dt,{p1:tap});
+    echo.tick(dt);
+    echo.tick(dt,{p1:tap});
+    echo.tick(dt);
+  };
+  carve();
+  carve();
+  assert.equal(echo.progress(),0,'the first player cannot skip the reply');
+  echo.tick(dt,{p2:tap});
+  assert.equal(echo.progress(),0,'the reply must not skip the last beat');
+  carve();
+  assert.equal(echo.progress(),1/3);
+}
+
+function testPrisonCooperation(){
+  const prison=world.HellDemoB.create(2,starter,0x83a17);
+  onPads(prison);
+  const lift={p2:{held:true}},cut={...lift,p1:{held:true,action:true}};
+  prison.tick(dt,cut);
+  holdFor(prison,.6,lift);
+  assert.equal(prison.progress(),0,'lifting alone or cutting early must not break the gate');
+  prison.tick(dt,cut);
+  assert.equal(prison.progress(),0,'cutting is not yet an escape');
+  onPads(prison,[0]);
+  assert.equal(prison.progress(),0,'reaching the exit after the gate drops must not count');
+  holdFor(prison,.6,lift);
+  assert.equal(prison.progress(),1/2,'the lifted gate must let the runner escape');
+
+  const winch=world.HellDemoB.create(2,[forms.find(({id})=>id==='shield'),starter[1]],0x83a17);
+  onPads(winch);
+  holdFor(winch,1.2,{p1:{held:true}});
+  holdFor(winch,.3,{p1:{x:-1}});
+  assert(!winch.view().prompts[0]?.key,'the winch player must not be sent back after winding');
+  assert.equal(winch.view().prompts[1]?.key,'ENTER','the pin puller should have the action cue');
+
+  const thrower=world.HellDemoB.create(2,[starter[0],forms.find(({id})=>id==='lantern')],0x83a17);
+  onPads(thrower);
+  const press={held:true,action:true};
+  thrower.tick(dt,{p1:press,p2:press});
+  assert.equal(thrower.progress(),0,'catching before the key arrives must not count');
+  holdFor(thrower,.3,{p1:{x:-1}});
+  assert(!thrower.view().prompts[0]?.key,'the thrower must not be sent back after throwing the key');
+  onPads(thrower,[1]);
+  holdFor(thrower,.8,{});
+  thrower.tick(dt,{p2:press});
+  holdFor(thrower,.4,{p2:{held:true}});
+  assert.equal(thrower.progress(),1/2,'a catch at the landing pad must release the lock');
+}
+
+testForgeCooperation();
+testPrisonCooperation();
 for(const stage of stages){
   assert.equal(modes[stage].size,3,'room rule coverage '+stage);
   available.forEach((pool,i)=>pool.forEach(form=>assert(covered.has(stage+':'+i+':'+form.id),'Missing form activation: '+form.id)));

@@ -54,12 +54,6 @@
       if(state.phase==='catch')return [null,'tap'];
       return [state.lockAge>=state.travel-.22?(mode===2?'hold':'tap'):null,null];
     }
-    if(stage===1){
-      if(mode===1)return ['hold',aligned&&state.heat>=.49?'tap':null];
-      if(!aligned)return [null,null];
-      if(mode===0)return [state.heat>=.52?'tap':null,'hold'];
-      return state.phase==='resonate'?[null,'tap']:['tap',null];
-    }
     return [null,null];
   }
 
@@ -153,19 +147,22 @@
       if(!t.request||!['SPACE','ENTER'].includes(prompt.key))return prompt;
       // Native forms can perform the room's base handoff directly. A new
       // physical body supplies both the action and the input shown at the device.
-      const label=t.gesture==='native'&&mode!==0?prompt.label:t.label;
+      const label=stage===0&&t.gesture!=='native'?t.label:prompt.label;
       return {...prompt,key:t.key,hold:false,label};
     }
     const first=stage===0?(mode===1?0:1):stage===1?(mode===0?1:0):(mode===0?1:0);
     const startingIntents=['tap','tap'];
     if(stage===0&&mode!==0)startingIntents[0]='hold';
-    if(stage===1&&mode!==2)startingIntents[mode===0?1:0]='hold';
-    if(stage===2&&mode!==2)startingIntents[first]='hold';
+    const cue=prompt=>prompt?(prompt.key?prompt.key+' · ':'')+prompt.label:'';
     return {
       ...raw,
       relayOrder:[first,1-first],
       briefRoles:forms.map((_,i)=>{
         const p=profileFor(forms[i],i);
+        if(stage>0){
+          const {actions,holds}=raw.view().mission;
+          return describe(i,holds[i]?'hold':'tap').key+' · '+actions[i];
+        }
         if(p.gesture==='native'&&mode!==0){
           const roles=stage===0?(mode===1?['바퀴 제동','화물 봉인']:['화물 견인','광차 부르고 화물 받기'])
             :stage===1?(mode===1?['쇳덩이 고정','담금질']:['첫 각인 새기기','금속에 공명 보내기'])
@@ -175,7 +172,9 @@
         return p.verbs[stage]+' · '+describe(i,startingIntents[i]).key;
       }),
       cues(){
-        const view=raw.view(),tools=current(view),cues=raw.cues();
+        const view=raw.view(),tools=current(view);
+        if(view.prompts)return view.prompts.map(prompt=>cue(promptFor(prompt,tools)));
+        const cues=raw.cues();
         return cues.map((cue,i)=>{
           const t=tools[i];
           if(!t.request||t.gesture==='native'&&mode!==0||/(기다|대기)/.test(cue)&&view.prompt?.player!==i)return cue;
@@ -188,7 +187,8 @@
       },
       view(){
         const view=raw.view(),tools=current(view);
-        return {...view,tools,prompt:promptFor(view.prompt,tools)};
+        return {...view,tools,prompt:promptFor(view.prompt,tools),
+          ...(view.prompts&&{prompts:view.prompts.map(prompt=>promptFor(prompt,tools))})};
       }
     };
   }

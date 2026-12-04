@@ -1,87 +1,44 @@
-.witch-dialogue {
-  --witch-frame: #c18bde;
-  --witch-paper: #271b38;
-  --witch-portrait: clamp(56px, 6.35cqw, 82px);
+.witch-dialogue, .witch-dialogue-tail {
+  --bubble-stroke: #d1a3e4;
+  --bubble-fill: #301f43;
   position: absolute;
-  z-index: 5;
-  inset-inline-start: max(clamp(9px, 1.65cqw, 24px), env(safe-area-inset-left));
-  inset-block-start: max(clamp(61px, 10.7cqh, 95px), calc(env(safe-area-inset-top) + 48px));
-  display: grid;
-  grid-template-columns: var(--witch-portrait) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(8px, 1.15cqw, 15px);
-  width: min(clamp(238px, 28cqw, 362px), calc(100% - 18px));
-  padding: 7px 12px 7px 7px;
-  border: 1px solid var(--witch-frame);
-  border-radius: 15px;
-  background: linear-gradient(135deg, #462d5d, var(--witch-paper) 66%);
-  box-shadow: inset 0 1px #fae6ff25, 0 4px 16px #140b24ad;
-  color: #fff1ec;
-  font-family: system-ui, 'Malgun Gothic', sans-serif;
+  z-index: 6;
   pointer-events: none;
-  user-select: none;
-  animation: witch-dialogue-appear .16s ease-out both;
 }
-
-.witch-dialogue[hidden] { display: none; }
-
-.witch-dialogue::after {
-  content: '';
-  position: absolute;
-  left: calc(var(--witch-portrait) * .55);
-  bottom: -7px;
-  width: 12px;
-  height: 12px;
-  border-right: 1px solid var(--witch-frame);
-  border-bottom: 1px solid var(--witch-frame);
-  background: #38264d;
-  transform: rotate(45deg);
+.witch-dialogue[data-kind='curse'], .witch-dialogue-tail[data-kind='curse'] {
+  --bubble-stroke: #eca7e9;
+  --bubble-fill: #422245;
 }
-
-.witch-dialogue[data-kind='curse'] {
-  --witch-frame: #e6a3e6;
-  --witch-paper: #351d45;
-}
-
-.witch-dialogue-portrait {
-  position: relative;
-  z-index: 1;
-  display: block;
-  overflow: hidden;
-  aspect-ratio: 1;
-  border: 1px solid #e9baedaa;
-  border-radius: 10px;
-  background: #593772;
-}
-
-.witch-dialogue-portrait img {
-  display: block;
+.witch-dialogue-tail {
+  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: 54% 50%;
-  transform: scale(1.52);
-  transform-origin: 50% 48%;
+  fill: var(--bubble-fill);
+  stroke: var(--bubble-stroke);
+  stroke-width: 1;
 }
-
-.witch-dialogue-name {
-  display: block;
-  margin-bottom: 3px;
-  color: #f1baee;
-  font-size: clamp(11px, 1.08cqw, 14px);
-  line-height: 1.1;
-  font-weight: 800;
+.witch-dialogue {
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: min(240px, 48%);
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--bubble-stroke);
+  border-radius: 11px;
+  background: var(--bubble-fill);
+  box-shadow: 0 3px 10px #140b2480;
+  user-select: none;
 }
-
+.witch-dialogue[hidden] { display: none; }
+.witch-dialogue:not([data-anchored]) { visibility: hidden; }
 #runView .witch-dialogue p {
+  margin: 0;
   color: #fff1ec;
-  font-size: clamp(13px, 1.42cqw, 17px);
-  line-height: 1.38;
-  font-weight: 670;
+  font: 700 clamp(12px, 1.42cqw, 17px)/1.38 system-ui, 'Malgun Gothic', sans-serif;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
-
 .witch-dialogue-status {
   position: absolute;
   width: 1px;
@@ -90,46 +47,4 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-@keyframes witch-dialogue-appear {
-  from { opacity: 0; transform: translateY(-5px); }
-  to { opacity: 1; transform: none; }
-}
-
-@media (max-width: 700px) {
-  .witch-dialogue {
-    --witch-portrait: 58px;
-    width: min(281px, calc(100% - 18px));
-  }
-
-  .demo-room:has(.spell-skip:not([hidden])) .witch-dialogue {
-    inset-block-start: max(86px, 11cqh, calc(env(safe-area-inset-top) + 76px));
-  }
-
-  .cart-room:has(.cart-lesson:not([hidden])) .witch-dialogue {
-    inset-block-start: max(121px, calc(clamp(73px, 12cqh, 105px) + 44px));
-  }
-}
-
-@media (max-width: 480px) {
-  .cart-room:has(.cart-dashboard:not([hidden])) .witch-dialogue {
-    inset-block-start: max(101px, 12.8cqh);
-  }
-
-  .cart-room:has(.cart-lesson:not([hidden])) .witch-dialogue {
-    inset-block-start: max(149px, 18.3cqh);
-  }
-}
-
-@media (max-height: 480px) and (orientation: landscape) {
-  .witch-dialogue {
-    --witch-portrait: 49px;
-    gap: 8px;
-    padding: 6px 9px 6px 6px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .witch-dialogue { animation: none; }
 }

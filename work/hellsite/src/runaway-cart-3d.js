@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const step=3.36, gapRadius=2.07, cameraFar=76;
+  const step=3.36, cameraFar=76;
   const bone='#dddaf4', cream='#ffe9c8', gold='#ffd18a', amber='#ff9b69', mint='#81f4df', lilac='#c993fa';
   const alloy='#bd927a', iron='#625c74', deep='#261b35';
   const railAsset='runaway_rail', brokenAsset='runaway_broken_rail', wheelAsset='runaway_wheel';
@@ -171,7 +171,7 @@
     if(target.status==='hit'||target.status==='miss'||target.status==='defeated'||target.status==='intercepted'){
       if(bursts.some(burst=>burst.targetId===target.id||Math.hypot(burst.x-weak.x,burst.y-weak.y)<.034))return;
       const pace=clamp(target.impactProgress??(target.fade===undefined?(target.impactAge??0)/.38:1-target.fade));
-      const result=target.status==='intercepted'?'intercept':type==='bolt'?'damage':'strike';
+      const result=target.status==='intercepted'||target.role===1&&type!=='bolt'?'intercept':type==='bolt'?'damage':'strike';
       const point=unproject(ctx,scene,weak.x,weak.y,tunnelDepth(ctx,scene,weak.x,weak.y,depth));
       crossfireBurst(scene,point,Math.max(.15,halfHeight),pace,result,lowMotion);
       return;
@@ -211,7 +211,7 @@
       screenRing(scene,axis(point,scene.f,-ring*.14),ring*pulse,ring*pulse,.034*scale,glow(mint,.89),0,18);
       if(target.vulnerable!==false)screenRing(scene,axis(point,scene.f,-ring*.16),ring*.65,ring*.70,.017*scale,glow(lilac,.85),0,14);
     }else{
-      const tint=ghost?mint:gold;
+      const tint=roleColors[target.role];
       const ready=target.vulnerable!==false;
       if(!ready||!cockpitAsset(scene,'weak_point',point,ring*1.75,arm)){
         const diamond=[cameraShape(scene,point,0,ring*.64),cameraShape(scene,point,ring*.49,0),
@@ -236,41 +236,12 @@
     scene.ball(...thumb,.038,.027,.037,'#a97a65',0);
   }
 
-  function heldBlade(scene,base,tip,axisUp) {
-    const axisSide=unit(cross(axisUp,scene.f),scene.r);
-    const normal=unit(cross(axisSide,axisUp),scene.f);
-    const steel=axis(base,axisUp,.16), high=blend(steel,tip,.68);
-    const points=[axis(steel,axisSide,-.086),axis(high,axisSide,-.062),tip,axis(high,axisSide,.055),axis(steel,axisSide,.067),
-      axis(steel,normal,.034),axis(high,normal,.033)];
-    scene.ink.mesh(points,[[0,1,2,6],[0,6,5]],'#b390ba');
-    scene.ink.mesh(points,[[5,6,2,3],[5,3,4]],'#fff0c9');
-    scene.ink.line([points[0],points[1],tip,points[3],points[4]],.013,glow('#ffd399',.58),5);
-    tube(scene,axis(base,axisUp,-.14),steel,.037,.047,'#51415a',8);
-    tube(scene,axis(steel,axisSide,-.127),axis(steel,axisSide,.132),.034,.041,'#e8a457',6);
-    scene.ball(...axis(steel,normal,.041),.041,.038,.039,glow('#e492aa',.80),0);
-  }
-
-  function heldWand(scene,base,tip,direction,time) {
-    const crown=axis(tip,direction,-.095);
-    tube(scene,axis(base,direction,-.14),crown,.038,.037,'#634056',9);
-    for(let i=0;i<3;i++){
-      const p=blend(base,crown,.16+i*.27);
-      tube(scene,p,axis(p,direction,.033),.047,.045,'#d9a36d',7);
-    }
-    const side=unit(cross(direction,scene.f),scene.r);
-    for(const sign of [-1,1])scene.ink.line([crown,axis(axis(crown,direction,.070),side,sign*.079),axis(tip,side,sign*.054)],.025,'#e5b275',5);
-    const orb=.052+.010*Math.sin(time*9);
-    scene.ball(...tip,orb,orb*1.13,orb,glow('#8cffe2',.93),1);
-    scene.ball(...axis(tip,scene.up,.025),.022,.023,.028,glow('#fbffe9',1),0);
-  }
-
   const handSizes=new WeakMap();
-  function modelInHand(scene,form,grip,direction,time,role) {
+  function modelInHand(scene,form,grip,direction,time,role,mood) {
     const id=typeof form==='string'?form:form?.id;
     const asset=window.HellDemoMeshes?.[id];
     const base=id==='sword'||id==='wand';
-    if(!asset&&!(base&&form.level>0))return null;
-    let size=role===0?.53:.47;
+    let size=role===0?.70:.58;
     if(asset){
       if(!handSizes.has(asset)){
         const width=Math.max(...asset.vertices.map(v=>Math.abs(v[0])))*2;
@@ -281,13 +252,13 @@
     const towardViewer=unit(difference(scene.eye,grip),scene.f.map(n=>-n));
     const side=unit(cross(direction,towardViewer),scene.r);
     const front=unit(cross(side,direction),towardViewer);
-    const pivot=axis(grip,direction,size*(base?-.18:.08));
+    const pivot=axis(grip,direction,size*(base?-.22:.08));
     const [x,y,z]=pivot;
     window.HellDemoModels3D.hero(scene,form,{
-      x,y,z,size,player:role,time,anchored:true,billboard:false,shadow:false,face:false,
+      x,y,z,size,player:role,time,mood,anchored:true,billboard:false,shadow:false,
       rx:pitchOf(front),ry:yawOf(front),rz:Math.atan2(side[1],direction[1]),
     });
-    return axis(pivot,direction,size*(id==='wand'?.86:role===0?1.02:.88));
+    return axis(pivot,direction,size*(base?1+.035*(form.level??0):.94));
   }
 
   function cockpitWeapons(ctx,scene,state,forms,time,lowMotion) {
@@ -315,13 +286,10 @@
       const aimY=clamp(aim.y-(role===0?.12:.043)*(1-thrust)+swipe*.11,.055,.79);
       const sight=unproject(ctx,scene,aimX,aimY,1.55);
       const direction=unit(difference(sight,base),scene.up);
-      let tip=axis(base,direction,role===0?.72+thrust*.11:.525);
+      let tip;
       scene.ink.group(viewModel,()=>{
         heldGrip(scene,base,wrist,role);
-        const transformedTip=modelInHand(scene,forms[role],base,direction,time,role);
-        if(transformedTip)tip=transformedTip;
-        else if(role===0)heldBlade(scene,base,tip,direction);
-        else heldWand(scene,base,tip,direction,time);
+        tip=modelInHand(scene,forms[role],base,direction,time,role,elapsed<.3?'action':'idle');
       });
       return {base:blend(scene.eye,base,nearScale),tip:blend(scene.eye,tip,nearScale)};
     });
@@ -510,7 +478,7 @@
     }
   }
 
-  function pitAt(pits,lane,z,range=gapRadius) {
+  function pitAt(pits,lane,z,range=window.HellRunawayCart.gapRadius) {
     return pits.find(item=>item.lanes.includes(lane)&&Math.abs(z-item.ahead)<range);
   }
 
@@ -529,6 +497,7 @@
   }
 
   function track(scene,view,pits,dim) {
+    const {gapRadius}=window.HellRunawayCart;
     const distance=view.distance??0, railZ=-phase(distance,step)-12*step;
     const deckLength=step/2, progress=view.targetLane??1;
     for(let lane=0;lane<3;lane++){
@@ -598,7 +567,7 @@
 
   function forwardIcon(scene,x,y,z,size,tint,type) {
     const points=type==='blade'?[[0,.80],[.14,.22],[.14,-.35],[.36,-.35],[.36,-.50],[-.36,-.50],[-.36,-.35],[-.14,-.35],[-.14,.22],[0,.80]]
-      :type==='shield'?[[0,.67],[.54,.42],[.46,-.17],[.27,-.50],[0,-.74],[-.27,-.50],[-.46,-.17],[-.54,.42],[0,.67]]
+      :type==='wand'?[[-.56,-.61],[.23,.22],[.05,.42],[.35,.70],[.63,.43],[.36,.12],[.23,.22]]
       :[[-.65,-.28],[0,.45],[.65,-.28]];
     scene.ink.line(points.map(([a,b])=>[x+a*size,y+b*size,z]),size*.054,glow(tint,.92),5);
   }
@@ -642,25 +611,50 @@
     }
   }
 
-  function jumpReadiness(scene,cart,view,pits,dim) {
-    if(dim||view.phase==='boarding'||view.result)return;
-    const gap=pits.find(item=>item.lanes.length===3&&item.ahead>-.12&&item.ahead<33);
-    if(!gap)return;
-    const needed=view.jumpSpeed??7.65, velocity=view.speed??0;
-    const progress=clamp((velocity-2.7)/(needed-2.7)), charged=velocity>=needed;
-    const x=laneX(view.targetLane??1);
-    const tint=charged?gold:mint;
-    for(let i=0;i<4;i++){
-      const z=gap.ahead-7.1+i*1.22, lit=(i+1)/4<=progress;
-      if(z>.36)chevrons(scene,x,.204,z,lit?tint:'#7d668d');
-      if(!lit&&i!==0)continue;
-      const xx=cart.x+(i-1.5)*.14;
-      scene.box(xx,cart.y+1.139,1.305,.095,.072,.085,glow(lit?tint:'#625478',lit?.94:.26));
-    }
-    if(charged){
-      const z=gap.ahead-gapRadius-.044;
-      scene.line([[-4.15,.199,z],[4.15,.199,z]],.029,glow(gold,.76));
-    }
+  function gapBillboard(ctx,scene,anchor,ready) {
+    const {x,y,depth,visible}=scene.project(anchor);
+    if(!visible)return;
+    const size=clamp(405/depth,13,26),width=size*4.7,height=size*1.65;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x-width/2,y-height/2,width,height,7);
+    ctx.fillStyle=ready?'#462a22':'#241b35';
+    ctx.fill();
+    ctx.lineWidth=ready?2.5:1.5;
+    ctx.strokeStyle=ready?gold:'#d1b2df';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x-size*.28,y+height*.64);
+    ctx.lineTo(x,y+height*.91);
+    ctx.lineTo(x+size*.28,y+height*.64);
+    ctx.stroke();
+    ctx.fillStyle=ready?'#fff5d4':'#f4e4ff';
+    ctx.font=`900 ${size}px system-ui,sans-serif`;
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    ctx.fillText('SPACE',x,y);
+    ctx.restore();
+  }
+
+  function drawJumpCues(scene,view) {
+    if(!view.jumpCue)return;
+    const {ready,lane,edge:z}=view.jumpCue,x=laneX(lane);
+    if(ready)scene.line([[x-1.06,.20,z],[x+1.06,.20,z]],.045,glow(gold));
+    scene.overlay(ctx=>gapBillboard(ctx,scene,[x,2.25,z],ready));
+  }
+
+  function jumpSwing(scene,cart,combat) {
+    const t=clamp(combat.age/combat.duration);
+    const start=-1.65+t*3.3;
+    const center=[cart.x,cart.y+.17,.78];
+    const tip=[cart.x+Math.sin(start)*1.47,cart.y+.10,.78+Math.cos(start)*.76];
+    scene.line(center,tip,.075*(1-t*.62),glow(cream,1));
+    const tail=Array.from({length:10},(_,i)=>{
+      const angle=start-(9-i)*.19;
+      return [cart.x+Math.sin(angle)*1.47,cart.y+.10,(.78+Math.cos(angle)*.76)];
+    });
+    scene.ink.line(tail,.060*(1-t*.80),glow(gold),6);
+    spark(scene,...tip,.28*(1-t),gold);
   }
 
   function guardPlate(scene,x,y,z,scale,tint,dim) {
@@ -728,15 +722,13 @@
         guardPlate(scene,x+.57,base+1.08,ahead-.40,.99,mint,dim);
         if(!dim)scene.ring(x+.57,base+1.08,ahead-.483,.511,.029,glow(mint,.69),'xy',18);
       }
-      if(!dim&&creature&&ahead<30){
+      if(!dim&&creature){
         const maskY=base+scaleFactor*2.12+.28;
-        const warning=item.armed||item.warning||ahead<16;
         const pulse=lowMotion?1:1+.08*Math.sin(time*4.3+ahead*.32);
-        if(warning){
-          scene.ring(x,.176,ahead,.78*pulse,.025,glow(tint,item.armed?.82:.51),'xz',18);
-          scene.ring(x,maskY,ahead-.36,.329*pulse,.018,glow(tint,item.armed?.71:.45),'xy',16);
-          forwardIcon(scene,x,maskY,ahead-.386,.36,tint,role===1?'shield':'blade');
-        }
+        scene.ring(x,.176,ahead,.78*pulse,.025,glow(tint,item.armed?.92:.69),'xz',18);
+        tube(scene,[x,maskY,ahead-.30],[x,maskY,ahead-.39],.40,.40,deep,16);
+        scene.ring(x,maskY,ahead-.42,.38*pulse,.031,glow(tint,.90),'xy',16);
+        forwardIcon(scene,x,maskY,ahead-.45,.41,tint,role===1?'wand':'blade');
       }
     }
   }
@@ -794,7 +786,7 @@
   }
 
   function drawRole(scene,form,pose,first) {
-    window.HellDemoModels3D.hero(scene,form,{...pose,face:first<.55});
+    window.HellDemoModels3D.hero(scene,form,pose);
     if(pose.player!==1||!pose.boarded||first<.13)return;
     // The spellguard mounted at the wand's right follows the actual cart.
     const gate=clamp((first-.13)/.68),solid=.30+gate*.70;
@@ -808,13 +800,11 @@
     ],.022+solid*.013,rim,4);
   }
 
-  function poseActors(view,cart,first,upgrade,lowMotion) {
+  function poseActors(view,cart,first,lowMotion) {
     const time=view.elapsed??0,actions=view.attack??[];
     const slots=view.actors??[{x:-.55,z:.13,boarded:true},{x:.55,z:.13,boarded:true}];
     return slots.map((slot,i)=>{
-      const weight=upgrade?wave(clamp(upgrade.time/upgrade.duration)):0;
       const seat=slot.boarded, x=-(slot.x??(i===0?-.55:.55)),z=-(slot.z??.13);
-      const boost=seat&&upgrade?weight*.72:0;
       const climbing=smooth(clamp(slot.boarding??0));
       const combat=view.combat?.[i];
       const reach=combat?clamp(combat.age/Math.max(.10,combat.duration)):0;
@@ -824,11 +814,11 @@
         else gesture=.77*(1-reach*.88);
       }
       return {
-        x:seat?cart.x+x*(1+.92*first):x,y:seat?cart.y+lerp(.65,.55,first)+boost:.191+climbing*.49+(slot.hop??0)*.15,
+        x:seat?cart.x+x*(1+.92*first):x,y:seat?cart.y+lerp(.65,.55,first):.191+climbing*.49+(slot.hop??0)*.15,
         z:seat?lerp(z,1.12,first):z,size:seat?lerp(1.43,.91,first):lerp(1.55,1.43,climbing),
         player:i,time,boarded:seat,action:slot.action||actions[i]||0,moving:slot.moving,
         ry:seat&&i===0?gesture*.32:0,
-        rz:seat?cart.roll*(1-first)+(i===0?-.32:.28)*first+gesture*(lowMotion?.26:lerp(.75,.35,first))+weight*.11*(i===0?-1:1):0,
+        rz:seat?cart.roll*(1-first)+(i===0?-.32:.28)*first+gesture*(lowMotion?.26:lerp(.75,.35,first)):0,
         mood:actions[i]>.09?'action':view.result??'idle'
       };
     });
@@ -860,8 +850,10 @@
     const shake=lowMotion?0:(view.hit??0)*.08*Math.sin((view.elapsed??0)*31);
     const load=view.phase==='boarding'?smooth(clamp(phaseTime/1.10)):1;
     const turn=view.crossfire?.active?0:clamp(view.turn??0,-1,1);
+    // The raised parked camera must stay inside the gallery arches on the outer lanes.
+    const reach=lerp(4,2.5,park);
     const pose=[
-      cart.x*.81-lerp(1.24,1.98,park)+shake,
+      clamp(cart.x*.81-lerp(1.24,1.98,park)+shake,-reach,reach),
       lerp(4.13,5.12,park)+cart.y*.28+bounce,
       lerp(lerp(-6.41,-6.91,load),-8.05,park)
     ];
@@ -1007,21 +999,8 @@
     }
   }
 
-  function outcomeFX(scene,cart,view,upgrade,lowMotion) {
+  function outcomeFX(scene,cart,view,lowMotion) {
     const time=view.phaseTime??0;
-    if(upgrade){
-      const t=upgrade.time/upgrade.duration, strength=wave(clamp(t)), color=upgrade.time>=upgrade.bind?mint:gold;
-      const base=cart.y+.55, radius=.86+strength*.88;
-      if(strength>.01){
-        scene.ring(cart.x,base,0,radius,.031,glow(color,.74),'xz',20);
-        scene.ring(cart.x,base+strength*1.14,0,radius*.76,.028,glow(cream,.76),'xz',22);
-        for(let i=0;i<(lowMotion?4:10);i++){
-          const a=i*Math.PI/5+t*3.52;
-          spark(scene,cart.x+Math.cos(a)*radius,base+.35+(i%3)*.28,Math.sin(a)*radius,.18*strength,color);
-        }
-      }
-      return;
-    }
     if(view.phase!=='resolving')return;
     if(view.result==='lose'){
       const remain=1-clamp(time/1.42);
@@ -1064,31 +1043,34 @@
     if(!result&&!transform)signals(scene,hazards,view.targetLane??1,view,lowMotion,dim);
     for(const item of hazards)danger(scene,item,view,lowMotion,dim);
     drawCart(scene,cart);
-    jumpReadiness(scene,cart,view,pits,dim);
+    if(!cockpit&&!view.result&&!transform)drawJumpCues(scene,view);
     if(!transform){
       speedEffects(scene,cart,view,first,lowMotion);
       wheelWake(scene,cart,view,lowMotion);
     }
     let anchors;
     if(view.freeMovement||ended||result||transform||upgrade)anchors=landingObjects(scene,view,transform,dim);
-    const forms=(upgrade?(upgrade.time>=upgrade.bind?upgrade.next:upgrade.forms):transform?.forms??view.forms)??templates;
-    const poses=poseActors(view,cart,first,upgrade,lowMotion);
+    const forms=transform?.forms??view.forms??templates;
+    const poses=poseActors(view,cart,first,lowMotion);
     const spell=window.HellDemoTransform3D;
     if(view.phase==='boarding')boardingGuides(scene,poses,cart,time,lowMotion);
     if(!showWeapons)for(const [i,pose] of poses.entries()){
-      if(spell.showPlayer(transform,i))drawRole(scene,forms[i],pose,first);
+      if(upgrade)window.HellDemoUpgrade3D.drawHero(scene,upgrade,pose);
+      else if(spell.showPlayer(transform,i))drawRole(scene,forms[i],pose,first);
     }
     if(cockpit){
       drawCrossfire(ctx,scene,encounter,forms,time,lowMotion,showWeapons);
-    }else if(!transform){
-      swordEffect(scene,poses[0],view.combat?.[0],view.attack?.[0]??0,hazards,view,first,lowMotion);
+    }else if(!transform&&!upgrade){
+      const swing=view.combat?.[0];
+      if(swing?.phase==='jump')jumpSwing(scene,cart,swing);
+      else swordEffect(scene,poses[0],swing,view.attack?.[0]??0,hazards,view,first,lowMotion);
       wandEffect(scene,poses[1],view.combat?.[1],view.attack?.[1]??0,lowMotion);
     }
-    outcomeFX(scene,cart,view,upgrade,lowMotion);
+    if(!upgrade)outcomeFX(scene,cart,view,lowMotion);
     if(transform)spell.draw(scene,transform,{actors:poses,anchors,witch:{x:-.18,y:1.29,z:6.85,size:2.86}});
     scene.end();
     window.Hell3D.present(ctx,canvas);
   }
 
-  window.HellRunawayCart3D=Object.freeze({draw,drawCart,drawAsset,screenPoint,unproject});
+  window.HellRunawayCart3D=Object.freeze({draw,drawCart,drawAsset,gapBillboard,screenPoint,unproject});
 })();

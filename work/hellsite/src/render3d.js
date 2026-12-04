@@ -332,7 +332,7 @@
   }
   class Scene {
     constructor(canvas) {
-      this.canvas=canvas;this.staticCache=new Map();this.ink=new Sculpt();
+      this.canvas=canvas;this.staticCache=new Map();this.ink=new Sculpt();this.overlays=[];
       this.gl=canvas.getContext('webgl',{alpha:true,antialias:true,depth:true,premultipliedAlpha:false,preserveDrawingBuffer:false});
       if(!this.gl){this.paint=canvas.getContext('2d');this.backend='Canvas 3D';return}
       this.backend='WebGL';this.initGL();
@@ -369,6 +369,7 @@
       this.theme=theme;this.time=time;this.eye=camera.eye;this.f=unit(sub(camera.target,this.eye));
       this.roomLight=null;
       this.spot=null;
+      this.overlays.length=0;
       this.r=unit(cross(this.f,Math.abs(this.f[1])>.998?[0,0,-1]:[0,1,0]));this.up=cross(this.r,this.f);
       this.lens=1/Math.tan((camera.fov||42)*Math.PI/360);
       this.viewWidth=this.logicalWidth??this.canvas.width;this.viewHeight=this.logicalHeight??this.canvas.height;
@@ -390,6 +391,7 @@
     spotlight(anchor,gain){
       if(anchor&&gain>0)this.spot={x:anchor.x,y:anchor.y+anchor.size*.42,z:anchor.z,r:Math.max(.68,anchor.size*.88),gain};
     }
+    overlay(draw){this.overlays.push(draw);}
     project(x,y,z){
       const rel=sub(Array.isArray(x)?x:[x,y,z],this.eye),d=dot(rel,this.f);
       const focal=this.viewHeight*.5*this.lens/Math.max(.01,d);
@@ -653,6 +655,7 @@
   function present(ctx,canvas){
     const {left,right,top,bottom}=playfieldBounds(ctx);
     ctx.drawImage(canvas,left,top,right-left,bottom-top);
+    if(canvas===shared?.canvas)for(const draw of shared.scene.overlays)draw(ctx);
   }
   function withPlayfield(ctx,draw,{wide=false}={}){
     if(activePlayfield?.ctx===ctx)return draw();

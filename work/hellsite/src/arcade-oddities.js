@@ -74,8 +74,8 @@
   }
   const sneeze={
     id:'sneeze',name:'콧속의 보물',view:'용의 코앞',layout:'dragon',verb:'재채기를 시켜!',
-    sword:'스페이스를 눌러 벌어진 입 받치기',wand:'←→로 빛난 콧구멍을 고르고 ENTER 꾹',duration:8,
-    intro:['에… 에… 에취!','검이 입을 받치면 지팡이가 반짝이는 콧구멍을 깃털로 간질인다.'],
+    sword:'입이 열리면 SPACE 꾹: 턱 받치기',wand:'←·→로 빛나는 콧구멍을 골라 ENTER 꾹',duration:8,
+    intro:['에… 에… 에취!','검이 턱을 받치면 지팡이가 코를 간질여요.'],
     theme:'roost',camera:{eye:[.18,2.81,9.85],target:[0,1.78,.15],fov:33},poses:['guard','cast'],trophy:'key',
     fusion:{family:'bridge',label:'용의 콧김'},variant:s=>s.startSide,
     init(s,h){actors(s,h);s.startSide=s.nostril=side(h);s.quill=0;s.featherX=0;s.tickle=0;s.n=0;s.breath=h.rand(0,.48);s.age=0;s.mouth=0;s.braced=false;s.phase='breathe';},
@@ -100,7 +100,7 @@
     },
     progress:s=>(s.n+(s.phase==='breathe'?s.tickle:0))/2,
     settled:s=>s.phase==='sneeze'&&s.n===2,
-    hint:s=>(s.nostril<0?'왼쪽':'오른쪽')+' 콧구멍이 반짝인다. 검이 스페이스를 계속 누르면 지팡이가 간질일 시간을 벌 수 있다.',
+    hint:s=>(s.nostril<0?'왼쪽':'오른쪽')+' 콧구멍이 반짝여요. 검은 입이 닫히지 않게 SPACE 꾹.',
     cues:s=>s.phase==='sneeze'?['턱에서 손 떼기','재채기!']:['SPACE 꾹 · 입 받치기',(s.nostril<0?'←':'→')+' · 금빛 코에서 ENTER 꾹'],
     tutorial(s){
       const brace=s.phase==='breathe'&&s.age>.28, tickle=brace&&s.braced;
@@ -209,8 +209,8 @@
   }
   const buoy={
     id:'buoy',name:'심해 해파리 구조대',view:'수조 횡단면',layout:'submarine',verb:'해파리를 건져!',
-    sword:'W/S로 잠수정을 해파리 높이에 맞추기',wand:'ENTER로 부르고 뜰채에 닿으면 다시 ENTER',duration:9,
-    intro:['해파리야, 이쪽이야!','지팡이가 음파로 해파리를 부르면 검이 잠수정 높이를 맞추고 지팡이가 뜰채를 닫는다.'],
+    sword:'W·S로 잠수정 높이를 해파리에 맞추기',wand:'ENTER로 부르고 뜰채에 오면 다시 ENTER',duration:9,
+    intro:['해파리야, 이쪽이야!','지팡이가 부르면 검이 높이를 맞춰요. 해파리가 오면 지팡이가 뜰채를 닫아요.'],
     theme:'hall',camera:{eye:[.21,2.43,10.89],target:[0,1.97,0],fov:33},poses:['charge','cast'],trophy:'ghost',
     fusion:{family:'floe',label:'구조 뜰채'},variant:s=>s.startDepth,
     init(s,h){actors(s,h);s.startDepth=s.depthMark=side(h);s.hullY=1.97;s.ballast=0;s.drift=h.rand(0,TAU);s.n=0;s.swim=0;s.age=0;s.misfire=0;s.phase='listen';},
@@ -239,9 +239,9 @@
     progress:s=>(s.n+(s.phase==='swim'?clamp(s.swim)*.59:0))/2,
     settled:s=>s.phase==='aboard'&&s.n===2,
     hint(s){
-      if(s.phase==='listen'||s.phase==='escape')return '지팡이가 ENTER를 누르면 해파리가 뜰채로 온다. 검은 해파리와 수평이 되게 수심을 맞춘다.';
-      const steer=level(.32,s.hullY,jellyY(s))?'검은 지금 높이를 유지한다.':s.hullY<jellyY(s)?'검은 W로 잠수정을 올린다.':'검은 S로 잠수정을 내린다.';
-      return steer+' 뜰채가 금빛일 때 지팡이가 다시 ENTER를 누른다.';
+      if(s.phase==='listen'||s.phase==='escape')return '지팡이는 ENTER로 해파리를 불러요. 검은 높이를 맞춰요.';
+      const steer=level(.32,s.hullY,jellyY(s))?'검은 높이를 유지해요.':s.hullY<jellyY(s)?'검은 W로 올라가요.':'검은 S로 내려가요.';
+      return steer+' 뜰채가 금빛이면 지팡이는 ENTER.';
     },
     cues:s=>[level(.34,s.hullY,jellyY(s))?'W/S 떼고 수심 유지':s.hullY<jellyY(s)?'W · 해파리 높이로 상승':'S · 해파리 높이로 하강',
       s.phase==='escape'?(s.recall?'음파 대기':'ENTER · 다시 부르기'):s.phase==='listen'?'ENTER · 음파 보내기':s.phase==='aboard'?'구조!':inNet(s)?'ENTER · 뜰채 닫기':'뜰채가 금빛이면 ENTER'],
@@ -330,8 +330,8 @@
   }
   const peel={
     id:'peel',name:'빙글 사과 공방',view:'선반 정면',layout:'spindle',verb:'껍질을 한 줄로!',
-    sword:'W/S로 금빛 줄을 따라가며 스페이스 꾹',wand:'ENTER를 눌러 돌리고 매듭에서는 손 떼기',duration:10,
-    intro:['껍질째 빙글빙글!','지팡이가 돌리는 사과를 검이 깎고, 매듭이 나오면 멈춰서 자른다.'],
+    sword:'W·S로 금빛 줄을 따라가며 SPACE 꾹',wand:'ENTER 꾹: 사과 돌리기. 매듭에선 떼기',duration:10,
+    intro:['껍질이 끊기면 안 돼!','지팡이가 사과를 돌리고 검이 깎아요. 매듭이 나오면 멈춰서 잘라요.'],
     theme:'orchard',camera:{eye:[.40,3.00,10.79],target:[0,1.71,.18],fov:32},poses:['slash','channel'],trophy:'pumpkin',
     fusion:{family:'glass',label:'사과 선반'},variant:s=>s.fromTop,
     init(s,h){actors(s,h);s.fromTop=side(h)>0;s.knifeY=fruitY;s.peeled=0;s.turn=h.rand(0,TAU);s.phase='strip';s.knotCut=false;s.spin=0;s.age=0;s.clearedBlade=false;s.knotPress=0;},
@@ -360,9 +360,9 @@
     progress:s=>s.peeled,
     settled:s=>s.phase==='finish',
     hint(s){
-      if(s.phase==='knot')return '지팡이는 ENTER에서 손을 뗀다. 검은 스페이스를 뗐다 한 번 더 눌러 매듭을 자른다.';
-      if(onStrip(s))return '칼끝이 금빛 줄에 닿았다. 둘이 행동 키를 누르면 껍질이 풀린다.';
-      return '금빛 줄이 칼끝보다 '+(peelHeight(s)>s.knifeY?'위':'아래')+'에 있다. 검이 높이를 맞추고 둘이 행동 키를 눌러 깎는다.';
+      if(s.phase==='knot')return '지팡이는 ENTER를 떼요. 검은 SPACE를 뗐다 눌러 매듭을 잘라요.';
+      if(onStrip(s))return '금빛 줄에 닿았어요. 행동 키를 둘 다 꾹!';
+      return '금빛 줄은 칼끝보다 '+(peelHeight(s)>s.knifeY?'위':'아래')+'에 있어요. 높이를 맞추면 둘 다 행동 키를 꾹!';
     },
     cues:s=>s.phase==='knot'?[!s.clearedBlade?'먼저 SPACE 떼기':s.knotPress>0?'칼 고정 · 회전 멈추기 대기':'SPACE · 매듭 자르기','ENTER 떼기 · 회전 멈추기']:[
       onStrip(s)?'SPACE 꾹 · 금빛 줄 깎기':peelHeight(s)>s.knifeY?'W · 칼을 금빛 줄까지 올리기':'S · 칼을 금빛 줄까지 내리기','ENTER 꾹 · 사과 돌리기'],

@@ -8,17 +8,26 @@
   const active=target=>target.visible&&target.status!=='defeated'&&target.status!=='hit';
   const metric=(x,y,shape)=>Math.hypot((x-shape.x)/shape.radiusX,(y-shape.y)/shape.radiusY);
   const eye=(x,y)=>({x,y,targetId:null,state:'idle',feedback:0});
+  const band={left:.09,right:.91,minY:.57,maxY:.83,halfHeight:.047};
+  const slashTolerance=1;
+  const slashMetric=(y,shape)=>shape.x>=band.left&&shape.x<=band.right?Math.abs(y-shape.y)/band.halfHeight:Infinity;
 
   function course(random) {
     const mirror=random()<.5?-1:1;
     const jitter=()=>.93+random()*.14;
     const pattern=[
       ['goblin',258,.24,.58,.11,.028],
+      ['goblin',273,.65,.70,.10,.035],
       ['ghost',283,.72,.33,.10,.050],
       ['bolt',291,.72,.34,.17,.072],
+      ['goblin',309,.31,.64,.12,.038],
+      ['ghost',320,.55,.30,.14,.062],
       ['goblin',329,.77,.59,.16,.025],
       ['ghost',353,.26,.32,.11,.057],
       ['bolt',364,.26,.34,.19,.053],
+      ['goblin',377,.63,.73,.13,.026],
+      ['ghost',387,.73,.36,.093,.056],
+      ['goblin',391,.37,.65,.11,.043],
       ['skeleton',407,.59,.57,.022,.012],
     ];
     return pattern.map(([type,at,x,y,dx,dy],i)=>{
@@ -33,7 +42,8 @@
 
   function create(random,{meleeRange=6.35,emit=()=>{},damage=()=>{}}={}) {
     const targets=course(random),goal=targets.at(-1);
-    const aim=[eye(.37,.60),eye(.63,.39)], cooldown=[0,0];
+    const aim=[eye(.50,.68),eye(.63,.39)], cooldown=[0,0];
+    const slashRange=meleeRange*.63,windup=.075;
     const shots=[],strikes=[],bursts=[];
     let time=0,serial=0,distance=start;
 
@@ -89,20 +99,19 @@
         if(!target.visible)continue;
         position(target);
         const {role,type,ahead,launched,shielded}=target;
-        const inRange=role===0?ahead<=meleeRange:type==='bolt'?launched:ahead<=23;
+        const inRange=role===0?ahead<=slashRange:type==='bolt'?launched:ahead<=23;
         target.vulnerable=inRange;
-        target.armed=inRange||role===0&&ahead<=meleeRange+Math.max(.9,speed*.26);
+        target.armed=inRange||role===0&&ahead<=slashRange+speed*windup;
         target.status=shielded?'shielded':inRange?'vulnerable':type==='bolt'&&!launched||ahead>23?'warning':'incoming';
       }
     }
 
-    function pick(player,x,y,windowOnly=false) {
-      let nearest=null,best=1.15;
+    function pick(player,x,y,test=()=>true) {
+      let nearest=null,best=Infinity;
       for(const target of targets){
-        if(!active(target)||target.role!==player)continue;
-        if(windowOnly&&(!target.armed||target.pending))continue;
-        const score=metric(x,y,target.weak);
-        if(score>=best)continue;
+        if(!active(target)||target.role!==player||!test(target))continue;
+        const score=player?metric(x,y,target.weak):slashMetric(y,target.weak);
+        if(score>=best||(player?score>=1.15:score>slashTolerance))continue;
         nearest=target;best=score;
       }
       return nearest;
@@ -129,7 +138,7 @@
         const oldPoint=geometry(target);
         target.shielded=false;
         target.role=0;
-        target.vulnerable=target.ahead<=meleeRange;
+        target.vulnerable=target.ahead<=slashRange;
         target.armed=target.vulnerable;
         target.status=target.vulnerable?'vulnerable':'incoming';
         position(target);
@@ -144,13 +153,13 @@
     function advanceAttacks(dt) {
       for(const strike of strikes){
         strike.age+=dt;
-        if(strike.phase!=='windup'||strike.age<.075)continue;
+        if(strike.phase!=='windup'||strike.age<windup)continue;
         const target=targetById(strike.targetId);
-        if(target&&active(target)&&target.role===0&&target.vulnerable&&metric(strike.x,strike.y,target.weak)<=1.19){
-          strike.hit=true;strike.phase='strike';strike.depth=target.depth;target.pending--;
+        if(target)target.pending--;
+        if(target&&active(target)&&target.role===0&&target.vulnerable&&slashMetric(strike.y,target.weak)<=slashTolerance){
+          strike.hit=true;strike.phase='strike';strike.x=target.weak.x;strike.depth=target.depth;
           impact(target,0);
-        }else if(!target||!active(target)||strike.age>=.39){
-          if(target)target.pending--;
+        }else{
           strike.phase='miss';feedback(0,false);
           emit('aimMiss',target,0,{x:strike.x,y:strike.y,depth:strike.depth});
         }
@@ -181,7 +190,7 @@
 
     function shoot(player) {
       if(cooldown[player]>0)return;
-      const {x,y}=aim[player],target=pick(player,x,y,true), targetId=target?.id??null;
+      const {x,y}=aim[player],target=pick(player,x,y,target=>target.armed&&!target.pending),targetId=target?.id??null;
       if(target)target.pending++;
       cooldown[player]=player?.23:.25;
       if(player===0){
@@ -220,13 +229,14 @@
         const reticle=aim[player];
         cooldown[player]=Math.max(0,cooldown[player]-dt);
         reticle.feedback=Math.max(0,reticle.feedback-dt);
-        const x=clamp(Number(input?.x)||0,-1,1),y=clamp(Number(input?.y)||0,-1,1),step=dt/Math.max(1,Math.hypot(x,y));
-        reticle.x=clamp(reticle.x+x*step*.57,.045,.955);
-        reticle.y=clamp(reticle.y+y*step*.64,.072,.928);
+        const x=player?clamp(Number(input?.x)||0,-1,1):0,y=clamp(Number(input?.y)||0,-1,1);
+        const step=dt/Math.max(1,Math.hypot(x,y));
+        if(player)reticle.x=clamp(reticle.x+x*step*.57,.045,.955);
+        reticle.y=clamp(reticle.y+y*step*.64,player?.072:band.minY,player?.928:band.maxY);
         if(input?.action)shoot(player);
-        const target=pick(player,reticle.x,reticle.y);
+        const target=pick(player,reticle.x,reticle.y,target=>target.armed&&!target.pending)??pick(player,reticle.x,reticle.y);
         reticle.targetId=target?.id??null;
-        if(!reticle.feedback)reticle.state=target?(target.vulnerable?'ready':'acquired'):'idle';
+        if(!reticle.feedback)reticle.state=target?(target.armed?'ready':'acquired'):'idle';
       }
       collisions();
     }
@@ -234,9 +244,10 @@
     return {
       step,
       limit(travel){return goal.status==='defeated'?travel:Math.min(travel,goal.at-.91);},
-      requests(){return aim.map(({x,y},i)=>pick(i,x,y,true)?'tap':null);},
+      requests(){return aim.map(({x,y},i)=>pick(i,x,y,target=>!target.pending&&target.armed)?'tap':null);},
       view(on){
-        return {active:on,aim:aim.map(reticle=>({...reticle})),
+        return {active:on,aim:aim.map((reticle,i)=>i?{...reticle}:{...reticle,
+          band:{left:band.left,right:band.right,top:reticle.y-band.halfHeight,bottom:reticle.y+band.halfHeight}}),
           targets:targets.filter(target=>target.visible&&target.fade>0).map(target=>({...target})),
           shots:shots.map(shot=>({...shot})),strikes:strikes.map(strike=>({...strike})),bursts:bursts.map(burst=>({...burst})),
           progress:targets.filter(target=>target.status==='defeated').length/targets.length,finalCleared:goal.status==='defeated'};

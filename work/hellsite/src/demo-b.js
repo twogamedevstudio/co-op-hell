@@ -158,297 +158,189 @@
     };
   }
 
+  const moveKeys = ['WASD','방향키'], actionKeys = ['SPACE','ENTER'];
+  const forgeStations = [-3.28,0,3.28];
+  const actor = ([x,y])=>({x,y,moving:false,action:0});
+  const atPads = (actors,pads,radius)=>pads.map(([x,y],i)=>Math.hypot(actors[i].x-x,actors[i].y-y)<=radius);
+
+  function walk(actor,input,step,dt,xBounds,yBounds) {
+    const x=input.x||0,y=input.y||0,scale=step/Math.max(1,Math.hypot(x,y));
+    actor.x=bounds(actor.x+x*scale,...xBounds);
+    actor.y=bounds(actor.y+y*scale,...yBounds);
+    actor.moving=!!(x||y);
+    actor.action=input.action?1:Math.max(input.held?.62:0,actor.action-dt*4);
+  }
+
+  function boardCues(state,needed,pads,near,requests,lead,labels,{destinations=[],waiting=[]}={}) {
+    const playing=state.complete<needed&&!state.flash;
+    const prompts=near.map((close,player)=>{
+      if(!playing)return null;
+      if(waiting[player])return {player,label:waiting[player]};
+      if(!close)return {player,key:moveKeys[player],label:destinations[player]??'내 자리로',ready:false};
+      if(requests[player])return {player,key:actionKeys[player],label:labels[player],hold:requests[player]==='hold',ready:true};
+      return {player,label:'대기'};
+    });
+    return {pads,near,prompts,prompt:prompts[lead],toolRequests:playing?requests:[null,null]};
+  }
+
   function buildForge(mode, forms, random, needed) {
-    const missions = [
-      {rule:'열기 단조', description:'2P가 화로를 달구고 1P가 달군 금속을 치세요.', actions:['단조','가열']},
-      {rule:'담금질', description:'1P가 금속을 고정하면 2P가 물통에 담그세요.', actions:['금속 고정','담금질']},
-      {rule:'공명 세공', description:'1P가 도면을 각인하면 2P가 이어서 새기세요.', actions:['첫 각인','이어 각인']}
-    ];
-    const mission = missions[mode];
-    const holder = mode===0?1:0;
-    const finisher = 1-holder;
-    const strikeWindow = 1.58+strength(forms[0])*.15;
-    const resonanceWindow = 2.08+strength(forms[1])*.17;
-    const stations = [-3.28,0,3.28];
-    const target = Math.floor(random()*3);
-    const padsFor = index=>[[stations[index]-.82,1.73],[stations[index]+.82,1.73]];
-    const state = {
-      random,target,lane:target,heat:0,hot:0,complete:0,phase:'ready',
-      meter:0,window:false,miss:0,notice:'',pulse:[0,0],flash:0,elapsed:0,
-      actors:padsFor(target).map(([x,y],i)=>({x:x+(i?.16:-.16),y:y+.40,moving:false,action:0}))
-    };
-    let buffered = 0, releaseGrace = 0;
-    const pads = () => padsFor(state.target);
-    const near = () => pads().map(([x,y],i)=>Math.hypot(state.actors[i].x-x,state.actors[i].y-y)<=.83);
+    const mission = [
+      {rule:'불꽃 두드리기',description:'달구면 두 번! 같은 작업대에서 빛나는 금속을 두드리세요.',actions:['두 번 치기','달구기'],holds:[false,true]},
+      {rule:'함께 담금질',description:'한쪽은 고정하고, 한쪽은 식혀요. 둘이 함께 꾹!',actions:['고정','식히기'],holds:[true,true]},
+      {rule:'공명 세 박자',description:'금빛 → 민트 → 금빛. 도면을 번갈아 세 번 새기세요.',actions:['각인','응답'],holds:[false,false]}
+    ][mode];
+    const target=Math.floor(random()*3);
+    const pads=()=>[[-.92,1.73],[.92,1.73]].map(([x,y])=>[forgeStations[state.target]+x,y]);
+    const state={random,target,complete:0,elapsed:0,flash:0,heat:0,meter:0,window:false,
+      beats:0,clamped:false,actors:[actor([forgeStations[target]-1.43,2.80]),actor([forgeStations[target]+1.43,2.80])]};
+    const tone=[0,1,0],hotWindow=3.15+strength(forms[0])*.18;
 
-    function nextActor() {
-      if(mode===2)return state.phase==='resonate'?1:0;
-      return state.heat>=1?finisher:holder;
+    function view() {
+      const spots=pads(), near=atPads(state.actors,spots,.80);
+      const lead=mode===0?(state.window?0:1):mode===1?Number(state.clamped):tone[state.beats];
+      const requests=near.map((close,i)=>{
+        if(!close)return null;
+        if(mode===0)return i===1?(state.window?null:'hold'):(state.window?'tap':null);
+        if(mode===1)return 'hold';
+        return i===lead?'tap':null;
+      });
+      const labels=mission.actions.slice();
+      if(mode===0&&state.beats===1)labels[0]='마지막 타격';
+      const waiting=mode===0&&state.window?[null,'대기']:[];
+      return {mode,state,needed,mission,...boardCues(state,needed,spots,near,requests,lead,labels,{waiting})};
     }
 
-    function prompt(close) {
-      if(state.flash)return null;
-      const player=nextActor();
-      if(!close[player])return {player,key:player?'방향키':'WASD',label:'작업 자리로',anchor:'target'};
-      const hold=mode!==2&&player===holder;
-      return {player,key:player?'ENTER':'SPACE',hold,label:mission.actions[player],anchor:'target',ready:true};
-    }
-
-    function requests(close) {
-      if(state.flash)return [null,null];
-      if(mode===2){
-        const player=nextActor();
-        return close.map((ready,i)=>ready&&player===i?'tap':null);
-      }
-      return close.map((ready,i)=>!ready?null:i===holder?'hold':state.heat>=(mode===0?.52:.49)?'tap':null);
-    }
-
-    function feedback(message) {
-      state.miss = .72;
-      state.notice = message;
-    }
-
-    function finishCraft() {
-      state.served = state.target;
+    function finish() {
+      state.served=state.target;
       state.complete++;
-      state.heat = 0;
-      state.hot = 0;
-      state.phase = 'ready';
-      state.meter = 0;
-      state.window = false;
-      state.miss = 0;
-      state.flash = .38;
-      buffered = 0;
-      releaseGrace = 0;
-      nextTarget(state);
+      Object.assign(state,{heat:0,meter:0,window:false,beats:0,clamped:false,flash:.38});
+      if(state.complete<needed)nextTarget(state);
     }
 
     return {
-      rule:mission.rule,
-      verb:mission.description,
-      duration:32,
-      progress:() => state.complete / needed,
-      cues() {
-        if(state.flash)return ['다음 작업 자리로','다음 작업 자리로'];
-        const close=near(),player=nextActor();
-        return close.map((ready,i)=>{
-          if(!ready)return (i?'방향키':'WASD')+' · 내 작업 자리로';
-          if(i!==player){
-            if(mode===1&&i===holder)return 'SPACE 유지 · 금속 고정';
-            return (player+1)+'P 준비 대기';
-          }
-          const key=i?'ENTER':'SPACE';
-          return key+(i===holder&&mode!==2?' 유지':'')+' · '+mission.actions[i];
-        });
-      },
-      tick(dt, {p1=empty,p2=empty} = {}) {
+      rule:mission.rule,verb:mission.description,duration:32,progress:()=>state.complete/needed,view,
+      tick(dt,{p1=empty,p2=empty}={}) {
         if(state.complete>=needed)return 'win';
-        state.elapsed += dt;
-        state.flash = Math.max(0,state.flash-dt);
-        state.miss = Math.max(0,state.miss-dt);
-        const inputs=[p1,p2];
-        state.actors.forEach((actor,i)=>{
-          const input=inputs[i], x=input.x||0, y=input.y||0;
-          const step=dt*(4.75+strength(forms[i])*.19)/Math.max(1,Math.hypot(x,y));
-          actor.x=bounds(actor.x+x*step,-5.48,5.48);
-          actor.y=bounds(actor.y+y*step,.93,4.11);
-          actor.moving=!!(x||y);
-          state.pulse[i]=input.action?1:Math.max(0,state.pulse[i]-dt*4);
-          actor.action=Math.max(state.pulse[i],input.held?.38:0);
-        });
-        state.lane=stations.reduce((closest,x,i)=>Math.abs(x-state.actors[1].x)<Math.abs(stations[closest]-state.actors[1].x)?i:closest,0);
-        buffered = Math.max(0,buffered-dt);
+        state.elapsed+=dt;
+        state.flash=Math.max(0,state.flash-dt);
+        [p1,p2].forEach((input,i)=>walk(state.actors[i],input,dt*(4.75+strength(forms[i])*.19),dt,[-5.48,5.48],[.93,4.11]));
         if(state.flash)return;
-        const close=near();
-
-        if(mode===0) {
-          if(state.heat<1)state.heat=close[1]&&p2.held
-            ? Math.min(1,state.heat+dt*(1.78+strength(forms[1])*.25))
-            : Math.max(0,state.heat-dt*.90);
-          state.hot=state.heat>=1?state.hot+dt:0;
-          state.window=state.heat>=1;
-          state.meter=state.window?bounds(1-state.hot/strikeWindow,0,1):state.heat;
-          if(close[0]&&p1.action){
-            if(state.heat>=.52)buffered=.25;
-            else feedback('먼저 화로를 달구세요');
-          }
-          if(close[0]&&state.heat>=1&&buffered)finishCraft();
-          else if(state.window&&!state.meter){
-            state.heat=.48;
-            state.hot=0;
-            state.window=false;
+        const close=atPads(state.actors,pads(),.80);
+        if(mode===0){
+          if(!state.window){
+            if(close[1]&&p2.held)state.heat=Math.min(1,state.heat+dt*(1.65+strength(forms[1])*.19));
             state.meter=state.heat;
-            feedback('열기가 식었어요 · 다시 가열');
-          }
-        } else if(mode===1) {
-          if(close[0]&&p1.held){
-            releaseGrace=.34;
-            state.heat=Math.min(1,state.heat+dt*(2.25+strength(forms[0])*.24));
+            if(state.heat>=1)state.window=true;
           }else{
-            releaseGrace=Math.max(0,releaseGrace-dt);
-            if(!releaseGrace)state.heat=Math.max(0,state.heat-dt*1.45);
+            state.meter=Math.max(0,state.meter-dt/hotWindow);
+            if(state.meter>0&&close[0]&&p1.action&&++state.beats===2)finish();
+            else if(!state.meter)Object.assign(state,{heat:0,window:false,beats:0});
           }
-          state.meter=state.heat;
-          if(close[1]&&p2.action){
-            if(state.heat>=.49)buffered=.25;
-            else feedback('먼저 금속을 고정하세요');
-          }
-          if(close[1]&&state.heat>=1&&buffered)finishCraft();
-        } else if(state.phase==='ready') {
-          if(close[0]&&p1.action){
-            state.phase='resonate';
-            state.hot=0;
-            state.meter=1;
-            state.window=true;
-            state.miss=0;
-          }
-        } else {
-          state.hot+=dt;
-          state.meter=bounds(1-state.hot/resonanceWindow,0,1);
-          if(close[1]&&p2.action)finishCraft();
-          else if(!state.meter){
-            state.phase='ready';
-            state.hot=0;
-            state.window=false;
-            feedback('공명이 끊겼어요 · 다시 각인');
+        }else if(mode===1){
+          state.clamped=close[0]&&!!p1.held;
+          const cooling=state.clamped&&close[1]&&p2.held;
+          state.meter=bounds(state.meter+dt*(cooling?1.48:-1.04),0,1);
+          if(state.meter>=1)finish();
+        }else{
+          const next=tone[state.beats];
+          if(close[next]&&[p1,p2][next].action){
+            if(++state.beats===tone.length)finish();
+            else state.meter=state.beats/tone.length;
           }
         }
-        return state.complete===needed?'win':undefined;
-      },
-      view() {
-        const close=near();
-        return {mode,state,needed,mission,pads:pads(),near:close,toolRequests:requests(close),prompt:prompt(close)};
+        return state.complete>=needed?'win':undefined;
       }
     };
   }
 
   function buildPrison(mode, forms, random, needed, boss) {
-    const missions = [
-      {rule:'부양 빗장과 쇠가로대', description:'2P가 ENTER를 길게 눌러 빗장을 띄우세요. 가로대가 드러나면 1P가 SPACE로 잘라 철문을 여세요.', targets:['쇠가로대','부양 빗장'], actions:['가로대 자르기','빗장 띄우기']},
-      {rule:'권양기와 사슬핀', description:'1P가 SPACE를 길게 눌러 권양기에 사슬을 감으세요. 사슬핀이 올라오면 2P가 ENTER로 빼세요.', targets:['권양기','사슬핀'],actions:['사슬 감기','사슬핀 뽑기']},
-      {rule:'걸쇠 이송', description:'1P가 SPACE로 걸쇠를 밀어 보내세요. 손잡이 곁에서 기다리는 동안 2P가 ENTER로 걸쇠를 받아 잠그세요.', targets:['이송 손잡이','받침 걸쇠'],actions:['걸쇠 밀기','걸쇠 받기']}
-    ];
-    const mission = missions[mode];
-    const holder=mode===0?1:0;
-    const finisher=1-holder;
-    const state = {
-      random, target:Math.floor(random()*3), complete:0, flash:0, elapsed:0,
-      actors:[{x:202,y:303,moving:false,action:false},{x:756,y:303,moving:false,action:false}],
-      latch:[0,0], hold:0, pending:0, ready:[false,false], error:0, errorPlayer:-1, released:null,
-      holder,finisher,labels:mission.targets,actions:mission.actions
+    const mission=[
+      {rule:'빗장 들고 돌파',description:'2P가 빗장을 들면 1P가 자르고, 열린 길을 달려요.',actions:['자르기','빗장 들기'],holds:[false,true]},
+      {rule:'사슬과 감옥 핀',description:'1P가 사슬을 감아 올리고, 2P가 드러난 핀을 뽑아요.',actions:['사슬 감기','핀 뽑기'],holds:[true,false]},
+      {rule:'열쇠 던져 받기',description:'1P가 열쇠를 보내면 2P가 빛나는 착지점에서 받아요.',actions:['열쇠 던지기','열쇠 받기'],holds:[false,false]}
+    ][mode];
+    const shift=boss?19:0,flightTime=.72,catchTime=3.8;
+    const state={random,target:Math.floor(random()*3),complete:0,elapsed:0,flash:0,hold:0,
+      phase:'ready',flight:0,catchLeft:0,released:null,actors:[actor([206,354+shift]),actor([751,309+shift])]};
+    const hardware=()=>[[[315,259,319][state.target],(mode===0?355:[272,338,315][state.target])+shift],
+      [[647,700,646][state.target],[278,317,291][state.target]+shift]];
+    const exit=()=>[hardware()[0][0],228+shift];
+    const receiver=()=>[hardware()[1][0],(state.target===1?225:371)+shift];
+    const pads=()=>{
+      const spots=hardware();
+      if(mode===0&&state.phase==='escape')spots[0]=exit();
+      if(mode===2&&state.phase!=='ready')spots[1]=receiver();
+      return spots;
     };
-    const holdTime = mode===1 ? .40 : .30;
-    const keys = ['SPACE','ENTER'];
-    const move = ['WASD','방향키'];
-    const positions = [[312,254,309],[648,705,653]];
-    const rows = [225,302,372].map(y=>boss ? y+21 : y);
-    const pads = () => positions.map((xs,i)=>[xs[state.target],rows[(state.target+i)%3]]);
-    const near = () => pads().map(([x,y],i)=>Math.hypot(state.actors[i].x-x,state.actors[i].y-y)<=35);
-
-    function prompt(close) {
-      if(state.complete>=needed)return null;
-      const action=(player,hold=false)=>({player,key:keys[player],hold,label:mission.actions[player],anchor:'target',ready:true});
-      const movement=player=>({player,key:move[player],hold:false,label:mission.targets[player]+' 쪽으로 이동',anchor:'target',ready:false});
-      if(mode===2){
-        const player=state.latch[0]>0?1:0;
-        return close[player]?action(player):movement(player);
+    function view() {
+      const spots=pads(), near=atPads(state.actors,spots,30), destinations=[], waiting=[];
+      let lead, requests;
+      if(mode===0){
+        const open=state.hold>=1;
+        lead=open?0:1;
+        requests=[open&&state.phase==='ready'?'tap':null,'hold'];
+        if(state.phase==='escape')destinations[0]='출구로!';
+      }else if(mode===1){
+        lead=state.hold>=1?1:0;
+        requests=lead===0?['hold',null]:[null,'tap'];
+        if(lead===1)waiting[0]='대기';
+      }else{
+        lead=state.phase==='ready'?0:1;
+        requests=lead===0?['tap',null]:[null,state.phase==='catch'?'tap':null];
+        destinations[1]='착지점으로';
+        if(lead===0)waiting[1]='열쇠 대기';
+        else waiting[0]='대기';
+        if(state.phase==='flight'&&near[1])waiting[1]='열쇠가 온다!';
       }
-      if(!close[holder])return movement(holder);
-      if(state.hold<1)return action(holder,true);
-      return close[finisher]?action(finisher):movement(finisher);
+      requests=requests.map((request,i)=>near[i]?request:null);
+      const board=boardCues(state,needed,spots,near,requests,lead,mission.actions,{destinations,waiting});
+      if(!state.flash&&state.complete<needed&&mode===0&&state.phase==='escape'&&near[0]){
+        board.prompts[0]={player:0,label:state.hold>=1?'출구':'빗장 대기'};
+        if(lead===0)board.prompt=board.prompts[0];
+      }
+      return {mode,state,needed,mission,hardware:hardware(),exit:exit(),receiver:receiver(),...board};
     }
 
-    function toolRequests(close) {
-      if(state.complete>=needed)return [null,null];
-      return close.map((inside,i)=>inside?(mode!==2&&i===holder?'hold':'tap'):null);
-    }
-
-    function feedback(player) {
-      state.errorPlayer=player;
-      state.error=.48;
-    }
-
-    function openDoor() {
+    function finish() {
       state.released=pads();
       state.complete++;
-      state.flash = .66;
-      state.latch = [0,0];
-      state.ready = [false,false];
-      state.hold = 0;
-      state.pending = 0;
-      state.error = 0;
-      nextTarget(state);
-    }
-
-    function sequence(dt,inputs,close) {
-      const previous=state.latch[0];
-      if(previous>dt&&close.every(Boolean)&&inputs[1].action){
-        openDoor();
-        return;
-      }
-      if(close[1]&&inputs[1].action)feedback(1);
-      state.latch[0]=close[0] ? Math.max(0,previous-dt) : 0;
-      if(close[0]&&inputs[0].action&&!state.latch[0])state.latch[0]=2.5;
-      if(previous>0&&!state.latch[0])feedback(0);
-      state.ready=[state.latch[0]>0,state.latch[0]>0&&close[1]];
-    }
-
-    function heldMechanism(dt,inputs,close) {
-      const pressed=close[holder]&&inputs[holder].held;
-      state.hold=pressed ? Math.min(1,state.hold+dt/holdTime) : 0;
-      state.ready[holder]=pressed;
-      state.ready[finisher]=close[finisher]&&state.hold>=1;
-      state.pending=close[finisher]&&close[holder] ? Math.max(0,state.pending-dt) : 0;
-      if(close[finisher]&&inputs[finisher].action){
-        if(close[holder])state.pending=.43;
-        else feedback(finisher);
-      }
-      if(state.ready[finisher]&&state.pending>0)openDoor();
+      Object.assign(state,{flash:.66,hold:0,flight:0,catchLeft:0,phase:'ready'});
+      if(state.complete<needed)nextTarget(state);
     }
 
     return {
-      rule:mission.rule,
-      verb:mission.description,
-      duration:37,
-      progress:() => state.complete / needed,
-      cues() {
-        return near().map((close,i)=>{
-          if(!close)return move[i]+' · '+mission.targets[i]+' 쪽으로 이동';
-          if(mode===2){
-            if(i===0)return state.latch[0]?'손잡이 곁에 머물기':keys[i]+' · '+mission.actions[i];
-            return state.ready[i]?'지금 ENTER · '+mission.actions[i]:'1P가 걸쇠를 밀 때까지 대기';
+      rule:mission.rule,verb:mission.description,duration:37,progress:()=>state.complete/needed,view,
+      tick(dt,{p1=empty,p2=empty}={}) {
+        if(state.complete>=needed)return 'win';
+        state.elapsed+=dt;
+        state.flash=Math.max(0,state.flash-dt);
+        const inputs=[p1,p2];
+        inputs.forEach((input,i)=>walk(state.actors[i],input,(224+strength(forms[i])*10)*dt,dt,
+          i?[549,807]:[153,411],boss?[218,405]:[199,390]));
+        if(state.flash)return;
+        const close=atPads(state.actors,pads(),30);
+        if(mode===0){
+          state.hold=close[1]&&p2.held?Math.min(1,state.hold+dt/.41):Math.max(0,state.hold-dt/.25);
+          if(state.hold>=1&&close[0]){
+            if(state.phase==='escape')finish();
+            else if(p1.action)state.phase='escape';
           }
-          if(i===holder)return state.hold>=1?'그대로 유지':keys[i]+' 유지 · '+mission.actions[i];
-          if(state.ready[i])return keys[i]+' · '+mission.actions[i];
-          if(state.pending)return '입력 대기 중';
-          return (holder+1)+'P가 장치를 작동하면 '+keys[i];
-        });
-      },
-      tick(dt, {p1=empty,p2=empty} = {}) {
-        if (state.complete >= needed) return 'win';
-        state.elapsed += dt;
-        state.flash = Math.max(0,state.flash-dt);
-        state.error = Math.max(0,state.error-dt);
-        const inputs = [p1,p2];
-        const speed = forms.map(form=>227+strength(form)*10);
-        state.actors.forEach((actor,i)=>{
-          const input=inputs[i];
-          const x=input.x||0,y=input.y||0;
-          const stride=speed[i]*dt/Math.max(1,Math.hypot(x,y));
-          actor.x = bounds(actor.x + x*stride, i ? 549 : 153, i ? 807 : 411);
-          actor.y = bounds(actor.y + y*stride, boss ? 218 : 199, boss ? 405 : 390);
-          actor.moving = !!(x||y);
-          actor.action = input.action ? 1 : input.held ? .78 : Math.max(0,actor.action-dt*4);
-        });
-        const close=near();
-        if(mode===2)sequence(dt,inputs,close);
-        else heldMechanism(dt,inputs,close);
-        return state.complete === needed ? 'win' : undefined;
-      },
-      view() {
-        const close=near();
-        return {mode,state,needed,mission,holder:mode===2?null:holder,finisher:mode===2?null:finisher,
-          pads:pads(),near:close,prompt:prompt(close),toolRequests:toolRequests(close)};
+        }else if(mode===1){
+          if(state.hold>=1){
+            if(close[1]&&p2.action)finish();
+          }else if(close[0]&&p1.held)state.hold=Math.min(1,state.hold+dt/.60);
+        }else if(state.phase==='ready'){
+          if(close[0]&&p1.action)state.phase='flight';
+        }else if(state.phase==='flight'){
+          state.flight=Math.min(1,state.flight+dt/flightTime);
+          if(state.flight>=1){state.phase='catch';state.catchLeft=catchTime;}
+        }else if(close[1]&&p2.action){
+          finish();
+        }else{
+          state.catchLeft=Math.max(0,state.catchLeft-dt);
+          if(!state.catchLeft){state.phase='ready';state.flight=0;}
+        }
+        return state.complete>=needed?'win':undefined;
       }
     };
   }
@@ -509,7 +401,7 @@
 
     const isCleared = sector => sector.state.complete >= needed;
     const totalDone = () => sectors.reduce((sum,sector)=>sum+sector.state.complete,0);
-    const hasInput = input => !!(input?.held || input?.action || input?.movementHeld || input?.x || input?.y ||
+    const hasInput = input => !!(input?.held || input?.action || input?.jump || input?.movementHeld || input?.x || input?.y ||
       input?.left || input?.right || input?.up || input?.down);
 
     function actorTargets(index,state) {
@@ -629,6 +521,7 @@
       state.speed=Math.min(previous.speed,state.maxSpeed);
       state.distance=Math.min(previous.distance,state.length-2.25);
       const pit=state.hazards.find(hazard=>hazard.type==='pit');
+      if(previous.jumpTarget&&state.jumpAge>0)state.jumpTarget=pit.id;
       if(pit&&!state.trialJump&&state.distance>=pit.at)state.distance=pit.at-1.30;
       for(const hazard of state.hazards){
         if(hazard.type==='pit'&&state.trialJump)hazard.status='passed';
@@ -661,7 +554,6 @@
         actor.x=previous.actors[i].x;
         actor.y=previous.actors[i].y;
       });
-      if(index===1&&mode!==2&&nextMode!==2)state.meter=state.heat=Math.min(.68,previous.heat);
       if(index===0)continueRailRun(state,previous,player);
       Object.assign(sector,{mode:nextMode,challenge,state,changed:true});
     }
@@ -705,16 +597,17 @@
 
     return {
       name:'마녀의 회전 결계',
-      verb:'정면에 열린 구역에서 협동하세요. 세 구역의 결계를 모두 깨면 마녀의 주문이 무너집니다.',
+      verb:'정면의 판마다 두 번 성공하세요.',
       duration,
       sword:'WASD · 이동 / SPACE · 도구 사용',
       wand:'방향키 · 이동 / ENTER · 도구 사용',
       cues(){
-        if(phase==='turn')return ['전장 회전 중 · 키를 놓으세요','전장 회전 중 · 키를 놓으세요'];
-        if(phase==='countdown')return ['키를 놓고 준비','키를 놓고 준비'];
-        if(phase==='closing')return ['구역 봉인 완료','구역 봉인 완료'];
-        if(phase!=='active')return ['세 결계의 힘이 모이고 있어요','세 결계의 힘이 모이고 있어요'];
-        return sectors[stage].challenge.cues().map((cue,i)=>waiting[i]?'키를 놓으면 조작할 수 있어요':cue);
+        if(phase==='turn'||phase==='countdown')return ['키 놓기','키 놓기'];
+        if(phase!=='active')return ['',''];
+        const {challenge}=sectors[stage];
+        const hint=stage===0?challenge.view().jumpCue:null;
+        return challenge.cues().map((cue,i)=>waiting[i]?'키 놓기':
+          i===0&&hint&&!hint.ready?'W / S · 속도 조절':cue);
       },
       progress:()=>totalDone()/totalNeeded,
       view,
@@ -811,7 +704,7 @@
         else if(dueForTurn||canTurn&&sector.state.complete>visitUnits)announceTurn();
       },
       draw(ctx, result) {
-        window.HellDemoWitch3D.draw(ctx,view(result));
+        return window.HellDemoWitch3D.draw(ctx,view(result));
       }
     };
   }
@@ -829,16 +722,12 @@
       ...challenge,
       name: rooms[stage] + ' · ' + challenge.rule,
       sword,wand,
-      draw(ctx, result, transform) {
+      draw(ctx, result, transform, {upgrade}={}) {
         const view = challenge.view();
         if (stage < 2) {
-          window.HellDemoMineForge3D.draw(ctx, stage, {...view, forms, transform});
+          window.HellDemoMineForge3D.draw(ctx, stage, {...view, forms, transform, upgrade});
         } else {
-          const {state, mode, pads, near, needed} = view;
-          window.HellDemoPrison3D.draw(ctx, {
-            ...state, mode, forms, needed, tools:view.tools, prompt:view.prompt,
-            holder:view.holder, finisher:view.finisher, spots:pads, close:near, boss:false, transform
-          });
+          window.HellDemoPrison3D.draw(ctx,{...view,forms,transform,upgrade});
         }
       }
     };

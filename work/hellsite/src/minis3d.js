@@ -223,8 +223,8 @@
     }
     f.hero(0,[sx-.62+.22*s.a.pop,.07,1.07],1.98,{ry:.27,rz:.18-.31*s.a.pop});
     f.hero(1,[2.61,.08,.35],2.12,{ry:-.36,rz:-.11});
-    const prompt=s.phase==='steam'?'담금질 완료!':quench?'2P · 새로 ENTER를 눌러 담금질!':s.phase==='flip'?'칼날 뒤집기!':ready?
-      '1P · '+(s.bend<0?'왼쪽 A':'오른쪽 D')+'로 맞추고 스페이스!':'2P · ENTER 꾹 · '+tip+' 가열!';
+    const prompt=s.phase==='steam'?'담금질 끝!':quench?'2P · ENTER 뗐다 눌러 담금질!':s.phase==='flip'?'칼날 뒤집기!':ready?
+      '1P · '+(s.bend<0?'왼쪽 A':'오른쪽 D')+'로 맞추고 SPACE!':'2P · ENTER 꾹 · '+tip+' 달구기!';
     f.top(prompt,ready?orange:quench?cyan:gold);
     f.hud.push(c=>{
       if(!quench){const x=329,w=302,y=109;c.fillStyle='#171323';c.fillRect(x-3,y-3,w+6,17);c.fillStyle=iron;c.fillRect(x,y,w,11);
@@ -319,7 +319,7 @@
         f.model('ghost',g,empty?1.10:lit?1.78:1.53,{ry:Math.sin(s.clock*3.1+k)*.24,rz:empty?.74:Math.sin(s.clock*3.8+k)*.07});
         if(lit){
           f.dashes(tip,g,8,cyan,.038);f.ring(g,.83,cyan,'xy',.045);
-          if(s.order[k]!==s.key)f.tag(above(g,1.01),'빈 혼',steel,0,12);
+          if(s.order[k]!==s.key)f.tag(above(g,1.01),'열쇠 없음',steel,0,12);
         }
         if(s.order[k]===s.key&&((s.revealed&&s.phase==='peek')||(lit&&s.phase==='shuffle'))){
           f.model('key',above(g,1.13),.89,{ry:.42+Math.sin(s.clock*2)*.32,rz:-.44});
@@ -327,7 +327,7 @@
         }
       }
       if(s.lens&&s.focus<0)f.ring(tip,.37,cyan,'xy',.030);
-      f.top(s.phase==='peek'?(s.revealed?'1P · 열쇠를 기억해!':'2P · ENTER를 누르고 세 혼을 비춰!'):
+      f.top(s.phase==='peek'?(s.revealed?'1P · 열쇠 든 유령을 기억해!':'2P · ENTER 꾹, 유령을 비춰!'):
         s.phase==='shuffle'?'1P · 열쇠 도둑을 따라가!':'1P · A·D로 골라 SPACE',s.phase==='peek'&&!s.revealed?cyan:orange);
     }else{
       const q=f.geo.wisp(s),g=ghostPos(q,1.49+.17*Math.sin(s.elapsed*5));
@@ -344,7 +344,7 @@
           }
         }
       }
-      f.top(s.tethered?'2P · 흡입 중! 계속 따라가!':'2P · 혼 옆에서 ENTER 유지!',cyan);
+      f.top(s.tethered?'2P · 계속 따라가!':'2P · 유령 곁에서 ENTER 꾹!',cyan);
       f.hud.push(c=>meter(c,390,88,180,s.capture,cyan));
     }
     const settle=s.phase==='chase'?clamp(s.elapsed/.43,0,1):0,aside=s.origin<400?1:-1;
@@ -380,8 +380,8 @@
     f.hero(0,[pot[0]-1.04,.27,1.39],1.91,{ry:.29,rz:s.lid?.13:0});
     f.hero(1,[m[0]-.47,Math.max(.07,m[1]-.82),m[2]-.24],1.74,{ry:-.15});
     const overBay=Math.abs(s.b.x-s.bay)<65+s.magic*8;
-    f.top(s.phase==='fall'?'2P · 빛나는 호박에 ENTER를 꾹!':s.phase==='carry'?
-      (overBay?'2P · ENTER를 떼서 건네!':'2P · 호박을 금빛 받침 위로!'):s.phase==='drop'?'1P · 받침에서 스페이스로 받아!':'수프 한 그릇!',s.phase==='drop'?orange:s.phase==='serve'?gold:cyan);
+    f.top(s.phase==='fall'?'2P · 호박 곁에서 ENTER 꾹!':s.phase==='carry'?
+      (overBay?'2P · ENTER를 떼서 건네!':'2P · 호박을 금빛 받침 위로!'):s.phase==='drop'?'1P · 받침에서 SPACE로 받아!':'수프 한 그릇!',s.phase==='drop'?orange:s.phase==='serve'?gold:cyan);
     f.hud.push(c=>chip(c,480,477,'수프 '+Math.min(s.n+(s.phase==='serve'?1:0),2)+' / 2',gold,14));
   };
   const bellXs=[[153,280,407],[553,680,807]],noteNames=['도','미','솔'],keyNames=[['A','W','D'],['←','↑','→']];
@@ -418,7 +418,7 @@
       f.orb(point(clamp(s.elapsed/.52,0,1)),.115,gold);
     }
     const prompt=s.phase==='listen'?'두 음을 들어 봐!':s.phase==='call'?
-      (caller+1)+'P · '+noteNames[pair[0]]+' 또는 '+noteNames[pair[1]]+'로 선창!':(answer+1)+'P · '+noteNames[s.echo]+'로 화답!';
+      (caller+1)+'P · '+noteNames[pair[0]]+' 또는 '+noteNames[pair[1]]+'를 쳐!':(answer+1)+'P · '+noteNames[s.echo]+' 음을 따라 쳐!';
     f.top(prompt,s.phase==='listen'?gold:turn?cyan:orange);
     f.hud.push(c=>{chip(c,480,476,'메아리 '+Math.min(3,s.n)+' / 3',gold,14);});
   };

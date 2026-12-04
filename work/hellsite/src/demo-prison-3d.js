@@ -6,14 +6,7 @@
     black:'#201a32',slate:'#51435c',bevel:'#81718a',iron:'#554963',silver:'#92829d',
     brass:'#b79070',gold:'#ffd28e',mint:'#85f4d6',lilac:'#c698ec'
   };
-  const targets=[
-    ['쇠가로대','부양 빗장'],['권양기','사슬핀'],['이송 손잡이','받침 걸쇠']
-  ];
-  const captions=[
-    ['가로대 자르기','빗장 띄우기'],['사슬 감기','사슬핀 뽑기'],['걸쇠 밀기','걸쇠 받기']
-  ];
-  const keycaps=['SPACE','ENTER'];
-  const roles=['#ffc1a1','#85f4d6'];
+  const roles=[colors.gold,colors.mint];
   const candidateAnchors={
     shield:{x:-6.62,y:.16,z:-2.86,size:1.10,ry:.26,rz:-.16},
     torch:{x:3.94,y:1.34,z:-4.03,size:1.02,ry:-.19,rz:.08},
@@ -24,7 +17,7 @@
   const dimFallback={chain:'padlock',barrel:'chest'};
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   const glow=(color,emissive=.74)=>({color,emissive});
-  const map=(x,y,boss)=>[(x-480)/52,0,(y-(boss?317:296))/23.5];
+  const map=([x,y])=>[(x-480)/52,0,(y-296)/23.5];
 
   function beam(d,a,b,r,color){
     d.tube(a,b,r,r,color,5);
@@ -241,45 +234,19 @@
     }
   }
 
-  function route(d,actor,pad,index,time){
-    const [x,,z]=pad, dx=x-actor.x,dz=z-actor.z;
-    const distance=Math.hypot(dx,dz);
-    if(distance<1.0)return;
-    const ux=dx/distance,uz=dz/distance;
-    const color=glow(roles[index],.58);
-    for(let offset=.55+(time*1.6)% .63;offset<distance-.55;offset+=.63){
-      const xx=actor.x+ux*offset,zz=actor.z+uz*offset;
-      const p=[xx+ux*.14,.118,zz+uz*.14];
-      beam(d,[xx-ux*.08-uz*.12,.118,zz-uz*.08+ux*.12],p,.021,color);
-      beam(d,[xx-ux*.08+uz*.12,.118,zz-uz*.08-ux*.12],p,.021,color);
-    }
-  }
-
-  function releaseWave(d,spots,boss,flash,mode){
+  function releaseWave(d,spots,flash){
     if(!spots||flash<=0)return;
     const moment=1-flash/.66;
-    for(const [i,[sx,sy]] of spots.entries()){
-      const [x,,z]=map(sx,sy,boss);
+    for(const [i,spot] of spots.entries()){
+      const [x,,z]=map(spot);
       d.ring(x,.17+moment*.19,z,.41+moment*.85,.032*(1-moment),glow(roles[i],.96),'xz',18);
-      if(mode===0&&i===0){
-        const size=1-moment;
-        for(const side of [-1,1]){
-          d.group({x:x+side*(.29+moment*.94),y:.52+Math.sin(moment*Math.PI)*.85,z:z-.24,rz:side*moment*2},()=>{
-            d.box(0,0,0,size*.47,size*.13,size*.13,colors.silver);
-            d.box(-side*size*.20,0,0,size*.072,size*.15,size*.15,glow(colors.gold,.91));
-          });
-        }
-      }
     }
   }
 
-  function interactive(scene,where,i,state){
-    const {mode,close,hold,latch,ready,elapsed}=state;
+  function interactive(scene,where,i,mode,{hold,phase,flight,elapsed}){
     const [x,,z]=where;
     const d=scene.ink,tint=roles[i];
-    const charge=mode===2 ? latch[0]/2.5 : hold;
-    const bright=ready[i]||close[i];
-    inlay(d,x,z,i,mode===2&&i===0?charge:0,bright,mode===2);
+    const charge=mode===2?flight:hold;
     const back=z-.30;
     if(mode===0){
       if(i===0){
@@ -287,8 +254,10 @@
           d.box(x+side*.55,.34,back,.20,.51,.32,colors.iron);
           d.box(x+side*(.35+charge*.15),.58+charge*.18,back,.39,.26,.26,colors.slate);
         }
-        d.box(x,.53,back,1.16,.11,.14,colors.silver);
-        d.box(x,.53,back+.09,.085,.13,.04,charge>.97?glow(colors.gold,.94):colors.iron);
+        for(const side of [-1,1]){
+          const cut=phase==='escape';
+          d.box(x+side*(cut?.50:.29),.53+(cut?.11:0),back,.57,.11,.14,charge>=1?glow(colors.gold,.85):colors.silver,0,0,cut?side*.37:0);
+        }
       }else{
         d.box(x,.29,back,.86,.28,.48,colors.iron);
         d.ring(x,.47,back,.30,.035,glow(colors.mint,.42+charge*.48),'xz',14);
@@ -315,8 +284,8 @@
         for(const dir of [-1,1])d.ring(x+dir*.16,.44+charge*.30,back,.108,.029,colors.silver,'xy',10);
       }
     }else{
-      const arrived=latch[0]>.01;
-      const lever=arrived?clamp((2.5-latch[0])/.20,0,1):0;
+      const arrived=phase==='catch';
+      const lever=clamp(flight*4,0,1);
       d.box(x,.26,back,.61,.24,.36,colors.iron);
       d.box(x,.37,back,.48,.12,.29,colors.brass);
       if(!i){
@@ -324,23 +293,18 @@
         beam(d,[x,.36,back],tip,.065,colors.silver);
         d.ball(...tip,.122,.10,.112,glow(tint,arrived?.91:.55),1);
       }else{
-        const travel=arrived?clamp((2.5-latch[0])/.25,0,1):0;
+        const travel=arrived?1:0;
         for(const side of [-1,1]){
           const offset=.27-travel*.10;
           beam(d,[x+side*.20,.32,back],[x+side*offset,.65,back],.069,colors.silver);
         }
-        if(arrived)d.box(x,.60,back,.22,.13,.15,glow(tint,.92));
       }
     }
-    if(!close[i]){
-      const y=1.08+.14*Math.sin(elapsed*5+i);
-      d.mesh([[x,y,z+.12],[x-.17,y+.25,z+.12],[x+.17,y+.25,z+.12]],[[0,1,2]],glow(tint,.85));
-    }
-    tether(d,x,z,mode===2&&!ready[i]?0:charge,i,elapsed);
+    if(mode!==2)tether(d,x,z,charge,i,elapsed);
   }
 
-  function heroPose(p,i,boss,t){
-    const [x,y,z]=map(p.x,p.y,boss);
+  function heroPose(p,i,t){
+    const [x,y,z]=map([p.x,p.y]);
     return {
       player:i,x,y:y+.11,z,time:t,size:1.53,
       moving:p.moving,action:p.action,mood:p.action>.15?'action':'idle',
@@ -369,111 +333,72 @@
     ctx.fillStyle=color;ctx.fillText(message,x,y);
   }
 
-  function keyTag(ctx,x,y,key,text,tint,fraction){
-    ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.font='700 12px "Malgun Gothic","Noto Sans KR",sans-serif';
-    const keyWidth=ctx.measureText(key).width+14;
-    ctx.font='720 13px "Malgun Gothic","Noto Sans KR",sans-serif';
-    const w=keyWidth+ctx.measureText(text).width+23;
-    const left=clamp(x-w/2,6,954-w),top=clamp(y-14,65,495);
-    ctx.beginPath();ctx.roundRect(left,top,w,28,8);
-    ctx.fillStyle='#241a37f5';ctx.fill();
-    ctx.strokeStyle=tint+'bf';ctx.lineWidth=1.25;ctx.stroke();
-    ctx.beginPath();ctx.roundRect(left+4,top+4,keyWidth,20,4);
-    ctx.fillStyle=tint;ctx.fill();
-    ctx.fillStyle='#301e3c';
-    ctx.font='800 11px system-ui,sans-serif';
-    ctx.fillText(key,left+4+keyWidth/2,top+14.4);
-    ctx.font='720 13px "Malgun Gothic","Noto Sans KR",sans-serif';
-    ctx.fillStyle=tint;
-    ctx.fillText(text,left+keyWidth+(w-keyWidth)/2+3,top+14);
-    if(fraction>0){
-      ctx.fillStyle=tint;
-      ctx.fillRect(left+8,top+26,(w-16)*fraction,2);
-    }
-  }
-
-  function renderLabels(ctx,scene,state,pads){
-    const {mode,actors,boss,flash,complete,needed,labels=targets[mode],actions=captions[mode],
-      holder=mode===0?1:0,close,hold,ready,latch,error,errorPlayer,pending,prompt}=state;
-    for(let i=0;i<2;i++){
-      const [x,,z]=pads[i];
-      const tint=roles[i];
-      if(complete<needed){
-        const p=scene.project(x,.105,z+1.25);
-        const next=prompt?.player===i&&prompt.ready?prompt:null;
-        if(!close[i])tag(ctx,p.x,p.y,labels[i],tint,13);
-        else if(mode===2){
-          if(!i&&latch[0]>0)tag(ctx,p.x,p.y,'손잡이 곁에 머무르기',tint,13);
-          else if(!i||ready[i])keyTag(ctx,p.x,p.y,next?.key||keycaps[i],next?.label||actions[i],tint,i?latch[0]/2.5:0);
-          else tag(ctx,p.x,p.y,'1P가 걸쇠를 밀 때까지',error>0&&errorPlayer===i?'#ffc1ba':tint,13);
-        }else{
-          if(i===holder)keyTag(ctx,p.x,p.y,next?.key||keycaps[i],hold>=1?'계속 유지':next?.label||actions[i],tint,hold);
-          else if(ready[i])keyTag(ctx,p.x,p.y,next?.key||keycaps[i],next?.label||actions[i],tint,0);
-          else if(pending>0)tag(ctx,p.x,p.y,'입력 대기 중',tint,13);
-          else tag(ctx,p.x,p.y,(holder+1)+'P 준비 대기',error>0&&errorPlayer===i?'#ffc1ba':tint,13);
-        }
-      }
-      const pos=map(actors[i].x,actors[i].y,boss);
-      const marker=scene.project(pos[0],.12,pos[2]+.43);
-      if(!close[i]||complete>=needed)tag(ctx,marker.x,marker.y+2,(i+1)+'P',tint,11);
-    }
-    if(flash>0){
-      const plaque=scene.project(0,.30,1.04);
-      tag(ctx,plaque.x,plaque.y,complete>=needed?'철문 개방':'잠금 해제  '+complete+'/'+needed,colors.gold,15);
-    }
-  }
-
-  function draw(ctx,state){
-    const {forms,elapsed,flash,actors,spots,close,complete,needed,boss,transform,released}=state;
-    const {latch=[0,0],ready=[false,false],hold=0}=state;
-    const mechanisms={...state,latch,ready,hold};
+  function draw(ctx,{state,mode,forms,needed,hardware,pads,near,prompts,exit,receiver,tools,transform,upgrade}){
+    const {elapsed,flash,actors,complete,released,hold,phase,flight}=state;
+    const {pathMarks,relayHUD}=window.HellDemoMineForge3D;
     const effect=transform&&window.HellDemoTransform3D;
     const {canvas,scene}=window.Hell3D.stage();
     const burst=flash>0?Math.sin(Math.PI*clamp(flash/.66,0,1)):0;
     const drift=.23*Math.sin(elapsed*.42);
-    const camera=boss?{
-      eye:[drift,11.35-.38*burst,12.2-.54*burst],target:[0,.42,-.20],fov:41
-    }:{
+    const camera={
       eye:[drift,11.25-.32*burst,12.65-.49*burst],target:[0,.47,-.12],fov:39.2
     };
     scene.begin('demo-prison',camera,elapsed);
     scene.lightCampaign?.('prison');
     for(const [i,x] of [-7.18,-4.09,4.09,7.18].entries())sconce(scene.ink,x,-4.32,elapsed,i);
     candidates(scene,effect,transform);
-    portcullis(scene,{elapsed,flash,complete,needed,powered:ready});
-    releaseWave(scene.ink,released,boss,flash,state.mode);
-    const pads=spots.map(([x,y])=>map(x,y,boss));
-    const poses=actors.map((actor,i)=>heroPose(actor,i,boss,elapsed));
+    portcullis(scene,{elapsed,flash,complete,needed,powered:[hold>0,flight>0]});
+    releaseWave(scene.ink,released,flash);
+    const spots=pads.map(map),devices=hardware.map(map),poses=actors.map((actor,i)=>heroPose(actor,i,elapsed));
+    const playing=!flash&&complete<needed;
     for(let i=0;i<2;i++){
-      if(complete<needed){
-        interactive(scene,pads[i],i,mechanisms);
-        if(!close[i])route(scene.ink,poses[i],pads[i],i,elapsed);
+      if(playing){
+        const [x,,z]=spots[i], atExit=mode===0&&i===0&&phase==='escape';
+        inlay(scene.ink,x,z,i,0,near[i]||prompts[i]?.ready,atExit);
+        if(!near[i]&&prompts[i]?.key&&!effect)pathMarks(scene.ink,[poses[i].x,poses[i].z],[x,z],roles[i],elapsed,.12);
+        const device=mode===2&&i===1&&phase!=='ready'?spots[i]:devices[i];
+        interactive(scene,device,i,mode,state);
       }
-      if(!effect||effect.showPlayer(transform,i))hero(scene,forms[i],poses[i]);
+      if(upgrade)window.HellDemoUpgrade3D.drawHero(scene,upgrade,{...poses[i],player:i});
+      else if(!effect||effect.showPlayer(transform,i))hero(scene,forms[i],poses[i]);
+    }
+    if(playing&&mode===0){
+      const [x,,endZ]=map(exit),gateZ=(devices[0][2]+endZ)/2,open=phase==='escape'&&hold>=1;
+      for(const side of [-1,1])scene.ink.box(x+side*.76,.66,gateZ,.18,1.19,.25,colors.slate);
+      scene.ink.box(x,1.27,gateZ,1.72,.20,.26,colors.brass);
+      for(let bar=-2;bar<=2;bar++)scene.ink.box(x+bar*.23,open?1.33:.65,gateZ,.071,open?.20:1.1,.10,colors.silver);
+      if(open)scene.ring(x,.12,endZ,.61,.046,glow(colors.gold),'xz',4);
+    }
+    if(playing&&mode===2&&phase!=='ready'){
+      const [from,,z0]=devices[0],[to,,z1]=map(receiver);
+      prop(scene,'key',{x:from+(to-from)*flight,y:.76+2.5*Math.sin(flight*Math.PI),
+        z:z0+(z1-z0)*flight,size:.62,rz:-flight*6});
     }
     if(effect){
       effect.draw(scene,transform,{
         actors:poses,anchors:candidateAnchors,witch:{x:0,y:1.23,z:-2.62,size:2.55}
       });
     }
-    if(!transform&&state.tools){
-      const toolTargets=pads.map((pad,i)=>{
-        const lingering=flash>0&&released&&!close[i]&&state.tools[i]?.fired>0;
-        const [x,,z]=lingering?map(...released[i],boss):pad;
+    if(!transform&&!upgrade){
+      const toolTargets=spots.map((pad,i)=>{
+        const [x,,z]=flash>0&&released?map(released[i]):pad;
         return [x,.61,z-.20];
       });
-      window.HellToolEffects3D?.draw(scene,state.tools,poses,toolTargets,elapsed);
-    }
-    if(boss&&!effect){
-      window.HellDemoModels3D?.witch?.(scene,{
-        x:0,y:.41,z:-3.25,size:2.42,time:elapsed,action:flash>.01||ready.some(Boolean),ry:.18
-      });
+      window.HellToolEffects3D?.draw(scene,tools,poses,toolTargets,elapsed);
     }
     scene.end();
     ctx.save();
     window.Hell3D.present(ctx,canvas);
-    if(!effect)renderLabels(ctx,scene,mechanisms,pads);
+    if(!effect&&!upgrade){
+      if(playing)spots.forEach(([x,,z],i)=>{
+        if(mode===2&&i===1&&phase==='ready')return;
+        const p=scene.project(x,.17,z+.72);
+        tag(ctx,p.x,p.y,(i+1)+'P',roles[i],13);
+      });
+      if(flash>0)tag(ctx,480,446,complete>=needed?'탈출!':'열렸다!',colors.gold,17);
+      tag(ctx,480,488,complete+' / '+needed,colors.gold,17);
+      relayHUD(ctx,prompts);
+    }
     ctx.restore();
     return true;
   }

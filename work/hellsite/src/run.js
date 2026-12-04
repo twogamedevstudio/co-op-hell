@@ -8,13 +8,13 @@
   const snd = id => app().sound?.(id);
   const bestKey = 'hell-duet.arcade1.best.v2';
   const inventory = {
-    lens:{id:'lens',name:'도깨비 돋보기',icon:'lens',desc:'[1] 3초간 시간을 멈추고 이번 표적과 공략을 밝힌다. 왕좌에서도 사용 가능.',consumable:true,price:3},
-    frost:{id:'frost',name:'서리 모래시계',icon:'frost',desc:'[2] 4초 동안 적과 장치, 제한시간을 느리게 한다. 왕좌의 반격에도 사용 가능.',consumable:true,price:4},
-    spool:{id:'spool',name:'기억 태엽',icon:'gear',desc:'일반 관문에서 시간이 다하면 마지막 매듭으로 한 번 되감는다.',consumable:true,price:6},
-    wick:{id:'wick',name:'서리 심지',icon:'wick',desc:'모래시계 1개를 받는다. 서리를 쓰고 그 시도에 일반 관문을 돌파하면 1개를 되찾는다.',price:8},
-    echo:{id:'echo',name:'잔향 손잡이',icon:'sword',desc:'스페이스를 짧게 쳤다 떼면 검의 행동이 한 번 더 울린다.',price:7},
-    ticket:{id:'ticket',name:'거울 극장 입장권',icon:'mirror',desc:'튜토리얼에서 한 번 직접 연습한다. 실전의 표적은 달라진다.',consumable:true,price:3},
-    ward:{id:'ward',name:'부엉이 깃털',icon:'feather',desc:'왕좌에서 반격을 놓치면 부엉이가 첫 마녀탄을 되돌려 준다.',price:5}
+    lens:{id:'lens',name:'도깨비 돋보기',icon:'lens',desc:'[1] 3초간 시간을 멈추고 표적과 힌트를 보여 줘요. 보스전에서도 쓸 수 있어요.',consumable:true,price:3},
+    frost:{id:'frost',name:'서리 모래시계',icon:'frost',desc:'[2] 4초간 적, 장치, 타이머가 느려져요. 보스전에서도 쓸 수 있어요.',consumable:true,price:4},
+    spool:{id:'spool',name:'기억 태엽',icon:'gear',desc:'일반 관문에서 시간이 다 되면 마지막 체크포인트로 한 번 돌아가요.',consumable:true,price:6},
+    wick:{id:'wick',name:'서리 심지',icon:'wick',desc:'모래시계 1개를 받아요. 사용한 판에서 일반 관문을 깨면 1개를 되찾아요.',price:8},
+    echo:{id:'echo',name:'잔향 손잡이',icon:'sword',desc:'SPACE를 짧게 누르면 검이 한 번 더 행동해요.',price:7},
+    ticket:{id:'ticket',name:'거울 극장 입장권',icon:'mirror',desc:'예시를 본 뒤 한 번 직접 연습해요. 실전에서는 표적이 바뀌어요.',consumable:true,price:3},
+    ward:{id:'ward',name:'부엉이 깃털',icon:'feather',desc:'보스전에서 반격을 놓치면 부엉이가 탄을 한 번 되찾아 줘요.',price:5}
   };
   let run, phase='idle', age=0, paused=false, random=Math.random, mini, current, ctx, clock=0;
   let shop, incident, choice, messageNext, cleared, payout, testPass=false;
@@ -62,7 +62,7 @@
       const offer=id==='frost'&&offersEmergencyFrost();
       b.hidden=!count&&!offer;
       b.querySelector('b').textContent=offer?(run.emergencyArmed>0?'다시 눌러 결제 · 7G':'7G'):'×'+count;
-      b.title=offer?'긴급 서리 · 2초 안에 두 번 누르면 7G로 발동. 원정당 한 번.':inventory[id].desc+(!boss()&&run.cleanEligible?' 이 관문에서 사용하면 무도구 보너스 2G를 포기한다.':'');
+      b.title=offer?'2초 안에 두 번 누르면 7G로 발동. 원정당 한 번.':inventory[id].desc+(!boss()&&run.cleanEligible?' 쓰면 도구 없이 돌파할 때 받는 2G 보너스는 없어요.':'');
       b.disabled=(offer?run.coins<7:!count)||freezeTime>0||frostTime>0||phase!=='play'||!!mini.settled?.();
     });
   }
@@ -77,7 +77,7 @@
     if(id==='lens'){
       freezeTime=3;const note=host().querySelector('.lens-reading');note.hidden=false;
       note.querySelector('p').textContent=mini.hint();
-    }else{if(!boss())run.spentFrost=true;frostTime=4;host().querySelector('.hr-field').classList.add('frost-active');pulse('서리 모래시계 · 4초간 느리게',1.6);}
+    }else{if(!boss())run.spentFrost=true;frostTime=4;host().querySelector('.hr-field').classList.add('frost-active');pulse('모래시계 발동!',1.6);}
     snd('flip');refreshQuick();
   }
   function best() { try{return Number(localStorage.getItem(bestKey))||0;}catch{return 0;} }
@@ -92,7 +92,7 @@
     return {stage:run.stage,phase,boss:run.stage===4,hp:run.hp,maxHp:run.maxHp,coins:run.coins,cleared:run.cleared,
       score:run.score,mult:run.mult,combo:run.combo,best:best(),relics:[...run.relics],boosters:[...run.boosters],
       activeBoosters:[...run.activeBoosters],seed:run.seed,lastGain:run.lastGain,assisted:run.assisted,
-      nextStop:run.stage<=2?(run.visits[run.stage-1]==='shop'?'상점':'NPC 조우'):run.stage===3?'마녀의 달빛 왕좌':'최종전',route:run.route.map(g=>g.id),contract:run.wagerStage?'샛문 판돈 3G':'',cleanBonusEligible:!boss()&&run.cleanEligible};
+      nextStop:run.stage<=2?(run.visits[run.stage-1]==='shop'?'상점':'길목 이벤트'):run.stage===3?'마녀의 달빛 왕좌':'최종전',route:run.route.map(g=>g.id),contract:run.wagerStage?'샛문 판돈 3G':'',cleanBonusEligible:!boss()&&run.cleanEligible};
   }
   function publish(){app().hud?.(inspect());}
   function enter(p){
@@ -242,8 +242,8 @@
     announce('');practiceStart=mini;mini=lesson.practice();enter('practice');
     const field=host().querySelector('.hr-field');field.classList.add('hr-practice');
     field.querySelector('.hr-rehearse')?.remove();
-    field.querySelector('.hr-roomtag b').textContent='거울 연습';field.querySelector('.hr-timer small').textContent='연습 시간';
-    mini.draw(ctx);showClock();pulse('거울 속 리허설',1.1);snd('flip');publish();
+    field.querySelector('.hr-roomtag b').textContent='연습';field.querySelector('.hr-timer small').textContent='연습 시간';
+    mini.draw(ctx);showClock();pulse('연습 시작!',1.1);snd('flip');publish();
   }
   function endRehearsal(){
     mini=practiceStart;practiceStart=null;clock=current.duration;echoArmed=false;echoWait=0;swordHold=0;effectTime=0;
@@ -302,7 +302,7 @@
         if(bookmark){mini.restore(bookmark.snapshot);clock=Math.max(bookmark.time,current.duration*.55);}
         else{mini=window.HellMinis.create(current.id,{mods:run.mods,seed:run.roomSeed});clock=current.duration;}
         const lost=run.wagerStage===run.stage;run.wagerStage=0;run.spentFrost=false;publish();
-        bookmark=null;echoWait=0;echoArmed=false;pulse(lost?'기억 태엽 · 판돈 소실':'기억 태엽 · 시간을 되감았다!',1.6);snd('flip');mini.draw(ctx);showClock();updateCues();
+        bookmark=null;echoWait=0;echoArmed=false;pulse(lost?'시간을 되감았어요. 판돈은 잃었어요.':'시간을 되감았어요!',1.6);snd('flip');mini.draw(ctx);showClock();updateCues();
       }else close(false);
     }
   }
@@ -324,7 +324,7 @@
     host().innerHTML='<section class="hr-scene hr-message"><div class="hr-storyart">'+image('doors')+
       '</div><div class="hr-textblock"><div class="hr-kicker">'+current.name+'</div><h2>'+
       (cleared?'관문 돌파!':'관문 실패')+'</h2>'+(cleared?'':'<p class="hr-retry-hint"></p>')+'<div class="minigame-result-actions">'+
-      '<button type="button" class="pop-action">다시 플레이</button>'+
+      '<button type="button" class="pop-action">다시 하기</button>'+
       '<button type="button" class="pop-action secondary">관문 선택</button></div></div></section>';
     const [retry,choose]=host().querySelectorAll('.minigame-result-actions button');
     if(!cleared)host().querySelector('.hr-retry-hint').textContent=mini.hint()||window.HellGoals[current.id][0];
@@ -340,22 +340,22 @@
       run.combo=0;run.mult=1;
       if(boss()){finish(true);return;}
       run.cleared++;run.coins+=4;
-      return sceneReceipt('통과모드','테스트 통과','공유 체력 유지 · 시험용 금화 +4G.'+(lostWager?' 샛문 판돈은 잃었다.':''),'doors',afterGold,'계속하기');
+      return sceneReceipt('통과 모드','테스트 통과','체력 유지 · 금화 +4G'+(lostWager?' · 판돈을 잃었어요.':''),'doors',afterGold,'계속');
     }
     if(!cleared){
       run.hp--;run.fails++;run.combo=0;run.mult=1;
       if(run.hp<=0)return finish(false);
-      return sceneReceipt('관문 실패','다시 문을 열자','공유 체력 −1 · 연속 배율 ×1. 같은 관문에 재도전한다.'+(lostWager?' 샛문 판돈은 잃었다.':''),'doors',room,'재도전');
+      return sceneReceipt('관문 실패','다시 도전!','공용 체력 −1 · 연속 배율 ×1'+(lostWager?' · 판돈을 잃었어요.':''),'doors',room,'재도전');
     }
     if(boss()){finisher();return;}
     stampScore(false);run.cleared++;enter('payout');payout=run.lastGain;
     const lines=[];
-    if(payout.clean)lines.push('무도구 첫 돌파 +2G');
-    if(payout.wager)lines.push('판돈 적중 +6G');
-    if(payout.refill)lines.push('심지로 서리 1개 회수');
-    if(payout.wager)lines.push('서리 1개 획득');
+    if(payout.clean)lines.push('도구 없이 첫 돌파 +2G');
+    if(payout.wager)lines.push('내기 성공 +6G');
+    if(payout.refill)lines.push('심지로 모래시계 +1');
+    if(payout.wager)lines.push('모래시계 +1');
     host().innerHTML='<section class="hr-scene hr-payout"><div class="hr-bleed">'+plate('prize','관문 돌파 금화')+'</div><div class="hr-payoutcopy">'+
-      '<div class="hr-kicker">GATE '+digits(run.stage)+' CLEAR　·　'+run.combo+'연속 돌파</div><h2>관문 돌파!</h2><div class="hr-equation"><span>'+payout.chips+'</span><i>×</i><b>'+payout.mult.toFixed(1)+'</b><i>=</i><strong>'+payout.points+'</strong></div>'+
+      '<div class="hr-kicker">'+run.combo+'연속 돌파</div><h2>관문 '+digits(run.stage)+' 돌파!</h2><div class="hr-equation"><span>'+payout.chips+'</span><i>×</i><b>'+payout.mult.toFixed(1)+'</b><i>=</i><strong>'+payout.points+'</strong></div>'+
       '<div class="hr-paygold">+'+payout.gold+' 금화</div>'+(lines.length?'<p class="hr-breakdown">'+lines.join(' · ')+'</p>':'')+'<div class="hr-autobar"><i></i></div></div></section>';
     snd('coin');publish();
   }
@@ -400,28 +400,28 @@
   function openEvent(){
     const owl=random()<.5;
     const [alternate,other]=alternateRooms();
-    const sendTo=g=>{run.route[run.stage]=g;return ['바뀐 이정표','다음 문은 '+g.name+'로 이어진다. 왕좌도 이 관문의 도구를 기억한다.'];};
+    const sendTo=g=>{run.route[run.stage]=g;};
     incident=owl?{
-      name:'눈먼 별점술사',tag:'별의 샛길',portrait:'oracle',text:'“다음 문은 '+run.route[run.stage].name+'. 별길을 틀어 줄까, 왕좌까지 날아가 줄까?”',
+      name:'눈먼 별점술사',tag:'별의 샛길',portrait:'oracle',text:'“다음은 '+run.route[run.stage].name+'이야. 길을 바꿔 줄까, 부엉이를 빌려줄까?”',
       branches:[
-        {name:'별길을 돌린다',detail:alternate.name+'로 경로 변경 · 돋보기 1개',result(){
-          sendTo(alternate);acquire(inventory.lens);return ['새 별길',alternate.name+'의 문이 열렸다. 별을 들여다보는 돋보기 하나를 받았다.'];
+        {name:'길 바꾸기',detail:alternate.name+' 열기 · 돋보기 +1',result(){
+          sendTo(alternate);acquire(inventory.lens);return ['새 길이 열렸어요',alternate.name+' · 돋보기 +1'];
         }},
-        {name:'부엉이를 부른다',detail:'보스전에서 놓친 마녀탄을 한 번 회수',result(){acquire(inventory.ward);
-          return ['깃털에 깃든 약속','점술사가 지팡이에 깃털을 묶었다. 왕좌에서 첫 반격이 빗나가면 부엉이가 탄을 물고 돌아온다.'];}}
+        {name:'부엉이 부르기',detail:'보스전에서 놓친 마녀탄을 한 번 되찾기',result(){acquire(inventory.ward);
+          return ['부엉이 깃털 획득','보스전에서 놓친 탄을 한 번 되찾아요.'];}}
       ]}:{
       name:'해골 도박사의 내기',tag:'주사위 골목',portrait:'gambler',text:'“거울은 공짜야. 주사위는 세 닢 걸고 굴려.”',
       branches:[
-        {name:'거울 극장에 초대받는다',detail:'다음 튜토리얼에서 직접 연습',result(){acquire(inventory.ticket);
-          return ['거울 너머의 무대','입장권을 받았다. 튜토리얼에서 W 또는 ↑를 누르면 체력 소모 없이 연습한다.'];}},
-        {name:'샛문에 3G 걸기',cost:3,detail:'3G를 건다. 샛문 첫 돌파 시 6G와 모래시계. 실패·되감기 시 판돈 소실.',result(){
+        {name:'거울 극장 입장권 받기',detail:'다음 관문을 체력 소모 없이 연습',result(){acquire(inventory.ticket);
+          return ['입장권 획득','예시를 본 뒤 W 또는 ↑를 눌러 연습해요.'];}},
+        {name:'샛문에 3G 걸기',cost:3,detail:'한 번에 돌파하면 6G와 모래시계. 실패하거나 되감으면 판돈을 잃어요.',result(){
           const target=random()<.5?alternate:other;sendTo(target);run.coins-=3;run.wagerStage=run.stage+1;
-          return ['샛문이 열렸다',target.name+'에 3G를 걸었다. 첫 시도에 돌파하면 6G와 서리 모래시계를 받는다.'];
+          return ['판돈 3G',target.name+' · 첫 시도에 깨면 6G와 모래시계를 받아요.'];
         }}
       ]};
     if(owl&&run.relics.some(item=>item.id==='ward')){
-      incident.text='“내 깃털은 벌써 챙겼구나. 별길을 바꿀까, 네가 지나온 시간을 감아 둘까?”';
-      incident.branches[1]={name:'기억 태엽을 받는다',detail:'일반 관문에서 시간이 다하면 진행을 되감기',result(){acquire(inventory.spool);return ['태엽을 감는 부엉이','태엽이 관문의 진행을 기억한다. 시간이 다하면 마지막 매듭으로 돌아간다.'];}};
+      incident.text='“깃털은 이미 있네. 길을 바꿔 줄까, 태엽을 줄까?”';
+      incident.branches[1]={name:'기억 태엽 받기',detail:'일반 관문에서 시간이 다 되면 한 번 되감기',result(){acquire(inventory.spool);return ['기억 태엽 획득','시간이 다 되면 마지막 체크포인트로 돌아가요.'];}};
     }
     const icons=owl?['crystal',run.relics.some(item=>item.id==='ward')?'gear':'feather']:['mirror','die'];
     enter('event');choice={cursor:[0,0],locked:[false,false],delay:0,notice:'',time:16};
@@ -436,7 +436,7 @@
   }
   function eventUI(){
     choice.paint();describe(choice,incident.branches.map(b=>b.detail));
-    host().querySelector('.hr-notice').textContent=choice.notice||(choice.locked.some(Boolean)?'동료의 결정을 기다립니다. 다시 누르면 확정을 풀 수 있습니다.':'한 명만 확정하면 그 선택 · 의견이 갈리면 추첨 · 둘 다 보류하면 원래 길');
+    host().querySelector('.hr-notice').textContent=choice.notice||(choice.locked.some(Boolean)?'동료를 기다리는 중. 다시 누르면 취소해요.':'한 명만 고르면 그대로, 다르게 고르면 추첨. 안 고르면 원래 길로 가요.');
   }
   function direction(p){return Number(!!(p.right||p.down))-Number(!!(p.left||p.up));}
   function eventInput(dt,input){
@@ -452,7 +452,7 @@
       if(directionKey&&!choice.locked[i]&&target!==choice.cursor[i]){choice.cursor[i]=target;choice.notice='';changed=true;snd('flip');}
       if(p.action){
         const b=incident.branches[choice.cursor[i]];
-        if(b.cost>run.coins){choice.notice='금화가 부족하다. 다른 행동을 선택하자.';snd('menu');}
+        if(b.cost>run.coins){choice.notice='금화가 부족해요.';snd('menu');}
         else{choice.locked[i]=!choice.locked[i];choice.notice='';snd('confirm');}
         changed=true;
       }
@@ -462,7 +462,7 @@
       choice.time=Math.max(0,choice.time-dt);host().querySelector('.decision-clock').textContent=Math.ceil(choice.time)+'초';
       if(!choice.time){
         const who=choice.locked.findIndex(Boolean);
-        if(who<0)return sceneReceipt('길목의 종','원래 길로','둘은 제안을 흘려보냈다. 다음 문은 '+run.route[run.stage].name+'이다.',incident.portrait,nextRoom,'다음 관문');
+        if(who<0)return sceneReceipt('선택 안 함','원래 길로','다음 관문: '+run.route[run.stage].name,incident.portrait,nextRoom,'다음 관문');
         const pick=incident.branches[choice.cursor[who]],[title,body]=pick.result();snd('confirm');
         return sceneReceipt((who+1)+'P의 결정　/　'+pick.name,title,body,incident.portrait,nextRoom,'다음 관문');
       }
@@ -485,8 +485,8 @@
     shop.paint=mountCursors(host().querySelector('.hr-shelf'),[...host().querySelectorAll('.hr-stock,.hr-leave')],shop,shopUI);shopUI();publish();
   }
   function shopUI(){
-    shop.paint();describe(shop,[...shop.rows.map(item=>item.desc),'공동 금화를 가지고 다음 문으로 간다.']);
-    host().querySelector('.hr-notice').textContent=shop.notice||(shop.locked.some(Boolean)?'다시 누르면 확정이 풀립니다.':'같은 물건에 두 인장이 찍히면 공동 금화로 구매합니다.');
+    shop.paint();describe(shop,[...shop.rows.map(item=>item.desc),'다음 관문으로 가요.']);
+    host().querySelector('.hr-notice').textContent=shop.notice||(shop.locked.some(Boolean)?'다시 누르면 취소해요.':'둘이 같은 물건을 고르면 공동 금화로 사요.');
   }
   function shopInput(dt,input){
     if(shop.delay){
@@ -504,13 +504,13 @@
       if(d&&!shop.locked[i]){shop.cursor[i]=(shop.cursor[i]+d+count)%count;shop.notice='';changed=true;snd('flip');}
       if(!p.action)return;
       const reason=shopClosed(shop.cursor[i]);
-      if(reason){shop.notice=reason+' · 다른 상품을 고르거나 가게를 나가자.';snd('menu');}
+      if(reason){shop.notice=reason;snd('menu');}
       else{shop.locked[i]=!shop.locked[i];shop.notice='';snd('confirm');}
       changed=true;
     });
     if(shop.locked.every(Boolean)){
       if(shop.cursor[0]===shop.cursor[1])shop.delay=.25;
-      else{shop.locked.fill(false);shop.notice='서로 다른 선택 · 구매 보류. 같은 물건을 고르고 다시 확정하세요.';snd('menu');changed=true;}
+      else{shop.locked.fill(false);shop.notice='같은 물건을 골라야 살 수 있어요.';snd('menu');changed=true;}
     }
     if(changed)shopUI();
   }
@@ -527,7 +527,7 @@
     host().innerHTML='<section class="hr-scene hr-end"><div class="hr-endart">'+plate(win?'victory':'defeat',win?'마녀의 결계를 돌파한 두 무기':'다시 닫힌 성문')+'</div><div class="hr-endcopy">'+
       '<h2>'+(win?'지옥성 함락!':'원정 종료')+'</h2><p>'+path.join(' › ')+'</p>'+
       '<div class="hr-stats"><div>돌파<b>'+run.cleared+' / 4</b></div><div>이번 점수<b>'+run.score.toLocaleString()+'</b></div><div>'+bestLabel+'<b>'+bestNow.toLocaleString()+'</b></div></div>'+
-      (run.assisted?'<small>통과모드 사용 · 최고 기록 집계 제외</small>':'')+
+      (run.assisted?'<small>통과 모드 사용 · 기록에 남지 않아요.</small>':'')+
       '<div class="hr-prompt"><kbd>SPACE</kbd> 새 원정　　<kbd>ENTER</kbd> 타이틀</div></div></section>';snd(win?'win':'lose');publish();
   }
   function update(dt,input){

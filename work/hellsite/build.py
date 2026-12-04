@@ -24,8 +24,8 @@ def credits():
     track_credit = track_file.read_text(encoding="utf-8-sig") if track_file.exists() else ""
     return (track_credit + '<section class="credits-group"><h3>갈무리11 · 갈무리11 Bold</h3>'
             '<p>이민서 (quiple) · SIL Open Font License 1.1<br>'
-            '<a href="https://github.com/quiple/galmuri" target="_blank" rel="noopener">글꼴 공식 배포처</a></p>'
-            '<details><summary>저작권 및 글꼴 라이선스 전문</summary><pre>' + license_text + '</pre></details></section>')
+            '<a href="https://github.com/quiple/galmuri" target="_blank" rel="noopener">글꼴 배포처</a></p>'
+            '<details><summary>저작권·라이선스 전문</summary><pre>' + license_text + '</pre></details></section>')
 
 
 def build():
@@ -60,7 +60,7 @@ def build():
     page = page.replace("<!-- CREDITS -->", credits()).replace("/* GAME_CODE */", "\n".join(code))
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
-    (dist / "index.html").write_text(page, encoding="utf-8")
+    (dist / "index.html").write_text(page, encoding="utf-8", newline="\n")
     print(f"Built {len(page.encode('utf-8')):,} bytes")
 
 

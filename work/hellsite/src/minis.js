@@ -4,16 +4,16 @@
   const TAU=Math.PI*2, PI=Math.PI;
   const ink='#19131e',paper='#fff1d5',orange='#ff9b57',mint='#79f5d8',gold='#ffdc70',pink='#ff697d';
   const games=[
-    {id:'shatter',name:'맞물림 금고',view:'금고 정면',layout:'bench',verb:'금고를 열어!',sword:'스페이스로 손잡이를 돌려 금빛 홈에서 멈추기',wand:'손잡이와 홈이 포개지면 ENTER를 눌러 핀 꽂기',duration:8},
-    {id:'rail',name:'광산 특급',view:'횡스크롤',layout:'side',verb:'광석을 깨고 해골을 넘겨!',sword:'W·S로 선로를 맞춰 풀린 광석과 해골 베기',wand:'↑·↓로 선로를 맞춰 광석 봉인과 솟은 해골 쏘기',duration:9},
-    {id:'forge',name:'펄펄 대장간',view:'모루 근접',layout:'bench',verb:'달궈서 펴!',sword:'A·D로 휜 곳에 맞춰 금빛이 되면 스페이스',wand:'ENTER를 꾹 눌러 가열하고, 양면이 펴지면 다시 ENTER를 눌러 담금질',duration:9},
-    {id:'mirrors',name:'반사 광선포',view:'분할 1인칭',layout:'first',verb:'문양을 교신해!',sword:'W로 위 문양, S로 아래 문양을 골라 스페이스 유지',wand:'주문 문양을 알려주고 ↑·↓로 포신을 맞춰 ENTER 발사',duration:9},
-    {id:'volley',name:'해골 스매시',view:'코트 추적',layout:'court',verb:'셋 만에 꽂아!',sword:'A·D로 공을 받아 스페이스. 돌아오는 공은 한 번 더 스매시!',wand:'방향키로 민트 고리에 날아가 ENTER로 검에게 토스',duration:8},
-    {id:'bridge',name:'반격의 도개교',view:'쿼터뷰',layout:'quarter',verb:'폭탄으로 징을 울려!',sword:'W·S로 길을 맞춘 뒤 A·D로 대포를 보고 방패 유지',wand:'검 뒤 민트 원에 서서 방패가 빛날 때 ENTER',duration:9},
-    {id:'hunt',name:'도깨비 야바위',view:'테이블 추적',layout:'table',verb:'열쇠 도둑을 잡아!',sword:'2P가 비춘 열쇠를 따라가 A·D와 스페이스로 들추기',wand:'방향키와 ENTER 유지로 열쇠를 비추고 도망친 혼을 흡입',duration:9},
-    {id:'brew',name:'폭탄 호박 수프',view:'수직 스크롤',layout:'lift',verb:'호박을 건네!',sword:'A·D로 냄비를 금빛 받침에 옮기고 스페이스로 받아 내기',wand:'방향키로 호박에 다가가 ENTER를 꾹 누른 뒤 받침 위에서 떼기',duration:9},
-    {id:'bells',name:'메아리 종탑',view:'종탑 정면',layout:'bench',verb:'같은 음을 울려!',sword:'A·W·D로 종 선택, 스페이스로 선창하거나 같은 음으로 화답',wand:'←·↑·→로 종 선택, ENTER로 선창하거나 같은 음으로 화답',duration:10},
-    {id:'aegis',name:'영혼 올가미',view:'탑다운',layout:'top',verb:'두 홈을 밝혀!',sword:'핵 한쪽에서 스페이스 유지. 함께 움직여 빛난 홈 두 곳에 넣기',wand:'핵 반대쪽에서 ENTER 유지. 탄을 피하며 검과 같은 방향으로 끌기',duration:8}
+    {id:'shatter',name:'맞물림 금고',view:'금고 정면',layout:'bench',verb:'금고를 열어!',sword:'SPACE 꾹: 손잡이를 돌려 금빛 홈에 맞추기',wand:'홈이 겹치면 ENTER로 핀 꽂기',duration:8},
+    {id:'rail',name:'광산 특급',view:'횡스크롤',layout:'side',verb:'광석은 깨고, 해골은 띄워!',sword:'W·S로 선로 이동. SPACE로 봉인이 풀린 광석과 해골 치기',wand:'↑·↓로 선로 이동. ENTER로 광석 봉인과 공중의 해골 쏘기',duration:9},
+    {id:'forge',name:'펄펄 대장간',view:'모루 근접',layout:'bench',verb:'칼날을 펴!',sword:'A·D로 휜 곳에 맞추고 금빛일 때 SPACE',wand:'ENTER 꾹: 칼날 달구기. 양쪽을 펴면 뗐다 눌러 담금질',duration:9},
+    {id:'mirrors',name:'반사 광선포',view:'분할 1인칭',layout:'first',verb:'거울에 튕겨 맞혀!',sword:'W는 위 문양, S는 아래 문양. 고른 뒤 SPACE 꾹',wand:'문양을 알려 주고 ↑·↓로 조준한 뒤 ENTER',duration:9},
+    {id:'volley',name:'해골 스매시',view:'코트 추적',layout:'court',verb:'올리고, 받고, 스매시!',sword:'A·D로 낙하 지점에 서서 SPACE. 돌아오는 공도 SPACE',wand:'방향키로 민트 고리에 가서 ENTER로 토스',duration:8},
+    {id:'bridge',name:'반격의 도개교',view:'쿼터뷰',layout:'quarter',verb:'폭탄으로 징을 울려!',sword:'W·S로 길을 맞추고 A·D로 대포 쪽을 향해 SPACE 꾹',wand:'검 뒤 민트 원에서 방패가 빛날 때 ENTER',duration:9},
+    {id:'hunt',name:'도깨비 야바위',view:'테이블 추적',layout:'table',verb:'열쇠 도둑을 잡아!',sword:'열쇠가 든 유령을 따라가. A·D로 고르고 SPACE',wand:'방향키로 유령을 따라가며 ENTER 꾹: 비추기·잡기',duration:9},
+    {id:'brew',name:'폭탄 호박 수프',view:'수직 스크롤',layout:'lift',verb:'호박을 냄비에!',sword:'A·D로 냄비를 금빛 받침에 옮겨 SPACE로 받기',wand:'호박 곁에서 ENTER 꾹. 받침 위에서 떼기',duration:9},
+    {id:'bells',name:'메아리 종탑',view:'종탑 정면',layout:'bench',verb:'같은 음을 울려!',sword:'A·W·D로 종을 골라 SPACE로 치기',wand:'←·↑·→로 종을 골라 ENTER로 치기',duration:10},
+    {id:'aegis',name:'영혼 올가미',view:'탑다운',layout:'top',verb:'함께 끌어 두 홈을 밝혀!',sword:'핵 한쪽에서 SPACE 꾹. 빛나는 홈으로 끌기',wand:'핵 반대쪽에서 ENTER 꾹. 검과 같은 쪽으로 끌기',duration:8}
   ];
   const at=(x,y)=>({x,y}), clamp=(v,l,h)=>Math.max(l,Math.min(h,v)),rand=(l,h)=>l+Math.random()*(h-l);
   const dist=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y),lerp=(a,b,t)=>a+(b-a)*t;
@@ -84,7 +84,7 @@
         s.fly+=dt;const k=clamp(s.fly/.87,0,1);
         e.x=lerp(s.from.x,221,k);e.y=lerp(s.from.y,s.catchY,k);s.lift=.14+1.62*4*k*(1-k)+.68*k;
         if(i.p2.action&&railContact(s).ready){
-          s.n=2;trail(s,s.b,e,mint);hit(s,e,gold,'합격타!');note(s,2);return 'win';
+          s.n=2;trail(s,s.b,e,mint);hit(s,e,gold,'해골 명중!');note(s,2);return 'win';
         }
         if(s.fly>1.85){hit(s,e,pink,'다시 받아!',4);railWave(s);}
         return;
@@ -158,7 +158,7 @@
         if(arrived&&s.braced){trail(s,mirror,end,gold);
           if(aligned===wanted){s.n++;s.ping=0;s.wrongRune=0;hit(s,mark,gold,'문양 해제!');note(s,2);if(s.n===2)return 'win';}
           else if(aligned>=0){s.wrongRune=.70;hit(s,end,pink,'다른 문양!',5);}
-          else hit(s,end,pink,'반사각!',5);
+          else hit(s,end,pink,'거울을 맞춰!',5);
         }else if(arrived)hit(s,mirror,orange,'거울 고정!',5);
       }
     },progress:s=>s.n/2
@@ -386,7 +386,7 @@
         hit(s,p,gold,'메아리!');s.heard.push(tone);s.n++;s.elapsed=0;
         if(s.n===3)return 'win';s.phase='listen';s.last=-1;s.echo=null;
       }else{
-        hit(s,p,pink,names[s.echo]+'를 따라!');note(s,s.echo);
+        hit(s,p,pink,names[s.echo]+' 음을 쳐!');note(s,s.echo);
       }
     },progress:s=>(s.n+(s.phase==='answer'?.5:0))/3
   };

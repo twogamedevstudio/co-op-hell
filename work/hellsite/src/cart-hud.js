@@ -23,15 +23,15 @@
   const wagon='<svg viewBox="0 0 34 22" aria-hidden="true"><path d="m4 5 4 10h17l5-10-6 2H9Z" fill="#df976d" stroke="#ffe3ae" stroke-width="1.3"/><path d="m8 8 2 5h12m-6-5v5" fill="none" stroke="#784b58" stroke-width="1.4"/>'+wheel(11)+wheel(23)+'</svg>';
   const cap=key=>'<kbd>'+key+'</kbd>';
   const profiles={
-    rock:{icon:'lane',owner:1,label:'2P 선로 변경',keys:['↑','↓']},
-    pit:{icon:'gap',owner:0,label:'1P 가속해서 도약',keys:['D']},
-    monster:{icon:'goblin',owner:0,label:'1P 고블린 공격',keys:['SPACE']},
-    ward:{icon:'ghost',owner:1,label:'2P 유령 보호막 해제',keys:['ENTER']},
-    climax:{icon:'cart',owner:2,label:'두 조준점으로 검과 지팡이 조준',keys:[]},
-    aimedSword:{icon:'sword',owner:0,label:'가까운 적의 약점에 조준하고 베기',keys:['WASD','SPACE']},
+    rock:{icon:'lane',owner:1,label:'2P · 바위를 피해 선로 변경',keys:['←','→']},
+    pit:{icon:'gap',owner:0,label:'표지가 밝아지면 뛰세요!',keys:['SPACE']},
+    monster:{icon:'sword',owner:0,label:'1P · 고블린 베기',keys:['SPACE']},
+    ward:{icon:'wand',owner:1,label:'2P · 유령 쏘기',keys:['ENTER']},
+    climax:{icon:'cart',owner:2,label:'1인칭 조작',keys:[]},
+    aimedSword:{icon:'sword',owner:0,label:'금빛 띠에 적이 닿으면 베기',keys:['W/S','SPACE']},
     intercept:{icon:'shield',owner:1,label:'날아오는 마법탄을 조준해 요격',keys:['↑↓←→','ENTER']},
     skeleton:{icon:'skeleton',owner:2,label:'2P가 방패를 깨면 1P가 공격',keys:[]},
-    brake:{icon:'brake',owner:0,label:'정차 선로에서 감속',keys:['A']}
+    brake:{icon:'brake',owner:0,label:'정차선에서 감속',keys:['S']}
   };
   const finished=h=>['hit','broken','passed'].includes(h.status);
   function guide(){
@@ -71,9 +71,9 @@
         if(!cue)return 1;
         cue.elapsed+=wall;
         const h=state.hazards.find(h=>h.id===cue.hazardId),p=input?.p1??{},q=input?.p2??{};
-        if(cue.kind==='rock')cue.answered||=state.targetLane!==cue.lane||!!(q.up||q.down);
-        if(cue.kind==='pit')cue.answered||=state.speed>=state.jumpSpeed||p.x>0;
-        if(cue.kind==='brake')cue.answered||=state.brake.hold>0||p.x<0;
+        if(cue.kind==='rock')cue.answered||=state.targetLane!==cue.lane||!!(q.left||q.right);
+        if(cue.kind==='pit')cue.answered||=state.jumpAge>0||h?.status==='passed';
+        if(cue.kind==='brake')cue.answered||=state.brake.hold>0||p.y>0;
         if(['monster','ward','skeleton'].includes(cue.kind))cue.answered||=!!(h&&(finished(h)||h.chained&&!h.shielded));
         if(cue.aimTarget){
           const target=state.crossfire?.targets.find(t=>t.id===cue.aimTarget);
@@ -109,8 +109,8 @@
       brief(panel){
         const role=document.createElement('div');
         role.className='cart-brief';
-        role.innerHTML='<div aria-label="1P A와 D로 감속·가속, Space로 공격"><b>1P</b>'+picture('speed')+cap('A')+cap('D')+picture('sword')+cap('SPACE')+'</div>'+
-          '<div aria-label="2P 위·아래로 선로 변경, Enter로 마법"><b>2P</b>'+picture('lane')+cap('↑')+cap('↓')+picture('wand')+cap('ENTER')+'</div>';
+        role.innerHTML='<div aria-label="1P W 가속, S 감속, 스페이스로 베기와 도약"><b>1P</b>'+picture('speed')+cap('W')+cap('S')+picture('sword')+cap('SPACE')+'</div>'+
+          '<div aria-label="2P 좌우로 선로 변경, 엔터로 발사"><b>2P</b>'+picture('lane')+cap('←')+cap('→')+picture('wand')+cap('ENTER')+'</div>';
         panel.querySelector('.demo-actions').before(role);
       },
       draw(state,lesson,phase){
@@ -154,7 +154,8 @@
           if(lesson.owner===2){
             const chain=lesson.kind==='skeleton';
             hint.innerHTML=picture(lesson.icon)+'<span class="cart-p2">2P '+cap('ENTER')+'</span><span aria-hidden="true">'+(chain?'›':'＋')+'</span><span class="cart-p1">1P '+cap('SPACE')+'</span>';
-          }else hint.innerHTML=picture(lesson.icon)+'<b>'+(lesson.owner+1)+'P</b>'+lesson.keys.map(cap).join('');
+          }else hint.innerHTML=picture(lesson.icon)+'<b>'+(lesson.owner+1)+'P</b>'+lesson.keys.map(cap).join('')+
+            (lesson.kind==='pit'?'<span>'+lesson.label+'</span>':'');
         }
       }
     };

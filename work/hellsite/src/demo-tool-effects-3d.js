@@ -229,5 +229,90 @@
     }
   }
 
+  function createUpgrade(forms){
+    return {
+      time:0,bind:.92,duration:2.1,
+      forms:forms.map(form=>({...form})),
+      next:forms.map(form=>({...form,level:Math.min(3,(form.level??0)+1)})),
+    };
+  }
+
+  function advanceUpgrade(upgrade,elapsed){
+    const before=upgrade.time;
+    upgrade.time=Math.min(upgrade.duration,before+elapsed);
+    return {bound:before<upgrade.bind&&upgrade.time>=upgrade.bind,done:upgrade.time>=upgrade.duration};
+  }
+
+  const ease = value=>{const t=clamp(value);return t*t*(3-2*t);};
+
+  function upgradeFlourish(scene,id,player,center,size,charge,burst,age,low){
+    const d=scene.ink,tint=player?'#8ff8e3':'#ffca81';
+    const radius=size*(.31+.21*burst);
+    const at=(x,y,z)=>center.map((c,i)=>c+x*scene.r[i]+y*scene.up[i]+z*scene.f[i]);
+    const loop=(points,width)=>wire(d,points,width,glow(tint));
+    if(id==='sword'){
+      const sweep=Array.from({length:11},(_,i)=>{
+        const t=i/10,angle=mix(-1.7,1.35,t)+(low?0:burst*.63);
+        return at(Math.cos(angle)*radius*(1.1+.30*t),Math.sin(angle)*radius*1.45,radius*.12);
+      });
+      loop(sweep,size*(.008+.018*burst)*charge);
+      if(burst>.1){
+        wire(d,[at(-radius*.74,-radius*.88,0),at(radius*.14,.04,0),at(radius*.96,radius*.91,0)],
+          size*.014*burst,glow(cream,1));
+      }
+    }else if(id==='wand'){
+      for(const side of [-1,1]){
+        const orbit=Array.from({length:21},(_,i)=>{
+          const a=i*tau/20+(low?0:age*2.5*side);
+          return at(radius*Math.cos(a),size*.31+radius*.32*Math.sin(a)+side*radius*.29*Math.cos(a),
+            radius*.23*Math.sin(a));
+        });
+        loop(orbit,size*(.007+.009*burst)*charge);
+      }
+    }else{
+      const halo=Array.from({length:21},(_,i)=>{
+        const angle=i*tau/20;
+        return at(radius*Math.cos(angle),radius*Math.sin(angle),radius*.18);
+      });
+      loop(halo,size*.011*charge);
+    }
+    if(burst<=0)return;
+    for(let i=0;i<(low?4:10);i++){
+      const angle=i*tau/10+i*.4,r=radius*(.82+((i*3)%5)*.09+.65*(1-burst));
+      const end=at(Math.cos(angle)*r,Math.sin(angle)*r,.12);
+      const start=at(Math.cos(angle)*(r-size*.07*burst),Math.sin(angle)*(r-size*.07*burst),.12);
+      wire(d,[start,end],size*.012*burst,glow(i%3? tint:cream,1));
+    }
+  }
+
+  function upgradeHero(scene,upgrade,actor){
+    const {player}=actor,{time,bind,duration}=upgrade;
+    const form=(time<bind?upgrade.forms:upgrade.next)[player];
+    const into=ease(time/(bind*.67)),out=ease((time-bind-(duration-bind)*.41)/((duration-bind)*.59));
+    const focus=into*(1-out),burst=time<bind?0:1-ease((time-bind)/.48);
+    const low=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
+    const origin=[actor.x,actor.y,actor.z],models=window.HellDemoModels3D;
+    const depth=2.95,focal=scene.viewHeight*.5*scene.lens;
+    const side=(player?1:-1)*scene.viewWidth*.205*depth/focal;
+    const mid=form.id==='sword'||form.id==='wand'?.50:models.bounds(form).midY;
+    const scale=.78*depth/scene.lens;
+    const ahead=scene.eye.map((c,i)=>c+scene.f[i]*depth+scene.r[i]*side+scene.up[i]*.10);
+    const target=ahead.map((c,i)=>c-scene.up[i]*scale*mid);
+    const [x,y,z]=interpolate(origin,target,focus), size=mix(actor.size,scale,focus);
+    const yaw=Math.atan2(scene.eye[0]-x,scene.eye[2]-z);
+    const yawBase=Math.atan2(scene.eye[0]-actor.x,scene.eye[2]-actor.z)+(actor.ry??0);
+    const delta=Math.atan2(Math.sin(yaw-yawBase),Math.cos(yaw-yawBase));
+    const pitch=-Math.asin(clamp(-scene.f[1],-1,1));
+    models.hero(scene,form,{...actor,x,y,z,size,anchored:true,billboard:false,shadow:false,
+      action:0,held:false,mood:time>=bind?'win':'idle',time:low?0:time,
+      rx:mix(actor.rx??0,pitch,focus),ry:yawBase+delta*focus,
+      rz:mix(actor.rz??0,(player?1:-1)*burst*.13,focus)});
+    if(focus>.02){
+      const center=[x,y,z].map((c,i)=>c+scene.up[i]*size*mid);
+      upgradeFlourish(scene,form.id,player,center,size,focus,burst,time,low);
+    }
+  }
+
   window.HellToolEffects3D = Object.freeze({draw});
+  window.HellDemoUpgrade3D = Object.freeze({create:createUpgrade,advance:advanceUpgrade,drawHero:upgradeHero});
 })();

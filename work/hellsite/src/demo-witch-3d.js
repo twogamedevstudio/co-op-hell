@@ -192,12 +192,6 @@
     for(let i=0;i<5;i++)scene.box(x+(i-2)*.141,y,z,.102,.051,.087,i<value*5?glow(tint):darkBrass);
   }
 
-  function cue(prompt,fallback) {
-    if(!prompt)return fallback;
-    if(!prompt.key)return prompt.label;
-    return prompt.key+(prompt.hold?' 유지':'')+' · '+prompt.label;
-  }
-
   function crystal(scene,x,z,y,size,tint,time=0) {
     const c=[x,y,z],tip=[x+.09*size,y+size,z-.06*size];
     scene.ink.tube(c,[x,y+size*.28,z],size*.09,size*.32,tint,6);
@@ -207,7 +201,6 @@
 
   const tracks=[4.10,4.96,5.82];
   const cartX=-1.30;
-  const hazardTitle={rock:'바위',pit:'끊어진 선로',monster:'고블린',ward:'유령',skeleton:'해골 수문장'};
   const hazardAsset={rock:'runaway_boulder',monster:'runaway_monster',ward:'runaway_ward',skeleton:'runaway_skeleton'};
 
   function tunnel(scene,x,y,z) {
@@ -238,7 +231,7 @@
     const shift=running?recentEvent(state,'switch',.46,tail):null;
     const lift=(state.laneHop??(shift?Math.sin(Math.PI*clamp(shift.age/.35)):0))*decay;
     const landing=(state.landing??(shift?Math.max(0,1-Math.abs(shift.age-.36)/.09):0))*decay;
-    const braking=clamp(state.braking??((state.controls?.[0]?.x??0)<-.20?1:0))*decay;
+    const braking=clamp(state.braking??((state.controls?.[0]?.y??0)>.20?1:0))*decay;
     const rumble=running&&!low?Math.sin((state.distance??0)*8.4)*speed*speed*.028:0;
     const knock=running&&!low?Math.sin((state.elapsed??0)*39)*(state.hit??0)*decay*.060:0;
     const jump=(state.jump??0)*decay;
@@ -449,7 +442,9 @@
       }
       if(gaps&&slot>-3.70&&slot<3.70){
         scene.box(slot,floor+.010,z,.79,.023,.75,'#1d172c');
-        for(const side of [-1,1])scene.box(slot+side*.38,floor+.065,z,.072,.074,.69,glow(pink,.54));
+        const tint=data.jumpCue?.ready?gold:pink;
+        for(const side of [-1,1])scene.box(slot+side*.38,floor+.065,z,.072,.074,.69,glow(tint,.82));
+        if(chosen&&data.jumpCue?.ready)spark(scene,slot,floor+.31,z,.21,gold);
       }
     }
     for(const hazard of visible){
@@ -470,14 +465,11 @@
       wandProjectile(scene,pose,state,motion);
     }
     if(active){
-      const prompt=data.prompt;
-      const enemy=visible.find(item=>item.role===prompt?.player&&item.armed&&Math.abs(item.lane-(state.lane??1))<=.48);
-      if(state.reset>0)add('광차 재출발',[pose.x,pose.y+1.19,pose.z],pink,16);
-      else if(state.flash>0)add('선로 통과',[pose.x,pose.y+1.19,pose.z],gold,16);
-      else if(prompt)add(cue(prompt),enemy?[xAt(enemy),floor+1.35,tracks[enemy.lane]]:[pose.x,pose.y+1.19,pose.z],playerColors[prompt.player]??cream,16);
-      else if(gap?.warning)add(hazardTitle.pit,[slot,floor+.92,tracks[1]],pink,15);
+      if(state.flash>0)add('통과!',[pose.x,pose.y+1.19,pose.z],gold,16);
+      else if(state.reset>0)add('다시!',[pose.x,pose.y+1.19,pose.z],pink,16);
+      else if(gap?.warning&&data.jumpCue?.ready)add('SPACE!',[slot,floor+.92,tracks[state.targetLane]],gold,21);
       const max=state.maxSpeed||10;
-      meter(scene,pose.x,pose.y+.40,pose.z+.70,clamp((state.speed||0)/max),state.speed>=state.jumpSpeed?gold:mint);
+      meter(scene,pose.x,pose.y+.40,pose.z+.70,clamp((state.speed||0)/max),gold);
       for(let i=0;i<(state.maxHp||3);i++){
         const lit=i<(state.hp??3);
         scene.box(pose.x-.24+i*.16,pose.y+.32,pose.z+.75,.105,.058,.052,lit?glow(pink,.71):darkBrass);
@@ -505,24 +497,25 @@
 
   function forge(scene,data,active,time,add) {
     const {mode=0,state={}}=data,target=(state.flash?state.served:state.target)??1;
-    const names=['달','별','왕관'],tool=['anvil','bucket','crystal'][mode];
+    const tool=['anvil','bucket','crystal'][mode];
+    const {beatMarks,pathMarks}=window.HellDemoMineForge3D;
     for(let i=0;i<3;i++){
       const x=stations[i],z=4.89+Math.abs(x)*.08,goal=active&&i===target,selected=goal&&data.near?.some(Boolean);
       const heat=goal?clamp(state.heat??0):.10;
       furnace(scene,x,3.84+Math.abs(x)*.28,heat,goal);
       marker(scene,x,z,.58,goal?gold:mint,selected||goal,time);
       window.HellDemoModels3D.prop(scene,tool,{x,y:floor+.12,z,size:.52,ry:mode===1?-.20:0,reveal:active?1:.65});
-      if(active)add(names[i],[x,floor+.27,z+.72],goal?gold:selected?mint:cream,14);
       if(goal){
-        const prompt=data.prompt,value=state.meter??heat;
-        if(state.miss>0)add(state.notice,[x,floor+1.15,z],pink,16);
-        else if(state.flash>0)add('세공 완료',[x,floor+1.07,z],gold,16);
-        else if(prompt){
-          const pads=data.pads?.[prompt.player];
-          const marker=pads?[pads[0]*.482,floor+.86,4.06+pads[1]*.58]:[x,floor+1.24,z];
-          add(cue(prompt),marker,playerColors[prompt.player]??gold,16);
+        if(state.flash>0)add('완성!',[x,floor+1.07,z],gold,17);
+        else{
+          if(mode!==2)meter(scene,x,floor+.23,z+.40,state.meter,state.window&&state.meter<.30?pink:mode===1?mint:gold);
+          if(mode!==1)beatMarks(scene.ink,x,floor+.79,z+.22,mode===0?[0,0]:[0,1,0],state.beats,mode===2||state.window,.80);
+          if(mode===1&&state.clamped){
+            const y=floor+.75-.26*state.meter;
+            scene.ink.box(x,y,z,.24,.064,.16,glow(state.meter>.6?mint:amber),0,.24);
+            if(state.meter>.1)spark(scene,x,y+.18,z,.12+.09*Math.sin(time*11),cream);
+          }
         }
-        if(value>.02)meter(scene,x,floor+.71,z,value,state.window&&value<.30?pink:gold);
       }
     }
     for(const side of [-1,1]){
@@ -531,15 +524,24 @@
     }
     if(active&&!state.flash)data.pads?.forEach(([x,y],i)=>{
       const bx=x*.482,bz=4.06+y*.58,color=playerColors[i];
-      scene.ring(bx,floor+.026,bz,.34,.024,glow(color,data.near?.[i]?.88:.51),'xz',17);
+      scene.ring(bx,floor+.026,bz,.34,.024,glow(color,data.near?.[i]?.88:.51),'xz',i?17:4);
       scene.box(bx,floor+.04,bz+.31,.129,.021,.047,glow(color,.84));
+      add((i+1)+'P',[bx,floor+.13,bz+.50],color,15);
+      const mover=data.state.actors[i];
+      if(!data.near[i])pathMarks(scene.ink,[mover.x*.482,4.06+mover.y*.58],[bx,bz],color,time,floor+.055);
     });
+    if(active&&mode===1&&state.clamped){
+      const [bracer,quench]=data.state.actors;
+      const y=floor+.75-.26*state.meter,z=4.89+Math.abs(stations[target])*.08;
+      scene.line([bracer.x*.482,floor+.70,4.06+bracer.y*.58],[stations[target],y,z],.026,glow(gold));
+      if(state.meter>.04)scene.line([quench.x*.482,floor+.70,4.06+quench.y*.58],[stations[target],y,z],.032,glow(mint));
+    }
     const station=stations[target];
     return [station,floor+.60,4.89+Math.abs(station)*.08];
   }
 
   function prisonPoint(point) {
-    return [(point[0]-480)/87,floor+.034,4.29+(point[1]-220)/185*2.10];
+    return [(point[0]-480)/87,floor+.034,4.29+(point[1]-218)/187*2.10];
   }
 
   function cell(scene,x,z,opened) {
@@ -606,7 +608,8 @@
   }
 
   function prison(scene,data,active,time,add) {
-    const {mode=0,state={},pads=[[296,253],[664,358]],near=[false,false]}=data;
+    const {mode,state,pads,near,hardware,exit,receiver,prompts}=data;
+    const {pathMarks}=window.HellDemoMineForge3D;
     const bars=state.flash>0,goals=bars&&state.released?state.released:pads;
     cell(scene,0,3.65,bars);
     cell(scene,-1.54,4.08,false);
@@ -616,28 +619,35 @@
       spark(scene,side*2.62,floor+.72,4.88,.39,side===1?gold:mint);
       window.HellDemoModels3D.prop(scene,'chain',{x:side*2.29,y:floor+.32,z:4.06,size:.59,rz:side*.29,reveal:active?.84:.55});
     }
-    const names=state.labels??data.mission?.targets??['쇠가로대','빗장'];
-    const actions=state.actions??data.mission?.actions??names;
-    const progress=mode===2?(state.latch?.[0]??0)/2.5:state.hold??0;
+    const progress=mode===2?state.flight:state.hold;
     const tools=[];
     for(let i=0;i<2;i++){
-      const point=prisonPoint(goals[i]),[x,y,z]=point,tint=playerColors[i],ready=state.ready?.[i]||state.latch?.[i]>0;
-      const bright=state.error>0&&state.errorPlayer===i?pink:tint;
-      marker(scene,x,z,.48,bright,active,time,y);
-      tools.push(prisonMechanism(scene,point,i,mode,mode===2?Number(progress>0||bars):progress,bars,bright));
+      const [x,y,z]=prisonPoint(goals[i]),tint=playerColors[i];
+      const waiting=mode===2&&i===1&&state.phase==='ready';
+      const device=prisonPoint(bars||mode===2&&i===1?goals[i]:hardware[i]);
+      if(!waiting)marker(scene,x,z,.38,tint,active&&(near[i]||prompts[i]?.key),time,y);
+      tools.push(prisonMechanism(scene,device,i,mode,progress,bars||state.phase==='escape',tint));
       if(!active)continue;
-      const key=i?'ENTER':'SPACE',prompt=data.prompt?.player===i?data.prompt:null;
-      const instruction=prompt?cue(prompt):near[i]&&ready?key+' · '+actions[i]:names[i];
-      add(bars&&i===0?'철문 해제':instruction,[x,y+.23,z+.51],bright,15);
-      if(ready||bars)beam(scene,tools[i],[0,floor+.70,3.96],tint,time,.029);
+      if(!bars&&!waiting)add((i+1)+'P',[x,y+.14,z+.42],tint,15);
+      if(!bars&&!near[i]&&prompts[i]?.key){
+        const mover=state.actors[i],[ax,,az]=prisonPoint([mover.x,mover.y]);
+        pathMarks(scene.ink,[ax,az],[x,z],tint,time,y+.02);
+      }
+      if(mode!==2&&(state.hold>.03||bars))beam(scene,tools[i],[0,floor+.70,3.96],tint,time,.029);
+    }
+    if(active&&bars)add('열렸다!',[0,floor+1.35,3.98],gold,17);
+    if(mode===0&&!bars){
+      const [x,y,z]=prisonPoint(exit),open=state.phase==='escape'&&state.hold>=1;
+      cell(scene,x,(z+prisonPoint(hardware[0])[2])/2,open);
+      if(open)scene.ring(x,y+.02,z,.47,.035,glow(gold),'xz',4);
     }
     if(mode===2&&(progress>0||bars)){
-      const travel=bars?1:smooth(clamp((1-progress)*4.8));
-      const [x,y,z]=blend(tools[0],tools[1],travel);
-      const arc=.13+.49*Math.sin(travel*Math.PI);
-      window.HellDemoModels3D.prop(scene,'key',{x,y:y+arc,z,size:.37,rz:-.8+travel*.92});
+      const travel=bars?1:progress;
+      const [x,y,z]=blend(tools[0],prisonPoint(bars?goals[1]:receiver),travel);
+      const arc=.40+.85*Math.sin(travel*Math.PI);
+      window.HellDemoModels3D.prop(scene,'key',{x,y:y+arc,z,size:.42,rz:-travel*6});
     }
-    if(active&&progress>.02)meter(scene,0,floor+1.36,3.98,progress,mode===2?gold:mint);
+    if(active&&mode===1)meter(scene,0,floor+1.36,3.98,progress,gold);
     return tools;
   }
 
@@ -678,7 +688,7 @@
     const cart=data.stage===0?cartPose(data.state??{},motion):null;
     const rider=cart?riderPose(cart,player):null;
     const x=rider?.x??(actor.x-.50)*(data.stage===2?654/87:6.8);
-    const z=rider?.z??(data.stage===2?4.29+(actor.y*187-2)/185*2.10:4.66+actor.y*2.05);
+    const z=rider?.z??(data.stage===2?4.29+actor.y*2.10:4.66+actor.y*2.05);
     const action=Number(actor.action)||0;
     return {
       x,y:rider?.y??floor+.043,z,rz:rider?.rz??0,size:cart?.99:1.49,player,time,action,
@@ -865,16 +875,16 @@
     text(ctx,value,x,y,{tint,size:front?14:13});
   }
 
-  function overlay(ctx,scene,battle,labels,angles,witch) {
+  function overlay(ctx,scene,battle,labels,angles,face) {
     const {phase,stage,turn,sectors,spell,witchTalk,totalDone,totalNeeded,visitTime,visitLimit}=battle;
     const target=sectors[stage],finished=phase==='won'||phase==='finishing',lost=phase==='lost';
     const tint=finished?gold:lost?pink:turn?rooms[turn.to].accent:rooms[stage].accent;
     let heading=rooms[stage].name+' · '+target.rule;
-    if(finished)heading='세 결계 해제 · 마녀의 주문 반격';
-    else if(lost)heading='마녀의 결계가 닫혔어요';
+    if(finished)heading='결계 돌파!';
+    else if(lost)heading='시간 초과';
     else if(turn)heading=(turn.direction===1?'왼쪽':'오른쪽')+'으로 회전 · '+rooms[turn.to].name;
     else if(phase==='closing')heading=rooms[stage].name+' · 구역 봉인';
-    else if(spell)heading=spell.time>=window.HellDemoTransform3D.timeline.bind?'새 규칙 · '+target.rule:'마녀의 리버스 인외 빔';
+    else if(spell)heading=spell.time>=window.HellDemoTransform3D.timeline.bind?'새 규칙 · '+target.rule:'리버스 인외!';
     const total=totalDone??sectors.reduce((sum,data)=>sum+(data.complete??data.state.complete??0),0);
     const need=totalNeeded??sectors.reduce((sum,data)=>sum+data.needed,0);
     card(ctx,278,10,404,41,tint);
@@ -892,7 +902,6 @@
       const projection=scene.project(point);
       if(projection.visible&&projection.y>109&&projection.y<455)text(ctx,value,projection.x,projection.y,{size,tint});
     }
-    const face=(turn||witchTalk||spell)&&scene.project([witch.x,witch.y+witch.size*.69,witch.z+witch.size*.13]);
     for(let i=0;i<sectors.length;i++){
       const front=stage===i&&!turn;
       const pos=polar(front?7.06:6.71,front?.38:.63,angles[i]);
@@ -904,8 +913,16 @@
       plaque(ctx,point,sectors[i],front);
     }
     if(phase==='countdown'&&battle.countdown)text(ctx,String(battle.countdown),480,222,{size:68,weight:900,tint});
-    if(spell&&spell.time>=window.HellDemoTransform3D.timeline.bind){
-      text(ctx,(spell.player+1)+'P · '+spell.result.name,480,512,{size:18,tint:playerColors[spell.player]});
+    if(phase==='active'&&!target.cleared){
+      const prompts=stage===0?[
+        {key:'W / S',label:'가속 / 감속'},
+        {key:'← →',label:'선로 변경'}
+      ]:target.prompts.slice();
+      if(stage===0){
+        if(target.jumpCue?.ready)prompts[0]={key:'SPACE',label:'지금!'};
+        else if(!target.jumpCue&&target.prompt)prompts[target.prompt.player]=target.prompt;
+      }
+      window.HellDemoMineForge3D.relayHUD(ctx,prompts.map((prompt,i)=>battle.waiting[i]?{label:'키 놓기'}:prompt),487);
     }
   }
 
@@ -916,11 +933,11 @@
     const lead=players?.length===2?clamp((players[0].x+players[1].x-1)*1.1,-.42,.42):0;
     const depth=players?.length===2?(players[0].y+players[1].y-1)*.18:0;
     const nearEye=[.84+lead*.36,7.02,10.15],nearTarget=[.06+lead,.52,5.18+depth];
+    const warning=witchTalk?.step===0?.72+.28*smooth(clamp(witchTalk.progress/.38)):Number(!!witchTalk);
     let zoom=0, arc=0, lookUp=0;
     if(phase==='active'){
-      const opening=witchTalk?.step===0?smooth(clamp((witchTalk.progress??0)/.38)):Number(!!witchTalk);
       const magic=spell?1-smooth(clamp((spell.time-1.76)/2.40)):0;
-      const reveal=Math.max(opening,magic);
+      const reveal=Math.max(warning,magic);
       zoom=1-.66*reveal;
       lookUp=1.18*reveal;
     }
@@ -932,7 +949,7 @@
       if(talking)lookUp=1.18*(1-smooth(clamp((turn.progress-.17)/.53)));
       if(!lowMotion)arc=turn.direction*Math.sin(turn.progress*Math.PI)*.61;
     }else if(closing){
-      const warned=witchTalk?.kind==='turn'?smooth(clamp((witchTalk.progress??0)/.38)):0;
+      const warned=witchTalk?.kind==='turn'?warning:0;
       zoom=1-Math.max(.66*warned,.78*smooth(closing.progress));
       lookUp=1.18*warned;
     }
@@ -1027,7 +1044,9 @@
     scene.end();
     ctx.save();
     window.Hell3D.present(ctx,canvas);
-    overlay(ctx,scene,battle,labels,angles,witch);
+    const head=witchTalk||turn||spell?scene.project([witch.x,witch.y+witch.size*.69,witch.z+witch.size*.13]):null;
+    overlay(ctx,scene,battle,labels,angles,head);
+    if(witchTalk)window.HellWitchDialogue.anchor(ctx,head);
     ctx.restore();
   }
 

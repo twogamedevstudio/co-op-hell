@@ -50,7 +50,7 @@
   }
   const siege={
     id:'siege',name:'통통 성벽 격파단',view:'성벽 횡단면',layout:'side',verb:'성벽에 한 방!',
-    sword:'스페이스를 꾹 눌러 금빛까지 당기고 떼서 발사',wand:'↑·↓로 탄을 문장 높이에 맞춘 뒤 ENTER를 눌러 폭발',duration:9,
+    sword:'SPACE 꾹. 금빛이 되면 떼서 발사',wand:'↑·↓로 탄을 과녁 높이에 맞추고 ENTER로 폭발',duration:9,
     theme:'rail',camera:{eye:[.4,3.5,12.1],target:[0,1.68,-.05],fov:35},poses:['charge','cast'],trophy:'boulder',
     init(s,h){actorPair(s,h);s.phase='load';s.coil=0;s.pulling=false;s.travel=0;s.pitch=0;s.n=0;s.age=0;s.high=h.rand(0,1)>.5;},
     tick(s,i,dt,h){
@@ -115,17 +115,17 @@
         f.dashes([p[0]-.62,p[1]-.06,.01],p,3,gold,.037);
       }
       f.hero(0,[-4.46,.06,.86],1.74,{rz:.20+s.coil*.22});f.hero(1,[.64,.08,.74],1.74);
-      f.top(s.phase==='load'?(s.coil>=.48?'1P · 손을 떼서 발사!':'1P · 스페이스를 꾹 당겨!'):s.phase==='flight'?
-        (s.aligned?'2P · 금빛! ENTER를 눌러 폭발':'2P · ↑↓로 과녁 높이에 맞춰!'):'성벽 명중!',s.phase==='flight'?surge:gold);
+      f.top(s.phase==='load'?(s.coil>=.48?'1P · SPACE를 떼서 발사!':'1P · SPACE 꾹!'):s.phase==='flight'?
+        (s.aligned?'2P · ENTER로 터뜨려!':'2P · ↑↓로 과녁 높이에 맞춰!'):'성벽 명중!',s.phase==='flight'?surge:gold);
       if(s.phase==='load')gauge(f,s.coil,.48,1);count(f,'성벽 '+s.n+' / 2');
     }
   };
 
-  const poses=['왼쪽 기울기','꼿꼿이','오른쪽 기울기'],pkeys=['A','W','D'];
+  const poses=['왼쪽','정면','오른쪽'],pkeys=['A','W','D'];
   function ghostX(s){return s.subjectX??((s.n===0?s.side:-s.side)*1.48+.43*Math.sin(s.clock*1.55+s.offset));}
   const portrait={
     id:'portrait',name:'유령 기념사진관',view:'카메라 뷰파인더',layout:'first',verb:'포즈 맞춰, 찰칵!',
-    sword:'A·W·D로 포즈를 고르고 스페이스로 자세 고정',wand:'←·→로 사진틀을 유령 얼굴에 맞추고 ENTER 촬영',duration:8.5,
+    sword:'A·W·D로 포즈를 고르고 SPACE 꾹',wand:'←·→로 유령 얼굴에 틀을 맞추고 ENTER로 촬영',duration:8.5,
     theme:'stage',camera:{eye:[0,2.46,9.63],target:[0,1.65,-.20],fov:37},poses:['guard','cast'],trophy:'mirror',
     init(s,h){actorPair(s,h);s.n=0;s.side=h.rand(0,1)<.5?-1:1;s.offset=h.rand(0,TAU);s.wanted=Math.floor(h.rand(0,3));
       s.nextPose=(s.wanted+1+Math.floor(h.rand(0,2)))%3;s.pose=1;s.focus=0;s.steady=0;s.snap=0;},
@@ -194,7 +194,7 @@
   }
   const glass={
     id:'glass',name:'별빛 유리공방',view:'작업대 옆면',layout:'bench',verb:'불어서 빚어!',
-    sword:'화살표에 맞춰 A나 D로 파이프 돌리기. 불기가 끝나면 스페이스로 틀 닫기',wand:'검이 돌리는 동안 ENTER를 꾹 눌러 불고 금빛 크기에서 떼기',duration:9.5,
+    sword:'화살표 방향으로 A·D를 눌러 관 돌리기. 다 불면 SPACE로 틀 닫기',wand:'관이 돌 때 ENTER 꾹. 금빛 크기가 되면 떼기',duration:9.5,
     theme:'forge',camera:{eye:[1.7,3.37,10.5],target:[-.10,1.48,0],fov:36},poses:['hammer','channel'],trophy:'crystal',
     init(s,h){actorPair(s,h);s.n=0;s.phase='blow';s.size=.12;s.turn=0;s.spin=h.rand(0,1)<.5?-1:1;s.rolling=false;s.heldAir=false;s.age=0;},
     tick(s,i,dt,h){
@@ -205,7 +205,7 @@
         if(s.heldAir&&!air){
           if(Math.abs(s.size-glassTarget(s))<.135+s.magic*.014){
             s.phase='press';s.age=0;h.note(1);
-          }else if(s.size>glassTarget(s)){s.size=.15;h.hit(s,s.b,rose,'다시 한숨!',4);}
+          }else if(s.size>glassTarget(s)){s.size=.15;h.hit(s,s.b,rose,'너무 커!',4);}
         }
         s.heldAir=air;
       }else if(s.phase==='press'&&i.p1.action){
@@ -273,7 +273,7 @@
   }
   const post={
     id:'post',name:'한밤의 우체국',view:'분류대 정면',layout:'table',verb:'찍어서 부쳐!',
-    sword:'A·W·D에서 봉투의 달·별·왕관과 같은 도장을 골라 스페이스',wand:'←·↑·→로 같은 문장의 우편함을 고른 다음 ENTER 발송',duration:9,
+    sword:'A·W·D로 봉투와 같은 도장을 골라 SPACE',wand:'←·↑·→로 같은 문양의 우편함을 골라 ENTER',duration:9,
     theme:'vault',camera:{eye:[0,3.65,11.29],target:[0,1.61,-.08],fov:36},poses:['hammer','cast'],trophy:'satchel',
     init(s,h){actorPair(s,h);s.addr=stampOrder(h);s.slots=stampOrder(h);if(s.slots.every((v,k)=>v===k))s.slots.push(s.slots.shift());
       s.n=0;s.phase='stamp';s.die=1;s.slot=1;s.age=0;},
@@ -331,8 +331,8 @@
     f.line([x-rx*.20,y+.017,z+rz*.23],[x-rx*.33,y+.017,z+rz*.52],.014,'#68acb9');
   }
   const floe={
-    id:'floe',name:'빙하 구명 정거장',view:'빙하 상공 사선',layout:'quarter',verb:'유빙을 끌어와!',
-    sword:'WASD로 유빙을 몰아 유령 곁에서 스페이스로 구조',wand:'↑·↓로 해안의 금빛 계류장에 맞추고 ENTER를 꾹 눌러 견인',duration:9,
+    id:'floe',name:'빙하 구조대',view:'빙하 상공',layout:'quarter',verb:'유령을 구조해!',
+    sword:'WASD로 빙판을 몰고 유령 곁에서 SPACE로 태우기',wand:'↑·↓로 금빛 정박지에 맞추고 ENTER 꾹: 줄 감기',duration:9,
     theme:'hall',camera:{eye:[1.7,7.85,11.0],target:[0,.43,-.16],fov:35},poses:['guard','channel'],trophy:'shield',
     init(s,h){
       s.dock=h.rand(0,1)<.5?211:350;s.stranded=h.at(h.rand(616,671),s.dock<280?340:211);s.offset=h.rand(0,TAU);
@@ -399,8 +399,8 @@
       f.hero(0,[raft[0]-.19,raft[1]+.02,raft[2]],1.68,{rz:.11*Math.sin(s.clock*2.1)});
       f.hero(1,[b[0],b[1]+.04,b[2]],1.62,{rz:s.reel?-.19:0});
       const near=Math.hypot(s.a.x-castaway(s).x,s.a.y-castaway(s).y)<72+s.power*9,moored=Math.abs(s.b.y-s.dock)<46+s.magic*4;
-      f.top(s.phase==='sail'?(near?'1P · 스페이스로 유령을 태워!':'1P · 유빙을 몰아 유령 곁으로!'):
-        (moored?'2P · ENTER를 꾹 눌러 줄을 감아!':'2P · ↑↓로 금빛 계류장에 맞춰!'),s.phase==='sail'?orange:surge);
+      f.top(s.phase==='sail'?(near?'1P · SPACE로 유령을 태워!':'1P · 유령 곁으로!'):
+        (moored?'2P · ENTER 꾹, 줄 감기!':'2P · ↑↓로 금빛 정박지에 맞춰!'),s.phase==='sail'?orange:surge);
       if(s.phase!=='sail')count(f,'견인 '+Math.round(s.met*100)+'%');
     }
   };

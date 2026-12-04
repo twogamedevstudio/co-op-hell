@@ -26,7 +26,7 @@
     parachute:{
       tag:['낙하산','satchel','#98dfcc',-.30,.62,-.21],
       tick(s,k,a,b){k.flags[1]=near(k.x[1],k.goal,k.aim);return k.flags[1]&&a.hit;},
-      cue:k=>[k.flags[1]?'SPACE · 닻 내리기':'닻이 고리 위에 오면 SPACE',k.flags[1]?'방향키 떼기 · 고리 위에 정지':arrow(k.goal-k.x[1])+' 바람 · 금빛 고리로'],
+      cue:k=>[k.flags[1]?'SPACE · 닻 내리기':'고리 위에 오면 SPACE',k.flags[1]?'방향키 떼고 정지':arrow(k.goal-k.x[1])+' · 금빛 고리로 밀기'],
       pilot(k,a,b,frame){b.x=steer(k.x[1],k.goal);a.action=k.flags[1]&&frame%4===0;},
       draw(d,k){
         const x=(k?.x[1]||0)*.31;d.ball(x,.48,0,.36,.19,.26,'#db806f',1);
@@ -58,7 +58,7 @@
         if(!k.phase&&a.on&&b.hit){k.phase=1;k.tool=k.t;}
         return k.phase&&k.t-k.tool>.17&&b.on&&a.hit;
       },
-      cue:k=>k.phase?['SPACE · 검의 발 내딛기','ENTER 꾹 · 발 받치기']:['SPACE 꾹 · 발 받치기','ENTER · 지팡이 발 내딛기'],
+      cue:k=>k.phase?['SPACE · 한 발 내딛기','ENTER 꾹 · 버티기']:['SPACE 꾹 · 버티기','ENTER · 한 발 내딛기'],
       pilot(k,a,b,f){if(!k.phase){a.held=true;b.action=f%5===1;}else{b.held=true;a.action=k.t-k.tool>.17&&f%5===3;}},
       draw(d,k){
         rod(d,[-.37,.67,0],[.37,.67,0],.028,brass);d.ball(0,.39,0,.12,.14,.10,'#aa7561',0);
@@ -106,7 +106,7 @@
       tag:['잠수종','bell','#86cacf',.37,-.34,.15],
       tick(s,k,a,b){if(!k.phase&&b.hit){k.phase=1;k.tool=k.t;}
         k.flags[0]=near(k.y[0],k.goal,k.width);return k.phase&&k.flags[0]&&k.t-k.tool>.35&&b.hit;},
-      cue:k=>[k.flags[0]?'수심 유지':(k.goal<k.y[0]?'W':'S')+' · 해파리 깊이로',!k.phase?'ENTER · 음파 보내기':k.t-k.tool<=.35?'음파가 돌아오는 중':k.flags[0]?'ENTER · 그물 닫기':'그물 높이 맞추기'],
+      cue:k=>[k.flags[0]?'수심 유지':(k.goal<k.y[0]?'W':'S')+' · 해파리 높이로',!k.phase?'ENTER · 해파리 부르기':k.t-k.tool<=.35?'해파리 대기':k.flags[0]?'ENTER · 그물 닫기':'그물 높이 맞추기'],
       pilot(k,a,b,f){a.y=steer(k.y[0],k.goal);b.action=(!k.phase||k.flags[0])&&f%6===1;},
       draw(d,k){
         const y=.25-(k?.y[0]||0)*.15;d.ball(-.12,y,0,.30,.19,.17,'#c69c51',1);
@@ -122,7 +122,7 @@
         if(!k.phase&&k.flags[0]&&a.on&&b.on){k.value+=dt*2.1;if(k.value>=1)k.phase=1;}
         return k.phase&&k.flags[0]&&!b.on&&a.hit;
       },
-      cue:k=>[k.phase?'손 뗐다 SPACE · 매듭 자르기':(k.flags[0]?'SPACE 꾹 · 칼 대기':(k.goal<k.y[0]?'W':'S')+' · 띠 높이로'),k.phase?'ENTER 떼기 · 회전 멈춤':'ENTER 꾹 · 과일 돌리기'],
+      cue:k=>[k.phase?'SPACE를 뗐다 눌러 매듭 자르기':(k.flags[0]?'SPACE 꾹 · 칼 대기':(k.goal<k.y[0]?'W':'S')+' · 껍질 높이로'),k.phase?'ENTER 떼고 멈추기':'ENTER 꾹 · 과일 돌리기'],
       pilot(k,a,b,f){a.y=steer(k.y[0],k.goal);b.held=!k.phase;a.held=!k.phase;a.action=k.phase&&f%5===0;},
       draw(d,k){
         d.ball(0,.31,0,.28,.30,.25,'#e0a356',1);

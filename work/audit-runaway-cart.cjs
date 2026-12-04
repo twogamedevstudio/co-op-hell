@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const source = path.join(__dirname, 'hellsite', 'src');
 const window = {};
 const context = vm.createContext({window});
-for (const name of ['demo-form-tools', 'cart-crossfire', 'runaway-cart', 'cart-hud']) {
+for (const name of ['demo-form-tools', 'cart-crossfire', 'runaway-cart', 'cart-hud', 'demo-transform-3d']) {
   const filename = path.join(source, name + '.js');
   vm.runInContext(fs.readFileSync(filename, 'utf8'), context, {filename});
 }
@@ -48,10 +48,14 @@ function enterRails(game) {
 
 const targetActive=target=>target.status!=='defeated'&&target.status!=='hit';
 
-function steerAim(control,aim,target){
+function steerAim(control,aim,target,index){
   const weak=target.weak??target;
   const dx=weak.x-aim.x,dy=weak.y-aim.y;
   const width=weak.radiusX??target.radiusX,height=weak.radiusY??target.radiusY;
+  if(index===0){
+    if(Math.abs(dy)>.016)control.y=Math.sign(dy);
+    return Math.abs(dy)<.035;
+  }
   if(Math.abs(dx)>width*.16)control.x=Math.sign(dx);
   if(Math.abs(dy)>height*.16)control.y=Math.sign(dy);
   return Math.hypot(dx/width,dy/height)<.66;
@@ -71,9 +75,10 @@ function cockpitInput(view,input,frame,notice,down,lastAttack,reaction,skipDefen
       candidates.find(candidate=>candidate.vulnerable)??candidates[0];
     if(!target)continue;
     const control=input[player];
-    const aligned=steerAim(control,aim[index],target);
-    if(aligned&&target.vulnerable){
-      const tool=view.tools?.[index];
+    const aligned=steerAim(control,aim[index],target,index);
+    const tool=view.tools?.[index];
+    if(index===0&&target.ahead<10)control.throttle=-1;
+    if(aligned&&target.armed){
       if(!tool||tool.gesture==='native'||tool.gesture==='double'){
         if(frame-lastAttack[index]>=16){
           control.held=true;
@@ -135,11 +140,11 @@ function manual(seed, {reaction=.28, ignoreRole=false, party=forms, probeMelee=f
 
       const atBrake=braking && before.brake.distance<=16;
       const meleeApproach=creature?.role===0&&creature.ahead<=before.meleeRange+6;
-      input.p1.x=atBrake||meleeApproach?-1:1;
+      input.p1.y=atBrake||meleeApproach?1:-1;
       if(lane!==before.targetLane&&frame-lastLanePress>=8){
-        const up=lane<before.targetLane;
-        input.p2.y=up?-1:1;
-        input.p2[up?'up':'down']=true;
+        const left=lane<before.targetLane;
+        input.p2.x=left?-1:1;
+        input.p2[left?'left':'right']=true;
         lastLanePress=frame;
       }
       const onAttackLane=creature&&Math.abs(before.lane-creature.lane)<.28;
@@ -163,6 +168,7 @@ function manual(seed, {reaction=.28, ignoreRole=false, party=forms, probeMelee=f
         control.action=!!control.held&&!down[player];
         if(ignoreRole&&control.action)wrongHazard=creature;
       }
+      if(before.jumpCue?.ready&&!down[0])input.p1.jump=input.p1.action=input.p1.held=true;
     }
 
     roleKey.forEach((player,index)=>{down[index]=!!input[player].held;});
@@ -267,9 +273,9 @@ function testSpeed() {
   const game=create(forms,169);
   enterRails(game);
   const stopped=game.view();
-  for(let i=0;i<60;i++)game.tick(dt,{p1:{x:1},p2:{}},dt);
+  for(let i=0;i<90;i++)game.tick(dt,{p1:{y:-1},p2:{}},dt);
   const accelerated=game.view();
-  for(let i=0;i<45;i++)game.tick(dt,{p1:{x:-1},p2:{}},dt);
+  for(let i=0;i<45;i++)game.tick(dt,{p1:{y:1},p2:{}},dt);
   const slowed=game.view();
   assert.ok(accelerated.speed>stopped.speed);
   assert.ok(slowed.speed<accelerated.speed);
@@ -281,7 +287,7 @@ function testSpeed() {
 function testLaneHop() {
   const game=create(forms,701);
   enterRails(game);
-  game.tick(dt,{p1:{},p2:{up:true,y:-1}},dt);
+  game.tick(dt,{p1:{},p2:{left:true,x:-1}},dt);
   assert.equal(game.view().targetLane,0);
   let tookOff=false,landed=false;
   for(let i=0;i<44;i++){
@@ -306,6 +312,87 @@ function testSoundCues() {
   assert.deepEqual(names,['cartSwing','cartBolt','cartLand']);
 }
 
+function testSpaceJump() {
+  for(const [timing,throttle] of [['none',-1],['early',-1],['ready',-1],['ready',0],['ready',1],['edge',1]]){
+    const game=window.HellRunawayCart.createTrial(0,forms,()=>0,1);
+    const pit=game.view().hazards.find(hazard=>hazard.type==='pit');
+    const near=pit.at-2.07,far=pit.at+2.07;
+    const shouldJump=timing==='ready'||timing==='edge';
+    let pressed=false, swung=false,landed=false;
+    while(game.view().distance<far+1){
+      const before=game.view();
+      const press=!pressed&&(shouldJump?before.jumpCue?.ready&&(timing!=='edge'||near-before.distance<=before.speed*dt)
+        :timing==='early'&&pit.at-before.distance<10);
+      pressed||=press;
+      game.tick(dt,{p1:{y:throttle,action:press,held:pressed},p2:{}});
+      const view=game.view();
+      if(press&&shouldJump){
+        assert.equal(view.combat[0]?.phase,'jump','lit Space was not interpreted as a jump');
+        assert.ok(view.jump>0,'Space must launch the cart');
+        swung=true;
+      }
+      if(shouldJump&&view.distance>=near&&view.distance<=far){
+        assert.ok(view.jump>0&&view.hp===3,'the cart must stay airborne over both edges');
+      }
+      if(!shouldJump&&before.distance<near&&view.distance>=near)assert.equal(view.hp,2,'an unjumped gap hits at its lip');
+      landed||=view.events.some(event=>event.type==='land'&&event.hazard==='pit');
+    }
+    assert.equal(swung,shouldJump,'a jump needs a fresh Space press at the gap');
+    assert.equal(landed,shouldJump,'a timed jump lands beyond the rails');
+    assert.equal(game.view().hp,shouldJump?3:2,'only the timed strike clears the broken track');
+  }
+}
+
+function testOffLaneGap(){
+  const game=create(forms,931);
+  enterRails(game);
+  const fracture=game.view().hazards.filter(hazard=>hazard.type==='pit').at(-1);
+  const safeLane=fracture.lane===0?1:fracture.lane-1;
+  for(let i=0;i<1800;i++){
+    const v=game.view();
+    if(v.hazards.find(h=>h.id===fracture.id).warning&&v.targetLane===safeLane&&!v.jumpTarget){
+      assert.equal(v.jumpCue,null,'a gap on another lane must not advertise Space');
+      game.tick(dt,{p1:{},p2:{left:fracture.lane<safeLane,right:fracture.lane>safeLane}},dt);
+      if(game.view().targetLane===fracture.lane){
+        assert.equal(game.view().jumpCue?.id,fracture.id,'the gap advertises Space once its lane is targeted');
+        return;
+      }
+    }
+    game.tick(dt,{p1:{action:!!v.jumpCue?.ready},p2:{x:Math.sign(safeLane-v.targetLane)}},dt);
+  }
+  throw Error('the cart did not reach the off-lane gap fixture');
+}
+
+function testLateLaneSwitch(){
+  const game=create(forms,931);
+  enterRails(game);
+  const fracture=game.view().hazards.filter(hazard=>hazard.type==='pit').at(-1);
+  const away=fracture.lane===0?1:fracture.lane-1;
+  let switched=false,jumped=false;
+  for(let i=0;i<2400;i++){
+    const v=game.view(),pit=v.hazards.find(h=>h.id===fracture.id);
+    if(pit.status==='passed'||pit.status==='hit'){
+      assert.ok(switched&&jumped,'the late-switch fixture never pressed Space at the lip');
+      assert.equal(pit.status,'passed','a lit Space must clear a gap the cart still overlaps');
+      return;
+    }
+    const edge=pit.ahead-2.07;
+    if(!switched&&edge>0&&edge<=.6&&Math.abs(v.lane-fracture.lane)<.01){
+      game.tick(dt,{p1:{},p2:{left:away<fracture.lane,right:away>fracture.lane}},dt);
+      switched=true;
+      continue;
+    }
+    if(switched&&!jumped){
+      assert.equal(v.jumpCue?.id,fracture.id,'Space must stay lit while the cart still overlaps the gap');
+      game.tick(dt,{p1:{action:!!v.jumpCue.ready},p2:{}},dt);
+      jumped=game.view().combat[0]?.phase==='jump';
+      continue;
+    }
+    game.tick(dt,{p1:{},p2:{x:Math.sign(fracture.lane-v.targetLane)}},dt);
+  }
+  throw Error('the cart did not reach the late-switch gap fixture');
+}
+
 function testCockpitCombat(){
   const events=[],hits=[];
   const fight=window.HellCartCrossfire.create(()=>.43,{
@@ -322,7 +409,7 @@ function testCockpitCombat(){
       const current=view(),target=current.targets.find(candidate=>candidate.id===id);
       assert.ok(target&&targetActive(target),'aim needs a visible live target');
       const motion={};
-      if(steerAim(motion,current.aim[index],target))return;
+      if(steerAim(motion,current.aim[index],target,index))return;
       if(index===0)tick(motion);else tick({},motion);
     }
     throw Error('digital aim failed to acquire '+id);
@@ -334,8 +421,10 @@ function testCockpitCombat(){
   tick();
   const initial=view().aim.map(({x,y})=>({x,y}));
   tick({x:1});
-  assert.ok(view().aim[0].x>initial[0].x);
+  assert.equal(view().aim[0].x,initial[0].x);
   assert.equal(view().aim[1].x,initial[1].x);
+  tick({y:1});
+  assert.ok(view().aim[0].y>initial[0].y);
   const steady=view().aim[0].y;
   tick({},{y:-1});
   assert.equal(view().aim[0].y,steady);
@@ -349,12 +438,23 @@ function testCockpitCombat(){
   assert.ok(targetActive(target(goblin))&&event('aimMiss',undefined,0),'early Space should miss');
   distance=target(goblin).at-6;
   tick();
-  const away=target(goblin).weak.x>.5?-1:1;
-  for(let i=0;i<40;i++)tick({x:away});
+  aimAt(0,goblin);
+  assert.equal(target(goblin).armed,false);
+  assert.equal(fight.requests()[0],null,'Space must not be prompted before the band can strike');
+  distance=target(goblin).at-3;
+  tick();
+  const halfHeight=(view().aim[0].band.bottom-view().aim[0].band.top)/2;
+  const justOutside=target(goblin).weak.y+halfHeight*1.08;
+  for(let i=0;i<300&&Math.abs(view().aim[0].y-justOutside)>.001;i++){
+    fight.step(dt/10,distance,6.2,{y:Math.sign(justOutside-view().aim[0].y)},{});
+  }
+  assert.ok(Math.abs(view().aim[0].y-justOutside)<=.001,'aim did not reach the band boundary');
+  assert.notEqual(view().aim[0].state,'ready','the band must not light up outside its hit area');
   const beforeWrong=events.length;
   fire(0);
   wait();
   assert.ok(targetActive(target(goblin))&&events.slice(beforeWrong).some(v=>v.type==='aimMiss'&&v.player===0));
+  assert.ok(events.slice(beforeWrong).some(v=>v.type==='aimSwing'&&v.id===undefined),'Space locked a target outside the band');
   aimAt(1,goblin);
   fire(1);
   wait();
@@ -403,7 +503,7 @@ function testCockpitCombat(){
   assert.ok(event('aimShield',skeleton,1));
   assert.equal(target(skeleton).role,0);
   assert.equal(view().finalCleared,false);
-  distance=402;
+  distance=404;
   tick();
   aimAt(0,skeleton);
   fire(0);
@@ -440,7 +540,7 @@ for(let i=1;i<=wins;i++){
   assert.equal(run.end.distance,run.end.length);
   assert.equal(run.end.firstPerson,0);
   assert.deepEqual(run.phases,phases);
-  assert.ok(run.jump&&run.peakSpeed>=run.end.jumpSpeed);
+  assert.ok(run.jump);
   assert.ok(run.gates.includes('monster')&&run.gates.includes('ward'));
   assert.equal(run.skeletonHits,2);
   assert.ok(run.sawFlight&&run.delayedWandHit);
@@ -470,6 +570,9 @@ testTimeout();
 testBoarding();
 testSpeed();
 testLaneHop();
+testSpaceJump();
+testOffLaneGap();
+testLateLaneSwitch();
 testSoundCues();
 testCockpitCombat();
 testCockpitDriving();
@@ -478,9 +581,128 @@ assert.ok(meleeProbe.witnessedMiss);
 assert.equal(meleeProbe.result,'win');
 const exposed=manual(931,{skipDefense:true});
 assert.ok(exposed.defensiveHits>0&&exposed.damage.length>0,'ignoring the shield never cost shared HP');
+const {resultText}=window.HellDemoTransform3D;
+assert.equal(resultText({player:0,result:{name:'방패'}}),"1P는 '방패'가 돼 버렸다!");
+assert.equal(resultText({player:1,result:{name:'광석 결정'}}),"2P는 '광석 결정'이 돼 버렸다!");
+
+function testFacesStayOnBody(){
+  for(const name of ['render3d','models3d','demo-models-3d','demo-tool-effects-3d']){
+    const filename=path.join(source,name+'.js');
+    vm.runInContext(fs.readFileSync(filename,'utf8'),context,{filename});
+  }
+  const mesh=name=>JSON.parse(fs.readFileSync(path.join(source,'../art/models',name+'.json'),'utf8'));
+  const objects=mesh('demo-meshes');
+  window.HellDemoMeshes={...objects,...mesh('hero-upgrades-meshes')};
+  window.HellWorld={palette:()=>({}),build:()=>{}};
+  const scene=window.Hell3D.view({width:960,height:540,getContext:()=>null});
+  const actors=[{x:-.55,y:.72,z:0,size:1.43,player:0},{x:.55,y:.72,z:0,size:1.43,player:1}];
+  const outside={eye:[-1.24,4.13,-6.91],target:[0,1.16,3.83],fov:47.4};
+  const cockpit={eye:[0,1.72,-.41],target:[0,1.48,17.5],fov:68.6};
+  const begin=camera=>scene.begin('test',camera,1.22);
+
+  function verify(label,player){
+    const {ink}=scene;
+    const decals=ink.decals.slice(player*4,player*4+4).flat();
+    assert.ok(decals.length>0,label+' has no expression');
+    const triangles=[];
+    for(let i=0;i<ink.data.length;i+=36){
+      const [a,b,c]=[0,12,24].map(offset=>ink.data.slice(i+offset,i+offset+3));
+      const axis=b.map((v,i)=>v-a[i]),edge=c.map((v,i)=>v-a[i]);
+      const dot=(u,v)=>u.reduce((prod,n,i)=>prod+n*v[i],0);
+      const d00=dot(axis,axis),d01=dot(axis,edge),d11=dot(edge,edge),den=d00*d11-d01*d01;
+      if(den<1e-16)continue;
+      triangles.push(vertices=>vertices.every(point=>{
+        const w=point.map((v,i)=>v-a[i]),d20=dot(w,axis),d21=dot(w,edge);
+        const s=(d11*d20-d01*d21)/den,t=(d00*d21-d01*d20)/den;
+        if(s< -1e-6||t< -1e-6||s+t>1+1e-6)return false;
+        return w.every((v,i)=>Math.abs(v-s*axis[i]-t*edge[i])<1e-6);
+      }));
+    }
+    for(let i=0;i<decals.length;i+=15){
+      const patch=[0,5,10].map(offset=>decals.slice(i+offset,i+offset+3));
+      assert.ok(triangles.some(contains=>contains(patch)),label+' has ink unsupported by its mesh');
+    }
+  }
+
+  // Opaque points of every expression cell in art/v3/expressions.webp: outer eyes, brows, cheeks, mouth.
+  const inkedFace=[[.12,.3],[.25,.2],[.75,.2],[.85,.3],[.2,.5],[.5,.5],[.8,.5],[.5,.85]];
+  function faceComplete(label,player){
+    const decals=scene.ink.decals.slice(player*4,player*4+4).flat();
+    for(const [u,v] of inkedFace){
+      let inside=false;
+      for(let i=0;i<decals.length&&!inside;i+=15){
+        const [a,b,c]=[3,8,13].map(offset=>[decals[i+offset],decals[i+offset+1]]);
+        const den=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);
+        if(Math.abs(den)<1e-12)continue;
+        const l1=((b[1]-c[1])*(u-c[0])+(c[0]-b[0])*(v-c[1]))/den;
+        const l2=((c[1]-a[1])*(u-c[0])+(a[0]-c[0])*(v-c[1]))/den;
+        inside=l1>=-1e-6&&l2>=-1e-6&&l1+l2<=1+1e-6;
+      }
+      assert.ok(inside,label+' crops its face at uv '+u+','+v);
+    }
+  }
+
+  for(const [index,id] of Object.keys(objects).filter(id=>id!=='witch').entries()){
+    for(const [camera,pose] of [[outside,{moving:1,action:.89,ry:.25,rz:-.49}],
+      [cockpit,{x:.22,y:1.41,z:.35,anchored:true,billboard:false,ry:2.8,rx:-.32,rz:.67}]]){
+      const actor=actors[index%2];
+      begin(camera);
+      window.HellDemoModels3D.hero(scene,{id,level:index%4},{...actor,...pose});
+      verify(id,actor.player);
+      faceComplete(id,actor.player);
+    }
+  }
+  for(const [player,id] of ['sword','wand'].entries())for(let level=0;level<=3;level++){
+    begin(outside);
+    window.HellDemoModels3D.hero(scene,{id,level},{...actors[player],action:1,moving:1,rz:.39});
+    verify(id+' +'+level,player);
+    begin(cockpit);
+    window.HellDemoModels3D.hero(scene,{id,level},{...actors[player],x:0,y:1.41,z:.35,
+      anchored:true,billboard:false,ry:2.8,rx:-.32,rz:.67,mood:'action'});
+    verify(id+' +'+level+' held',player);
+  }
+
+  const spells=window.HellDemoTransform3D;
+  const anchor={x:-2.95,y:.22,z:2.6,ry:Math.PI,size:1.05};
+  const result={id:'shield',name:'방패'};
+  const effect={player:0,forms,result,eligibleIds:['shield'],focusId:'shield',reducedMotion:true};
+  const faceCenter=(time,live)=>{
+    begin(outside);
+    spells.draw(scene,{...effect,time},{actors,anchors:{shield:anchor},manifest:false,live});
+    const ink=scene.ink.decals[0];
+    const xs=[];
+    for(let i=0;i<ink.length;i+=5)xs.push(ink[i]);
+    assert.ok(xs.length>0,'the player face must remain visible in the sequence');
+    assert.ok(Math.max(...xs)-Math.min(...xs)<.65,'a second copy of the face appeared');
+    return xs.reduce((sum,x)=>sum+x,0)/xs.length;
+  };
+  for(const live of [false,true]){
+    assert.ok(spells.showProp({...effect,time:3.8},result),'the face needs a body at the landing spot');
+    assert.ok(!spells.showProp({...effect,time:4.1},result),'the shelf must not retain a duplicate at bind');
+    const shelf=faceCenter(spells.timeline.bind,live);
+    assert.ok(Math.abs(shelf-anchor.x)<.4,'the transformed body did not start at the chosen object');
+    const center=faceCenter(4.64,live);
+    assert.ok(center>shelf+1,'the transformed body did not move toward the camera');
+    const joined=faceCenter(5.39,live);
+    assert.ok(Math.abs(joined-actors[0].x)<.45,'the transformed body did not rejoin play');
+  }
+
+  const upgradeAPI=window.HellDemoUpgrade3D;
+  const upgrade=upgradeAPI.create(forms);
+  assert.equal(upgradeAPI.advance(upgrade,.5).bound,false,'the stronger forms are not committed at the start');
+  assert.equal(upgradeAPI.advance(upgrade,.5).bound,true,'the stronger forms are committed at the reveal');
+  assert.deepEqual(Array.from(upgrade.next, f=>[f.id,f.name,f.level]),[['sword','검',1],['wand','지팡이',1]]);
+  begin(outside);
+  for(const actor of actors){
+    upgradeAPI.drawHero(scene,upgrade,actor);
+    verify('upgrade reveal',actor.player);
+  }
+  assert.equal(upgradeAPI.advance(upgrade,2).done,true,'the sequence ends so play can resume');
+}
+testFacesStayOnBody();
 
 console.log(JSON.stringify({manualWins:wins,modes:[...modes].sort(),distinctCourses:courses.size,
   reactionSeconds:[.24,.64],minimumWarningSeconds:+minWarning.toFixed(2),longestWinSeconds:+maxTime.toFixed(2),
   wrongRoleCrash:true,independentTimeout:true,physicalBoarding:true,physicalSpeed:true,
-  laneHop:true,meleeMiss:true,delayedWandImpact:true,separateSoundCues:true,cockpitCombat:true,
+  laneHop:true,timedSpaceJump:true,meleeMiss:true,delayedWandImpact:true,separateSoundCues:true,cockpitCombat:true,
   cockpitDriving:true,intercepts,missingDefenseHits:exposed.defensiveHits}));

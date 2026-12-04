@@ -147,7 +147,7 @@
     });
 
     elapsed = fastForward.matches ? length : 0;
-    button.textContent = '연출 건너뛰기';
+    button.textContent = '건너뛰기';
     redraw();
     if (elapsed < length) frame = requestAnimationFrame(advance);
     HellArt.preload(['demo-witch-defeat']).then(() => {
@@ -158,8 +158,8 @@
 
   function defeat(host, onDone) {
     const length = 2.9;
-    const describe = t => t >= length ? '광산부터 새 원정을 시작할 수 있어요.'
-      : '마녀의 마법이 원정을 되감고 있어요.';
+    const describe = t => t >= length ? '광산부터 다시 시작해요.'
+      : '마녀가 시간을 되감아요.';
     return makeScene(host, 'defeat', '마녀의 승리', describe(0), length, (ctx, t) => {
       ctx.fillStyle = '#1b1026';
       ctx.fillRect(0, 0, W, H);
