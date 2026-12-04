@@ -1,0 +1,192 @@
+.cart-aim-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  user-select: none;
+}
+
+.cart-aim-hud, .cart-aim-hud * {
+  pointer-events: none;
+  transition-property: none;
+}
+.cart-aim-hud [hidden], .cart-aim-hud[hidden] { display: none; }
+
+.cart-aim-hud [data-player='1'] { --aim-color: #ffd998; }
+.cart-aim-hud [data-player='2'] { --aim-color: #99fbe2; }
+
+.cart-aim-targets {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.cart-aim-reticle {
+  --aim-size: clamp(39px, 6cqh, 53px);
+  position: absolute;
+  z-index: 1;
+  width: var(--aim-size);
+  height: var(--aim-size);
+  color: var(--aim-color);
+  transform: translate(-50%, -50%);
+}
+
+.cart-aim-reticle[data-player='2'] { --aim-size: clamp(51px, 7.1cqh, 65px); }
+
+.cart-aim-reticle svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 1px #170e21) drop-shadow(0 0 3px #21192f);
+}
+
+.cart-aim-shape { stroke-width: 1.85; }
+.cart-aim-center { fill: currentColor; stroke: #261930; stroke-width: .85; }
+.cart-aim-meter-track { stroke-width: 1.15; opacity: 0; }
+.cart-aim-meter { stroke-width: 2.4; }
+
+.cart-aim-reticle:is([data-state='acquired'], [data-state='ready'], [data-state='hit']) .cart-aim-meter-track {
+  opacity: .31;
+}
+
+.cart-aim-reticle[data-state='ready'] .cart-aim-shape,
+.cart-aim-reticle[data-state='hit'] .cart-aim-shape { stroke-width: 2.55; }
+
+.cart-aim-hit, .cart-aim-miss { stroke-width: 2.3; opacity: 0; }
+.cart-aim-reticle[data-state='hit'] .cart-aim-hit,
+.cart-aim-reticle[data-state='miss'] .cart-aim-miss { opacity: 1; }
+.cart-aim-reticle:is([data-state='hit'], [data-state='miss']) .cart-aim-center { opacity: 0; }
+.cart-aim-reticle[data-state='miss'] .cart-aim-shape { stroke-dasharray: 2 2; }
+
+.cart-aim-owner, .cart-aim-range {
+  position: absolute;
+  border: 1px solid currentColor;
+  background: #241a34f0;
+  color: inherit;
+  font: 800 10px/1.08 system-ui, 'Malgun Gothic', sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cart-aim-owner {
+  top: 50%;
+  right: calc(100% - 1px);
+  padding: 2px 3px;
+  border-radius: 4px 2px 2px 4px;
+  transform: translateY(-50%);
+}
+
+.cart-aim-reticle[data-player='2'] .cart-aim-owner {
+  right: auto;
+  left: calc(100% - 1px);
+  border-radius: 2px 4px 4px 2px;
+}
+
+.cart-aim-target {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px dashed currentColor;
+  border-radius: 50%;
+  box-shadow: 0 0 3px #140f22;
+  color: var(--aim-color);
+  opacity: .63;
+  transform: translate(-50%, -50%);
+}
+
+.cart-aim-target:is([data-vulnerable], [data-selected]) {
+  border-style: solid;
+  opacity: .92;
+}
+
+.cart-aim-target[data-selected] { box-shadow: inset 0 0 0 1px #20172d, 0 0 4px currentColor; }
+.cart-aim-target[data-status='warning']:not([data-selected]) { opacity: .48; }
+.cart-aim-target[data-threat='shield'] { border-style: dashed; }
+.cart-aim-target[data-threat='bolt'] { border-style: dotted; }
+.cart-aim-target[data-threat='bolt'][data-vulnerable] { border-style: solid; opacity: .98; }
+
+.cart-aim-target svg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 1px #140e20) drop-shadow(0 0 2px #140e20);
+  transform: translate(-50%, -137%);
+}
+
+.cart-aim-target[data-threat='bolt'] svg { fill: #382b4a; }
+
+.cart-aim-range {
+  top: calc(50% + 10px);
+  left: 50%;
+  padding: 2px 4px;
+  border-radius: 3px;
+  transform: translateX(-50%);
+}
+
+.cart-aim-bridge {
+  position: absolute;
+  left: 50%;
+  bottom: max(clamp(14px, 4.1cqh, 34px), env(safe-area-inset-bottom));
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 16px);
+  padding: 4px;
+  border: 1px solid #9583ab99;
+  border-radius: 7px;
+  background: #251c36ec;
+  box-shadow: 0 3px 11px #150e24aa;
+  transform: translateX(-50%);
+}
+
+.cart-aim-bridge span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--aim-color);
+  font: 800 clamp(10px, 1.05cqw, 13px)/1.1 system-ui, sans-serif;
+  white-space: nowrap;
+}
+
+.cart-aim-bridge span + span {
+  padding-left: 6px;
+  border-left: 1px solid #8e789866;
+}
+
+.cart-aim-bridge svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#runView .cart-aim-bridge kbd {
+  padding: 2px 4px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  background: #382b49;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+}
+
+@media (max-width: 680px) {
+  .cart-aim-bridge {
+    top: max(107px, 13.3cqh);
+    bottom: auto;
+  }
+}

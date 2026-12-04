@@ -476,7 +476,7 @@
 
   function bossBattle(forms, random, playedModes) {
     const duration=90, visitLimit=11.5, turnDuration=1.34, finaleDuration=1.45, impactDuration=.28;
-    const countDuration=3, closeDuration=.90;
+    const countDuration=3, closeDuration=.90, turnWarning=1.82, curseWarning=1.76;
     const needed = 2, totalNeeded = builders.length * needed;
     const tasks = [
       ['mine-run','mine-wards','mine-skeletons'],
@@ -493,7 +493,7 @@
     const players = ['p1','p2'];
     let timeLeft=duration, elapsed=0, stage=0, rotation=0, phase='countdown';
     let turn=null, spell=null, impact=null, closing=null, spellCount=0, endTime=0;
-    let countdownLeft=countDuration, resumeVisit=false, canCastOnLanding=false;
+    let countdownLeft=countDuration, talk=null, talkSerial=0;
     let lastSpellAt = 0, nextSpellAt = 27;
     let visitTime = 0, visitUnits = 0, waiting = [false,false];
     const sectors = builders.map((_,index)=>{
@@ -505,7 +505,7 @@
       const state = challenge.view().state;
       return {index,mode,challenge,state,visits:Number(index===stage),actors:actorTargets(index,state),sealed:false,changed:false};
     });
-    const spellAt = 2 + Math.floor(random()*3);
+    const spellAt = 1 + Math.floor(random()*3);
 
     const isCleared = sector => sector.state.complete >= needed;
     const totalDone = () => sectors.reduce((sum,sector)=>sum+sector.state.complete,0);
@@ -539,89 +539,154 @@
       });
     }
 
-    function startTurn() {
-      const neighbours = [-1,1].map(direction=>({direction,to:(stage+direction+3)%3}))
+    function turnDestination(){
+      const neighbours=[-1,1].map(direction=>({direction,to:(stage+direction+3)%3}))
         .filter(({to})=>!isCleared(sectors[to]));
-      if(!neighbours.length) return;
-      const fewestVisits = Math.min(...neighbours.map(({to})=>sectors[to].visits));
-      const choices = neighbours.filter(({to})=>sectors[to].visits===fewestVisits);
-      turn = {...choices[Math.floor(random()*choices.length)],from:stage,progress:0};
-      phase = 'turn';
+      if(!neighbours.length)return null;
+      const fewest=Math.min(...neighbours.map(({to})=>sectors[to].visits));
+      const choices=neighbours.filter(({to})=>sectors[to].visits===fewest);
+      return {...choices[Math.floor(random()*choices.length)],from:stage};
     }
 
-    function startCountdown(resume=false,mayCast=false) {
-      phase='countdown';
-      countdownLeft=countDuration;
-      resumeVisit=resume;
-      canCastOnLanding=mayCast;
+    function announce(kind,seconds,destination){
+      talk={...destination,kind,step:0,serial:++talkSerial,start:elapsed,duration:seconds};
     }
 
-    function enterActive(input) {
+    function announceTurn(seconds=turnWarning){
+      const destination=turnDestination();
+      if(!destination)return;
+      announce('turn',seconds,destination);
+    }
+
+    function command(){
+      talk={...talk,step:1,start:elapsed,duration:1.22};
+    }
+
+    function viewTalk(){
+      if(!talk)return null;
+      const {start,...line}=talk;
+      const age=Math.max(0,elapsed-start);
+      return {...line,age,progress:Math.min(1,age/line.duration),text:window.HellWitchDialogue?.line(line)};
+    }
+
+    function startTurn(){
+      const {direction,from,to}=talk;
+      command();
+      turn={direction,from,to,progress:0};
+      phase='turn';
+    }
+
+    function enterActive(input){
       phase='active';
-      if(!resumeVisit){
-        visitTime=0;
-        visitUnits=sectors[stage].state.complete;
-      }
+      visitTime=0;
+      visitUnits=sectors[stage].state.complete;
       waiting=players.map(key=>hasInput(input[key]));
     }
 
     function startClosing(){
+      if(sectors.some(other=>other.index!==stage&&!isCleared(other))){
+        const closeTime=spell?Math.max(closeDuration,window.HellDemoTransform3D.timeline.duration-spell.time):closeDuration;
+        if(!talk)announceTurn(closeTime);
+        else talk.duration=Math.min(talk.duration,elapsed-talk.start+closeTime);
+      }
       phase='closing';
       closing={stage,progress:0};
     }
 
-    function startSpell() {
+    function startSpell(){
+      command();
       // The physical shelves use the same candidates and role eligibility
-      // as ordinary gate transformations.
-      spell = window.HellDemoCampaign.createSpell(stage,forms,random);
+      // as ordinary gate transformations. This runs on the active board.
+      spell=window.HellDemoCampaign.createSpell(stage,forms,random);
+      const chargeStart=Math.max(0,(window.HellDemoTransform3D.timeline.cast??1.04)-.32);
+      window.HellDemoCampaign.seekSpell(spell,chargeStart);
+      spell.actors=sectors[stage].actors.map(actor=>({...actor}));
       visitUnits=sectors[stage].state.complete;
       visitTime=Math.min(visitTime,visitLimit-4.5);
-      spell.actors = sectors[stage].actors.map(actor=>({...actor,moving:false,action:0}));
       spellCount++;
-      lastSpellAt = duration-timeLeft;
-      nextSpellAt = lastSpellAt+18+random()*5;
-      phase = 'spell';
+      lastSpellAt=duration-timeLeft;
+      nextSpellAt=lastSpellAt+18+random()*5;
     }
 
-    function spellReady(done) {
-      if(spellCount>=3||isCleared(sectors[stage]))return false;
-      const activeTime = duration-timeLeft;
+    function spellReady(done){
+      if(spellCount>=3||isCleared(sectors[stage])||timeLeft<=curseWarning+window.HellDemoTransform3D.timeline.duration)return false;
+      const activeTime=duration-timeLeft;
       if(!spellCount)return done>=spellAt||activeTime>=nextSpellAt;
-      const finalSealReady = spellCount===1&&done===totalNeeded-1&&activeTime-lastSpellAt>=14;
+      const finalSealReady=spellCount===1&&done===totalNeeded-1&&activeTime-lastSpellAt>=14;
       return finalSealReady||activeTime>=nextSpellAt;
     }
 
-    function bindSpell() {
-      const {player,result} = spell;
-      forms[player] = {...result,level:0};
+    function continueRailRun(state,previous,player) {
+      if(!state.hazards||!previous.hazards){
+        state.lane=previous.lane;
+        return;
+      }
+      // Retain driving progress and the previous jump. A new mandatory
+      // obstacle that would spawn behind the cart is placed ahead of it.
+      const fields=['lane','targetLane','laneWait','hp','invulnerable','hit','jump','jumpAge','turn',
+        'laneHop','hopProgress','hopTime','landing','throttle','acceleration','drive','braking','trialJump','reset'];
+      for(const field of fields)if(previous[field]!==undefined)state[field]=previous[field];
+      state.speed=Math.min(previous.speed,state.maxSpeed);
+      state.distance=Math.min(previous.distance,state.length-2.25);
+      const pit=state.hazards.find(hazard=>hazard.type==='pit');
+      if(pit&&!state.trialJump&&state.distance>=pit.at)state.distance=pit.at-1.30;
+      for(const hazard of state.hazards){
+        if(hazard.type==='pit'&&state.trialJump)hazard.status='passed';
+        else if(hazard.at<=state.distance){
+          if(hazard.mandatory)hazard.at=state.distance+Math.min(5,(state.length-state.distance)*.65);
+          else hazard.status='passed';
+        }
+        hazard.ahead=hazard.at-state.distance;
+      }
+      // A partner's launched effect may finish visually. Its old target is
+      // unavailable after changing the route, so it cannot hit the new one.
+      if(previous.combat)state.combat=previous.combat.map((effect,i)=>!effect||i===player?null:{...effect,targetId:null});
+    }
+
+    function bindSpell(){
+      const {player,result}=spell;
+      forms[player]={...result,level:0};
       const sector=sectors[stage];
       const {index,mode,state:previous}=sector;
       const affinity=window.HellFormTools.modeFor([result],index);
       const nextMode=affinity===mode?spellRules[result.id].find(preference=>preference!==mode):affinity;
       const challenge=builders[index](nextMode,forms,random,needed,true);
       const {state}=challenge.view();
-      // The transformed tool opens a different mechanism on this board.
-      // Other boards are frozen, including any partly completed task.
       state.complete=previous.complete;
       state.elapsed=previous.elapsed;
       state.target=previous.target;
+      state.flash=previous.flash;
+      state.served=previous.served;
       if(index>0)state.actors.forEach((actor,i)=>{
         actor.x=previous.actors[i].x;
         actor.y=previous.actors[i].y;
       });
-      else if(Number.isFinite(previous.lane)){
-        state.lane=previous.lane;
-        if(Number.isFinite(state.targetLane))state.targetLane=previous.targetLane??Math.round(previous.lane);
-      }
+      if(index===1&&mode!==2&&nextMode!==2)state.meter=state.heat=Math.min(.68,previous.heat);
+      if(index===0)continueRailRun(state,previous,player);
       Object.assign(sector,{mode:nextMode,challenge,state,changed:true});
     }
 
+    function advanceSpell(wall,input){
+      if(!spell)return;
+      const {bind,duration:spellDuration}=window.HellDemoTransform3D.timeline;
+      const before=spell.time, next=Math.min(spellDuration,before+wall);
+      window.HellDemoCampaign.seekSpell(spell,next);
+      spell.actors=sectors[stage].actors.map(actor=>({...actor}));
+      if(before<bind&&next>=bind){
+        bindSpell();
+        waiting[spell.player]=hasInput(input[players[spell.player]]);
+      }
+      if(next>=spellDuration)spell=null;
+    }
+
     function view(result) {
+      const terminal=result==='win'||result==='lose'||phase==='won'||phase==='lost';
       return {
         forms:forms.slice(),elapsed,timeLeft,stage,active:stage,totalDone:totalDone(),totalNeeded,
         phase:result==='win'?'won':result==='lose'?'lost':phase,
         rotation:rotation+(turn?turn.direction*turn.progress:0),turn:turn&&{...turn},
-        spell:spell&&{...spell},visitTime,visitLimit,waiting:waiting.slice(),
+        spell:terminal?null:spell&&{...spell},witchTalk:terminal?null:viewTalk(),visitTime,visitLimit,waiting:waiting.slice(),
+        holdingSeal:phase==='active'&&isCleared(sectors[stage]),
         countdown:phase==='countdown'?Math.max(1,Math.ceil(countdownLeft-1e-8)):null,
         countdownProgress:phase==='countdown'?1-countdownLeft/countDuration:0,
         closing:closing&&{...closing},
@@ -646,7 +711,6 @@
       wand:'방향키 · 이동 / ENTER · 도구 사용',
       cues(){
         if(phase==='turn')return ['전장 회전 중 · 키를 놓으세요','전장 회전 중 · 키를 놓으세요'];
-        if(phase==='spell')return ['마녀의 리버스 인외 빔','변신 후 구역의 규칙이 바뀝니다'];
         if(phase==='countdown')return ['키를 놓고 준비','키를 놓고 준비'];
         if(phase==='closing')return ['구역 봉인 완료','구역 봉인 완료'];
         if(phase!=='active')return ['세 결계의 힘이 모이고 있어요','세 결계의 힘이 모이고 있어요'];
@@ -657,69 +721,94 @@
       tick(dt,input={},wallElapsed=dt){
         if(phase==='won')return 'win';
         if(phase==='lost')return 'lose';
-        const wall = Math.max(0,wallElapsed);
-        elapsed += wall;
+        const wall=Math.max(0,wallElapsed);
+        elapsed+=wall;
+        if(talk?.step===1&&elapsed-talk.start>=talk.duration)talk=null;
+
         if(phase==='finishing'){
-          endTime = Math.min(finaleDuration,endTime+wall);
+          endTime=Math.min(finaleDuration,endTime+wall);
           if(endTime<finaleDuration)return;
-          phase = 'won';return 'win';
+          phase='won';
+          return 'win';
         }
         if(phase==='turn'){
-          turn.progress = Math.min(1,turn.progress+wall/turnDuration);
+          turn.progress=Math.min(1,turn.progress+wall/turnDuration);
           if(turn.progress<1)return;
-          stage=turn.to;rotation+=turn.direction;turn=null;sectors[stage].visits++;
-          startCountdown(false,true);
+          stage=turn.to;
+          rotation+=turn.direction;
+          turn=null;
+          sectors[stage].visits++;
+          phase='countdown';
+          countdownLeft=countDuration;
           return;
         }
         if(phase==='countdown'){
           countdownLeft=Math.max(0,countdownLeft-Math.min(wall,.5));
-          if(countdownLeft>0)return;
-          enterActive(input);
-          if(canCastOnLanding&&spellReady(totalDone()))startSpell();
+          if(countdownLeft<=0)enterActive(input);
           return;
         }
         if(phase==='closing'){
+          advanceSpell(wall,input);
           closing.progress=Math.min(1,closing.progress+wall/closeDuration);
-          if(closing.progress<1)return;
+          if(closing.progress<1||spell)return;
           sectors[closing.stage].sealed=true;
           closing=null;
           if(totalDone()===totalNeeded)phase='finishing';
           else startTurn();
           return;
         }
-        if(phase==='spell'){
-          const {bind,duration:spellDuration} = window.HellDemoTransform3D.timeline;
-          const before=spell.time, next=Math.min(spellDuration,before+wall);
-          window.HellDemoCampaign.seekSpell(spell,next);
-          if(before<bind&&next>=bind)bindSpell();
-          if(next>=spellDuration){spell=null;startCountdown(true);}
-          return;
-        }
 
-        const sector = sectors[stage], accepted = {};
+        const sector=sectors[stage], accepted={};
         for(const [i,key] of players.entries()){
           if(waiting[i])waiting[i]=hasInput(input[key]);
           else accepted[key]=input[key];
         }
-        const step = Math.max(0,Math.min(dt,timeLeft));
-        timeLeft = Math.max(0,timeLeft-wall);
-        visitTime += wall;
-        const completed = sector.state.complete;
-        sector.challenge.tick(step,accepted);
+        const earned=isCleared(sector);
+        const step=Math.max(0,earned?dt:Math.min(dt,timeLeft));
+        if(!earned){
+          timeLeft=Math.max(0,timeLeft-wall);
+          visitTime+=wall;
+        }
+
+        // Keep natural results earned while a warning or a spell is visible.
+        // The challenges accept the old form's inputs through the binding tick.
+        const completed=sector.state.complete;
+        if(earned)sector.state.elapsed+=step;
+        else sector.challenge.tick(step,accepted);
         placeActors(sector,step,accepted);
         if(sector.state.complete>completed){
-          const {tools} = sector.challenge.view();
-          impact = {stage,at:elapsed,tools,actors:sector.actors.map(actor=>({...actor}))};
+          const {tools}=sector.challenge.view();
+          impact={stage,at:elapsed,tools,actors:sector.actors.map(actor=>({...actor}))};
         }
-        const done = totalDone();
-        if(isCleared(sector)){startClosing();return;}
-        if(timeLeft===0){phase='lost';return 'lose';}
-        if(spellReady(done)){
-          startSpell();return;
+
+        advanceSpell(wall,input);
+
+        if(timeLeft===0&&totalDone()<totalNeeded){
+          phase='lost';
+          talk=null;
+          spell=null;
+          return 'lose';
         }
-        if(sector.state.complete>visitUnits||visitTime>=visitLimit){
-          if(sectors.some(other=>other!==sector&&!isCleared(other)))startTurn();
+        if(spell){
+          if(isCleared(sector)&&spell.time>=window.HellDemoTransform3D.timeline.bind)startClosing();
+          return;
         }
+        if(talk?.kind==='curse'&&talk.step===0){
+          if(elapsed-talk.start>=talk.duration)startSpell();
+          return;
+        }
+        if(isCleared(sector)){
+          startClosing();
+          return;
+        }
+        if(talk?.kind==='turn'&&talk.step===0){
+          if(elapsed-talk.start>=talk.duration)startTurn();
+          return;
+        }
+        const canTurn=sectors.some(other=>other!==sector&&!isCleared(other));
+        const dueForTurn=canTurn&&visitTime>=visitLimit-turnWarning;
+        if(spellReady(totalDone())&&(!spellCount||!dueForTurn))announce('curse',curseWarning);
+        else if(dueForTurn||canTurn&&sector.state.complete>visitUnits)announceTurn();
       },
       draw(ctx, result) {
         window.HellDemoWitch3D.draw(ctx,view(result));
@@ -727,9 +816,9 @@
     };
   }
 
-  function create(stage, incoming, seed, playedModes) {
+  function create(stage, incoming, seed, playedModes, cartPractice) {
     const forms = weapons.map((weapon,i)=>({...weapon,...incoming?.[i]}));
-    if(stage===0)return window.HellRunawayCart.create(forms,seed);
+    if(stage===0)return window.HellRunawayCart.create(forms,seed,cartPractice);
     const random = seeded(seed);
     if (stage===3) return bossBattle(forms,random,playedModes);
     const mode = formRules(forms,stage);

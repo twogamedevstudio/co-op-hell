@@ -24,8 +24,11 @@
     pop('options','게임 옵션','<label class="pass-option"><input type="checkbox" id="passCheck"'+(passMode?' checked':'')+'><span><b>자동 클리어 · 결과 디버그</b><small>테스트용</small></span></label><p>마녀 원정에서는 관문과 보스전 결과를 성공 또는 실패로 지정할 수 있습니다. 전투 중 ‘디버그 결과 선택’을 누르면 바로 결과로 이동합니다. 기존 원정에서는 실패한 관문과 보스를 자동으로 통과합니다.</p>'+best,buttons);
     const scenarios=document.createElement('section');
     scenarios.className='cart-tryout';
-    scenarios.innerHTML='<strong>미친 폭주 광차</strong><div><button id="cartScenarioWin" type="button">성공 시나리오</button><button id="cartScenarioLose" type="button">실패 시나리오</button></div>';
+    scenarios.innerHTML='<strong>미친 폭주 광차</strong><div><button id="cartScenarioWin" type="button">성공 시나리오</button><button id="cartScenarioLose" type="button">실패 시나리오</button><button id="cartCockpit" type="button">1인칭 구간 연습</button></div>';
     $('popBody').prepend(scenarios);
+    $('cartCockpit').onclick=()=>selectMinigame(()=>{
+      activateAudio();sound('confirm');view('demo');window.HellDemoCampaign.start(0,true,null,'climax');
+    },()=>options('cartCockpit'));
     for(const [id,outcome] of [['cartScenarioWin','win'],['cartScenarioLose','lose']]){
       $(id).onclick=()=>selectMinigame(()=>{
         activateAudio();sound('confirm');view('demo');window.HellDemoCampaign.start(0,true,outcome);
@@ -39,6 +42,7 @@
   const swordKeys = ['KeyA','KeyD','KeyW','KeyS','Space'];
   const wandKeys = ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter','NumpadEnter'];
   const controls = new Set([...swordKeys,...wandKeys,'Digit1','Digit2','Numpad1','Numpad2']);
+  const cockpitKeys = new Set(['KeyQ','KeyE','PageUp','PageDown','KeyI','KeyK']);
   const isActionKey = code => code==='Space'||code==='Enter'||code==='NumpadEnter';
   const keycaps = new Map([...document.querySelectorAll('.player-hud kbd')].map(cap=>[cap.dataset.key,cap]));
   function updateKeycap(code){
@@ -62,17 +66,100 @@
     if (audio?.state === 'suspended') audio.resume().catch(()=>{});
     window.HellMusic?.play(musicMode());
   }
-  function tone(freq, delay, duration, wave = 'triangle', level = .12, end = freq, pan = 0) {
+  function tone(freq, delay, duration, wave = 'triangle', level = .12, end = freq, pan = 0, output = master) {
     if (!audio || muted || audio.state !== 'running') return;
     const start = audio.currentTime + delay, osc = audio.createOscillator(), g = audio.createGain();
     osc.type = wave; osc.frequency.setValueAtTime(freq,start); osc.frequency.exponentialRampToValueAtTime(Math.max(28,end),start+duration);
     g.gain.setValueAtTime(.0001,start);g.gain.exponentialRampToValueAtTime(level,start+.008);g.gain.exponentialRampToValueAtTime(.0001,start+duration);
     const panner=pan&&audio.createStereoPanner?audio.createStereoPanner():null;
     osc.connect(g);
-    if(panner){panner.pan.value=pan;g.connect(panner);panner.connect(master);}
-    else g.connect(master);
+    if(panner){panner.pan.value=pan;g.connect(panner);panner.connect(output);}
+    else g.connect(output);
     osc.start(start);osc.stop(start+duration+.02);
     osc.onended=()=>{osc.disconnect();g.disconnect();panner?.disconnect();};
+  }
+  let witchAudio=null, lastWitchLine=null;
+  const witchAudioAllowed=()=>!muted&&!modal&&!document.hidden&&(mode==='demo'||mode==='intro')&&
+    ![...document.querySelectorAll('video')].some(video=>!video.paused&&!video.ended);
+
+  function releaseWitchAudio(record) {
+    if(witchAudio!==record)return false;
+    witchAudio=null;clearTimeout(record.timer);
+    return true;
+  }
+
+  function stopWitchAudio() {
+    const record=witchAudio;
+    if(record&&releaseWitchAudio(record))record.stop();
+  }
+
+  function stopWitchLine() {
+    lastWitchLine=null;
+    stopWitchAudio();
+  }
+
+  function witchChime(cast) {
+    if(!witchAudioAllowed()||audio?.state!=='running'||!master)return;
+    const bus=audio.createGain();
+    bus.connect(master);
+    const record={stop:()=>bus.disconnect()};
+    witchAudio=record;
+    record.timer=setTimeout(()=>{if(witchAudio===record)stopWitchAudio();},300);
+    const notes=cast
+      ? [[273,0,.11,'sine',.13,420],[410,.078,.155,'triangle',.105,296],[618,.102,.106,'sine',.035,456]]
+      : [[374,0,.096,'triangle',.10,333],[337,.072,.166,'sine',.114,208],[531,.098,.115,'sine',.035,350]];
+    for(const note of notes)tone(...note,0,bus);
+  }
+
+  function witchLine(text,kind='taunt',step) {
+    if(typeof text!=='string'||!witchAudioAllowed())return;
+    const line=Array.from(text.trim().replace(/\s+/g,' ')).slice(0,96).join('');
+    const marker=`${kind}:${step??''}:${line}`;
+    if(!line||marker===lastWitchLine)return;
+    stopWitchAudio();lastWitchLine=marker;
+    const cast=kind==='cast'||kind==='fail'&&step===2||(kind==='turn'||kind==='curse')&&step===1;
+    const synth=window.speechSynthesis, Utterance=window.SpeechSynthesisUtterance;
+    let voice;
+    try{
+      if(Utterance&&!synth?.speaking&&!synth?.pending&&!synth?.paused){
+        const localKorean=synth?.getVoices().filter(v=>v.localService===true&&/^ko(?:[-_]|$)/i.test(v.lang))??[];
+        voice=localKorean.find(v=>/^ko[-_]kr$/i.test(v.lang))??localKorean[0];
+      }
+    }catch{ /* Voice discovery can be unavailable in an embedded browser. */ }
+    if(!voice){witchChime(cast);return;}
+
+    const deadline=performance.now()+(cast?1100:2140);
+    let utterance;
+    try{utterance=new Utterance(line);}catch{witchChime(cast);return;}
+    utterance.voice=voice;
+    utterance.lang=voice.lang.replace('_','-');
+    utterance.rate=cast?1.14:Math.min(1.36,1.10+line.length*.006);
+    utterance.pitch=cast?1.02:1.11;
+    utterance.volume=.82;
+    const record={started:false,stop(){
+      utterance.onstart=utterance.onerror=utterance.onend=null;
+      try{if(synth.speaking||synth.pending)synth.cancel?.();}catch{}
+    }};
+    const fail=()=>{
+      if(releaseWitchAudio(record)&&!record.started)witchChime(cast);
+    };
+    utterance.onerror=fail;
+    utterance.onend=()=>releaseWitchAudio(record);
+    utterance.onstart=()=>{
+      if(witchAudio!==record)return;
+      if(!witchAudioAllowed()){stopWitchAudio();return;}
+      record.started=true;
+      clearTimeout(record.timer);
+      record.timer=setTimeout(()=>{if(witchAudio===record)stopWitchAudio();},Math.max(0,deadline-performance.now()));
+    };
+    witchAudio=record;
+    // Some browsers accept speak() before their native voice is ready. Do not
+    // let delayed audio interrupt the next board or build up a speech queue.
+    record.timer=setTimeout(()=>{
+      if(witchAudio!==record)return;
+      stopWitchAudio();witchChime(cast);
+    },440);
+    try{synth.speak(utterance);}catch{fail();}
   }
   let scrapeSample=null;
   function scrape(startHz,endHz,duration,volume){
@@ -105,6 +192,8 @@
       case 'cartLand':tone(115,0,.105,'triangle',.13,47);scrape(920,310,.10,.15);break;
       case 'cartSwing':scrape(4400,610,.19,.30);tone(145,.08,.07,'triangle',.04,66,-.45);break;
       case 'cartBolt':tone(460,0,.13,'sine',.13,990,.40);tone(920,.065,.18,'triangle',.07,760,.50);break;
+      case 'cartParry':tone(740,0,.11,'sine',.105,1047,.30);tone(1320,.055,.18,'triangle',.075,1650,.42);break;
+      case 'cartHostileShot':tone(330,0,.21,'triangle',.072,146,-.16);break;
       case 'cartJump':tone(230,0,.24,'triangle',.13,680);break;
       case 'cartShield':tone(735,0,.21,'sine',.14,390,.44);tone(980,.06,.29,'triangle',.07,550);break;
       case 'cartBreak':tone(160,0,.095,'sawtooth',.09,72,-.4);tone(530,.05,.16,'triangle',.11,680);break;
@@ -182,6 +271,7 @@
   }
   function toggleSound() {
     muted=!muted;try {localStorage.setItem('hell.audio.v1',muted?'off':'on')} catch {}
+    if(muted)stopWitchLine();
     if(master)master.gain.value=muted?0:.55;
     window.HellMusic?.mute(muted);if(!muted){activateAudio();sound('menu')}soundUI();
   }
@@ -198,6 +288,7 @@
     if(mode==='run')window.HellMusic?.play(musicMode());
   }
   function view(next) {
+    stopWitchLine();
     mode=next;document.body.dataset.view=next;clearInput();$('titleView').hidden=next!=='title';$('runView').hidden=!playing();$('introView').hidden=next!=='intro';
     $('runView').setAttribute('aria-label',next==='minigame'?'미니게임':next==='demo'?'마녀 원정':'챕터 진행');
     $('runStatus').hidden=next!=='run';
@@ -218,6 +309,7 @@
     });
   }
   function pop(name,heading,body,buttons,back=closePopup) {
+    stopWitchLine();
     if(!modal){
       returnFocus=document.activeElement;
       menuBackground.forEach(item=>{item.inert=true;});
@@ -302,6 +394,7 @@
       '<div class="help-player"><b>1P　검</b><span>W A S D로 이동 · 스페이스로 행동</span></div>'+
       '<div class="help-player wand"><b>2P　지팡이</b><span>방향키로 이동 · Enter로 행동</span></div>'+
       '<p>미친 폭주 광차에서는 1P가 A와 D로 감속·가속하고 2P가 ↑와 ↓로 선로를 바꿉니다. 고블린은 1P의 검, 유령의 보호막은 2P의 마법으로 상대하세요.</p>'+
+      '<p>광차가 1인칭으로 바뀌면 1P는 WASD로 검의 조준점을 옮기고 적이 다가왔을 때 Space로 벱니다. 2P는 방향키로 지팡이를 조준하고 Enter로 비행 적과 날아오는 마법탄을 요격합니다. 이때 Q·E로 속도, Page Up·Page Down 또는 I·K로 선로를 조절할 수 있습니다.</p>'+
       '<p>마녀 원정에서 이기면 현재 물건이 강화되고, 지면 한 사람이 방 안의 물건으로 변신합니다. 새 물건의 능력에 따라 다음 관문과 마녀의 주문이 바뀝니다.</p>'+
       '<p><kbd>1</kbd> 돋보기는 3초간 멈춰 공략을 보여 줍니다. <kbd>2</kbd> 모래시계는 4초간 시간을 늦춥니다. 왕좌에서 모래시계가 떨어지면 금화 7개로 한 번 더 쓸 수 있습니다.</p>',okay(back),back);
   }
@@ -353,7 +446,11 @@
     const [left,right,up,down,...actions]=n===1?swordKeys:wandKeys;
     let x=Number(keys.has(right))-Number(keys.has(left)),y=Number(keys.has(down))-Number(keys.has(up));
     if(x&&y){x*=Math.SQRT1_2;y*=Math.SQRT1_2}
-    return {x,y,movementHeld:[left,right,up,down].some(code=>keys.has(code)),lens:n===1&&(edges.has('Digit1')||edges.has('Numpad1')),frost:n===1&&(edges.has('Digit2')||edges.has('Numpad2')),
+    const driving=n===1?{throttle:Number(keys.has('KeyE'))-Number(keys.has('KeyQ'))}:{
+      rail:Number(keys.has('PageDown')||keys.has('KeyK'))-Number(keys.has('PageUp')||keys.has('KeyI')),
+      railDown:edges.has('PageDown')||edges.has('KeyK'),railUp:edges.has('PageUp')||edges.has('KeyI')
+    };
+    return {x,y,...driving,movementHeld:[left,right,up,down].some(code=>keys.has(code)),lens:n===1&&(edges.has('Digit1')||edges.has('Numpad1')),frost:n===1&&(edges.has('Digit2')||edges.has('Numpad2')),
       left:edges.has(left),right:edges.has(right),up:edges.has(up),down:edges.has(down),
       action:actions.some(code=>edges.has(code)),held:actions.some(code=>keys.has(code))};
   }
@@ -376,7 +473,8 @@
       const control=e.target.closest?.('button,a,summary,input,label');
       if(control&&(!playing()||control.matches('#bagBtn,.header-tools button,.gate-intro button,.hr-rehearse,.minigame-result-actions button,.hr-example-tools button,.demo-card button,.demo-cutscene button,.spell-skip')))return;
     }
-    if(controls.has(e.code)){e.preventDefault();if(!e.repeat){activateAudio();press(e.code)}}
+    const cockpitKey=cockpitKeys.has(e.code)&&mode==='demo'&&window.HellDemoCampaign.aiming;
+    if(controls.has(e.code)||cockpitKey){e.preventDefault();if(!e.repeat){activateAudio();press(e.code)}}
   });
   window.addEventListener('keyup',e=>{keys.delete(e.code);updateKeycap(e.code)});
   window.addEventListener('pointerdown',e=>{
@@ -385,8 +483,10 @@
     if(playing()||e.target.closest('button,a,summary,details,[data-intro-control]'))return;
     if(mode==='intro'){e.preventDefault();sound('flip');window.HellIntro.advance();}
   });
-  window.addEventListener('blur',()=>{clearInput();if(playing()&&!modal)pauseMenu()});
-  document.addEventListener('visibilitychange',()=>{clearInput();if(document.hidden&&playing()&&!modal)pauseMenu();window.HellMusic?.pause(document.hidden||!!modal)});
+  window.addEventListener('blur',()=>{stopWitchLine();clearInput();if(playing()&&!modal)pauseMenu()});
+  window.addEventListener('pagehide',stopWitchLine);
+  document.addEventListener('visibilitychange',()=>{clearInput();if(document.hidden){stopWitchLine();if(playing()&&!modal)pauseMenu();}window.HellMusic?.pause(document.hidden||!!modal)});
+  document.addEventListener('play',event=>{if(event.target.tagName==='VIDEO')stopWitchLine();},true);
   $('surface').addEventListener('contextmenu',e=>e.preventDefault());
   $('startBtn').onclick=()=>start('b');$('bagBtn').onclick=bag;$('popClose').onclick=()=>onPopupBack();
   $('soundBtn').onclick=toggleSound;$('optionsBtn').onclick=()=>{$('optionsBtn').focus({preventScroll:true});options();};optionButton();
@@ -416,6 +516,6 @@
     });
   }
   mountPaintings(document);
-  window.HellApp={hud,sound,cartWheels,title,showMinigames,showBag:bag,showHelp:help,passMode:()=>passMode,refreshMusic:setMusic,clearInput};soundUI();title();requestAnimationFrame(frame);
+  window.HellApp={hud,sound,witchLine,stopWitchLine,cartWheels,title,showMinigames,showBag:bag,showHelp:help,passMode:()=>passMode,refreshMusic:setMusic,clearInput};soundUI();title();requestAnimationFrame(frame);
   window.HellArt.preload().then(()=>mountPaintings(document)).catch(e=>console.error('원화 로딩 오류',e));
 })();

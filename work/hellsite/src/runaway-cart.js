@@ -3,8 +3,7 @@
 
   const lanes = Object.freeze([0,1,2]);
   const base = [{id:'sword',name:'검'},{id:'wand',name:'지팡이'}];
-  const duration = 84;
-  const lengths = {rails:104,ambush:224,climax:305,finish:350};
+  const classicLength = {rails:104,ambush:224,climax:305,finish:350};
   const configurations = [
     {cruise:6.35,max:10.3,acceleration:4.7,jumpSpeed:7.70,steering:3.7,reach:19,melee:6.35},
     {cruise:5.90,max:9.65,acceleration:4.3,jumpSpeed:7.17,steering:3.5,reach:20,melee:6.10},
@@ -33,6 +32,8 @@
     x:clamp(axis(input,'x'),-1,1),y:clamp(axis(input,'y'),-1,1),
     action:!!input?.action,held:!!input?.held,
     left:!!input?.left,right:!!input?.right,up:!!input?.up,down:!!input?.down,
+    throttle:clamp(axis(input,'throttle'),-1,1),rail:clamp(axis(input,'rail'),-1,1),
+    railUp:!!input?.railUp,railDown:!!input?.railDown,
   });
 
   function seeded(seed) {
@@ -43,7 +44,7 @@
     };
   }
 
-  function route(random,mode,trial,round) {
+  function route(random,mode,trial,round,aimed=false) {
     const hazards=[];
     function add(type,at,lane=randomLane(random),options={}){
       const {mandatory=false,lanes: footprint,chained=type==='skeleton'}=options;
@@ -76,6 +77,7 @@
     add('rock',173+Math.floor(random()*7));
     add(random()<.5?'monster':'ward',194+Math.floor(random()*6));
     add(random()<.5?'monster':'ward',214+Math.floor(random()*5));
+    if(aimed)return hazards;
 
     add(random()<.5?'monster':'ward',242);
     add('skeleton',272+Math.floor(random()*5),randomLane(random),{mandatory:true});
@@ -83,21 +85,40 @@
     return hazards;
   }
 
-  function makeSimulation(forms,mode,random,{trial=false,needed=1}={}) {
+  function makeSimulation(forms,mode,random,{trial=false,needed=1,start}={}) {
+    const armedView=trial?null:window.HellCartCrossfire;
+    const practice=!!armedView&&start==='climax';
+    const lengths=armedView?{...classicLength,ambush:armedView.start,climax:armedView.end,finish:armedView.finish}:classicLength;
+    const duration=armedView?(practice?78:116):84;
     const tune=configurations[mode],length=trial?(mode===2?62:55):lengths.finish;
     const minimum=3.15, reach=trial?tune.reach+1:tune.reach, hopDuration=.30;
     const maxHp=trial?3:4, cooldown=[0,0];
     const brake={targetLane:trial?1:randomLane(random),distance:length,hold:0,required:.65,speed:4.10,hit:false};
     const state={
-      phase:trial?'rails':'boarding',phaseTime:0,elapsed:0,timeLeft:duration,complete:0,flash:0,reset:0,
-      hp:maxHp,maxHp,distance:0,length,speed:trial?tune.cruise:0,startSpeed:tune.cruise,maxSpeed:tune.max,
+      phase:practice?'climax':trial?'rails':'boarding',phaseTime:0,elapsed:0,timeLeft:duration,complete:0,flash:0,reset:0,
+      hp:maxHp,maxHp,distance:practice?lengths.ambush:0,length,speed:trial||practice?tune.cruise:0,startSpeed:tune.cruise,maxSpeed:tune.max,
       jumpSpeed:tune.jumpSpeed,attackRange:reach,wandRange:reach,meleeRange:tune.melee,invulnerable:0,hit:0,jump:0,turn:0,firstPerson:0,
       throttle:0,acceleration:0,drive:0,braking:0,laneHop:0,hopProgress:0,hopTime:0,landing:0,
       jumpAge:0,targetLane:1,lane:1,target:1,laneWait:0,result:null,reason:null,trialJump:false,
-      actors:trial?base.map((_,i)=>({...slot(seatX(i),seatZ),boarded:true,boarding:1})):[slot(-1.64,1.16),slot(1.64,1.16)],
-      attack:[0,0],pulse:[0,0],combat:[null,null],hazards:route(random,mode,trial,0),brake,events:[],controls:[sample(),sample()],
+      actors:trial||practice?base.map((_,i)=>({...slot(seatX(i),seatZ),boarded:true,boarding:1})):[slot(-1.64,1.16),slot(1.64,1.16)],
+      attack:[0,0],pulse:[0,0],combat:[null,null],hazards:route(random,mode,trial,0,!!armedView),brake,events:[],controls:[sample(),sample()],
     };
+    if(practice)for(const hazard of state.hazards)hazard.status='passed';
     let originalInput=null, originalElapsed=null, serial=0;
+    const aimGrip=[false,false];
+    const crossfire=armedView?.create(random,{meleeRange:tune.melee,emit:aimEvent,damage});
+
+    function aimEvent(type,target,player,detail) {
+      if(type==='aimSwing'||type==='aimShot')state.attack[player]=state.pulse[player]=1;
+      event(type,target,player,detail);
+    }
+    const aiming=()=>!!crossfire&&state.phase==='climax';
+
+    function aimInput(input,physical,i) {
+      if(!physical?.held)aimGrip[i]=false;
+      else if((physical.x||physical.y)&&!input.x&&!input.y)aimGrip[i]=true;
+      return aimGrip[i]?{...input,x:0,y:0}:input;
+    }
 
     function event(type,hazard,player,detail={}){
       state.events.push({serial:++serial,type,id:hazard?.id??null,hazard:hazard?.type??null,player,at:state.elapsed,
@@ -347,7 +368,8 @@
 
     function driving(dt,{p1=blank,p2=blank}) {
       const beforeSpeed=state.speed;
-      const accelerate=p1.left?-1:p1.right?1:Math.sign(axis(p1,'x'));
+      const cockpit=aiming();
+      const accelerate=cockpit?Math.sign(axis(p1,'throttle')):p1.left?-1:p1.right?1:Math.sign(axis(p1,'x'));
       const settling=state.phase==='braking'&&brake.hold>=brake.required;
       const brakeSpeed=settling?clamp((length-state.distance)*.58,1.25,minimum):minimum;
       const target=accelerate<0?brakeSpeed:accelerate>0?tune.max:tune.cruise;
@@ -355,18 +377,25 @@
       const rolling=!trial&&state.phase==='rails'&&state.phaseTime<=1.08;
       const motor=rolling?tune.cruise*ease(state.phaseTime/1.08):target;
       state.speed=moveToward(state.speed,Math.min(target,motor),dt*(rolling?9.5:accelerate?tune.acceleration:1.95));
-      steer(dt,p2);
+      steer(dt,cockpit?{up:p2.railUp,down:p2.railDown,y:axis(p2,'rail')}:p2);
       updateHazards();
-      advanceAttacks(dt);
-      beginAttack([p1,p2]);
+      if(!cockpit){advanceAttacks(dt);beginAttack([p1,p2]);}
       travel(dt);
+      if(cockpit){
+        const allowed=crossfire.limit(state.distance);
+        if(allowed<state.distance){state.distance=allowed;state.speed=Math.min(state.speed,minimum*.54);}
+        crossfire.step(dt,state.distance,state.speed,aimInput(p1,originalInput?.p1,0),aimInput(p2,originalInput?.p2,1));
+      }
       if(trial){
         if(state.hp===0)return resetTrial(false);
         if(state.distance>=length)return resetTrial(state.trialJump);
       }else{
         if(state.hp===0){finish('lose','crash');return;}
         if(state.phase==='rails'&&state.distance>=lengths.rails)phase('ambush');
-        if(state.phase==='ambush'&&state.distance>=lengths.ambush)phase('climax');
+        if(state.phase==='ambush'&&state.distance>=lengths.ambush){
+          if(crossfire)state.combat=[null,null];
+          phase('climax');
+        }
         if(state.phase==='climax'&&state.distance>=lengths.climax)phase('braking');
         if(state.phase==='braking')braking(dt,accelerate);
         if(state.hp===0&&!state.result)finish('lose','crash');
@@ -441,6 +470,7 @@
       if(state.phase==='boarding')return ['WASD · 광차 탑승','방향키 · 광차 탑승'];
       if(state.result)return ['',''];
       if(state.phase==='braking')return ['A 유지 · 광차 정차','↑↓ · 정차선으로 이동'];
+      if(aiming())return ['WASD · 약점 조준 / SPACE','방향키 · 공중 조준 / ENTER'];
       const upcoming=state.hazards.find(hazard=>hazard.warning);
       const requested=targets();
       return [
@@ -450,16 +480,19 @@
     }
 
     function view() {
+      const cockpit=aiming();
       const actionable=!state.result&&state.phase!=='boarding'&&!state.reset?targets():[null,null];
-      const toolRequests=actionable.map(enemy=>enemy?'tap':null);
+      const toolRequests=cockpit?crossfire.requests():actionable.map(enemy=>enemy?'tap':null);
       const player=actionable[1]?1:actionable[0]?0:null;
       const enemy=player===null?null:actionable[player];
       const incoming=state.hazards.find(hazard=>hazard.warning);
       const prompt=enemy?{player,key:key[player],label:enemy.shielded?'방패 파괴':labels[enemy.type],anchor:'target',ready:true}
         :incoming?.type==='pit'?{player:0,key:'D',label:'도약',anchor:'cart',ready:state.speed>=tune.jumpSpeed}:null;
       const next=state.hazards.find(hazard=>!resolved(hazard)&&hazard.ahead>=-.12)??null;
-      return {...state,state,mode,forms,duration,needed,mission:trials[mode],prompt,toolRequests,next,
-        progress:trial?state.complete/needed:state.result==='win'?1:Math.min(.99,state.distance/length),
+      const firstDistance=practice?lengths.ambush:0;
+      return {...state,state,mode,forms,duration,needed,mission:trials[mode],prompt,toolRequests,next,practice,
+        crossfire:crossfire?.view(cockpit)??null,
+        progress:trial?state.complete/needed:state.result==='win'?1:Math.min(.99,(state.distance-firstDistance)/(length-firstDistance)),
       };
     }
 
@@ -490,6 +523,45 @@
 
   // The autoplay builds the same held and pressed controls as the keyboard.
   // It never moves the cart or changes a hazard itself.
+  function pressAction(view,i,input,ready,wrong,pressed) {
+    const tool=view.tools?.[i];
+    const request=ready&&view.toolRequests[i];
+    let down=(!!request||wrong)&&!pressed[i];
+    if(request&&tool&&tool.gesture!=='native'&&tool.gesture!=='double'){
+      down=tool.gesture==='release'?tool.step!=='release'&&tool.progress<1:tool.step!=='work'||!pressed[i];
+      if(tool.direction&&tool.step==='move'){
+        if(tool.direction==='down')input.y=1;
+        else input.x=tool.direction==='right'?1:-1;
+      }
+    }
+    input.action=down&&!pressed[i];
+    input.held=down;
+    pressed[i]=down;
+  }
+
+  function aimPilot(view,outcome,pressed,attempts) {
+    const p1={},p2={},combat=view.crossfire;
+    const threats=combat.targets.filter(target=>target.status!=='defeated'&&target.status!=='hit');
+    for(const [i,input] of [p1,p2].entries()){
+      const from=combat.aim[i];
+      const target=threats.filter(enemy=>enemy.role===i&&!enemy.pending).sort((a,b)=>a.ahead-b.ahead)[0];
+      const to=outcome==='win'?target?.weak:{x:i?.88:.12,y:i?.84:.18};
+      if(to){
+        const x=to.x-from.x,y=to.y-from.y;
+        input.x=Math.abs(x)>.016?Math.sign(x):0;
+        input.y=Math.abs(y)>.016?Math.sign(y):0;
+      }
+      const close=target&&Math.hypot((target.weak.x-from.x)/target.weak.radiusX,(target.weak.y-from.y)/target.weak.radiusY)<.49;
+      const ready=outcome==='win'&&!!(target?.vulnerable&&close);
+      const wrongId=threats.find(enemy=>enemy.vulnerable)?.id;
+      const wrong=outcome==='lose'&&wrongId&&!view.toolRequests[i]&&!attempts.has(`${wrongId}-${i}`);
+      if(wrong)attempts.add(`${wrongId}-${i}`);
+      if(i===0&&outcome==='win'&&target&&target.ahead<10.5)p1.throttle=-1;
+      pressAction(view,i,input,ready,wrong,pressed);
+    }
+    return {p1,p2};
+  }
+
   function pilot(view,outcome,pressed,attempts) {
     const p1={},p2={};
     if(view.phase==='boarding'){
@@ -501,6 +573,7 @@
       return {p1,p2};
     }
     if(view.result)return {p1,p2};
+    if(view.crossfire?.active)return aimPilot(view,outcome,pressed,attempts);
     const hazard=view.hazards.find(item=>!resolved(item)&&item.ahead>=-.12);
     let desired=view.targetLane;
     const collect=[];
@@ -531,27 +604,15 @@
     }
     if(desired!==view.targetLane)p2.y=Math.sign(desired-view.targetLane);
     for(const [i,input] of [p1,p2].entries()){
-      const tool=view.tools?.[i];
-      const request=collect.includes(i)&&view.toolRequests[i];
-      let down=(!!request||wrongAttack===i)&&!pressed[i];
-      if(request&&tool&&tool.gesture!=='native'&&tool.gesture!=='double'){
-        down=tool.gesture==='release'?tool.step!=='release'&&tool.progress<1:tool.step!=='work'||!pressed[i];
-        if(tool.direction&&tool.step==='move'){
-          if(tool.direction==='down')input.y=1;
-          else input.x=tool.direction==='right'?1:-1;
-        }
-      }
-      input.action=down&&!pressed[i];
-      input.held=down;
-      pressed[i]=down;
+      pressAction(view,i,input,collect.includes(i),wrongAttack===i,pressed);
     }
     return {p1,p2};
   }
 
-  function create(incoming,seed) {
+  function create(incoming,seed,options={}) {
     const forms=base.map((weapon,i)=>({...weapon,...incoming?.[i]}));
     const mode=window.HellFormTools?.modeFor(forms,0)??0;
-    const raw=makeSimulation(forms,mode,seeded(seed));
+    const raw=makeSimulation(forms,mode,seeded(seed),options);
     const game=window.HellFormTools?.wrap(0,mode,forms,raw)??raw;
     let autoplay=null,pressed=[false,false];
     const attempts=new Set();

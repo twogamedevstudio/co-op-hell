@@ -24,7 +24,8 @@
   const shownPortraits=new WeakMap();
   let run, phase='idle', game, remaining=0, frameAge=0, ctx, cleanupScene;
   let timer, progress, panel, debugButton, skipButton, spellStatus, spell, bossFrame, activePlayer, lastCues=[];
-  let upgrade,cartHUD,cartGuide,cartAudio;
+  let upgrade,cartHUD,cartGuide,cartAudio,aimHUD;
+  let witchDialogue, lastWitchLine='', failureSerial=0;
 
   function eligibleForms(stage,player,forms){
     return props[stage].filter(item=>
@@ -127,8 +128,10 @@
 
   function clearScene(){
     cleanupScene?.();cleanupScene=null;spell=null;bossFrame=null;activePlayer=null;
-    cartHUD?.clear();app()?.cartWheels?.(0);
-    cartHUD=null;cartGuide=null;cartAudio=null;upgrade=null;
+    witchDialogue?.clear();witchDialogue=null;lastWitchLine='';
+    app()?.stopWitchLine?.();
+    cartHUD?.clear();aimHUD?.clear();app()?.cartWheels?.(0);
+    cartHUD=null;cartGuide=null;cartAudio=null;aimHUD=null;upgrade=null;
     delete host().dataset.demoPaused;
   }
 
@@ -138,9 +141,9 @@
     updateProfiles(baseForms);
   }
 
-  function start(stage=0,practice=false,scenario=null){
+  function start(stage=0,practice=false,scenario=null,section=null){
     clearScene();
-    run={variant:'b',stage,practice,scenario,forms:baseForms.map(form=>({...form,level:0})),playedModes:[],assisted:!!scenario};
+    run={variant:'b',stage,practice,scenario,section,forms:baseForms.map(form=>({...form,level:0})),playedModes:[],assisted:!!scenario};
     lastCues=[];updateProfiles(run.forms);mount();
   }
 
@@ -176,7 +179,8 @@
   function mount(){
     clearScene();
     const seed=Math.floor(Math.random()*0x100000000)>>>0;
-    game=window.HellDemoB.create(run.stage,run.forms.map(form=>({...form})),seed,run.playedModes);
+    game=window.HellDemoB.create(run.stage,run.forms.map(form=>({...form})),seed,run.playedModes,
+      run.practice&&run.section?{start:run.section}:undefined);
     if(run.stage<3)run.playedModes[run.stage]=game.view().mode;
     remaining=game.duration;setPhase('brief');
     const labels=stages.map((stage,index)=>'<span'+(index===run.stage?' aria-current="step"':'')+'>'+stage+'</span>').join('');
@@ -193,19 +197,21 @@
     debugButton.onclick=()=>result(null);
     spellStatus=host().querySelector('.spell-status');
     skipButton=host().querySelector('.spell-skip');
+    witchDialogue=window.HellWitchDialogue.mount(host().querySelector('.demo-room'));
     if(run.stage===0){
       const room=host().querySelector('.demo-room');
       room.classList.add('cart-room');
+      progress.setAttribute('aria-hidden','true');
       room.dataset.campaignPhase=phase;
       cartHUD=window.HellCartHUD.mount(room);
+      aimHUD=window.HellCartAimHUD.mount(room);
       cartGuide=window.HellCartHUD.guide();
       game.setAutopilot(run.scenario);
       setCues(['','']);
     }
     skipButton.onclick=()=>{
-      if(phase==='transform'&&spell.time>0.2){
-        const finalPose=window.HellDemoTransform3D.timeline.duration-.50;
-        updateSpell(Math.max(0,finalPose-spell.time));
+      if(phase==='transform'&&spell.elapsed>.2){
+        updateSpell(Math.max(0,window.HellWitchFailure.skipElapsed()-spell.elapsed));
       }
     };
     const heading=game.name||stages[run.stage];
@@ -221,7 +227,7 @@
         (run.stage===3?'의 힘이 마녀의 세 주문을 바꿉니다.':'의 힘으로 규칙이 바뀌었습니다.');
       panel.prepend(cause);
     }
-    if(run.scenario)begin();else paint();
+    if(run.scenario||run.section)begin();else paint();
     app()?.refreshMusic();
   }
 
@@ -250,7 +256,20 @@
     app()?.sound(run.stage===3?'boss':'go');paint();
   }
 
+  function presentWitchLine(cue){
+    witchDialogue?.draw(cue);
+    const line=cue?window.HellWitchDialogue.line(cue):'';
+    const key=line?cue.kind+'/'+cue.serial+'/'+cue.step:'';
+    if(key===lastWitchLine)return;
+    lastWitchLine=key;
+    if(line)app()?.witchLine?.(line,cue.kind,cue.step);
+    else app()?.stopWitchLine?.();
+  }
+
   function paint(result,snapshot){
+    if(run.stage===3&&!snapshot)snapshot=game.view();
+    const cue=phase==='transform'?spell.witchTalk:phase==='play'&&run.stage===3?snapshot.witchTalk:null;
+    presentWitchLine(cue);
     window.Hell3D.withPlayfield(ctx,()=>game.draw(ctx,result,spell,{upgrade}),{wide:true});
     const value=Math.round(100*Math.min(1,Math.max(0,game.progress())));
     timer.textContent=Math.max(0,remaining).toFixed(1)+'초';
@@ -259,7 +278,9 @@
     progress.firstElementChild.style.transform='scaleX('+value/100+')';
     debugButton.hidden=phase!=='play'||!app()?.passMode()||!!run.scenario;
     if(cartHUD){
-      cartHUD.draw(snapshot??game.view(),cartGuide.current,phase);
+      const state=snapshot??game.view();
+      cartHUD.draw(state,cartGuide.current,phase);
+      aimHUD.draw(state,phase);
       return;
     }
     if(phase==='play'){
@@ -277,6 +298,7 @@
   function result(outcome){
     if(phase!=='play')return;
     app()?.cartWheels?.(0);
+    presentWitchLine(null);
     setPhase('result');debugButton.hidden=true;app()?.clearInput();
     if(app()?.passMode()&&!run.scenario){
       const status=outcome==='win'?'실제 결과 · 성공':outcome==='lose'?'실제 결과 · 실패':'시뮬레이션 결과를 선택하세요.';
@@ -358,6 +380,9 @@
 
   function beginSpell(){
     spell=createSpell(run.stage,run.forms);
+    spell.serial=++failureSerial;
+    spell.elapsed=0;
+    spell.witchTalk=null;
     setPhase('transform');app()?.clearInput();setCues(['','']);
     panel.hidden=true;debugButton.hidden=true;skipButton.hidden=false;
     timer.parentElement.hidden=true;
@@ -368,7 +393,10 @@
   function updateSpell(dt){
     const {cast,impact,bind,duration}=window.HellDemoTransform3D.timeline;
     const previous=spell.time;
-    const t=seekSpell(spell,previous+dt).time;
+    spell.elapsed+=dt;
+    const sample=window.HellWitchFailure.sample(spell.elapsed,spell.serial);
+    spell.witchTalk=sample.witchTalk;
+    const t=seekSpell(spell,sample.spellTime).time;
     if(previous<cast&&t>=cast)app()?.sound('spell');
     if(previous<impact&&t>=impact){
       app()?.sound('hit');updateProfiles(run.forms,spell.player);
@@ -407,14 +435,14 @@
     if(changed||soul!==(prior?.soul??-1))updateProfiles(run.forms,soul);
     if(battle.phase!==prior?.phase){
       if(battle.phase==='turn')app()?.sound(battle.turn?.direction===1?'turnLeft':'turnRight');
-      if(battle.phase==='spell')app()?.sound('witchCurse');
       if(battle.phase==='finishing')app()?.sound('wardBreak');
       if(battle.phase==='closing')app()?.sound('cartShut');
       if(battle.phase==='active'&&prior?.phase==='countdown')app()?.sound('go');
     }
     if(battle.phase==='countdown'&&battle.countdown!==prior?.countdown)app()?.sound('count');
     if(effect){
-      const before=prior?.phase==='spell'?prior.spellTime:0;
+      if(!prior?.hasSpell)app()?.sound('witchCurse');
+      const before=prior?.hasSpell?prior.spellTime:0;
       const {cast,impact,bind}=window.HellDemoTransform3D.timeline;
       if(before<cast&&time>=cast)app()?.sound('spell');
       if(before<impact&&time>=impact)app()?.sound('hit');
@@ -429,7 +457,7 @@
       cartAudio=mine.events?.at(-1)?.serial??0;
       app()?.cartWheels?.(0);
     }
-    bossFrame={phase:battle.phase,spellTime:time,done:battle.totalDone,soul,countdown:battle.countdown};
+    bossFrame={phase:battle.phase,hasSpell:!!effect,spellTime:time,done:battle.totalDone,soul,countdown:battle.countdown};
     remaining=battle.timeLeft;
   }
 
@@ -471,7 +499,7 @@
   function advanceFrame(elapsed,input){
     const count=Math.max(1,Math.ceil(elapsed/.05));
     if(count===1||phase!=='play'){update(Math.min(.05,elapsed),input,elapsed);return;}
-    const held=player=>({...player,action:false,up:false,down:false,left:false,right:false});
+    const held=player=>({...player,action:false,up:false,down:false,left:false,right:false,railUp:false,railDown:false});
     const continuous={p1:held(input.p1),p2:held(input.p2)};
     const step=elapsed/count;
     // Slower GPUs may present fewer frames. Consume a key edge once while
@@ -481,7 +509,7 @@
 
   function suspend(paused){
     if(!run)return;
-    if(paused)app()?.cartWheels?.(0);
+    if(paused){app()?.cartWheels?.(0);app()?.stopWitchLine?.();}
     host().toggleAttribute('data-demo-paused',paused);
     cleanupScene?.suspend?.(paused);
   }
@@ -489,13 +517,18 @@
   window.HellDemoCampaign=Object.freeze({
     props,stages,start,update,advanceFrame,exit,suspend,selectForm,eligibleForms,createSpell,seekSpell,
     get stage(){return run?.stage??0;},
+    get aiming(){return run?.stage===0&&phase==='play'&&!!game.view().crossfire?.active;},
     inspect(){
       if(!run)return null;
       const info={...run,phase,remaining,playedModes:run.playedModes.slice(),forms:run.forms.map(form=>({...form}))};
+      const talk=phase==='transform'?spell.witchTalk:run.stage===3&&phase==='play'?game.view().witchTalk:null;
+      info.witchTalk=talk?{...talk}:null;
+      if(phase==='transform')info.spellTime=spell.time;
       if(run.stage===0&&game){
         const s=game.view();
         info.cart={phase:s.phase,hp:s.hp,maxHp:s.maxHp,timeLeft:s.timeLeft,distance:s.distance,speed:s.speed,
           lane:s.lane,targetLane:s.targetLane,firstPerson:s.firstPerson,result:s.result,reason:s.reason};
+        if(s.crossfire?.active)info.cart.crossfire=structuredClone(s.crossfire);
         info.guide=cartGuide?.current?{...cartGuide.current}:null;
       }
       return info;

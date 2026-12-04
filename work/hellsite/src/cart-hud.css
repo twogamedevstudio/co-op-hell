@@ -50,7 +50,8 @@
 .cart-tryout>div{display:flex;gap:7px;flex-wrap:wrap}
 .cart-tryout button{padding:5px 10px;border:1px solid #9c8d9f;border-radius:6px;cursor:pointer;background:#42354c;color:#fff2df;font:650 14px/1.45 system-ui,sans-serif}
 .cart-tryout button:first-child{color:#bbf4db;border-color:#7ab6a3}
-.cart-tryout button+button{color:#ffc1ba;border-color:#bd8c91}
+.cart-tryout #cartScenarioLose{color:#ffc1ba;border-color:#bd8c91}
+.cart-tryout #cartCockpit{color:#f2dcff;border-color:#be9fd6}
 .player-hud .player-ctl .player-keys kbd.key-demo{
   color:#241b29;background:var(--player-bright);border-color:var(--player-bright);box-shadow:0 0 9px var(--player-trim)
 }

@@ -27,7 +27,9 @@
     pit:{icon:'gap',owner:0,label:'1P 가속해서 도약',keys:['D']},
     monster:{icon:'goblin',owner:0,label:'1P 고블린 공격',keys:['SPACE']},
     ward:{icon:'ghost',owner:1,label:'2P 유령 보호막 해제',keys:['ENTER']},
-    climax:{icon:'cart',owner:2,label:'운전하면서 두 사람 모두 공격',keys:[]},
+    climax:{icon:'cart',owner:2,label:'두 조준점으로 검과 지팡이 조준',keys:[]},
+    aimedSword:{icon:'sword',owner:0,label:'가까운 적의 약점에 조준하고 베기',keys:['WASD','SPACE']},
+    intercept:{icon:'shield',owner:1,label:'날아오는 마법탄을 조준해 요격',keys:['↑↓←→','ENTER']},
     skeleton:{icon:'skeleton',owner:2,label:'2P가 방패를 깨면 1P가 공격',keys:[]},
     brake:{icon:'brake',owner:0,label:'정차 선로에서 감속',keys:['A']}
   };
@@ -43,9 +45,17 @@
         rest=Math.max(0,rest-wall);
         if(!cue&&!rest){
           const hazard=state.hazards.find(h=>h.warning&&!finished(h));
-          let kind;
+          let kind,aimTarget;
           if(phase==='braking')kind='brake';
           else if(phase==='climax'&&state.phaseTime>.25&&!seen.has('climax'))kind='climax';
+          else if(state.crossfire?.active){
+            for(const target of state.crossfire.targets){
+              if(target.status==='hit'||target.status==='defeated')continue;
+              const lesson=target.type==='bolt'?'intercept':target.type==='skeleton'?'skeleton':
+                target.type==='goblin'&&target.ahead<=state.meleeRange+3?'aimedSword':null;
+              if(lesson&&!seen.has(lesson)){kind=lesson;aimTarget=target.id;break;}
+            }
+          }
           else if(hazard&&!seen.has(hazard.type)){
             const attack=Number.isInteger(hazard.role);
             if(!attack||hazard.armed)kind=hazard.type;
@@ -55,7 +65,7 @@
             const info=profiles[kind];
             const activeTool=state.tools?.[info.owner];
             const keys=activeTool&&['monster','ward'].includes(kind)&&activeTool.gesture!=='native'?[activeTool.key]:info.keys;
-            cue={...info,keys,kind,elapsed:0,scale:1,answered:false,lane:state.targetLane,hazardId:hazard?.id};
+            cue={...info,keys,kind,elapsed:0,scale:1,answered:false,lane:state.targetLane,hazardId:hazard?.id,aimTarget};
           }
         }
         if(!cue)return 1;
@@ -65,6 +75,10 @@
         if(cue.kind==='pit')cue.answered||=state.speed>=state.jumpSpeed||p.x>0;
         if(cue.kind==='brake')cue.answered||=state.brake.hold>0||p.x<0;
         if(['monster','ward','skeleton'].includes(cue.kind))cue.answered||=!!(h&&(finished(h)||h.chained&&!h.shielded));
+        if(cue.aimTarget){
+          const target=state.crossfire?.targets.find(t=>t.id===cue.aimTarget);
+          cue.answered||=!target||target.status==='defeated'||(cue.kind==='skeleton'&&!target.shielded);
+        }
         const duration=cue.answered?1.02:cue.kind==='skeleton'?1.72:1.50;
         const ease=t=>{const x=Math.max(0,Math.min(1,t));return x*x*(3-2*x);};
         const ramp=ease(cue.elapsed/.20)*ease((duration-cue.elapsed)/.36);
@@ -131,8 +145,8 @@
           percentLabel.textContent=percent+'%';
         }
         meter.classList.toggle('arrived',fraction>=1&&state.result==='win');
-        hint.hidden=!live||!lesson;
-        if(!live||!lesson){lastHint='';return;}
+        hint.hidden=!live||!lesson||!!state.crossfire?.active;
+        if(hint.hidden){lastHint='';return;}
         if(lastHint!==lesson.kind){
           lastHint=lesson.kind;
           hint.dataset.player=lesson.owner;
@@ -150,6 +164,7 @@
     const newest=events.at(-1)?.serial??0;
     if(last===null)return newest;
     const names={switch:'cartSwitch',land:'cartLand',jump:'cartJump',shot:'cartBolt',shield:'cartShield',break:'cartBreak',hit:'cartHit',block:'cartHit',
+      aimSwing:'cartSwing',aimShot:'cartBolt',aimShield:'cartShield',aimBreak:'cartBreak',intercept:'cartParry',hostileShot:'cartHostileShot',
       overrun:'cartHit',ambush:'cartAmbush',climax:'cartClimax',braking:'cartBrake',rails:'cartDepart'};
     for(const e of events){
       if(e.serial<=last)continue;
