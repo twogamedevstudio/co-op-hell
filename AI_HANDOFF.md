@@ -1,0 +1,31 @@
+# 협동 게임 지옥 · 로컬 Codex 인수인계
+
+배포된 웹 프로토타입 v8의 소스 기준점은 `83e8d483868db20b8bb97ea2d522063afcf711be`입니다. Codex에서 이 파일과 `README.md`가 보이는 저장소 루트를 여세요.
+
+## 로컬 실행
+
+Python 3와 Node.js 18 이상을 사용합니다. 별도 패키지 설치 없이 저장소 루트에서 실행합니다. macOS·Linux에서는 `python3`를 사용해도 됩니다.
+
+```sh
+python work/hellsite/build.py
+node work/fair-relay-check.cjs
+node work/audit-boss-play.cjs
+node work/audit-witch-battle.cjs
+node work/audit-form-relay.cjs
+node work/audit-runaway-cart.cjs
+```
+
+빌드가 만든 `work/hellsite/dist/index.html`을 데스크톱 브라우저에서 엽니다. **게임 시작**은 현재 마녀 원정입니다. **옵션 → 미니게임 선택**에서 변신 연습과 기존 30개 관문·왕좌 보스 원정을 열 수 있습니다. 옵션의 **1인칭 구간 연습**은 광차 후반 전투로 바로 이동합니다.
+
+## 현재 소스
+
+| 변경 영역 | 경로 |
+| --- | --- |
+| 빌드·타이틀·조작·옵션 | [빌드](work/hellsite/build.py), [기본 화면](work/hellsite/src/shell.html), [입력과 메뉴](work/hellsite/src/app.js), [타이틀 스타일](work/hellsite/src/title-stage.css), [인트로](work/hellsite/src/intro.js) |
+| 원정·15종 변신·관문 규칙 | [원정 진행과 후보 목록](work/hellsite/src/demo-campaign.js), [관문과 보스 판정](work/hellsite/src/demo-b.js), [물건별 입력과 규칙 선택](work/hellsite/src/demo-form-tools.js) |
+| 미친 폭주 광차와 1인칭 | [주행·충돌·외부 시점 전투](work/hellsite/src/runaway-cart.js), [두 조준점과 약점 판정](work/hellsite/src/cart-crossfire.js), [장면](work/hellsite/src/runaway-cart-3d.js), [주행 HUD](work/hellsite/src/cart-hud.js), [조준 HUD](work/hellsite/src/cart-aim-hud.js) |
+| 대장간·감옥·회전 결계 | [대장간 장면](work/hellsite/src/demo-mine-forge-3d.js), [감옥 장면](work/hellsite/src/demo-prison-3d.js), [회전 보스 장면](work/hellsite/src/demo-witch-3d.js), [대사](work/hellsite/src/witch-dialogue.js), [관문 실패 순서](work/hellsite/src/witch-failure.js) |
+| 얼굴·메시·변신·공통 렌더링 | [렌더러](work/hellsite/src/render3d.js), [변신 모델](work/hellsite/src/demo-models-3d.js), [변신 연출](work/hellsite/src/demo-transform-3d.js), [도구 효과](work/hellsite/src/demo-tool-effects-3d.js), [메시 데이터](work/hellsite/art/models/), [아트 원본](work/hellsite/art/v3/) |
+| 기존 원정과 왕좌 보스 | [기존 원정](work/hellsite/src/run.js), [미니게임 등록](work/hellsite/src/minis.js), [왕좌 보스](work/hellsite/src/fusion-boss.js), [보스 관문 규칙](work/hellsite/src/fusion-fair.js) |
+
+기본 조작은 1P WASD·Space, 2P 방향키·Enter입니다. 광차 외부 시점은 1P A·D 속도 조절과 2P ↑·↓ 선로 전환을 사용합니다. 1인칭에서는 WASD와 방향키가 각 조준점을 움직입니다. 이 구간의 속도 조절은 Q·E, 선로 전환은 Page Up·Page Down 또는 I·K입니다. 새 형태를 얻으면 얼굴은 유지되고 도구의 동작과 협동 순서가 달라집니다. 회전 보스에서는 예고 대사와 변신 중에도 조작이 이어지고, 실제 회전과 3·2·1 카운트다운 동안 판이 멈춥니다.
