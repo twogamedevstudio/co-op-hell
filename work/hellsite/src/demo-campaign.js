@@ -16,7 +16,7 @@
       prop('torch','횃불','2P','light'),prop('chain','쇠사슬','공용','pull'),prop('barrel','나무통','공용','carry'),
     ]),
   ]);
-  const stages = ['광산','대장간','지하 감옥','마녀의 전장'];
+  const stages = ['미친 폭주 광차','대장간','지하 감옥','마녀의 전장'];
   const baseForms = [prop('sword','검','1P','cut'),prop('wand','지팡이','2P','cast')];
   const host = () => document.getElementById('runView');
   const app = () => window.HellApp;
@@ -24,6 +24,7 @@
   const shownPortraits=new WeakMap();
   let run, phase='idle', game, remaining=0, frameAge=0, ctx, cleanupScene;
   let timer, progress, panel, debugButton, skipButton, spellStatus, spell, bossFrame, activePlayer, lastCues=[];
+  let upgrade,cartHUD,cartGuide,cartAudio;
 
   function eligibleForms(stage,player,forms){
     return props[stage].filter(item=>
@@ -87,7 +88,7 @@
       const name=row.querySelector('.player-name b'), label=row.querySelector('.player-name span');
       name.textContent=i===soulPlayer?'영혼':form.name;
       label.textContent=(i+1)+'P'+(form.level?' · 강화 +'+form.level:'');
-      const id=i===soulPlayer?'soul':form.id;
+      const id=i===soulPlayer?'soul':form.id+'/'+(form.level||0);
       const shown=shownPortraits.get(portrait);
       if(shown?.id===id&&shown.url===portrait.src)return;
       if(i===soulPlayer){
@@ -95,12 +96,10 @@
         canvas.width=canvas.height=180;
         window.HellDemoArt.face(canvas.getContext('2d'),i,90,90,134,'lose');
         portrait.src=canvas.toDataURL('image/png');
-      }else if(form.id===baseForms[i].id){
-        portrait.src=window.Hell3D.icon(form.id);
       }else{
         const canvas=document.createElement('canvas');
         canvas.width=canvas.height=180;
-        window.HellDemoArt.draw(canvas.getContext('2d'),form.id,90,154,130,{time:0,player:i,maxWidth:158});
+        window.HellDemoArt.portrait(canvas.getContext('2d'),form,i);
         portrait.src=canvas.toDataURL('image/png');
       }
       shownPortraits.set(portrait,{id,url:portrait.src});
@@ -122,11 +121,14 @@
 
   function setPhase(next){
     phase=next;frameAge=0;
-    document.body.classList.toggle('in-room',next==='play'||next==='transform');
+    document.body.classList.toggle('in-room',['play','transform','upgrade'].includes(next));
+    if(host().firstElementChild)host().firstElementChild.dataset.campaignPhase=next;
   }
 
   function clearScene(){
     cleanupScene?.();cleanupScene=null;spell=null;bossFrame=null;activePlayer=null;
+    cartHUD?.clear();app()?.cartWheels?.(0);
+    cartHUD=null;cartGuide=null;cartAudio=null;upgrade=null;
     delete host().dataset.demoPaused;
   }
 
@@ -136,9 +138,9 @@
     updateProfiles(baseForms);
   }
 
-  function start(stage=0,practice=false){
+  function start(stage=0,practice=false,scenario=null){
     clearScene();
-    run={variant:'b',stage,practice,forms:baseForms.map(form=>({...form,level:0})),playedModes:[],assisted:false};
+    run={variant:'b',stage,practice,scenario,forms:baseForms.map(form=>({...form,level:0})),playedModes:[],assisted:!!scenario};
     lastCues=[];updateProfiles(run.forms);mount();
   }
 
@@ -191,6 +193,15 @@
     debugButton.onclick=()=>result(null);
     spellStatus=host().querySelector('.spell-status');
     skipButton=host().querySelector('.spell-skip');
+    if(run.stage===0){
+      const room=host().querySelector('.demo-room');
+      room.classList.add('cart-room');
+      room.dataset.campaignPhase=phase;
+      cartHUD=window.HellCartHUD.mount(room);
+      cartGuide=window.HellCartHUD.guide();
+      game.setAutopilot(run.scenario);
+      setCues(['','']);
+    }
     skipButton.onclick=()=>{
       if(phase==='transform'&&spell.time>0.2){
         const finalPose=window.HellDemoTransform3D.timeline.duration-.50;
@@ -198,7 +209,10 @@
       }
     };
     const heading=game.name||stages[run.stage];
-    card(heading,game.verb,[button('시작',begin,{next:true})],{roles:true});
+    if(run.stage===0){
+      card(heading,null,[button('시작',begin,{next:true})]);
+      cartHUD.brief(panel);
+    }else card(heading,game.verb,[button('시작',begin,{next:true})],{roles:true});
     if(run.practice) practiceForms();
     else if(run.forms.some((form,i)=>form.id!==baseForms[i].id)){
       const cause=document.createElement('p');
@@ -207,7 +221,8 @@
         (run.stage===3?'의 힘이 마녀의 세 주문을 바꿉니다.':'의 힘으로 규칙이 바뀌었습니다.');
       panel.prepend(cause);
     }
-    paint();app()?.refreshMusic();
+    if(run.scenario)begin();else paint();
+    app()?.refreshMusic();
   }
 
   function practiceForms(){
@@ -226,7 +241,7 @@
       };
       label.append(select);choices.append(label);
     }
-    panel.querySelector('.demo-roles').before(choices);
+    panel.querySelector('.demo-roles,.cart-brief').before(choices);
   }
 
   function begin(){
@@ -236,13 +251,17 @@
   }
 
   function paint(result,snapshot){
-    window.Hell3D.withPlayfield(ctx,()=>game.draw(ctx,result,spell),{wide:true});
+    window.Hell3D.withPlayfield(ctx,()=>game.draw(ctx,result,spell,{upgrade}),{wide:true});
     const value=Math.round(100*Math.min(1,Math.max(0,game.progress())));
     timer.textContent=Math.max(0,remaining).toFixed(1)+'초';
     timer.parentElement.classList.toggle('low',remaining<5);
     progress.setAttribute('aria-valuenow',String(value));
     progress.firstElementChild.style.transform='scaleX('+value/100+')';
-    debugButton.hidden=phase!=='play'||!app()?.passMode();
+    debugButton.hidden=phase!=='play'||!app()?.passMode()||!!run.scenario;
+    if(cartHUD){
+      cartHUD.draw(snapshot??game.view(),cartGuide.current,phase);
+      return;
+    }
     if(phase==='play'){
       setCues(game.cues());
       const view=snapshot??game.view(),front=run.stage===3?view.sectors[view.stage]:view;
@@ -257,8 +276,9 @@
 
   function result(outcome){
     if(phase!=='play')return;
+    app()?.cartWheels?.(0);
     setPhase('result');debugButton.hidden=true;app()?.clearInput();
-    if(app()?.passMode()){
+    if(app()?.passMode()&&!run.scenario){
       const status=outcome==='win'?'실제 결과 · 성공':outcome==='lose'?'실제 결과 · 실패':'시뮬레이션 결과를 선택하세요.';
       card('디버그 결과 선택',status,[
         button('성공 처리',()=>settle('win',true),{next:true}),
@@ -274,9 +294,16 @@
     run.assisted||=assisted;
     setPhase('summary');
     const win=outcome==='win';
+    if(run.stage===0&&assisted)game.finishAs(outcome);
+    if(run.stage===0)app()?.cartWheels?.(0);
     app()?.sound(win?'win':'lose');
     if(run.stage<3&&!win){
       beginSpell();
+      return;
+    }
+    if(run.stage===0&&win){
+      upgrade={time:0,bind:.92,duration:2.1,forms:run.forms.map(f=>({...f})),next:run.forms.map(f=>({...f,level:f.level+1}))};
+      setPhase('upgrade');panel.hidden=true;skipButton.hidden=true;setCues(['','']);paint();
       return;
     }
     if(run.stage===3)paint(outcome);
@@ -307,6 +334,28 @@
     ]);
   }
 
+  function practiceActions(){
+    const repeat=button(run.scenario?'시나리오 다시 보기':'다시 연습',run.scenario?()=>start(0,true,run.scenario):mount,{next:true});
+    const actions=[repeat];
+    if(run.scenario)actions.push(button('직접 플레이',()=>start(0,true),{secondary:true}));
+    actions.push(button('관문 선택',()=>app()?.showMinigames(),{secondary:true}));
+    return actions;
+  }
+
+  function updateUpgrade(elapsed){
+    const before=upgrade.time;
+    upgrade.time=Math.min(upgrade.duration,before+elapsed);
+    if(before<upgrade.bind&&upgrade.time>=upgrade.bind){
+      run.forms=upgrade.next.map(f=>({...f}));
+      updateProfiles(run.forms);app()?.sound('cartUpgrade');
+    }
+    paint();
+    if(upgrade.time<upgrade.duration)return;
+    setPhase('summary');
+    const names=run.forms.map(f=>f.name+' +'+f.level).join('　·　');
+    card('광차 도착',names,run.practice?practiceActions():[button('다음 관문',advance,{next:true})]);
+  }
+
   function beginSpell(){
     spell=createSpell(run.stage,run.forms);
     setPhase('transform');app()?.clearInput();setCues(['','']);
@@ -335,7 +384,7 @@
     app()?.clearInput();
     if(run.practice){
       setPhase('summary');skipButton.hidden=true;
-      card('변신 완료',(spell.player+1)+'P · '+spell.result.name,[
+      card('변신 완료',(spell.player+1)+'P · '+spell.result.name,run.scenario?practiceActions():[
         button('이 형태로 다시 연습',mount,{next:true}),
         button('관문 선택',()=>app()?.showMinigames(),{secondary:true}),
       ]);
@@ -360,7 +409,10 @@
       if(battle.phase==='turn')app()?.sound(battle.turn?.direction===1?'turnLeft':'turnRight');
       if(battle.phase==='spell')app()?.sound('witchCurse');
       if(battle.phase==='finishing')app()?.sound('wardBreak');
+      if(battle.phase==='closing')app()?.sound('cartShut');
+      if(battle.phase==='active'&&prior?.phase==='countdown')app()?.sound('go');
     }
+    if(battle.phase==='countdown'&&battle.countdown!==prior?.countdown)app()?.sound('count');
     if(effect){
       const before=prior?.phase==='spell'?prior.spellTime:0;
       const {cast,impact,bind}=window.HellDemoTransform3D.timeline;
@@ -369,17 +421,34 @@
       if(before<bind&&time>=bind)app()?.sound('note2');
     }
     if(prior&&battle.totalDone>prior.done)app()?.sound('coin');
-    bossFrame={phase:battle.phase,spellTime:time,done:battle.totalDone,soul};
+    const mine=battle.sectors[0];
+    if(battle.stage===0&&battle.phase==='active'){
+      cartAudio=window.HellCartHUD.sound(mine,cartAudio,app()?.sound);
+      app()?.cartWheels?.(.78*mine.speed/mine.maxSpeed);
+    }else{
+      cartAudio=mine.events?.at(-1)?.serial??0;
+      app()?.cartWheels?.(0);
+    }
+    bossFrame={phase:battle.phase,spellTime:time,done:battle.totalDone,soul,countdown:battle.countdown};
     remaining=battle.timeLeft;
   }
 
   function update(dt,input,elapsed=dt,render=true){
     if(!run||host().hasAttribute('data-demo-paused'))return;
     if(phase==='transform'){updateSpell(elapsed);return;}
+    if(phase==='upgrade'){updateUpgrade(elapsed);return;}
     frameAge+=dt;
     if(phase==='play'){
       let outcome,snapshot;
-      if(run.stage===3){
+      if(run.stage===0){
+        const before=game.view();
+        const scale=cartGuide.advance(before,input,elapsed);
+        outcome=game.tick(dt*scale,input,elapsed*scale);
+        snapshot=game.view();
+        remaining=snapshot.timeLeft;
+        cartAudio=window.HellCartHUD.sound(snapshot,cartAudio,app()?.sound);
+        app()?.cartWheels?.(snapshot.result?0:scale*snapshot.speed/snapshot.maxSpeed);
+      }else if(run.stage===3){
         outcome=game.tick(dt,input,elapsed);
         snapshot=game.view();
         syncBoss(snapshot);
@@ -412,6 +481,7 @@
 
   function suspend(paused){
     if(!run)return;
+    if(paused)app()?.cartWheels?.(0);
     host().toggleAttribute('data-demo-paused',paused);
     cleanupScene?.suspend?.(paused);
   }
@@ -419,6 +489,16 @@
   window.HellDemoCampaign=Object.freeze({
     props,stages,start,update,advanceFrame,exit,suspend,selectForm,eligibleForms,createSpell,seekSpell,
     get stage(){return run?.stage??0;},
-    inspect(){return run?{...run,phase,remaining,playedModes:run.playedModes.slice(),forms:run.forms.map(form=>({...form}))}:null;},
+    inspect(){
+      if(!run)return null;
+      const info={...run,phase,remaining,playedModes:run.playedModes.slice(),forms:run.forms.map(form=>({...form}))};
+      if(run.stage===0&&game){
+        const s=game.view();
+        info.cart={phase:s.phase,hp:s.hp,maxHp:s.maxHp,timeLeft:s.timeLeft,distance:s.distance,speed:s.speed,
+          lane:s.lane,targetLane:s.targetLane,firstPerson:s.firstPerson,result:s.result,reason:s.reason};
+        info.guide=cartGuide?.current?{...cartGuide.current}:null;
+      }
+      return info;
+    },
   });
 })();

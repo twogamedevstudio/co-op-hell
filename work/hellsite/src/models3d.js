@@ -127,6 +127,12 @@
   function facialSurface(d,wand,mood,player=wand?1:0){
     d.decal(facePatches[wand?1:0],(player===1?4:0)+(expressionTiles[mood]??0));
   }
+  function weaponUpgrade(d,id,level){
+    for(let tier=1;tier<=Math.min(3,Number(level)||0);tier++){
+      const mesh=window.HellDemoMeshes?.[id+'_upgrade_'+tier];
+      if(mesh)d.asset(mesh);
+    }
+  }
   function steelBlade(d){
     const cross=bladeSection,levels=bladeRings;
     const verts=[];levels.forEach(([y,w,depth])=>cross.forEach(([x,z])=>verts.push([x*w,y,z*depth])));
@@ -184,7 +190,8 @@
       d.group({x:-.108,y:.802,z:.016,rz:-.45},()=>d.ball(0,0,0,.041,.037,.045,'#aa293c',1));
       bezel(d,0,.745,.035,.096,'#cc2841','#ff6959','#89223e');
       window.HellModelFinish?.weapon(d,'sword',opt);
-      facialSurface(d,false,m,opt.player);
+      weaponUpgrade(d,'sword',opt.level);
+      if(opt.inkFace!==false)facialSurface(d,false,m,opt.player);
     });
   }
   function wand(d,opt){
@@ -231,7 +238,8 @@
         [.012,.021,.035,.032,.024,.001],'#217d85','#65c8ae','#185660');
       d.ball(.054,1.265,0,.040,.040,.045,'#2c9f92',1);
       window.HellModelFinish?.weapon(d,'wand',opt);
-      facialSurface(d,true,m,opt.player);
+      weaponUpgrade(d,'wand',opt.level);
+      if(opt.inkFace!==false)facialSurface(d,true,m,opt.player);
       if(a>.15&&channel){
         const pts=Array.from({length:11},(_,i)=>{const ang=t*5.5+i*.40;return [Math.cos(ang)*.255,1.59+Math.sin(ang)*.12,Math.sin(ang)*.23];});
         d.line(pts,.006,glow('#a0f7da',1),4);
@@ -559,8 +567,7 @@
   }
   const draws={sword,wand,chest,gear,key,crystal,shield,torch,bell,pumpkin,cauldron,padlock,boulder,bomb,ghost,skullball:skull,skull,
     target,mirror,coin,satchel,doors,door:doors,merchant,oracle,gambler,boss,throne:boss,die,dice:die,hourglass:gear};
-  const weaponAnchors={sword:[0,1.28,.070+(.061-.070)*(1.28-.93)/(1.72-.93)],
-    wand:[0,1.655,.97*(.122+(.123-.122)*(1.655-1.624)/(1.713-1.624))]};
+  const weaponAnchors={sword:[0,1.305,.086],wand:[0,1.662,.144]};
   window.HellModels=Object.freeze({
     draw(d,kind,opt={}){
       const fn=draws[kind];

@@ -3,7 +3,7 @@
 
   const tau = 2*Math.PI, angleStep = tau/3;
   const inner = 2.06, rim = 7.43, floor = .40;
-  const gold = '#ffd396', mint = '#8bfadc', pink = '#ff8fbe', cream = '#fff2de', violet = '#cb96ff';
+  const gold = '#ffd396', amber = '#ffab7d', mint = '#8bfadc', pink = '#ff8fbe', cream = '#fff2de', violet = '#cb96ff';
   const basalt = '#231b34', brass = '#bb8a69', darkBrass = '#664551', lilac = '#917aad';
   const rooms = [
     {name:'광산',accent:'#a9a7ff',deep:'#372f56',top:'#5b507b',edge:'#7364a0',inlay:['#514971','#625680'],forms:['pickaxe','cart','lantern','crystal','rope']},
@@ -205,7 +205,11 @@
     if(time)spark(scene,tip[0],tip[1]+.21+.048*Math.sin(time*4),tip[2],.11,violet);
   }
 
-  const tracks=[4.13,4.91,5.70];
+  const tracks=[4.10,4.96,5.82];
+  const cartX=-1.30;
+  const hazardTitle={rock:'바위',pit:'끊어진 선로',monster:'고블린',ward:'유령',skeleton:'해골 수문장'};
+  const hazardAsset={rock:'runaway_boulder',monster:'runaway_monster',ward:'runaway_ward',skeleton:'runaway_skeleton'};
+
   function tunnel(scene,x,y,z) {
     scene.box(x,y+.32,z,.79,.64,.31,'#292239');
     scene.box(x,y+.34,z+.17,.54,.58,.05,'#181827');
@@ -215,45 +219,274 @@
     }
   }
 
-  function mine(scene,data,active,time,add) {
-    const {mode=0,state={}}=data;
-    const target=(state.flash ? state.served : state.target)??1, lane=state.lane??1;
-    for(const [x,z,s] of [[-.85,3.35,1.28],[.76,3.28,.72],[-1.62,3.66,.78],[2.42,4.75,1.20],[2.89,5.40,.64],[-3.50,5.98,1.32],[3.70,5.85,.77]]){
-      disk(scene,x,floor,z,s*.43,s*.29,s*.27,'#413454',7);
-      crystal(scene,x,z,floor+.13,s,glow('#8e75df',active?.54:.31),active?time:0);
-      crystal(scene,x+.24,z+.12,floor+.10,s*.52,'#b4a9e5');
+  function recentEvent(state,type,maxAge,tail=0) {
+    const events=state.events??[];
+    for(let index=events.length-1;index>=0;index--){
+      const event=events[index],age=(state.elapsed??0)-event.at+tail;
+      if(age>maxAge)break;
+      if(age>=0&&event.type===type)return {...event,age};
     }
-    tunnel(scene,.18,floor,3.24);
+    return null;
+  }
+
+  function cartPose(state,motion=null) {
+    const lane=clamp(Number(state.lane)||0,0,2);
+    const low=motion?.lowMotion, tail=motion?.tail??0, running=!!motion;
+    const speed=clamp((state.speed??0)/(state.maxSpeed||10));
+    const decay=running?1-clamp(tail/.39):0;
+    const turn=clamp(state.turn??0,-1,1)*decay;
+    const shift=running?recentEvent(state,'switch',.46,tail):null;
+    const lift=(state.laneHop??(shift?Math.sin(Math.PI*clamp(shift.age/.35)):0))*decay;
+    const landing=(state.landing??(shift?Math.max(0,1-Math.abs(shift.age-.36)/.09):0))*decay;
+    const braking=clamp(state.braking??((state.controls?.[0]?.x??0)<-.20?1:0))*decay;
+    const rumble=running&&!low?Math.sin((state.distance??0)*8.4)*speed*speed*.028:0;
+    const knock=running&&!low?Math.sin((state.elapsed??0)*39)*(state.hit??0)*decay*.060:0;
+    const jump=(state.jump??0)*decay;
+    const bank=turn*(low?.11:.24)+(shift&&!low?Math.sign(turn||shift.direction||0)*lift*.055:0);
+    return {
+      x:cartX-.085*braking+knock,y:floor+.106+jump*.50+lift*(low?.10:.28)+rumble,
+      z:interpolate(tracks[0],tracks[2],lane/2),roll:bank-jump*.11,
+      yaw:Math.PI*.50+turn*(low?.025:.091),speed,drive:clamp(state.drive??0),braking,turn,landing,lift,jump
+    };
+  }
+
+  function riderPose(cart,player) {
+    const deck=.37, lateral=player?-.10:.10, length=player?.31:-.31;
+    const displaced=lateral*Math.cos(cart.roll)-deck*Math.sin(cart.roll);
+    return {
+      x:cart.x+Math.cos(cart.yaw)*displaced+Math.sin(cart.yaw)*length,
+      y:cart.y+lateral*Math.sin(cart.roll)+deck*Math.cos(cart.roll),
+      z:cart.z-Math.sin(cart.yaw)*displaced+Math.cos(cart.yaw)*length,
+      rz:cart.roll*.73
+    };
+  }
+
+  function railWake(scene,pose,state,motion,time){
+    if(!motion)return;
+    const fade=1-clamp(motion.tail/.40), low=motion.lowMotion;
+    if(fade<=0||pose.speed<.08)return;
+    const speed=pose.speed,turn=Math.abs(pose.turn),skid=Math.max(pose.braking,pose.landing*.88,turn*.54);
+    const contact=1-clamp(pose.lift*.88+pose.jump*.94);
+    const skidColor=pose.braking>.35?'#ffb488':pose.landing>.35?cream:'#c1a9ff';
+    for(const side of [-1,1]){
+      const wheelZ=pose.z+side*.48;
+      if(!low&&(speed>.48||pose.drive>.24)){
+        for(let i=0;i<4;i++){
+          const phase=(((state.distance??0)*.31+i*.27)%1), trailing=phase*(.90+speed*.49);
+          const x=pose.x-.59-trailing,z=wheelZ+side*trailing*.13,y=floor+.15+(i%2)*.07;
+          scene.line([x,y,z],[x-.25-speed*.32,y+.015,z+side*.046],.009+.010*speed*fade,glow(side===1?gold:violet,.24+.43*speed*fade));
+          if(contact>.52&&i<3){
+            const puff=(.031+.079*speed)*(1-phase*.66)*fade;
+            scene.ball(x+.13,floor+.16+phase*.16,z,puff*1.41,puff*.69,puff,glow('#9d7c99',.22),0);
+          }
+        }
+      }
+      if(skid*contact<.13)continue;
+      const count=low?2:6;
+      for(let i=0;i<count;i++){
+        const life=(time*(2.18+speed*2.6)+i*.197)%1;
+        const x=pose.x-.40-life*(.30+skid*.53);
+        const y=floor+.164+Math.sin(life*Math.PI)*(.07+.16*skid);
+        const z=wheelZ+side*life*(.092+.19*turn);
+        const size=fade*contact*(.046+.075*skid)*(1-life*.69);
+        scene.ink.line([[x,y,z],[x-.11-life*.20,y-.035,z+side*.041]],size*.27,glow(i%3?skidColor:gold,.66+.27*skid),4);
+        if(!low&&i%2===0)spark(scene,x,y,z,size,skidColor);
+      }
+      if(!low&&pose.braking>.28){
+        const end=pose.x-.56;
+        scene.line([end-.25-.45*pose.braking,floor+.106,wheelZ],[end,floor+.112,wheelZ-side*.042],.021+pose.braking*.013,glow(amber,.61),4);
+      }
+    }
+  }
+
+  function bladeSweep(scene,pose,state,motion){
+    const swing=state.combat?.[0];
+    const tail=motion.tail, low=motion.lowMotion;
+    const fallback=clamp(state.attack?.[0]??0);
+    if(!swing&&!fallback)return;
+    const age=(swing?.age??(1-fallback)*.29)+tail;
+    const duration=swing?.duration??.32;
+    const time=clamp(age/duration), fade=1-time;
+    if(fade<=0)return;
+    const from=riderPose(pose,0);
+    const origin=[from.x+.18,from.y+.48,from.z];
+    if(swing?.phase==='windup'&&tail===0){
+      const x=origin[0]-.13,y=origin[1]+time*.14,z=origin[2]-.13;
+      spark(scene,x,y,z,.075+time*.16,gold);
+      return;
+    }
+    const sweep=smooth(clamp((time-.16)/.84));
+    const leading=interpolate(-1.12,1.06,sweep);
+    const extent=low?1.55:1.12+(1-fade)*.59;
+    const radius=.72+(swing?.connected?.18:.06)+sweep*.15;
+    const vertices=[],faces=[],rim=[];
+    for(let i=0;i<=8;i++){
+      const fraction=i/8, angle=leading-(1-fraction)*extent;
+      const bevel=Math.sin(Math.PI*fraction)*.14*fade;
+      const x=origin[0]+Math.cos(angle)*radius, z=origin[2]+Math.sin(angle)*radius;
+      const y=origin[1]+Math.sin(angle)*.22+.04;
+      vertices.push([x,y,z],[x-Math.cos(angle)*bevel,y-.052*fade,z-Math.sin(angle)*bevel]);
+      rim.push([x,y+.012,z]);
+      if(i>0){
+        const n=i*2;
+        faces.push([n-2,n,n+1,n-1]);
+      }
+    }
+    scene.ink.mesh(vertices,faces,glow('#df935e',.62+.30*fade));
+    scene.ink.line(rim,.020+.023*fade,glow(gold,.71+.20*fade),5);
+    if(swing?.connected&&swing.phase==='strike'&&fade>.14){
+      const lane=clamp(swing.targetLane??state.lane,0,2);
+      const reach=Number.isFinite(swing.targetAt)?swing.targetAt-(state.distance??0):swing.ahead??0;
+      const x=pose.x+reach*.18,z=interpolate(tracks[0],tracks[2],lane/2);
+      if(Math.abs(x-origin[0])<1.35)spark(scene,x,floor+.72,z,.13+.19*fade,gold);
+    }
+  }
+
+  function wandProjectile(scene,pose,state,motion){
+    const bullet=state.combat?.[1], tail=motion.tail, low=motion.lowMotion;
+    const fallback=clamp(state.attack?.[1]??0);
+    if(!bullet&&!fallback)return;
+    const fromPose=riderPose(pose,1);
+    const origin=[fromPose.x+.16,fromPose.y+.57,fromPose.z];
+    const alpha=1-clamp(tail/.27);
+    if(alpha<=0)return;
+    const travel=clamp(bullet?.travel??1-fallback);
+    const lane=clamp(bullet?.lane??state.lane??1,0,2);
+    const xAhead=bullet?.ahead??travel*8;
+    const goal=[pose.x+xAhead*.18,floor+.76+.22*Math.sin(Math.PI*travel),interpolate(tracks[0],tracks[2],lane/2)];
+    const head=blend(origin,goal,smooth(clamp(travel*4)));
+    const charge=1-clamp(travel*4);
+    if(charge>.035)scene.ring(...origin,.13+charge*.15,.026*alpha,glow(mint,.72),'yz',14);
+
+    if(bullet?.phase==='impact'){
+      const impact=1-clamp(((bullet.impactAge??0)+tail)/.27);
+      if(!impact)return;
+      const radius=.24+.33*(1-impact);
+      scene.ring(...head,radius,.031*impact,glow(mint,.93),'yz',18);
+      if(!low)scene.ring(head[0]-.07,head[1]+.025,head[2],radius*.78,.014*impact,glow(violet),'xy',15);
+      for(let i=0;i<(low?3:6);i++){
+        const a=i*tau/6;
+        spark(scene,head[0]+Math.cos(a)*radius,head[1]+.17,head[2]+Math.sin(a)*radius,.078+.15*impact,i%2?mint:cream);
+      }
+      return;
+    }
+
+    if(bullet?.phase==='miss'&&travel>=1)return;
+    const delta=Math.hypot(...head.map((value,i)=>value-origin[i]));
+    if(delta<.04)return;
+    const fromTrail=blend(head,origin,Math.min(.83,(.37+.45*travel)/delta));
+    const stream=[fromTrail], time=state.elapsed??0;
+    for(let i=1;i<=6;i++){
+      const fraction=i/6, wave=low?0:Math.sin(fraction*Math.PI);
+      const point=blend(fromTrail,head,fraction);
+      point[1]+=wave*.075*Math.sin(time*13+i*.91);
+      point[2]+=wave*.073*Math.cos(time*12+i);
+      stream.push(point);
+    }
+    scene.ink.line(stream,.037*alpha,glow(mint,.92),6);
+    scene.ink.line(stream.map(([x,y,z])=>[x,y+.015,z]),.017*alpha,glow(cream,.96),5);
+    const radius=(.073+.022*charge)*alpha;
+    scene.ball(...head,radius*1.41,radius,radius,glow('#e4fffa',.94),0);
+    if(!low)scene.ring(...head,radius*1.72,.016*alpha,glow(violet,.74),'yz',12);
+  }
+
+  function drawRailHazard(scene,hazard,x,z,time,active) {
+    const ghost=hazard.type==='ward';
+    const tint=ghost?mint:hazard.type==='skeleton'?gold:'#bd99d1';
+    const breaking=hazard.status==='broken', recoil=breaking?1-clamp(hazard.hit??0):0;
+    const y=floor+.13+(ghost?.19+.06*Math.sin(time*5):0)+recoil*.24;
+    const size=.68*(1-recoil*.47);
+    const movedX=x+recoil*.47;
+    if(hazard.type==='rock'||hazard.type==='pit'){
+      if(hazard.type==='pit')return;
+      if(!window.HellRunawayCart3D?.drawAsset(scene,hazardAsset.rock,{x,y,z,scale:.49,ry:.56})){
+        scene.box(x,y+.18,z,.53,.37,.55,'#827398',.31,.56,-.18);
+      }
+    }else if(!window.HellRunawayCart3D?.drawAsset(scene,hazardAsset[hazard.type],{x:movedX,y,z,scale:size,ry:-Math.PI*.49,rz:-recoil*.42})){
+      window.HellDemoModels3D.prop(scene,ghost?'crystal':'barrel',{x:movedX,y,z,size,ry:time*.39,rz:-recoil*.42});
+    }
+    if(hazard.shielded){
+      const shieldX=x-.24;
+      if(!window.HellRunawayCart3D?.drawAsset(scene,'runaway_monster_shield',{x:shieldX,y:y+.27,z,scale:.57,ry:-Math.PI*.46})){
+        window.HellDemoModels3D.prop(scene,'shield',{x:shieldX,y:y+.27,z,size:.61,ry:-Math.PI*.42});
+      }
+      scene.ring(x,y+.45,z,.39,.029,glow(mint),'yz',18);
+    }
+    if(active&&(hazard.warning||hazard.armed))scene.ring(x,floor+.08,z,.39,.027,glow(hazard.armed?tint:pink),'xz',16);
+    if(hazard.hit>.05&&(active||breaking))spark(scene,movedX,y+.52,z,.13+.16*hazard.hit,tint);
+  }
+
+  function mine(scene,data,active,time,add,motion) {
+    const state=data.state??{},pose=cartPose(state,motion);
+    const tail=motion?.tail??0;
+    const visible=(state.hazards??[]).filter(hazard=>hazard.ahead> -4&&hazard.ahead<28&&
+      (hazard.status!=='passed'||hazard.type==='pit')&&(hazard.status!=='broken'||motion&&hazard.hit-tail*2.2>.23));
+    const xAt=hazard=>pose.x+hazard.ahead*.18;
+    const gap=visible.find(hazard=>hazard.type==='pit');
+    const slot=gap?xAt(gap):100;
+    const pace=((state.distance||0)*.18)%.39;
+    for(const [x,z,s] of [[-.85,3.30,.87],[.76,3.25,.60],[-1.62,3.36,.73],[3.45,4.50,.91],[3.74,5.25,.67],[-3.50,6.33,.85]]){
+      disk(scene,x,floor,z,s*.43,s*.29,s*.23,'#413454',7);
+      crystal(scene,x,z,floor+.11,s,glow('#8e75df',active?.46:.29),active?time:0);
+    }
+    tunnel(scene,2.96,floor,3.34);
     for(let i=0;i<3;i++){
-      const z=tracks[i],chosen=active&&i===lane,goal=active&&i===target;
-      const width=3.10+i*.43, rail=chosen?glow(mint,.70):'#9382a6';
-      for(let j=0;j<7;j++){
-        const x=(j-3)*width/7;
-        scene.box(x,floor+.044,z,.13,.075,.64,'#6e4e67');
+      const z=tracks[i], chosen=active&&i===state.targetLane;
+      const gaps=gap?.lanes.includes(i);
+      for(let n=0;n<=17;n++){
+        const x=-3.56+n*.39-pace;
+        if(gaps&&Math.abs(x-slot)<.46)continue;
+        scene.box(x,floor+.039,z,.103,.06,.65,'#72516b');
       }
-      for(const side of [-1,1])scene.box(0,floor+.108,z+side*.21,width,.064,.045,rail);
-      if(i===target){
-        marker(scene,width*.39,z,.37,goal?gold:lilac,goal,time);
-        window.HellDemoModels3D.prop(scene,['crystal','key','barrel'][mode],{
-          x:width*.40,y:floor+.12,z,size:.43,ry:goal?time*.65:0,reveal:active?1:.61
-        });
-        if(goal&&data.prompt?.anchor!=='target')add(mode===0?'수정':mode===1?'봉인함':'광석 통',[width*.40,floor+.81,z],gold,15);
+      const rail=chosen?glow(mint,.65):'#9483a4';
+      const segment=(left,right,side)=>{
+        const end=clamp(right,-3.48,3.41),start=clamp(left,-3.48,3.41);
+        if(end>start)scene.box((start+end)/2,floor+.103,z+side*.245,end-start,.065,.049,rail);
+      };
+      for(const side of [-1,1]){
+        if(gaps){segment(-3.48,slot-.39,side);segment(slot+.39,3.41,side);}
+        else segment(-3.48,3.41,side);
+      }
+      if(gaps&&slot>-3.70&&slot<3.70){
+        scene.box(slot,floor+.010,z,.79,.023,.75,'#1d172c');
+        for(const side of [-1,1])scene.box(slot+side*.38,floor+.065,z,.072,.074,.69,glow(pink,.54));
       }
     }
-    const load=state.phase==='load' ? clamp(state.lockAge/(state.travel??.62)) : state.phase==='catch'?1:mode===1?clamp(state.charge??0):0;
-    const cartX=-1.57+2.12*(state.flash?1:load)+Math.max(0,state.drift??0)*.71;
-    const railZ=tracks[state.flash?target:lane];
-    window.HellDemoModels3D.prop(scene,'cart',{x:cartX,y:floor+.113,z:railZ,size:.76,ry:Math.PI*.5,reveal:active?1:.68});
+    for(const hazard of visible){
+      const x=xAt(hazard);
+      if(x>3.66)continue;
+      const occupied=hazard.type==='rock'?hazard.lanes:[hazard.lane];
+      const painted=tail?{...hazard,hit:Math.max(0,(hazard.hit??0)-tail*2.2)}:hazard;
+      occupied.forEach(lane=>drawRailHazard(scene,painted,x,tracks[lane],time,active));
+    }
+    if(window.HellRunawayCart3D?.drawCart){
+      window.HellRunawayCart3D.drawCart(scene,{...pose,scale:.53,wheelAngle:(state.distance||0)*1.66,reveal:active?1:.82});
+    }else{
+      window.HellDemoModels3D.prop(scene,'cart',{...pose,size:.83,ry:pose.yaw,rz:pose.roll,reveal:active?1:.73});
+    }
+    railWake(scene,pose,state,motion,time);
+    if(motion){
+      bladeSweep(scene,pose,state,motion);
+      wandProjectile(scene,pose,state,motion);
+    }
     if(active){
       const prompt=data.prompt;
-      const cueX=prompt?.anchor==='target'?1.64:cartX;
-      if(state.miss>0)add(state.notice||'정차선을 지났어요',[cueX,floor+1.15,railZ],pink,16);
-      else if(state.flash>0)add('화물 적재 완료',[cartX,floor+1.07,railZ],gold,16);
-      else if(prompt)add(cue(prompt),[cueX,floor+1.17,railZ],playerColors[prompt.player]??cream,16);
-      const gain=state.meter??state.charge??load;
-      if(gain>.02)meter(scene,cartX,floor+.73,railZ,gain,state.window&&gain<.30?pink:gold);
+      const enemy=visible.find(item=>item.role===prompt?.player&&item.armed&&Math.abs(item.lane-(state.lane??1))<=.48);
+      if(state.reset>0)add('광차 재출발',[pose.x,pose.y+1.19,pose.z],pink,16);
+      else if(state.flash>0)add('선로 통과',[pose.x,pose.y+1.19,pose.z],gold,16);
+      else if(prompt)add(cue(prompt),enemy?[xAt(enemy),floor+1.35,tracks[enemy.lane]]:[pose.x,pose.y+1.19,pose.z],playerColors[prompt.player]??cream,16);
+      else if(gap?.warning)add(hazardTitle.pit,[slot,floor+.92,tracks[1]],pink,15);
+      const max=state.maxSpeed||10;
+      meter(scene,pose.x,pose.y+.40,pose.z+.70,clamp((state.speed||0)/max),state.speed>=state.jumpSpeed?gold:mint);
+      for(let i=0;i<(state.maxHp||3);i++){
+        const lit=i<(state.hp??3);
+        scene.box(pose.x-.24+i*.16,pose.y+.32,pose.z+.75,.105,.058,.052,lit?glow(pink,.71):darkBrass);
+      }
     }
-    return [cartX,floor+.56,railZ];
+    return [0,1].map(i=>{
+      const enemy=visible.find(item=>item.role===i&&item.armed&&Math.abs(item.lane-(state.lane??1))<=.49);
+      return enemy?[xAt(enemy),floor+.60,tracks[enemy.lane]]:[pose.x,pose.y+.53,pose.z];
+    });
   }
 
   const stations=[-1.58,0,1.58];
@@ -274,7 +507,7 @@
     const {mode=0,state={}}=data,target=(state.flash?state.served:state.target)??1;
     const names=['달','별','왕관'],tool=['anvil','bucket','crystal'][mode];
     for(let i=0;i<3;i++){
-      const x=stations[i],z=4.89+Math.abs(x)*.08,selected=active&&i===state.lane,goal=active&&i===target;
+      const x=stations[i],z=4.89+Math.abs(x)*.08,goal=active&&i===target,selected=goal&&data.near?.some(Boolean);
       const heat=goal?clamp(state.heat??0):.10;
       furnace(scene,x,3.84+Math.abs(x)*.28,heat,goal);
       marker(scene,x,z,.58,goal?gold:mint,selected||goal,time);
@@ -284,7 +517,11 @@
         const prompt=data.prompt,value=state.meter??heat;
         if(state.miss>0)add(state.notice,[x,floor+1.15,z],pink,16);
         else if(state.flash>0)add('세공 완료',[x,floor+1.07,z],gold,16);
-        else if(prompt)add(cue(prompt),[x,floor+1.24,z],playerColors[prompt.player]??gold,16);
+        else if(prompt){
+          const pads=data.pads?.[prompt.player];
+          const marker=pads?[pads[0]*.482,floor+.86,4.06+pads[1]*.58]:[x,floor+1.24,z];
+          add(cue(prompt),marker,playerColors[prompt.player]??gold,16);
+        }
         if(value>.02)meter(scene,x,floor+.71,z,value,state.window&&value<.30?pink:gold);
       }
     }
@@ -292,6 +529,11 @@
       disk(scene,side*3.20,floor,5.5,.35,.30,.23,'#343044',8);
       window.HellDemoModels3D.prop(scene,side===1?'bellows':'tongs',{x:side*3.20,y:floor+.23,z:5.5,size:.57,ry:side*.43,reveal:active?1:.59});
     }
+    if(active&&!state.flash)data.pads?.forEach(([x,y],i)=>{
+      const bx=x*.482,bz=4.06+y*.58,color=playerColors[i];
+      scene.ring(bx,floor+.026,bz,.34,.024,glow(color,data.near?.[i]?.88:.51),'xz',17);
+      scene.box(bx,floor+.04,bz+.31,.129,.021,.047,glow(color,.84));
+    });
     const station=stations[target];
     return [station,floor+.60,4.89+Math.abs(station)*.08];
   }
@@ -399,27 +641,70 @@
     return tools;
   }
 
-  const hardware=[mine,forge,prison];
-  function buildSector(scene,data,{active=false,incoming=false,elapsed=0,add=()=>{}}={}) {
-    wedge(scene,data,active,incoming,elapsed);
-    return hardware[data.stage](scene,data,active,elapsed,add);
+  function sealShutter(scene,data,progress) {
+    const angle=angleStep*.5-.085;
+    const count=7, stripe='#845966', hull='#46344f';
+    for(let index=0;index<count;index++){
+      const reach=smooth(clamp(progress*1.26-Math.abs(index-3)*.080));
+      if(reach<.014)continue;
+      const begin=interpolate(-angle,angle,index/count)+.011;
+      const end=interpolate(-angle,angle,(index+1)/count)-.011;
+      const front=interpolate(rim-.23,inner+.26,reach);
+      const height=floor+.51+.48*reach;
+      section(scene,front,rim-.20,height-.16,height,begin,end,index%2===0?hull:'#503850','#302637',4);
+      section(scene,front,front+.072,height+.008,height+.042,begin,end,glow(gold,.56),stripe,3);
+      section(scene,rim-.39,rim-.32,height+.007,height+.035,begin,end,stripe,darkBrass,3);
+      const [x,y,z]=polar((front+rim-.20)*.5,height+.03,(begin+end)*.5);
+      scene.box(x,y,z,.083,.058,Math.max(.06,(rim-.20-front)*.74),index%2===0?'#ac7474':'#956471',0,(begin+end)*.5);
+    }
+    if(progress>.78){
+      const grow=smooth(clamp((progress-.78)/.22));
+      disk(scene,0,floor+1.02,5.10,.41*grow,.37*grow,.094,'#563d58',18);
+      scene.ring(0,floor+1.13,5.10,.43*grow,.024,glow(gold,.70),'xz',20);
+      for(const dx of [-.13,0,.13])scene.box(dx*grow,floor+1.15,5.10,.039*grow,.033,.28*grow,glow(gold,.83));
+    }
   }
 
-  function actorPose(data,player,time,mood='idle') {
+  const hardware=[mine,forge,prison];
+  function buildSector(scene,data,{active=false,incoming=false,elapsed=0,closing=0,motion=null,add=()=>{}}={}) {
+    wedge(scene,data,active,incoming,elapsed);
+    const target=data.sealed?[0,floor+1.14,5.10]:hardware[data.stage](scene,data,active,elapsed,add,motion);
+    if(data.sealed||closing>0)sealShutter(scene,data,data.sealed?1:closing);
+    return target;
+  }
+
+  function actorPose(data,player,time,mood='idle',motion=null) {
     const actor=data.actors?.[player]??{x:player?.77:.23,y:.84};
-    const x=(actor.x-.50)*(data.stage===2?654/87:6.8);
-    const z=data.stage===2?4.29+(actor.y*187-2)/185*2.10:4.66+actor.y*2.05;
+    const cart=data.stage===0?cartPose(data.state??{},motion):null;
+    const rider=cart?riderPose(cart,player):null;
+    const x=rider?.x??(actor.x-.50)*(data.stage===2?654/87:6.8);
+    const z=rider?.z??(data.stage===2?4.29+(actor.y*187-2)/185*2.10:4.66+actor.y*2.05);
     const action=Number(actor.action)||0;
     return {
-      x,y:floor+.043,z,size:1.49,player,time,action,
+      x,y:rider?.y??floor+.043,z,rz:rider?.rz??0,size:cart?.99:1.49,player,time,action,
       mood:mood==='idle'&&action>0?'action':mood,
-      moving:actor.moving,ry:player===0?.10:-.10
+      moving:actor.moving,ry:player===0?.10:-.10,ground:!cart
     };
+  }
+
+  function exitPose(data,index,time,mood) {
+    const pose=actorPose(data,index,time,mood);
+    return {...pose,x:index?.57:-.57,y:floor+.050,z:7.31,ground:true};
   }
 
   function putActor(pose,angle) {
     const [x,y,z]=orient([pose.x,pose.y,pose.z],angle);
     return {...pose,x,y,z};
+  }
+
+  function mineMotion(battle,stage,lowMotion){
+    if(stage!==0)return null;
+    if(battle.stage===0&&battle.phase==='active')return {tail:0,lowMotion};
+    let tail=Infinity;
+    if(battle.turn?.from===0)tail=battle.turn.progress*1.34;
+    else if(battle.closing?.stage===0)tail=battle.closing.progress*.90;
+    else if(battle.stage===0&&battle.spell)tail=battle.spell.time;
+    return tail<.40?{tail,lowMotion}:null;
   }
 
   function actorStage(battle,index,lowMotion) {
@@ -428,10 +713,12 @@
     const actorTime=spell?(spell.reducedMotion?0:elapsed-spell.time):elapsed;
     if(!turn){
       const data=spell?.actors?{...sectors[stage],actors:spell.actors}:sectors[stage];
-      return putActor(actorPose(data,index,actorTime,terminal),(stage-rotation)*angleStep);
+      const pose=data.sealed?exitPose(data,index,actorTime,terminal):actorPose(data,index,actorTime,terminal,mineMotion(battle,stage,lowMotion));
+      return putActor(pose,(stage-rotation)*angleStep);
     }
 
-    const from=actorPose(sectors[turn.from],index,elapsed,terminal);
+    const fromData=sectors[turn.from];
+    const from=fromData.sealed?exitPose(fromData,index,elapsed,terminal):actorPose(fromData,index,elapsed,terminal,mineMotion(battle,turn.from,lowMotion));
     const to=actorPose(sectors[turn.to],index,elapsed,terminal);
     const t=turn.progress, ease=smooth(t);
     const a=(turn.from-rotation)*angleStep,b=(turn.to-rotation)*angleStep;
@@ -440,7 +727,7 @@
     const sway=lowMotion?0:.26*Math.sin(t*Math.PI);
     return {
       ...from,x:interpolate(x,interpolate(from.x,to.x,ease),.87*Math.sin(t*Math.PI)),
-      y:from.y+sway,z:interpolate(z,interpolate(from.z,to.z,ease),.83*Math.sin(t*Math.PI)),
+      y:interpolate(from.y,to.y,ease)+sway,z:interpolate(z,interpolate(from.z,to.z,ease),.83*Math.sin(t*Math.PI)),
       moving:t>.02&&t<.98,action:0
     };
   }
@@ -448,9 +735,11 @@
   function drawActor(scene,pose,form,visible) {
     if(!visible)return;
     const tint=playerColors[pose.player],padY=floor+.044;
-    scene.ring(pose.x,padY,pose.z,.38,.026,glow(tint,.7),'xz',15);
-    const feet=[pose.x,padY+.035,pose.z+.394];
-    scene.ink.tube(feet,[feet[0],feet[1],feet[2]+.096],.062,.004,glow(tint),4);
+    if(pose.ground){
+      scene.ring(pose.x,padY,pose.z,.38,.026,glow(tint,.7),'xz',15);
+      const feet=[pose.x,padY+.035,pose.z+.394];
+      scene.ink.tube(feet,[feet[0],feet[1],feet[2]+.096],.062,.004,glow(tint),4);
+    }
     window.HellDemoModels3D.hero(scene,form,pose);
   }
 
@@ -576,6 +865,7 @@
     if(finished)heading='세 결계 해제 · 마녀의 주문 반격';
     else if(lost)heading='마녀의 결계가 닫혔어요';
     else if(turn)heading=(turn.direction===1?'왼쪽':'오른쪽')+'으로 회전 · '+rooms[turn.to].name;
+    else if(phase==='closing')heading=rooms[stage].name+' · 구역 봉인';
     else if(spell)heading=spell.time>=window.HellDemoTransform3D.timeline.bind?'새 규칙 · '+target.rule:'마녀의 리버스 인외 빔';
     const total=totalDone??sectors.reduce((sum,data)=>sum+(data.complete??data.state.complete??0),0);
     const need=totalNeeded??sectors.reduce((sum,data)=>sum+data.needed,0);
@@ -585,7 +875,7 @@
     text(ctx,heading,315,31,{size:18,align:'left'});
     ctx.fillStyle='#72557e';ctx.fillRect(606,18,1,24);
     text(ctx,total+' / '+need,642,31,{size:15,tint});
-    if(!turn&&!spell&&!finished&&!lost&&visitLimit&&visitTime!==undefined){
+    if(phase==='active'&&visitLimit&&visitTime!==undefined){
       ctx.fillStyle='#593b62';ctx.fillRect(289,47,382,2);
       ctx.fillStyle=tint;ctx.fillRect(289,47,382*(1-clamp(visitTime/visitLimit)),2);
     }
@@ -602,36 +892,36 @@
       if(!front&&Math.abs(point.x-480)<104&&point.y<229)point.y=104;
       plaque(ctx,point,sectors[i],front);
     }
+    if(phase==='countdown'&&battle.countdown)text(ctx,String(battle.countdown),480,222,{size:68,weight:900,tint});
     if(spell&&spell.time>=window.HellDemoTransform3D.timeline.bind){
       text(ctx,(spell.player+1)+'P · '+spell.result.name,480,512,{size:18,tint:playerColors[spell.player]});
     }
   }
 
   function camera(battle,lowMotion,finale) {
-    if(lowMotion)return {eye:[1.41,11.38,15.57],target:[.12,.46,1.42],fov:39.2};
-    const {turn,spell,visitTime=0,stage,sectors}=battle;
-    const wideEye=[.79,12.29,16.37],wideTarget=[.03,.52,.91];
-    const progress=smooth(clamp((visitTime-.13)/1.43));
-    let zoom=progress, arc=0;
-    if(turn){
-      zoom*=1-smooth(clamp(turn.progress/.58));
-      arc=turn.direction*Math.sin(turn.progress*Math.PI)*.66;
-    }else if(spell){
-      const unfold=smooth(clamp(spell.time/.85)),exit=smooth(clamp((spell.time-4.49)/.91));
-      zoom=interpolate(zoom,.60,unfold)*(1-exit);
-    }
-    const players=spell?.actors??sectors[stage].actors;
-    const lead=players?.length===2?clamp((players[0].x+players[1].x-1)*1.55,-.62,.62):0;
-    const depth=players?.length===2?(players[0].y+players[1].y-1)*.31:0;
+    const {turn,spell,closing,stage,sectors,phase}=battle;
+    const wideEye=[.74,12.08,16.29], wideTarget=[.02,.57,.89];
+    const players=sectors[stage].actors;
+    const lead=players?.length===2?clamp((players[0].x+players[1].x-1)*1.1,-.42,.42):0;
+    const depth=players?.length===2?(players[0].y+players[1].y-1)*.18:0;
+    const nearEye=[.84+lead*.36,7.02,10.15],nearTarget=[.06+lead,.52,5.18+depth];
+    let zoom=0, arc=0;
+    if(phase==='active')zoom=1;
+    else if(phase==='countdown')zoom=lowMotion?1:smooth(clamp(((battle.countdownProgress??0)-.40)/.60));
+    else if(turn){
+      const startZoom=sectors[turn.from].sealed?.22:1;
+      zoom=lowMotion?0:startZoom*(1-smooth(clamp(turn.progress/.46)));
+      if(!lowMotion)arc=turn.direction*Math.sin(turn.progress*Math.PI)*.61;
+    }else if(closing)zoom=lowMotion?0:1-.78*smooth(closing.progress);
+    else if(spell)zoom=lowMotion?.18:.19+.24*Math.sin(Math.PI*clamp(spell.time/5.4));
     const release=smooth(finale);
-    const focus=blend(wideTarget,[.24+lead,.69,1.62+depth],zoom);
-    const eye=blend(wideEye,[2.36+lead*.9,10.76,14.33],zoom);
+    const focus=blend(wideTarget,nearTarget,zoom);
+    const eye=blend(wideEye,nearEye,zoom);
     eye[0]+=arc;
-    eye[1]+=.37*Math.abs(arc)-release*.19;
-    eye[2]+=.30*Math.abs(arc)-release*.62;
-    focus[0]+=arc*.20;
-    focus[2]-=release*.36;
-    return {eye,target:focus,fov:interpolate(39.9,38.0,zoom)};
+    eye[1]+=.31*Math.abs(arc)-release*.15;
+    eye[2]+=.25*Math.abs(arc)-release*.49;
+    focus[0]+=arc*.19;
+    return {eye,target:focus,fov:interpolate(39.5,42.0,zoom)};
   }
 
   function draw(ctx,battle) {
@@ -639,7 +929,7 @@
       battle={...battle,rotation:Math.round(battle.rotation),turn:null,spell:null};
     }
     const lowMotion=battle.reducedMotion??battle.spell?.reducedMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
-    const {elapsed,rotation,sectors,phase,stage,turn,spell,forms,impact,endTime=0,finaleDuration=1.45}=battle;
+    const {elapsed,rotation,sectors,phase,stage,turn,spell,closing,forms,impact,endTime=0,finaleDuration=1.45}=battle;
     const {canvas,scene}=window.Hell3D.stage();
     const cinematic=phase==='won'||phase==='finishing',finale=cinematic?clamp(endTime/finaleDuration):0;
     scene.begin('witch-rotor',camera(battle,lowMotion,finale),elapsed);
@@ -648,13 +938,13 @@
 
     const angles=sectors.map(data=>(data.stage-rotation)*angleStep),labels=[];
     let toolTarget;
-    const lingering = impact&&(phase==='turn'||phase==='spell'||phase==='finishing');
+    const lingering = impact&&(phase==='turn'||phase==='spell'||phase==='closing'||phase==='finishing');
     for(let i=0;i<sectors.length;i++){
       const data=sectors[i],active=i===stage&&phase==='active';
       const incoming=(turn?.to===i&&turn.progress>.28)||(i===stage&&phase==='active'&&battle.visitTime<.38);
       scene.ink.group({ry:angles[i]},()=>{
         const target=buildSector(scene,data,{
-          active,incoming,elapsed:lowMotion?0:elapsed,
+          active,incoming,closing:closing?.stage===i?closing.progress:0,elapsed:lowMotion?0:elapsed,motion:mineMotion(battle,i,lowMotion),
           add:(value,point,tint,size)=>labels.push({value,point:scene.ink.point(point),tint,size})
         });
         if(active||lingering&&i===impact.stage){
@@ -669,24 +959,34 @@
     }
 
     const witch=centralWitch(scene,battle,finale);
-    if(!spell&&!cinematic)turnEffect(scene,witch,battle,angles[turn?.to??stage],lowMotion);
+    if(turn&&!spell&&!cinematic)turnEffect(scene,witch,battle,angles[turn.to],lowMotion);
     if(cinematic)ending(scene,finale,elapsed,lowMotion,angles);
 
     const system=window.HellDemoTransform3D;
     const actors=[0,1].map(index=>{
       const pose=actorStage(battle,index,lowMotion);
+      if(closing){
+        const exit=smooth(clamp(closing.progress*2.1)), angle=angles[closing.stage];
+        const [x,y,z]=orient([index?.57:-.57,floor+.048,7.31],angle);
+        return {...pose,x:interpolate(pose.x,x,exit),y:interpolate(pose.y,y,exit),
+          z:interpolate(pose.z,z,exit),moving:exit>0&&exit<1,ground:true};
+      }
       if(!cinematic)return pose;
       const walk=smooth(clamp(finale/.61));
       return {...pose,x:interpolate(pose.x,index===0?-1.90:1.90,walk),z:interpolate(pose.z,6.0,walk),
-        moving:walk>0&&walk<1,y:pose.y+(lowMotion?0:.21*Math.sin(walk*Math.PI))};
+        moving:walk>0&&walk<1,y:interpolate(pose.y,floor+1.04,walk)+(lowMotion?0:.21*Math.sin(walk*Math.PI)),ground:false};
     });
     actors.forEach((pose,index)=>drawActor(scene,pose,(spell?.forms??forms)[index],system.showPlayer(spell,index)));
     const tools=sectors[stage].tools??battle.tools;
-    if(phase==='active'&&tools)window.HellToolEffects3D?.draw(scene,tools,actors,toolTarget,elapsed);
+    if(phase==='active'&&tools){
+      const roomTools=stage===0?tools.map((tool,i)=>tool.id===(i===0?'sword':'wand')?null:tool):tools;
+      window.HellToolEffects3D?.draw(scene,roomTools,actors,toolTarget,elapsed);
+    }
     if(lingering&&toolTarget){
       const data={...sectors[impact.stage],actors:impact.actors};
       const anchors=impact.actors.map((_,i)=>putActor(actorPose(data,i,impact.at),angles[impact.stage]));
-      const faded=impact.tools.map(tool=>({...tool,engaged:false,progress:0,fired:tool.fired*impact.fade}));
+      const faded=impact.tools.map((tool,i)=>impact.stage===0&&tool.id===(i===0?'sword':'wand')
+        ?null:{...tool,engaged:false,progress:0,fired:tool.fired*impact.fade});
       window.HellToolEffects3D?.draw(scene,faded,anchors,toolTarget,elapsed);
       const points=Array.isArray(toolTarget[0])?toolTarget:[toolTarget];
       for(const [x,y,z] of points)spark(scene,x,y+.13,z,(lowMotion?.17:.28)*impact.fade,rooms[impact.stage].accent);

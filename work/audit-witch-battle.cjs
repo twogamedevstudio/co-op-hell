@@ -5,7 +5,7 @@ const vm = require('node:vm');
 
 const window = {};
 const context = vm.createContext({window});
-for (const module of ['demo-transform-3d','demo-campaign','demo-form-tools','demo-b']) {
+for (const module of ['demo-transform-3d','demo-campaign','demo-form-tools','runaway-cart','demo-b']) {
   const file = path.join(__dirname,'hellsite','src',module+'.js');
   vm.runInContext(fs.readFileSync(file,'utf8'),context,{filename:file});
 }
@@ -15,7 +15,7 @@ const keys = ['p1','p2'];
 const neutral = () => ({p1:{},p2:{}});
 const snapshot = battle => battle.sectors.map(sector=>({
   clock:sector.state.elapsed, completed:sector.complete, mode:sector.mode,
-  lane:sector.state.lane, target:sector.state.target, progress:sector.progress,
+  lane:sector.state.targetLane??sector.state.lane, target:sector.state.target, progress:sector.progress,
   position:sector.actors.map(({x,y})=>[x,y]),
 }));
 const {timeline} = window.HellDemoTransform3D;
@@ -23,7 +23,7 @@ const {props} = window.HellDemoCampaign;
 
 function solveArea(sector) {
   const input = neutral(), {stage,state,mode,pads,near} = sector;
-  if (state.flash) return input;
+  if (state.flash||state.reset) return input;
   const requests=sector.tools?.map(tool=>tool.request)??sector.toolRequests;
   function requestTools(){
     keys.forEach((key,i)=>{
@@ -32,35 +32,18 @@ function solveArea(sector) {
     });
     return input;
   }
-  if (stage<2) {
-    const isMine = stage===0;
-    const waitingForLane = state.phase === (isMine?'aim':'ready');
-    if (waitingForLane&&state.lane!==state.target) {
-      if (isMine) input.p2[state.lane>state.target?'up':'down']=true;
-      else input.p2[state.lane>state.target?'left':'right']=true;
-      return input;
-    }
-    if(requests)return requestTools();
-    if (isMine) {
-      if (mode===1) {
-        input.p1.held=true;
-        input.p2.tap=state.charge>=1;
-      } else if (waitingForLane||state.phase==='catch') {
-        input.p2.tap=true;
-      } else if (state.lockAge>=state.travel) {
-        if (mode===0) input.p1.tap=true;
-        else input.p1.held=true;
-      }
-    } else if (mode===0) {
-      input.p2.held=true;
-      input.p1.tap=state.heat>=1;
-    } else if (mode===1) {
-      input.p1.held=true;
-      input.p2.tap=state.heat>=1;
-    } else {
-      input[state.phase==='resonate'?'p2':'p1'].tap=true;
-    }
-    return input;
+  if (stage===0) {
+    const hazard=sector.next;
+    if(hazard&&hazard.ahead<29){
+      let lane=state.targetLane;
+      if(hazard.type==='pit')input.p1.x=1;
+      else if(hazard.mandatory){
+        lane=hazard.lane;
+        if(hazard.ahead<state.attackRange+1)input.p1.x=-1;
+      }else if(hazard.lanes.includes(lane))lane=lane===1?0:1;
+      if(lane!==state.targetLane)input.p2.y=Math.sign(lane-state.targetLane);
+    }else input.p1.x=1;
+    return requestTools();
   }
   keys.forEach((key,i)=>{
     if (near[i]) return;
@@ -68,6 +51,7 @@ function solveArea(sector) {
     const dx=x-actor.x,dy=y-actor.y,length=Math.hypot(dx,dy);
     input[key].x=dx/length;input[key].y=dy/length;
   });
+  if (stage===1) return requestTools();
   if (!near.every(Boolean)) return input;
   if (mode===2) input[state.latch[0]?'p2':'p1'].tap=true;
   else {
@@ -109,21 +93,27 @@ function planInputs(battle, previous) {
 const rotations = new Set(), targets = new Set(), taskModes = new Set(), players = new Set(), firedGestures = new Set();
 let longest = 0, revisits = 0;
 
-function play(seed,incoming=[],{injectHolds=false,curses=1}={}) {
+function play(seed,incoming=[],{injectHolds=false,curses}={}) {
   const game = window.HellDemoB.create(3,incoming,seed), held=[false,false];
   let result, spells=0, binds=0, armingChecks=0, checkFinishing=false;
   let testTurn=false, testSpell=false, priorSpellAt;
-  for (let frame=0;frame<2400&&!result;frame++) {
+  const countdown=[];
+  for (let frame=0;frame<3400&&!result;frame++) {
     const before = game.view(), old = snapshot(before);
     let input = planInputs(before,held);
-    if (before.phase==='active'&&spells>0&&spells<curses) input=neutral();
+    if (before.phase==='active'&&spells>0&&spells<curses) {
+      input=neutral();held.fill(false);
+    }
     if (injectHolds&&before.phase==='turn'&&!armingChecks) {
       testTurn=true;
       input={p1:{held:true,movementHeld:true,x:1,action:true},p2:{held:true,right:true,down:true,action:true}};
     }
-    if (injectHolds&&before.phase==='spell') {
+    if (injectHolds&&before.phase==='spell'&&armingChecks<8) {
       testSpell=true;
       input={p1:{x:1,y:-1,movementHeld:true},p2:{held:true,action:true,up:true}};
+    }
+    if (before.phase==='countdown'&&(testTurn||testSpell)) {
+      input={p1:{movementHeld:true,x:1},p2:{held:true,up:true}};
     }
     if (injectHolds&&before.phase==='active'&&(testTurn||testSpell)&&before.waiting.every(Boolean)) {
       if (armingChecks%4<3) input={p1:{movementHeld:true,x:armingChecks%4===0?0:1},p2:{held:true,action:true,right:true}};
@@ -149,9 +139,20 @@ function play(seed,incoming=[],{injectHolds=false,curses=1}={}) {
         assert.equal(sector.completed,old[index].completed,'inactive completed tasks');
       }
       if(old[index].completed===before.sectors[index].needed)assert.ok(after.sectors[index].cleared);
+      if(before.sectors[index].sealed)assert.ok(after.sectors[index].sealed);
     }
 
-    if (before.phase==='active'&&after.phase==='turn') {
+    if(before.phase==='countdown'){
+      if(countdown.at(-1)!==before.countdown)countdown.push(before.countdown);
+      if(after.phase!=='countdown')assert.deepEqual(countdown.splice(0),[3,2,1]);
+    }
+    if(before.phase==='closing'){
+      const closed=after.sectors[before.closing.stage];
+      assert.ok(closed.cleared);
+      assert.equal(closed.sealed,after.phase!=='closing');
+    }
+
+    if (before.phase!=='turn'&&after.phase==='turn') {
       const {direction,from,to}=after.turn;
       rotations.add(direction);
       assert.equal(to,(from+direction+3)%3);
@@ -162,7 +163,7 @@ function play(seed,incoming=[],{injectHolds=false,curses=1}={}) {
     if (before.phase==='active'&&before.waiting.every(Boolean)) {
       assert.equal(next[before.stage].completed,old[before.stage].completed,'held edge cannot complete a task');
       assert.equal(next[before.stage].lane,old[before.stage].lane,'held directions cannot change the lane');
-      assert.deepEqual(next[before.stage].position,old[before.stage].position,'held directions cannot move characters');
+      if(before.stage!==0)assert.deepEqual(next[before.stage].position,old[before.stage].position,'held directions cannot move characters');
     }
     if (before.phase==='active'){
       taskModes.add(before.sectors[before.stage].taskId);
@@ -199,7 +200,7 @@ function play(seed,incoming=[],{injectHolds=false,curses=1}={}) {
     }
     if (before.phase==='finishing') {
       checkFinishing=true;
-      assert.ok(before.sectors.every(sector=>sector.cleared));
+      assert.ok(before.sectors.every(sector=>sector.cleared&&sector.sealed));
       assert.ok(after.endTime>=before.endTime);
     }
   }
@@ -209,8 +210,9 @@ function play(seed,incoming=[],{injectHolds=false,curses=1}={}) {
   assert.equal(battle.totalDone,6);
   assert.equal(battle.endTime,battle.finaleDuration);
   assert.ok(checkFinishing);
-  assert.equal(spells,curses);
-  assert.equal(binds,curses);
+  if(curses)assert.equal(spells,curses);
+  assert.ok(spells>=1&&spells<=3);
+  assert.equal(binds,spells);
   if (injectHolds) assert.equal(armingChecks,8);
   longest=Math.max(longest,battle.elapsed);
   revisits+=battle.sectors.filter(sector=>sector.visits>1).length;
@@ -220,7 +222,7 @@ function play(seed,incoming=[],{injectHolds=false,curses=1}={}) {
 function timeout() {
   const game=window.HellDemoB.create(3,[],915);
   let result;
-  for (let frame=0;frame<3000&&!result;frame++)result=game.tick(dt,neutral(),wall);
+  for (let frame=0;frame<4000&&!result;frame++)result=game.tick(dt,neutral(),wall);
   const battle=game.view();
   assert.equal(result,'lose');
   assert.equal(battle.phase,'lost');
@@ -230,47 +232,51 @@ function timeout() {
   assert.ok(battle.sectors.every(sector=>sector.visits>1),'unfinished sectors all receive time');
 }
 
-function enterMineAction(id,mode,request) {
+function enterMineAction(id) {
   const form=props.flat().find(candidate=>candidate.id===id);
-  const game=window.HellDemoB.create(3,[form],9301,[mode,0,0]), previous=[false,false];
-  for(let i=0;i<70;i++){
+  const game=window.HellDemoB.create(3,[form],9301,[2,0,0]), previous=[false,false];
+  for(let i=0;i<450;i++){
     const battle=game.view(),sector=battle.sectors[0],tool=sector.tools[0];
-    if(tool.request===request&&sector.state.lockAge>=sector.state.travel)return game;
-    const input=planInputs(battle,previous);
-    input.p1={};
-    game.tick(dt,input,wall);
+    if(battle.phase==='active'&&battle.stage===0&&tool.request==='tap'&&sector.next?.role===0)return game;
+    game.tick(dt,planInputs(battle,previous),wall);
   }
   throw Error('Mine never reached '+id+' action window');
 }
 
 function testPhysicalTools() {
   const p1=(game,input)=>game.tick(dt,{p1:input,p2:{}},wall);
+  const skeleton=game=>game.view().sectors[0].state.hazards.find(hazard=>hazard.type==='skeleton');
+  const letStrike=game=>{
+    for(let i=0;i<12&&skeleton(game).status!=='broken';i++)p1(game,{});
+  };
 
-  const rope=enterMineAction('rope',2,'hold');
+  const rope=enterMineAction('rope');
   for(let i=0;i<12;i++)p1(rope,{held:true,x:1,action:i===0});
-  assert.equal(rope.view().sectors[0].state.charge,0,'rope cannot pull in the wrong direction');
-  for(let i=0;i<25&&rope.view().sectors[0].state.phase==='load';i++)p1(rope,{held:true,x:-1});
-  assert.equal(rope.view().sectors[0].state.phase,'catch','holding and pulling left moves the actual cargo');
+  assert.notEqual(skeleton(rope).status,'broken','rope cannot pull in the wrong direction');
+  for(let i=0;i<12&&skeleton(rope).status!=='broken';i++)p1(rope,{held:true,x:-1});
+  assert.equal(skeleton(rope).status,'broken','holding and pulling left disarms the real enemy');
 
-  const hammer=enterMineAction('hammer',0,'tap');
+  const hammer=enterMineAction('hammer');
   const charge=hammer.view().sectors[0].tools[0].threshold;
   for(let i=0;i<2;i++)p1(hammer,{held:true,action:i===0});
   p1(hammer,{});
-  assert.equal(hammer.view().totalDone,0,'short hammer press does not strike');
+  assert.notEqual(skeleton(hammer).status,'broken','short hammer press does not strike');
   for(let i=0;i<=Math.ceil(charge/dt);i++)p1(hammer,{held:true,action:i===0});
-  assert.equal(hammer.view().totalDone,0,'charged hammer strikes when released');
+  assert.notEqual(skeleton(hammer).status,'broken','charged hammer strikes when released');
   p1(hammer,{});
-  assert.equal(hammer.view().totalDone,1,'charged release lands a strike');
+  letStrike(hammer);
+  assert.equal(skeleton(hammer).status,'broken','charged release lands a strike');
 
-  const pickaxe=enterMineAction('pickaxe',0,'tap');
+  const pickaxe=enterMineAction('pickaxe');
   p1(pickaxe,{held:true,action:true});
-  assert.equal(pickaxe.view().totalDone,0,'one pickaxe tap does not strike');
+  assert.notEqual(skeleton(pickaxe).status,'broken','one pickaxe tap does not strike');
   p1(pickaxe,{});
   p1(pickaxe,{held:true,action:true});
-  assert.equal(pickaxe.view().totalDone,1,'two distinct taps land a strike');
+  letStrike(pickaxe);
+  assert.equal(skeleton(pickaxe).status,'broken','two distinct taps land a strike');
 }
 
-const count=256;
+const count=512;
 for (let seed=1;seed<=count;seed++) {
   const available = props.flat();
   const base = seed%3===0 ? [] : keys.map((_,i)=>{

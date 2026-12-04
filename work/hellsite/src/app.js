@@ -22,6 +22,15 @@
     if(mode!=='title')buttons.unshift({name:'일시정지',fn:pauseMenu,secondary:true});
     const best=mode==='title'&&currentHUD?.best?'<p class="option-record">최고 기록 '+currentHUD.best.toLocaleString('ko-KR')+'</p>':'';
     pop('options','게임 옵션','<label class="pass-option"><input type="checkbox" id="passCheck"'+(passMode?' checked':'')+'><span><b>자동 클리어 · 결과 디버그</b><small>테스트용</small></span></label><p>마녀 원정에서는 관문과 보스전 결과를 성공 또는 실패로 지정할 수 있습니다. 전투 중 ‘디버그 결과 선택’을 누르면 바로 결과로 이동합니다. 기존 원정에서는 실패한 관문과 보스를 자동으로 통과합니다.</p>'+best,buttons);
+    const scenarios=document.createElement('section');
+    scenarios.className='cart-tryout';
+    scenarios.innerHTML='<strong>미친 폭주 광차</strong><div><button id="cartScenarioWin" type="button">성공 시나리오</button><button id="cartScenarioLose" type="button">실패 시나리오</button></div>';
+    $('popBody').prepend(scenarios);
+    for(const [id,outcome] of [['cartScenarioWin','win'],['cartScenarioLose','lose']]){
+      $(id).onclick=()=>selectMinigame(()=>{
+        activateAudio();sound('confirm');view('demo');window.HellDemoCampaign.start(0,true,outcome);
+      },()=>options(id));
+    }
     $('passCheck').onchange=e=>{passMode=e.target.checked;try{localStorage.setItem('hell.test.pass',passMode?'on':'off');}catch{}optionButton();};
     if(focusId)$(focusId)?.focus({preventScroll:true});
   }
@@ -65,11 +74,46 @@
     osc.start(start);osc.stop(start+duration+.02);
     osc.onended=()=>{osc.disconnect();g.disconnect();panner?.disconnect();};
   }
+  let scrapeSample=null;
+  function scrape(startHz,endHz,duration,volume){
+    if(!audio||muted||audio.state!=='running')return;
+    if(!scrapeSample){
+      const rate=22050;
+      scrapeSample=audio.createBuffer(1,rate,rate);
+      const samples=scrapeSample.getChannelData(0);
+      let word=0x2fa7;
+      for(let i=0;i<samples.length;i++){
+        word=(Math.imul(word,1664525)+1013904223)>>>0;
+        samples[i]=word/2147483648-1;
+      }
+    }
+    const source=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain(),t=audio.currentTime;
+    source.buffer=scrapeSample;filter.type='bandpass';filter.Q.value=.85;
+    filter.frequency.setValueAtTime(startHz,t);filter.frequency.exponentialRampToValueAtTime(endHz,t+duration);
+    gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(volume,t+.018);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
+    source.connect(filter);filter.connect(gain);gain.connect(master);source.start(t);source.stop(t+duration+.01);
+    source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect();};
+  }
   function sound(name) {
     if (name.startsWith('note')) {tone([261.63,329.63,392][Number(name.slice(-1))] || 392,0,.38,'triangle',.34);return}
     switch (name) {
       case 'relaySword':tone(392,0,.09,'triangle',.075,430,-.55);tone(587,.065,.17,'sine',.08,587,-.4);break;
       case 'relayWand':tone(494,0,.09,'sine',.08,530,.55);tone(740,.065,.17,'triangle',.07,740,.4);break;
+      case 'cartDepart':tone(146,0,.35,'triangle',.14,294);tone(440,.14,.32,'sine',.13,660);break;
+      case 'cartSwitch':scrape(2800,720,.14,.22);tone(185,0,.052,'triangle',.12,115);break;
+      case 'cartLand':tone(115,0,.105,'triangle',.13,47);scrape(920,310,.10,.15);break;
+      case 'cartSwing':scrape(4400,610,.19,.30);tone(145,.08,.07,'triangle',.04,66,-.45);break;
+      case 'cartBolt':tone(460,0,.13,'sine',.13,990,.40);tone(920,.065,.18,'triangle',.07,760,.50);break;
+      case 'cartJump':tone(230,0,.24,'triangle',.13,680);break;
+      case 'cartShield':tone(735,0,.21,'sine',.14,390,.44);tone(980,.06,.29,'triangle',.07,550);break;
+      case 'cartBreak':tone(160,0,.095,'sawtooth',.09,72,-.4);tone(530,.05,.16,'triangle',.11,680);break;
+      case 'cartHit':tone(104,0,.20,'sawtooth',.14,41);tone(144,.08,.10,'triangle',.1,58);break;
+      case 'cartAmbush':tone(196,0,.23,'triangle',.11);tone(261,.17,.24,'triangle',.11);break;
+      case 'cartClimax':tone(147,0,.44,'triangle',.14,220);tone(392,.22,.38,'sine',.16,523);break;
+      case 'cartBrake':tone(620,0,.32,'sine',.10,330);tone(440,.26,.26,'triangle',.10,220);break;
+      case 'cartShut':tone(82,0,.38,'triangle',.16,42);tone(370,.20,.24,'sine',.10,554);break;
+      case 'cartUpgrade':[392,494,587,784,988].forEach((v,i)=>tone(v,i*.07,.46,'sine',.13));break;
       case 'count':tone(330,0,.12,'triangle',.19);break;
       case 'go':tone(523,0,.13,'triangle',.21);tone(784,.075,.20,'triangle',.18);break;
       case 'door':tone(95,0,.42,'sawtooth',.12,36);tone(158,.28,.13,'triangle',.13,66);break;
@@ -91,6 +135,45 @@
       case 'flip':tone(310,0,.065,'square',.038,425);break;
       default:tone(480,0,.08,'triangle',.15,700);break;
     }
+  }
+  let railSample=null,railLoop=null;
+  function cartWheels(speed=0){
+    if(!audio||!master)return;
+    const running=speed>.01&&!muted&&audio.state==='running'&&!modal&&!document.hidden;
+    if(!running){
+      if(railLoop){
+        const loop=railLoop;railLoop=null;
+        loop.gain.gain.setTargetAtTime(0,audio.currentTime,.05);
+        loop.source.stop(audio.currentTime+.24);
+      }
+      return;
+    }
+    if(!railLoop){
+      if(!railSample){
+        const rate=22050,duration=2;
+        railSample=audio.createBuffer(1,rate*duration,rate);
+        const samples=railSample.getChannelData(0);
+        let rand=131,roll=0;
+        for(let i=0;i<samples.length;i++){
+          rand=(Math.imul(rand,1664525)+1013904223)>>>0;
+          roll=.91*roll+.09*(2*rand/4294967296-1);
+          const t=i/rate,beat=t%.5,second=Math.max(0,beat-.122);
+          const knock=Math.exp(-beat*61)+(beat>.122?.62*Math.exp(-second*74):0);
+          const metal=Math.sin(2*Math.PI*t*162)+.38*Math.sin(2*Math.PI*t*369);
+          const fade=Math.min(1,t*100,(duration-t)*100);
+          samples[i]=fade*(roll*.47+(metal*.18+roll*.6)*knock);
+        }
+      }
+      const source=audio.createBufferSource(),gain=audio.createGain();
+      source.buffer=railSample;source.loop=true;gain.gain.value=0;
+      source.connect(gain);gain.connect(master);
+      source.onended=()=>{source.disconnect();gain.disconnect();};
+      source.start();railLoop={source,gain,speed:-1};
+    }
+    if(Math.abs(railLoop.speed-speed)<.025)return;
+    railLoop.speed=speed;
+    railLoop.source.playbackRate.setTargetAtTime(.50+1.13*speed,audio.currentTime,.16);
+    railLoop.gain.gain.setTargetAtTime(.16+.29*speed,audio.currentTime,.19);
   }
   function setMusic() {window.HellMusic?.mute(muted);window.HellMusic?.play(musicMode());window.HellMusic?.pause(document.hidden || !!modal)}
   function soundUI() {
@@ -218,6 +301,7 @@
     sound('menu');pop('help','둘이서 조작하기',
       '<div class="help-player"><b>1P　검</b><span>W A S D로 이동 · 스페이스로 행동</span></div>'+
       '<div class="help-player wand"><b>2P　지팡이</b><span>방향키로 이동 · Enter로 행동</span></div>'+
+      '<p>미친 폭주 광차에서는 1P가 A와 D로 감속·가속하고 2P가 ↑와 ↓로 선로를 바꿉니다. 고블린은 1P의 검, 유령의 보호막은 2P의 마법으로 상대하세요.</p>'+
       '<p>마녀 원정에서 이기면 현재 물건이 강화되고, 지면 한 사람이 방 안의 물건으로 변신합니다. 새 물건의 능력에 따라 다음 관문과 마녀의 주문이 바뀝니다.</p>'+
       '<p><kbd>1</kbd> 돋보기는 3초간 멈춰 공략을 보여 줍니다. <kbd>2</kbd> 모래시계는 4초간 시간을 늦춥니다. 왕좌에서 모래시계가 떨어지면 금화 7개로 한 번 더 쓸 수 있습니다.</p>',okay(back),back);
   }
@@ -332,6 +416,6 @@
     });
   }
   mountPaintings(document);
-  window.HellApp={hud,sound,title,showMinigames,showBag:bag,showHelp:help,passMode:()=>passMode,refreshMusic:setMusic,clearInput};soundUI();title();requestAnimationFrame(frame);
+  window.HellApp={hud,sound,cartWheels,title,showMinigames,showBag:bag,showHelp:help,passMode:()=>passMode,refreshMusic:setMusic,clearInput};soundUI();title();requestAnimationFrame(frame);
   window.HellArt.preload().then(()=>mountPaintings(document)).catch(e=>console.error('원화 로딩 오류',e));
 })();

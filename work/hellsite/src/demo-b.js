@@ -160,32 +160,47 @@
 
   function buildForge(mode, forms, random, needed) {
     const missions = [
-      {rule:'열기 단조', description:'2P가 금빛 화로를 달구면 1P가 뜨거운 금속을 치세요.'},
-      {rule:'담금질', description:'1P가 금속을 잡고 있는 동안 2P가 금빛 물통에 담그세요.'},
-      {rule:'공명 세공', description:'1P가 도면을 각인하면 2P가 이어서 새기세요.'}
+      {rule:'열기 단조', description:'2P가 화로를 달구고 1P가 달군 금속을 치세요.', actions:['단조','가열']},
+      {rule:'담금질', description:'1P가 금속을 고정하면 2P가 물통에 담그세요.', actions:['금속 고정','담금질']},
+      {rule:'공명 세공', description:'1P가 도면을 각인하면 2P가 이어서 새기세요.', actions:['첫 각인','이어 각인']}
     ];
     const mission = missions[mode];
-    const strikeWindow = 1.38+strength(forms[0])*.17;
-    const resonanceWindow = 1.95+strength(forms[1])*.18;
+    const holder = mode===0?1:0;
+    const finisher = 1-holder;
+    const strikeWindow = 1.58+strength(forms[0])*.15;
+    const resonanceWindow = 2.08+strength(forms[1])*.17;
+    const stations = [-3.28,0,3.28];
+    const target = Math.floor(random()*3);
+    const padsFor = index=>[[stations[index]-.82,1.73],[stations[index]+.82,1.73]];
     const state = {
-      random,target:Math.floor(random()*3),lane:1,heat:0,hot:0,complete:0,phase:'ready',
-      meter:0,window:false,miss:0,notice:'',pulse:[0,0],flash:0,elapsed:0
+      random,target,lane:target,heat:0,hot:0,complete:0,phase:'ready',
+      meter:0,window:false,miss:0,notice:'',pulse:[0,0],flash:0,elapsed:0,
+      actors:padsFor(target).map(([x,y],i)=>({x:x+(i?.16:-.16),y:y+.40,moving:false,action:0}))
     };
     let buffered = 0, releaseGrace = 0;
-    const aligned = () => state.lane===state.target;
+    const pads = () => padsFor(state.target);
+    const near = () => pads().map(([x,y],i)=>Math.hypot(state.actors[i].x-x,state.actors[i].y-y)<=.83);
 
-    function prompt() {
-      if(state.flash) return null;
-      if(state.phase==='ready'&&!aligned()) return {player:1,key:'← →',label:'작업대 맞추기',anchor:'target'};
-      if(mode===0) return state.heat>=1
-        ? {player:0,key:'SPACE',label:'지금 단조',anchor:'target',ready:true}
-        : {player:1,key:'ENTER',hold:true,label:'화로 가열',anchor:'target'};
-      if(mode===1) return state.heat>=1
-        ? {player:1,key:'ENTER',label:'지금 담금질',anchor:'target',ready:true}
-        : {player:0,key:'SPACE',hold:true,label:'금속 고정',anchor:'target'};
-      return state.phase==='resonate'
-        ? {player:1,key:'ENTER',label:'이어 각인',anchor:'target',ready:true}
-        : {player:0,key:'SPACE',label:'첫 각인',anchor:'target',ready:true};
+    function nextActor() {
+      if(mode===2)return state.phase==='resonate'?1:0;
+      return state.heat>=1?finisher:holder;
+    }
+
+    function prompt(close) {
+      if(state.flash)return null;
+      const player=nextActor();
+      if(!close[player])return {player,key:player?'방향키':'WASD',label:'작업 자리로',anchor:'target'};
+      const hold=mode!==2&&player===holder;
+      return {player,key:player?'ENTER':'SPACE',hold,label:mission.actions[player],anchor:'target',ready:true};
+    }
+
+    function requests(close) {
+      if(state.flash)return [null,null];
+      if(mode===2){
+        const player=nextActor();
+        return close.map((ready,i)=>ready&&player===i?'tap':null);
+      }
+      return close.map((ready,i)=>!ready?null:i===holder?'hold':state.heat>=(mode===0?.52:.49)?'tap':null);
     }
 
     function feedback(message) {
@@ -214,87 +229,96 @@
       duration:32,
       progress:() => state.complete / needed,
       cues() {
-        if(state.flash) return ['세공 완료', '다음 작업대 준비'];
-        const navigate = aligned()?null:'←→ · 금빛 작업대 맞추기';
-        if(mode===1) return ['SPACE 유지 · 금속 고정', navigate||(state.heat>=1?'ENTER · 담금질':'금속 고정까지 대기')];
-        if(mode===2) return state.phase==='resonate'
-          ? ['첫 각인 완료','지금 ENTER · 이어 각인']
-          : [aligned()?'SPACE · 첫 각인':'작업대 맞출 때까지 대기',navigate||'1P 첫 각인 대기'];
-        return [state.heat>=1?'지금 SPACE · 단조':'열기가 찰 때까지 대기',navigate||'ENTER 유지 · 화로 가열'];
+        if(state.flash)return ['다음 작업 자리로','다음 작업 자리로'];
+        const close=near(),player=nextActor();
+        return close.map((ready,i)=>{
+          if(!ready)return (i?'방향키':'WASD')+' · 내 작업 자리로';
+          if(i!==player){
+            if(mode===1&&i===holder)return 'SPACE 유지 · 금속 고정';
+            return (player+1)+'P 준비 대기';
+          }
+          const key=i?'ENTER':'SPACE';
+          return key+(i===holder&&mode!==2?' 유지':'')+' · '+mission.actions[i];
+        });
       },
       tick(dt, {p1=empty,p2=empty} = {}) {
-        if(state.complete>=needed) return 'win';
+        if(state.complete>=needed)return 'win';
         state.elapsed += dt;
         state.flash = Math.max(0,state.flash-dt);
         state.miss = Math.max(0,state.miss-dt);
-        state.pulse[0] = p1.action?1:Math.max(0,state.pulse[0]-dt*4);
-        state.pulse[1] = p2.action?1:Math.max(0,state.pulse[1]-dt*4);
+        const inputs=[p1,p2];
+        state.actors.forEach((actor,i)=>{
+          const input=inputs[i], x=input.x||0, y=input.y||0;
+          const step=dt*(4.75+strength(forms[i])*.19)/Math.max(1,Math.hypot(x,y));
+          actor.x=bounds(actor.x+x*step,-5.48,5.48);
+          actor.y=bounds(actor.y+y*step,.93,4.11);
+          actor.moving=!!(x||y);
+          state.pulse[i]=input.action?1:Math.max(0,state.pulse[i]-dt*4);
+          actor.action=Math.max(state.pulse[i],input.held?.38:0);
+        });
+        state.lane=stations.reduce((closest,x,i)=>Math.abs(x-state.actors[1].x)<Math.abs(stations[closest]-state.actors[1].x)?i:closest,0);
         buffered = Math.max(0,buffered-dt);
-        if(state.flash) return;
-        const chosen = state.phase==='ready' ? track(state,p2) : true;
+        if(state.flash)return;
+        const close=near();
 
         if(mode===0) {
-          if(!chosen) state.heat = Math.max(0,state.heat-dt*2.8);
-          else if(state.heat<1) state.heat = p2.held
+          if(state.heat<1)state.heat=close[1]&&p2.held
             ? Math.min(1,state.heat+dt*(1.78+strength(forms[1])*.25))
-            : Math.max(0,state.heat-dt*.9);
-          state.hot = state.heat>=1 ? state.hot+dt : 0;
-          state.window = state.heat>=1;
-          state.meter = state.window ? bounds(1-state.hot/strikeWindow,0,1) : state.heat;
-          if(p1.action) {
-            if(!chosen) feedback('금빛 작업대를 맞추세요');
-            else if(state.heat>=.52) buffered = .24;
-            else feedback('먼저 ENTER로 가열');
+            : Math.max(0,state.heat-dt*.90);
+          state.hot=state.heat>=1?state.hot+dt:0;
+          state.window=state.heat>=1;
+          state.meter=state.window?bounds(1-state.hot/strikeWindow,0,1):state.heat;
+          if(close[0]&&p1.action){
+            if(state.heat>=.52)buffered=.25;
+            else feedback('먼저 화로를 달구세요');
           }
-          if(chosen&&state.heat>=1&&buffered) {
-            finishCraft();
-          } else if(state.window&&!state.meter) {
-            state.heat = .49;
-            state.hot = 0;
-            state.window = false;
-            state.meter = state.heat;
+          if(close[0]&&state.heat>=1&&buffered)finishCraft();
+          else if(state.window&&!state.meter){
+            state.heat=.48;
+            state.hot=0;
+            state.window=false;
+            state.meter=state.heat;
             feedback('열기가 식었어요 · 다시 가열');
           }
         } else if(mode===1) {
-          if(p1.held) {
-            releaseGrace = .32;
-            state.heat = Math.min(1,state.heat+dt*(2.25+strength(forms[0])*.24));
-          } else {
-            releaseGrace = Math.max(0,releaseGrace-dt);
-            if(!releaseGrace) state.heat = Math.max(0,state.heat-dt*1.45);
+          if(close[0]&&p1.held){
+            releaseGrace=.34;
+            state.heat=Math.min(1,state.heat+dt*(2.25+strength(forms[0])*.24));
+          }else{
+            releaseGrace=Math.max(0,releaseGrace-dt);
+            if(!releaseGrace)state.heat=Math.max(0,state.heat-dt*1.45);
           }
-          state.meter = state.heat;
-          if(p2.action) {
-            if(!chosen) feedback('금빛 물통을 맞추세요');
-            else if(state.heat>=.49) buffered = .24;
-            else feedback('먼저 SPACE로 금속 고정');
+          state.meter=state.heat;
+          if(close[1]&&p2.action){
+            if(state.heat>=.49)buffered=.25;
+            else feedback('먼저 금속을 고정하세요');
           }
-          if(chosen&&state.heat>=1&&buffered) finishCraft();
+          if(close[1]&&state.heat>=1&&buffered)finishCraft();
         } else if(state.phase==='ready') {
-          if(chosen&&p1.action) {
-            state.phase = 'resonate';
-            state.hot = 0;
-            state.meter = 1;
-            state.window = true;
-            state.miss = 0;
-          } else if(p1.action) {
-            feedback('금빛 도면을 맞추세요');
+          if(close[0]&&p1.action){
+            state.phase='resonate';
+            state.hot=0;
+            state.meter=1;
+            state.window=true;
+            state.miss=0;
           }
         } else {
-          state.hot += dt;
-          state.meter = bounds(1-state.hot/resonanceWindow,0,1);
-          if(p2.action) {
-            finishCraft();
-          } else if(!state.meter) {
-            state.phase = 'ready';
-            state.hot = 0;
-            state.window = false;
-            feedback('공명이 끊겼어요 · SPACE로 다시');
+          state.hot+=dt;
+          state.meter=bounds(1-state.hot/resonanceWindow,0,1);
+          if(close[1]&&p2.action)finishCraft();
+          else if(!state.meter){
+            state.phase='ready';
+            state.hot=0;
+            state.window=false;
+            feedback('공명이 끊겼어요 · 다시 각인');
           }
         }
-        return state.complete===needed ? 'win' : undefined;
+        return state.complete===needed?'win':undefined;
       },
-      view:() => ({mode,state,needed,mission,prompt:prompt()})
+      view() {
+        const close=near();
+        return {mode,state,needed,mission,pads:pads(),near:close,toolRequests:requests(close),prompt:prompt(close)};
+      }
     };
   }
 
@@ -429,7 +453,10 @@
     };
   }
 
-  const builders = [buildMine,buildForge,buildPrison].map((build,stage)=>
+  const buildMineTrial = (mode,forms,random,needed)=>window.HellRunawayCart?.createTrial
+    ? window.HellRunawayCart.createTrial(mode,forms,random,needed)
+    : buildMine(mode,forms,random,needed);
+  const builders = [buildMineTrial,buildForge,buildPrison].map((build,stage)=>
     (mode,forms,...args)=>window.HellFormTools.wrap(stage,mode,forms,build(mode,forms,...args)));
 
   function formRules(forms, stage, salt = 0) {
@@ -448,10 +475,11 @@
   }
 
   function bossBattle(forms, random, playedModes) {
-    const duration = 90, visitLimit = 11.5, turnDuration = 1.23, finaleDuration = 1.45, impactDuration = .28;
+    const duration=90, visitLimit=11.5, turnDuration=1.34, finaleDuration=1.45, impactDuration=.28;
+    const countDuration=3, closeDuration=.90;
     const needed = 2, totalNeeded = builders.length * needed;
     const tasks = [
-      ['mine-strike','mine-seal','mine-haul'],
+      ['mine-run','mine-wards','mine-skeletons'],
       ['forge-heat','forge-quench','forge-echo'],
       ['prison-lock','prison-chain','prison-runes'],
     ];
@@ -463,8 +491,9 @@
       key:[0,2], shield:[0,1], torch:[1,2], chain:[1,0], barrel:[2,0],
     };
     const players = ['p1','p2'];
-    let timeLeft = duration, elapsed = 0, stage = 0, rotation = 0, phase = 'active';
-    let turn = null, spell = null, impact = null, spellCount = 0, endTime = 0;
+    let timeLeft=duration, elapsed=0, stage=0, rotation=0, phase='countdown';
+    let turn=null, spell=null, impact=null, closing=null, spellCount=0, endTime=0;
+    let countdownLeft=countDuration, resumeVisit=false, canCastOnLanding=false;
     let lastSpellAt = 0, nextSpellAt = 27;
     let visitTime = 0, visitUnits = 0, waiting = [false,false];
     const sectors = builders.map((_,index)=>{
@@ -474,7 +503,7 @@
         : formRules(forms,index,index);
       const challenge = builders[index](mode,forms,random,needed,true);
       const state = challenge.view().state;
-      return {index,mode,challenge,state,visits:Number(index===stage),actors:actorTargets(index,state),changed:false};
+      return {index,mode,challenge,state,visits:Number(index===stage),actors:actorTargets(index,state),sealed:false,changed:false};
     });
     const spellAt = 2 + Math.floor(random()*3);
 
@@ -484,15 +513,14 @@
       input?.left || input?.right || input?.up || input?.down);
 
     function actorTargets(index,state) {
-      if(index===2) return state.actors.map(({x,y,moving,action})=>({
-        x:bounds((x-153)/654,0,1),y:bounds((y-218)/187,0,1),moving,action,
+      if(index===2)return state.actors.map(({x,y,moving,action})=>({
+        x:bounds((x-153)/654,0,1),y:bounds((y-218)/187,0,1),moving,action
       }));
-      const lane = state.lane / 2, target = state.target / 2;
-      if(index===0) return [
-        {x:.22,y:.24+(.70*target+.30*lane)*.53},
-        {x:.78,y:.24+lane*.53},
-      ];
-      return [{x:.24+lane*.30,y:.55},{x:.49+lane*.30,y:.77}];
+      if(index===1)return state.actors.map(({x,y,moving,action})=>({
+        x:bounds(.50+x*.482/6.8,0,1),y:bounds((4.06+y*.58-4.66)/2.05,0,1),moving,action
+      }));
+      const lane=bounds(Number(state.lane)||0,0,2);
+      return [{x:.37+.09*(lane-1),y:.83},{x:.63+.09*(lane-1),y:.83}];
     }
 
     function placeActors(sector,dt,input) {
@@ -503,7 +531,7 @@
         const windup = tool?.engaged ? .15+.5*tool.progress : 0;
         const action = Math.max(want.action||0,sector.state.pulse?.[i]??0,tool?.fired??0,windup,
           (!tool||tool.gesture==='native')&&input[players[i]]?.held ? .25 : 0);
-        if(sector.index===2) return {...want,action};
+        if(sector.index!==0)return {...want,action};
         const {x,y} = sector.actors[i];
         const shiftX = want.x-x, shiftY = want.y-y, distance = Math.hypot(shiftX,shiftY);
         const step = distance ? Math.min(1,2.4*dt/distance) : 0;
@@ -521,17 +549,33 @@
       phase = 'turn';
     }
 
+    function startCountdown(resume=false,mayCast=false) {
+      phase='countdown';
+      countdownLeft=countDuration;
+      resumeVisit=resume;
+      canCastOnLanding=mayCast;
+    }
+
     function enterActive(input) {
-      phase = 'active';
-      visitTime = 0;
-      visitUnits = sectors[stage].state.complete;
-      waiting = players.map(key=>hasInput(input[key]));
+      phase='active';
+      if(!resumeVisit){
+        visitTime=0;
+        visitUnits=sectors[stage].state.complete;
+      }
+      waiting=players.map(key=>hasInput(input[key]));
+    }
+
+    function startClosing(){
+      phase='closing';
+      closing={stage,progress:0};
     }
 
     function startSpell() {
       // The physical shelves use the same candidates and role eligibility
       // as ordinary gate transformations.
       spell = window.HellDemoCampaign.createSpell(stage,forms,random);
+      visitUnits=sectors[stage].state.complete;
+      visitTime=Math.min(visitTime,visitLimit-4.5);
       spell.actors = sectors[stage].actors.map(actor=>({...actor,moving:false,action:0}));
       spellCount++;
       lastSpellAt = duration-timeLeft;
@@ -550,27 +594,26 @@
     function bindSpell() {
       const {player,result} = spell;
       forms[player] = {...result,level:0};
-      for(const sector of sectors){
-        if(isCleared(sector))continue;
-        const {index,mode,state:previous} = sector;
-        const affinity = index===stage ? window.HellFormTools.modeFor([result],index) : formRules(forms,index,index);
-        const nextMode = index===stage&&affinity===mode
-          ? spellRules[result.id].find(preference=>preference!==mode)
-          : affinity;
-        if(nextMode===mode)continue;
-        const challenge = builders[index](nextMode,forms,random,needed,true);
-        const {state} = challenge.view();
-        // Keep completed devices and player locations. A half-entered
-        // action cannot carry over to a task with different input rules.
-        state.complete = previous.complete;
-        state.elapsed = previous.elapsed;
-        state.target = previous.target;
-        if(index===2)state.actors.forEach((actor,i)=>{
-          actor.x=previous.actors[i].x;actor.y=previous.actors[i].y;
-        });
-        else state.lane=previous.lane;
-        Object.assign(sector,{mode:nextMode,challenge,state,changed:true});
+      const sector=sectors[stage];
+      const {index,mode,state:previous}=sector;
+      const affinity=window.HellFormTools.modeFor([result],index);
+      const nextMode=affinity===mode?spellRules[result.id].find(preference=>preference!==mode):affinity;
+      const challenge=builders[index](nextMode,forms,random,needed,true);
+      const {state}=challenge.view();
+      // The transformed tool opens a different mechanism on this board.
+      // Other boards are frozen, including any partly completed task.
+      state.complete=previous.complete;
+      state.elapsed=previous.elapsed;
+      state.target=previous.target;
+      if(index>0)state.actors.forEach((actor,i)=>{
+        actor.x=previous.actors[i].x;
+        actor.y=previous.actors[i].y;
+      });
+      else if(Number.isFinite(previous.lane)){
+        state.lane=previous.lane;
+        if(Number.isFinite(state.targetLane))state.targetLane=previous.targetLane??Math.round(previous.lane);
       }
+      Object.assign(sector,{mode:nextMode,challenge,state,changed:true});
     }
 
     function view(result) {
@@ -579,6 +622,9 @@
         phase:result==='win'?'won':result==='lose'?'lost':phase,
         rotation:rotation+(turn?turn.direction*turn.progress:0),turn:turn&&{...turn},
         spell:spell&&{...spell},visitTime,visitLimit,waiting:waiting.slice(),
+        countdown:phase==='countdown'?Math.max(1,Math.ceil(countdownLeft-1e-8)):null,
+        countdownProgress:phase==='countdown'?1-countdownLeft/countDuration:0,
+        closing:closing&&{...closing},
         impact:impact&&elapsed-impact.at<impactDuration?{...impact,fade:1-(elapsed-impact.at)/impactDuration}:null,
         endTime:result==='win'?finaleDuration:endTime,finaleDuration,
         result:result??(phase==='won'?'win':phase==='lost'?'lose':undefined),
@@ -586,7 +632,7 @@
           ...sector.challenge.view(),stage:sector.index,name:rooms[sector.index],
           taskId:tasks[sector.index][sector.mode],rule:sector.challenge.rule,
           complete:sector.state.complete,cleared:isCleared(sector),progress:sector.challenge.progress(),
-          visits:sector.visits,changed:sector.changed,
+          visits:sector.visits,changed:sector.changed,sealed:sector.sealed,
           actors:sector.actors.map(actor=>phase==='active'&&stage===sector.index?actor:{...actor,moving:false,action:0}),
         })),
       };
@@ -601,6 +647,8 @@
       cues(){
         if(phase==='turn')return ['전장 회전 중 · 키를 놓으세요','전장 회전 중 · 키를 놓으세요'];
         if(phase==='spell')return ['마녀의 리버스 인외 빔','변신 후 구역의 규칙이 바뀝니다'];
+        if(phase==='countdown')return ['키를 놓고 준비','키를 놓고 준비'];
+        if(phase==='closing')return ['구역 봉인 완료','구역 봉인 완료'];
         if(phase!=='active')return ['세 결계의 힘이 모이고 있어요','세 결계의 힘이 모이고 있어요'];
         return sectors[stage].challenge.cues().map((cue,i)=>waiting[i]?'키를 놓으면 조작할 수 있어요':cue);
       },
@@ -620,8 +668,23 @@
           turn.progress = Math.min(1,turn.progress+wall/turnDuration);
           if(turn.progress<1)return;
           stage=turn.to;rotation+=turn.direction;turn=null;sectors[stage].visits++;
+          startCountdown(false,true);
+          return;
+        }
+        if(phase==='countdown'){
+          countdownLeft=Math.max(0,countdownLeft-Math.min(wall,.5));
+          if(countdownLeft>0)return;
           enterActive(input);
-          if(spellReady(totalDone()))startSpell();
+          if(canCastOnLanding&&spellReady(totalDone()))startSpell();
+          return;
+        }
+        if(phase==='closing'){
+          closing.progress=Math.min(1,closing.progress+wall/closeDuration);
+          if(closing.progress<1)return;
+          sectors[closing.stage].sealed=true;
+          closing=null;
+          if(totalDone()===totalNeeded)phase='finishing';
+          else startTurn();
           return;
         }
         if(phase==='spell'){
@@ -629,7 +692,7 @@
           const before=spell.time, next=Math.min(spellDuration,before+wall);
           window.HellDemoCampaign.seekSpell(spell,next);
           if(before<bind&&next>=bind)bindSpell();
-          if(next>=spellDuration){spell=null;enterActive(input);}
+          if(next>=spellDuration){spell=null;startCountdown(true);}
           return;
         }
 
@@ -649,12 +712,12 @@
           impact = {stage,at:elapsed,tools,actors:sector.actors.map(actor=>({...actor}))};
         }
         const done = totalDone();
-        if(done===totalNeeded){phase='finishing';return;}
+        if(isCleared(sector)){startClosing();return;}
         if(timeLeft===0){phase='lost';return 'lose';}
         if(spellReady(done)){
           startSpell();return;
         }
-        if(isCleared(sector)||sector.state.complete>visitUnits||visitTime>=visitLimit){
+        if(sector.state.complete>visitUnits||visitTime>=visitLimit){
           if(sectors.some(other=>other!==sector&&!isCleared(other)))startTurn();
         }
       },
@@ -666,6 +729,7 @@
 
   function create(stage, incoming, seed, playedModes) {
     const forms = weapons.map((weapon,i)=>({...weapon,...incoming?.[i]}));
+    if(stage===0)return window.HellRunawayCart.create(forms,seed);
     const random = seeded(seed);
     if (stage===3) return bossBattle(forms,random,playedModes);
     const mode = formRules(forms,stage);

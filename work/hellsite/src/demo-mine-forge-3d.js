@@ -350,10 +350,20 @@
     d.box(0,.53,-2.92,8.45,1.06,1.17,'#6f4d5a');
     d.box(0,1.11,-2.92,8.52,.19,1.26,'#ac725d');
     for (const x of [-4.05,4.05]) d.box(x,.58,-2.35,.16,1.15,.14,brass);
-    const props=['hammer','anvil','bellows','tongs','bucket'];
-    const anchors = shelf(scene,props.map((id,i)=>({
-      id,x:-3.46+i*1.73,y:1.20,z:-2.80,size:i===1?.78:.88,ry:i*.33,rz:i%2?.14:-.13
-    })),transform);
+    // Tools stay at the stations that use them. Their supported poses also
+    // supply the exact anchors for the transformation effect.
+    const fixtures=[
+      {id:'hammer',x:-4.39,y:.69,z:-.52,size:.84,ry:-.43,rz:-.25},
+      {id:'anvil',x:-5.33,y:.41,z:-1.27,size:.82,ry:.29,rz:0},
+      {id:'bellows',x:-2.64,y:.87,z:-1.73,size:.86,ry:.41,rz:0},
+      {id:'tongs',x:-1.10,y:.88,z:-1.69,size:.86,ry:.09,rz:-.29},
+      {id:'bucket',x:4.69,y:.57,z:-.41,size:.86,ry:-.32,rz:.05}
+    ];
+    for(const {x,y,z} of fixtures){
+      d.box(x,y*.50,z,.86,y,.78,'#6f4d5a');
+      d.box(x,y-.035,z,.91,.07,.82,'#a2705d');
+    }
+    const anchors=shelf(scene,fixtures,transform);
     for(const x of [-6.27,6.27]){
       d.box(x,.20,-1.52,1.63,.41,1.46,'#6f4d55');
       for(let i=0;i<3;i++)d.box(x-.55+i*.52,.49,-1.4,.44,.22,.83,i%2?'#ac8694':'#776775');
@@ -362,27 +372,31 @@
     return anchors;
   }
 
-  function forge(scene,state,mode,forms,prompt,transform) {
-    const time = state.elapsed, x = smoothed(state,stations[state.lane]), flashing = state.flash>0;
+  function forge(scene,state,mode,forms,prompt,transform,pads,near) {
+    const time = state.elapsed, flashing = state.flash>0;
     const charged = state.heat>=1, resonant = state.phase==='resonate';
     const active = flashing ? state.served ?? state.target : state.target;
-    const targetX = stations[active], hotX = stations[state.lane];
+    const targetX = stations[active], hotX = targetX;
+    const marked = pads??[[targetX-.82,1.73],[targetX+.82,1.73]];
+    const positions = state.actors??marked.map(([x,y])=>({x,y,moving:false,action:0}));
+    const colors=[gold,mint];
     const anchors = workbench(scene,mode,transform);
     stations.forEach((position,i)=>{
-      const target = active===i, selected = state.lane===i;
+      const target = active===i, selected = target&&!flashing&&near?.some(Boolean);
       const tint = target ? glow(gold,.78) : '#9e778f';
       scene.ring(position,.08,.19,1.23,.043,tint,'xz',25);
       if(selected)scene.ring(position,.076,.18,1.39,.041,glow(mint,.65),'xz',27);
       if(mode===1)coolant(scene,position,target,target?state.flash:0);
-      else if(mode===2)emblemStand(scene,position,target,selected,resonant&&selected,time);
-      else anvil(scene,position,selected?state.heat:0,target);
+      else if(mode===2)emblemStand(scene,position,target,selected,resonant&&target,time);
+      else anvil(scene,position,target?state.heat:0,target);
     });
     if(!flashing&&(state.heat>.04||resonant||state.window)){
       gauge(scene,targetX,1.00,.94,state.meter??state.heat,state.window,mode===1?mint:gold);
       if(state.window)scene.ring(targetX,.10,.19,1.06+.052*Math.sin(time*15),.024,glow(resonant?lilac:gold),'xz',24);
     }
-    if(mode===0&&state.heat>.1&&state.lane===active){
-      scene.line([x*.72+1.27,1.94,1.74],[hotX,1.24,.27],.037+state.heat*.021,glow(charged?gold:rose,.78));
+    if(mode===0&&state.heat>.1){
+      const caster=positions[1];
+      if(near?.[1])scene.line([caster.x,1.29,caster.y],[hotX,1.24,.27],.024+state.heat*.015,glow(charged?gold:rose,.63));
       const spread = state.heat*.42;
       for(let k=0;k<6;k++){
         const u = (time*2.5+k/6)%1;
@@ -394,7 +408,8 @@
       const y = 1.13+.25*state.heat;
       prop(scene,'tongs',targetX-.34,y,.39,.66,{ry:-.22,rz:-.65});
       prop(scene,'barrel',targetX+.10,y+.09,.38,.24,{ry:-.2,rz:state.heat*.32});
-      scene.ink.line([[x*.55-1.18,1.32,2.08],[targetX-.34,y+.32,.41]],.028,glow(mint,.42+.36*state.heat),5);
+      const caster=positions[0];
+      if(near?.[0])scene.ink.line([[caster.x,1.29,caster.y],[targetX-.34,y+.32,.41]],.024,glow(mint,.42+.36*state.heat),5);
     }
     if(mode===0&&state.miss&&state.heat>.1){
       const lift = 1-state.miss/.72;
@@ -403,23 +418,40 @@
         scene.ball(targetX+.09*Math.sin(i+time)*lift,1.34+lift*.85+i*.12,.28-i*.06,radius,radius,radius,glow('#e3a9a5',.26),0);
       }
     }
-    const moving = Math.abs(x-hotX)>.1;
-    const actors = [
-      {x:-1.77+x*.55,y:.17,z:2.55,size:1.94,time,
-        action:Math.max(state.pulse?.[0]||0,state.flash*2.62,mode===1?state.heat*.85:0),ry:.14,moving,pose:'hammer'},
-      {x:1.73+x*.57,y:.16,z:2.19,size:1.92,time,
-        action:Math.max(state.pulse?.[1]||0,mode===0?state.heat:0,resonant?.46:0),ry:-.17,moving,pose:'channel'}
-    ];
+    const actors=positions.map((actor,i)=>({x:actor.x,y:.16,z:actor.y,size:1.86,time,
+      action:Math.max(actor.action||0,i===0?state.flash*2.62:0),moving:actor.moving,
+      ry:i===0?.15:-.18,pose:i===0?'hammer':'channel'
+    }));
+    if(!flashing)marked.forEach(([x,z],i)=>{
+      const hot=near?.[i], color=colors[i];
+      scene.ring(x,.074,z,.69,.035,glow(color,hot?.86:.46),'xz',23);
+      scene.ring(x,.078,z,.57,.017,glow(color,hot?.69:.28),'xz',19);
+      const d=scene.ink;
+      d.box(x,.09,z+.61,.24,.027,.09,glow(color,.86));
+      if(!hot&&!transform){
+        const from=positions[i], dx=x-from.x, dz=z-from.y;
+        const length=Math.hypot(dx,dz);
+        if(length>1.1){
+          for(let k=1;k<=3;k++){
+            const fraction=k*.21;
+            const tx=mix(from.x,x,fraction), tz=mix(from.y,z,fraction);
+            d.box(tx,.074,tz,.105,.017,.074,glow(color,.45+k*.10),0,Math.atan2(dx,dz));
+          }
+        }
+      }
+    });
     heroes(scene,forms,actors,transform);
     burst(scene,[targetX,1.19,.16],state.flash,mode===1?mint:mode===2?lilac:gold);
-    const labels = stations.map((position,i)=>marker(scene,[position,.59,.89],emblems[i],active===i?gold:state.lane===i?mint:cream,active===i));
+    const labels = stations.map((position,i)=>marker(scene,[position,.59,.89],emblems[i],active===i?gold:cream,active===i));
     if(flashing)labels.push(marker(scene,[targetX,2.38,.34],mode===1?'담금질 완료':mode===2?'공명 완성':'단조 완료',mint,true));
     if(state.miss&&state.notice)labels.push(marker(scene,[targetX,.15,3.12],state.notice,rose,true));
     const toolTarget = [targetX,mode===1?1.34:1.20,.30];
-    return {labels,actors,anchors,toolTarget,turnPoint:[targetX,2.40,.37],witch:{x:0,y:1.55,z:-4.90,size:2.70}};
+    const focus=marked[prompt?.player]??[targetX,.37];
+    const turnPoint=[focus[0],prompt?.ready?2.10:1.46,focus[1]];
+    return {labels,actors,anchors,toolTarget,turnPoint,witch:{x:0,y:1.55,z:-4.90,size:2.70}};
   }
 
-  function draw(ctx,stage,{state,mode,forms,needed,mission,prompt,tools,transform}) {
+  function draw(ctx,stage,{state,mode,forms,needed,mission,prompt,tools,transform,pads,near}) {
     const {canvas,scene}=window.Hell3D.stage(), time=state.elapsed;
     const impact=state.flash*Math.sin(time*55)*.12;
     const camera=stage===0?
@@ -427,8 +459,8 @@
       {eye:[1.30,6.35+impact,12.62],target:[0,1.30,.05],fov:39.4};
     scene.begin(stage===0?'rail-side':'forge',camera,time);
     if(stage===0)scene.lightCampaign?.('mine',[-4.25,1.05,rails[state.target]]);
-    else scene.lightCampaign?.('forge',[stations[state.lane],1.24,.27],.20+state.heat*.80);
-    const layout = stage===0?mine(scene,state,mode,forms,mission,prompt,transform):forge(scene,state,mode,forms,prompt,transform);
+    else scene.lightCampaign?.('forge',[stations[state.target],1.24,.27],.20+state.heat*.80);
+    const layout = stage===0?mine(scene,state,mode,forms,mission,prompt,transform):forge(scene,state,mode,forms,prompt,transform,pads,near);
     if(transform) window.HellDemoTransform3D?.draw(scene,transform,layout);
     else window.HellToolEffects3D?.draw(scene,tools??state.tools,layout.actors,layout.toolTarget,time);
     scene.end();

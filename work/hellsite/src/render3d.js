@@ -172,7 +172,8 @@
       vWorld=aPos;vN=aNormal;vTint=aTint;vDepth=d;vUV=aUV;}`;
   const fs=`precision highp float;varying vec3 vWorld,vN;varying vec4 vTint;varying float vDepth;varying vec2 vUV;uniform vec3 uEye,uMist;
     uniform sampler2D uMat,uShadow;uniform float uStatic,uTimber,uShadows;
-    uniform float uCampaignEnabled,uLightClock;
+    uniform float uCampaignEnabled,uLightClock,uSpotGain;
+    uniform vec4 uSpot;
     uniform vec3 uGradeTint,uGradeLift;
     uniform vec4 uPointOrigin[4],uPointColor[4];`+lightSpace+`
     float sampleShadow(vec3 q,vec2 offset,float bias){vec2 v=texture2D(uShadow,q.xy+offset/1024.).rg;return step(q.z-bias,v.x+v.y/255.);}
@@ -225,7 +226,16 @@
         C+=base*vec3(.18,.063,.018)*fire*(1.-metal*.35);
       }
       C=mix(C,base*1.14,min(vTint.a,1.));C+=(grain-.5)*.017;
-      C=mix(C,uMist,smoothstep(22.,75.,vDepth)*.78);gl_FragColor=vec4(C,1.);}`;
+      C=mix(C,uMist,smoothstep(22.,75.,vDepth)*.78);
+      if(uSpotGain>0.){
+        vec3 d=vWorld-uSpot.xyz;
+        vec2 axis=d.xz-vec2(.12,-.16)*d.y;
+        float dist=length(axis)/max(.1,uSpot.w-.09*clamp(d.y,-1.,3.));
+        float pool=(1.-smoothstep(.45,1.32,dist))*(1.-smoothstep(2.3,4.9,abs(d.y)/uSpot.w));
+        vec3 lit=C*(1.44+.24*diff)+vec3(.16,.12,.075)*(1.+rim);
+        C=mix(C,mix(C*vec3(.22,.21,.32),lit,pool),uSpotGain);
+      }
+      gl_FragColor=vec4(C,1.);}`;
   const shadowVs='attribute vec3 aPos;'+lightSpace+'void main(){gl_Position=vec4(lightSpace(aPos),1.);}';
   const shadowFs='precision highp float;void main(){float v=gl_FragCoord.z*255.;gl_FragColor=vec4(floor(v)/255.,fract(v),0.,1.);}';
   const skyVs='attribute vec2 a;varying vec2 uv;void main(){uv=a*.5+.5;gl_Position=vec4(a,1.,1.);}';
@@ -336,7 +346,7 @@
       for(const name of ['uEye','uR','uU','uF','uLens','uInk'])this.inkLoc[name]=gl.getUniformLocation(this.inkProg,name);
       this.loc={};for(const n of ['aPos','aNormal','aTint','aUV'])this.loc[n]=gl.getAttribLocation(this.p,n);
       for(const n of ['uEye','uR','uU','uF','uLens','uMist','uMat','uShadow','uStatic','uTimber','uShadows',
-        'uCampaignEnabled','uLightClock','uGradeTint','uGradeLift'])this.loc[n]=gl.getUniformLocation(this.p,n);
+        'uCampaignEnabled','uLightClock','uGradeTint','uGradeLift','uSpot','uSpotGain'])this.loc[n]=gl.getUniformLocation(this.p,n);
       this.loc.uPointOrigin=gl.getUniformLocation(this.p,'uPointOrigin[0]');
       this.loc.uPointColor=gl.getUniformLocation(this.p,'uPointColor[0]');
       this.skyLoc={a:gl.getAttribLocation(this.sky,'a'),top:gl.getUniformLocation(this.sky,'top'),horizon:gl.getUniformLocation(this.sky,'horizon')};
@@ -358,6 +368,7 @@
     begin(theme,camera,time=0){
       this.theme=theme;this.time=time;this.eye=camera.eye;this.f=unit(sub(camera.target,this.eye));
       this.roomLight=null;
+      this.spot=null;
       this.r=unit(cross(this.f,Math.abs(this.f[1])>.998?[0,0,-1]:[0,1,0]));this.up=cross(this.r,this.f);
       this.lens=1/Math.tan((camera.fov||42)*Math.PI/360);
       this.viewWidth=this.logicalWidth??this.canvas.width;this.viewHeight=this.logicalHeight??this.canvas.height;
@@ -375,6 +386,9 @@
     }
     lightCampaign(room,focus,gain=1){
       this.roomLight=campaignLighting(room,focus,gain);
+    }
+    spotlight(anchor,gain){
+      if(anchor&&gain>0)this.spot={x:anchor.x,y:anchor.y+anchor.size*.42,z:anchor.z,r:Math.max(.68,anchor.size*.88),gain};
     }
     project(x,y,z){
       const rel=sub(Array.isArray(x)?x:[x,y,z],this.eye),d=dot(rel,this.f);
@@ -466,11 +480,14 @@
         gl.disable(gl.DEPTH_TEST);gl.useProgram(this.sky);gl.bindBuffer(gl.ARRAY_BUFFER,this.bg);
         for(const at of [L.aPos,L.aNormal,L.aTint,L.aUV])gl.disableVertexAttribArray(at);
         gl.enableVertexAttribArray(this.skyLoc.a);gl.vertexAttribPointer(this.skyLoc.a,2,gl.FLOAT,false,0,0);
-        gl.uniform3fv(this.skyLoc.top,rgb(look?.sky||themed.sky));gl.uniform3fv(this.skyLoc.horizon,rgb(look?.mist||themed.mist));gl.drawArrays(gl.TRIANGLES,0,3);gl.disableVertexAttribArray(this.skyLoc.a);
+        const dim=1-.70*(this.spot?.gain||0);
+        gl.uniform3fv(this.skyLoc.top,rgb(look?.sky||themed.sky).map(c=>c*dim));gl.uniform3fv(this.skyLoc.horizon,rgb(look?.mist||themed.mist).map(c=>c*dim));gl.drawArrays(gl.TRIANGLES,0,3);gl.disableVertexAttribArray(this.skyLoc.a);
       }
       gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.useProgram(this.p);
       for(const [n,v] of [['uEye',this.eye],['uR',this.r],['uU',this.up],['uF',this.f],['uMist',rgb(look?.mist||themed.mist)]])gl.uniform3fv(L[n],v);
       gl.uniform1f(L.uCampaignEnabled,look?1:0);
+      gl.uniform1f(L.uSpotGain,this.spot?.gain||0);
+      if(this.spot){const {x,y,z,r}=this.spot;gl.uniform4f(L.uSpot,x,y,z,r);}
       if(look){
         gl.uniform1f(L.uLightClock,this.time);
         gl.uniform3fv(L.uGradeTint,look.tint);gl.uniform3fv(L.uGradeLift,look.lift);
@@ -536,7 +553,12 @@
           const lightAt=k=>{
             let nx=data[k+3],ny=data[k+4],nz=data[k+5];
             if((this.eye[0]-data[k])*nx+(this.eye[1]-data[k+1])*ny+(this.eye[2]-data[k+2])*nz<0){nx=-nx;ny=-ny;nz=-nz;}
-            return .67+.44*Math.max(0,-nx*.41+ny*.73+nz*.54)+.18*data[i+9];
+            const light=.67+.44*Math.max(0,-nx*.41+ny*.73+nz*.54)+.18*data[i+9];
+            if(!this.spot)return light;
+            const {x,y,z,r,gain}=this.spot,dy=data[k+1]-y;
+            const inside=Math.max(0,1-Math.hypot(data[k]-x-.12*dy,data[k+2]-z+.16*dy)/r);
+            const height=Math.max(0,1-Math.abs(dy)/(r*4));
+            return light*(1+gain*(-.74+1.8*inside*height));
           };
           const smooth=data[i+3]!==data[i+15]||data[i+4]!==data[i+16]||data[i+5]!==data[i+17]||
             data[i+3]!==data[i+27]||data[i+4]!==data[i+28]||data[i+5]!==data[i+29];
@@ -563,12 +585,13 @@
           for(let j=1;j+1<clip.length;j++)raster(clip[0],clip[j],clip[j+1],color,tint);
         }
       };
-      const camera=[...this.eye,...this.f,this.viewportLens,look?.room].join(',');
+      const camera=[...this.eye,...this.f,this.viewportLens,look?.room,...(this.spot?Object.values(this.spot):[])].join(',');
       if(frame.world!==staticData||frame.camera!==camera){
         depth.fill(0);
         if(t.transparent)pixels.fill(0);
         else{
-          const top=rgb(look?.sky||t.sky),bottom=rgb(look?.mist||t.mist);
+          const dim=1-.70*(this.spot?.gain||0);
+          const top=rgb(look?.sky||t.sky).map(c=>c*dim),bottom=rgb(look?.mist||t.mist).map(c=>c*dim);
           for(let y=0;y<h;y++){
             const v=y/Math.max(1,h-1);
             pixels.fill(pack(255*(top[0]+v*(bottom[0]-top[0])),255*(top[1]+v*(bottom[1]-top[1])),255*(top[2]+v*(bottom[2]-top[2]))),y*w,(y+1)*w);

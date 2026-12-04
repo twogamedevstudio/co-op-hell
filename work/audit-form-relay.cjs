@@ -28,9 +28,9 @@ function direction(input, x=0, y=0) {
   input.down = y>0;
 }
 
-function moveToPad(input, actor, pad) {
+function moveToPad(input, actor, pad, deadZone) {
   const dx = pad[0]-actor.x, dy = pad[1]-actor.y;
-  direction(input,Math.abs(dx)>12?Math.sign(dx):0,Math.abs(dy)>12?Math.sign(dy):0);
+  direction(input,Math.abs(dx)>deadZone?Math.sign(dx):0,Math.abs(dy)>deadZone?Math.sign(dy):0);
 }
 
 function pressTool(input, tool, control, time) {
@@ -55,15 +55,9 @@ function pressTool(input, tool, control, time) {
 function plan(view, stage, controls) {
   const {state,prompt,tools,pads,near} = view;
   const inputs = [{},{}];
-  if(!state.flash&&stage<2){
-    const aligning = state.phase===(stage===0?'aim':'ready')&&state.lane!==state.target;
-    if(aligning&&state.elapsed-controls[1].lastLanePress>=.14){
-      const sign = Math.sign(state.target-state.lane);
-      direction(inputs[1],stage===0?0:sign,stage===0?sign:0);
-      controls[1].lastLanePress=state.elapsed;
-    }
-  }else if(stage===2){
-    for(let i=0;i<2;i++)if(!near[i])moveToPad(inputs[i],state.actors[i],pads[i]);
+  const deadZone=stage===1?.17:9;
+  for(let i=0;i<2;i++){
+    if(!near[i])moveToPad(inputs[i],state.actors[i],pads[i],deadZone);
   }
   return Object.fromEntries(inputs.map((input,i)=>{
     const tool=tools[i], control=controls[i];
@@ -82,15 +76,15 @@ function plan(view, stage, controls) {
 
 const covered = new Set(), modes = [new Set(),new Set(),new Set()];
 const seeds = [0x83a17,20261204,0x71359ed];
-const longest = [0,0,0];
+const stages=[1,2], longest=[0,0];
 let cleared = 0;
 for(const [index,left] of available[0].entries())for(const right of available[1]){
   if(left.id===right.id)continue;
-  for(const seed of seeds)for(let stage=0;stage<3;stage++){
+  for(const seed of seeds)for(const stage of stages){
     const pair=[left,right].map((form,i)=>({...form,level:(index+i)%4}));
     const game=world.HellDemoB.create(stage,pair,seed);
     assert.equal(game.progress(),0);
-    const controls=pair.map(()=>({held:false,lastPress:-Infinity,lastLanePress:-Infinity,moves:[false,false,false,false]}));
+    const controls=pair.map(()=>({held:false,lastPress:-Infinity,moves:[false,false,false,false]}));
     const fires=[false,false];
     let result, oldProgress=0;
     let frame=0;
@@ -114,12 +108,37 @@ for(const [index,left] of available[0].entries())for(const right of available[1]
       if(fires[i]||tool.fired>0)covered.add(stage+':'+i+':'+tool.id);
       assert(fires[i]||tool.fired>0,caseName+' never activated '+tool.id);
     });
-    longest[stage]=Math.max(longest[stage],frame*dt);
+    longest[stage-1]=Math.max(longest[stage-1],frame*dt);
     cleared++;
   }
 }
-for(let stage=0;stage<3;stage++){
+for(const stage of stages){
   assert.equal(modes[stage].size,3,'room rule coverage '+stage);
   available.forEach((pool,i)=>pool.forEach(form=>assert(covered.has(stage+':'+i+':'+form.id),'Missing form activation: '+form.id)));
 }
-console.log(JSON.stringify({cleared,formUses:covered.size,roomModes:modes.map(set=>[...set].sort()),longestSeconds:longest}));
+for(const stage of stages){
+  const native=world.HellDemoB.create(stage,starter,0x83a17);
+  const position=(run,i)=>{
+    const {x,y}=run.view().state.actors[i];
+    return [x,y];
+  };
+  const first=position(native,0), second=position(native,1);
+  for(let step=0;step<12;step++)native.tick(dt,{p1:{x:1},p2:{y:1}});
+  const movedFirst=position(native,0), movedSecond=position(native,1);
+  assert(movedFirst[0]>first[0]&&movedFirst[1]===first[1]);
+  assert(movedSecond[0]===second[0]&&movedSecond[1]>second[1]);
+
+  const rope=forms.find(form=>form.id==='rope');
+  const relay=world.HellDemoB.create(stage,[rope,starter[1]],20261204);
+  for(let step=0;step<100&&!relay.view().near[0];step++){
+    const input={};
+    const view=relay.view();
+    moveToPad(input,view.state.actors[0],view.pads[0],stage===1?.17:9);
+    relay.tick(dt,{p1:input});
+  }
+  assert(relay.view().near[0]);
+  const anchored=position(relay,0);
+  for(let step=0;step<18;step++)relay.tick(dt,{p1:{x:-1,held:true,action:step===0}});
+  assert.deepEqual(position(relay,0),anchored,'Directional tool gesture moved its player off the work pad');
+}
+console.log(JSON.stringify({cleared,formUses:covered.size,roomModes:stages.map(stage=>[...modes[stage]].sort()),longestSeconds:longest}));

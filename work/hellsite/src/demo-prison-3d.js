@@ -14,11 +14,13 @@
   ];
   const keycaps=['SPACE','ENTER'];
   const roles=['#ffc1a1','#85f4d6'];
-  const prisonProps=['shield','torch','chain','key','barrel'];
-  const candidateAnchors=Object.fromEntries(prisonProps.map((id,i)=>[id,{
-    x:(i-2)*2.1,y:.36,z:i%2?-4.03:-4.27,
-    size:i===1?1.02:.78,ry:i%2?.24:-.21
-  }]));
+  const candidateAnchors={
+    shield:{x:-6.62,y:.16,z:-2.86,size:1.10,ry:.26,rz:-.16},
+    torch:{x:3.94,y:1.34,z:-4.03,size:1.02,ry:-.19,rz:.08},
+    chain:{x:-2.66,y:.81,z:-4.10,size:.89,ry:.12,rz:.05},
+    key:{x:1.44,y:.99,z:-3.85,size:.77,ry:-.22,rz:-.32},
+    barrel:{x:5.80,y:.12,z:-2.76,size:.98,ry:.35}
+  };
   const dimFallback={chain:'padlock',barrel:'chest'};
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   const glow=(color,emissive=.74)=>({color,emissive});
@@ -106,12 +108,14 @@
     }
   }
 
-  function plinths(d){
-    for(const {x,z} of Object.values(candidateAnchors)){
-      d.box(x,.17,z,1.49,.22,.94,colors.black);
-      d.box(x,.31,z,1.58,.07,.96,colors.slate);
-      d.box(x,.34,z+.46,1.49,.05,.032,'#796377');
-    }
+  function fittings(d){
+    const key=candidateAnchors.key,torch=candidateAnchors.torch,chain=candidateAnchors.chain;
+    d.box(key.x,1.35,key.z-.18,.48,.60,.12,colors.iron);
+    beam(d,[key.x,1.55,key.z-.16],[key.x,1.47,key.z+.02],.052,colors.brass);
+    d.box(torch.x,1.57,torch.z-.18,.27,.42,.26,colors.black);
+    d.ring(torch.x,1.65,torch.z,.16,.037,colors.brass,'xz',12);
+    d.box(chain.x,1.66,chain.z-.18,.28,.30,.20,colors.iron);
+    d.ring(chain.x,1.66,chain.z-.02,.13,.032,colors.brass,'xy',12);
   }
 
   function candidates(scene,effect,transform){
@@ -141,7 +145,7 @@
   function room(d){
     floor(d);
     gateFrame(d,.40);
-    plinths(d);
+    fittings(d);
   }
 
   function portcullis(scene,{elapsed,flash,complete,needed,powered}){

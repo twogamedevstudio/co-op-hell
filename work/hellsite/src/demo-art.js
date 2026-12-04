@@ -5,6 +5,7 @@
   const faceColors = ['#ffc478', '#83f0df'];
   const sprites = new Map();
   const bodies = new Map();
+  const portraits = new Map();
   const moods = {idle:0, action:1, win:2, lose:3};
   const faceAnchors = {
     pickaxe:[.54,.25,.28],cart:[.53,.52,.44],lantern:[.5,.49,.41],crystal:[.51,.47,.36],
@@ -229,6 +230,49 @@
     ctx.restore();
   }
 
+  function portrait(ctx,form,player){
+    const id=typeof form==='string'?form:form.id;
+    const key=[id,form.level||0,player].join('/');
+    const models=window.HellDemoModels3D,renderer=window.Hell3D;
+    const ready=faceTexture();
+    let crop=portraits.get(key);
+    if(!crop&&renderer&&models){
+      const resolution=256,output=canvas(resolution,resolution);
+      const layer=output.getContext('2d',{willReadFrequently:true});
+      const {canvas:source,scene}=renderer.buffer(resolution,resolution);
+      const asset=window.HellDemoMeshes?.[id];
+      const extent=asset?Math.max(...asset.vertices.map(p=>Math.abs(p[0])))*2:1;
+      const distance=2.78*Math.max(1,extent);
+      scene.begin('transparent',{eye:[distance*.13,.5+distance*.22,distance],target:[0,.51,0],fov:28},.32);
+      const pose={player,size:1,time:.32,anchored:true,shadow:false,mood:'idle'};
+      models.hero(scene,form,pose);
+      const anchor=scene.project(models.facePoint(scene,form,pose));
+      scene.end();
+      layer.drawImage(source,0,0);
+      if(!ready)face(layer,player,anchor.x,anchor.y,models.faceSize(form)*resolution/(distance*.5));
+      const pixels=layer.getImageData(0,0,resolution,resolution).data;
+      let minX=resolution,minY=resolution,maxX=-1,maxY=-1;
+      for(let y=0;y<resolution;y++)for(let x=0;x<resolution;x++){
+        if(pixels[(y*resolution+x)*4+3]<22)continue;
+        minX=Math.min(x,minX);minY=Math.min(y,minY);maxX=Math.max(x,maxX);maxY=Math.max(y,maxY);
+      }
+      if(maxX>minX&&maxY>minY){
+        const width=maxX-minX+1,height=maxY-minY+1;
+        crop=canvas(width,height);
+        crop.getContext('2d').drawImage(output,minX,minY,width,height,0,0,width,height);
+        if(ready&&portraits.size<96)portraits.set(key,crop);
+      }
+    }
+    const {width,height}=ctx.canvas;
+    if(!crop){
+      draw(ctx,id,width/2,height*.88,height*.74,{player,maxWidth:width*.86});
+      return;
+    }
+    const scale=Math.min(width*.92/crop.width,height*.91/crop.height);
+    const w=crop.width*scale,h=crop.height*scale;
+    ctx.drawImage(crop,(width-w)/2,(height-h)/2,w,h);
+  }
+
   function props(ctx,stage,time=0) {
     const models = window.HellDemoCampaign?.props?.[stage];
     if (!models?.length) return;
@@ -245,5 +289,5 @@
     ctx.restore();
   }
 
-  window.HellDemoArt=Object.freeze({draw,face,props});
+  window.HellDemoArt=Object.freeze({draw,face,portrait,props});
 })();

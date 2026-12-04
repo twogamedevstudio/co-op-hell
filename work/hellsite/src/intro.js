@@ -1,12 +1,14 @@
 (() => {
   'use strict';
 
+  const spellTiming = Object.freeze({charge:200,fire:700,impact:995,spawn:1095,settled:1730});
+  const clearedThrone = 'intro-witch-cast-cleared';
   const shots = [
     { id:'swordsman', dwell:4800, scene:'마녀의 성 정문', who:'검사', role:'sword', art:'intro-swordsman', line:'드디어 마녀의 성이야. 내 검도 준비됐어!', alt:'붉은 목도리의 검사가 검을 어깨에 걸치고 웃는다.' },
     { id:'mage', dwell:5150, scene:'마녀의 성 정문', who:'마법사', role:'wand', art:'intro-mage', line:'나도 준비됐어. 둘이서라면 이길 수 있을 거야!', alt:'청록색 보석 지팡이를 든 금발 마법사가 환하게 웃는다.' },
     { id:'throne', dwell:4150, scene:'달빛 왕좌', who:'마녀', role:'witch', art:'intro-witch-throne', line:'어서 오렴. 너희에게 어울리는 모습을 찾아줄까?', alt:'은빛 머리와 보랏빛 모자의 마녀가 달빛 왕좌에 앉아 두 손님을 맞는다.' },
     { id:'charge', dwell:2000, scene:'왕좌의 계단', who:'검사와 마법사', role:'both', art:'intro-witch-charge', line:'지금이야!', alt:'검사와 마법사가 계단을 뛰어올라 마녀에게 돌진한다.' },
-    { id:'cast', dwell:2800, scene:'리버스 인외', who:'마녀', role:'witch', art:'intro-witch-cast', line:'리버스 인외!', alt:'왕좌에 앉은 마녀가 양손에서 동시에 빔을 쏘아 검사와 마법사를 각각 맞힌다.' },
+    { id:'cast', dwell:3300, scene:'리버스 인외', who:'마녀', role:'witch', art:'intro-witch-cast', line:'리버스 인외!', alt:'왕좌에 앉은 마녀가 양손에서 검사와 마법사를 향해 동시에 빔을 쏜다.' },
     { id:'witch-taunt', dwell:5150, scene:'달빛 왕좌', who:'마녀', role:'witch', art:'intro-witch-taunt', line:'내 성의 관문을 통과해 다시 찾아오렴. 그때는 또 어떤 모습일까?', alt:'은발의 마녀가 모자챙을 들어 올리며 장난스럽게 웃는다.' },
     { id:'reveal', dwell:4400, scene:'왕좌 아래', who:'검과 지팡이', role:'both', art:'intro-landing', line:'검사는 한 자루의 검이, 마법사는 한 자루의 지팡이가 되었다.', alt:'두 사람이 사라진 자리에 얼굴 표정이 새겨진 검과 수정 지팡이가 데굴데굴 떨어진다.' }
   ];
@@ -35,6 +37,7 @@
     const background = el('div','ci-scenery');
     background.append(picture(image,'ci-scenery-art'));
     frame.append(background);
+    return background;
   }
 
   function animateModel(canvas, draw) {
@@ -99,12 +102,20 @@
     animateModel(canvas,time=>window.Hell3D.poster(canvas,'reveal',time));
   }
 
-  function castSpell(plate) {
-    // Anchor the effects to the painted palms and chests in the 1672 × 941 plate.
+  function castSpell(frame,plate,scenery) {
+    // Both layers use the same composition, including the pixels behind each visitor.
+    const replaceLayers=[[plate,'ci-film'],[scenery,'ci-scenery-art']].map(([holder,cls])=>{
+      const original=holder.firstElementChild;
+      const empty=picture(clearedThrone,cls+' ci-cast-standby');
+      holder.append(empty);
+      return ()=>{original.remove();empty.classList.remove('ci-cast-standby');};
+    });
     const artWidth=1672,artHeight=941;
     const beams=[
-      {from:[527,417],bend:[418,455],to:[285,621],color:'255,117,228'},
-      {from:[1123,415],bend:[1245,455],to:[1381,622],color:'194,143,255'}
+      {from:[527,417],bend:[418,455],to:[285,621],color:'255,117,228',tilt:-.23,
+        shadow:new Path2D('M0-161 28-96 22 35 Q47 28 58 15 L70 26 Q69 53 48 59 L19 55 14 120 25 129 25 146 0 158-25 146-25 129-14 120-19 55-48 59 Q-69 53-70 26 L-58 15 Q-47 28-22 35 L-28-96Z')},
+      {from:[1123,415],bend:[1245,455],to:[1381,622],color:'194,143,255',tilt:.22,
+        shadow:new Path2D('M0-167 29-145 30-117 0-93-30-117-29-145Z M-57-130 Q-66-108-50-80 Q-36-63-13-61 L-15 116-23 130-15 147 0 160 15 147 23 130 15 116 13-61 Q36-63 50-80 Q66-108 57-130 Q51-103 30-91 L0-76-30-91 Q-51-103-57-130Z')}
     ];
     const canvas=el('canvas','ci-spell');
     canvas.width=1280;
@@ -114,7 +125,8 @@
     const ctx=canvas.getContext('2d');
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const progress=(time,start,end)=>Math.min(1,Math.max(0,(time-start)/(end-start)));
-    let fired=false,hit=false;
+    const {charge:chargeAt,fire,impact:contact,spawn,settled}=spellTiming;
+    let fired=false,hit=false,revealed=false;
 
     function glow(x,y,radius,color,alpha) {
       const light=ctx.createRadialGradient(x,y,0,x,y,radius);
@@ -147,7 +159,7 @@
 
     function impact(beam,age,alpha) {
       const [x,y]=beam.to;
-      glow(x,y,102+105*age,beam.color,alpha);
+      glow(x,y,118+96*age,beam.color,alpha);
       if(reduced) return;
       ctx.beginPath();
       ctx.ellipse(x,y,12+69*age,9+48*age,-.24,0,Math.PI*2);
@@ -166,34 +178,69 @@
       }
     }
 
+    function silhouette(beam,time) {
+      const leave=progress(time,spawn,spawn+365);
+      const ease=1-(1-leave)**3;
+      const size=reduced?1:.63+.37*ease+.11*Math.sin(leave*Math.PI);
+      glow(...beam.to,176,beam.color,.18+.16*(1-leave));
+      ctx.save();
+      ctx.translate(beam.to[0],beam.to[1]-(reduced?0:17*ease));
+      ctx.rotate(beam.tilt+(reduced?0:.18*(1-ease)*Math.sign(beam.tilt)));
+      ctx.scale(size,size);
+      ctx.globalAlpha=reduced?1:.78+.22*ease;
+      ctx.lineJoin='round';
+      ctx.shadowColor=`rgba(${beam.color},.64)`;
+      ctx.shadowBlur=reduced?6:17;
+      ctx.strokeStyle=`rgba(${beam.color},.74)`;
+      ctx.lineWidth=4.8;
+      ctx.stroke(beam.shadow);
+      ctx.shadowBlur=0;
+      ctx.fillStyle='#050309';
+      ctx.fill(beam.shadow);
+      ctx.restore();
+    }
+
     drawModel=time=>{
-      if(time>=700 && !fired) { fired=true; window.HellApp?.sound('spell'); }
-      if(time>=995 && !hit) { hit=true; window.HellApp?.sound('hit'); }
+      if(time>=fire && !fired) { fired=true; window.HellApp?.sound('spell'); }
+      if(time>=contact && !hit) {
+        hit=true;
+        replaceLayers.forEach(replace=>replace());
+        frame.dataset.spell='impact';
+        frame.setAttribute('aria-label','빔이 닿자 왕좌 앞에서 두 모험가가 사라진다.');
+        window.HellApp?.sound('hit');
+      }
+      if(time>=spawn && !revealed) {
+        revealed=true;
+        frame.dataset.spell='transformed';
+        frame.setAttribute('aria-label','두 사람이 사라진 자리에서 왼쪽엔 검, 오른쪽엔 지팡이의 검은 실루엣이 떠오른다. 마녀는 같은 왕좌에 앉아 있다.');
+        shell.querySelector('.ci-continue').textContent='다음';
+      }
       if(!ctx) return;
       ctx.setTransform(canvas.width/artWidth,0,0,canvas.height/artHeight,0,0);
       ctx.clearRect(0,0,artWidth,artHeight);
-      const charge=progress(time,215,700);
-      const darkness=.35*charge*(1-progress(time,900,1130))+.90*progress(time,1110,1670);
+      const charge=progress(time,chargeAt,fire);
+      const darkness=.26*charge*(1-progress(time,fire,spawn))+(reduced?.06:.13)*progress(time,spawn,settled);
       if(darkness) {
         ctx.fillStyle=`rgba(12,4,25,${darkness})`;
         ctx.fillRect(0,0,artWidth,artHeight);
       }
 
-      const travel=progress(time,700,reduced?715:995);
-      const beamAlpha=1-progress(time,reduced?1550:1195,reduced?1760:1380);
-      const chargeAlpha=charge*(1-progress(time,1000,1400));
-      const age=progress(time,995,1600);
+      const travel=reduced?Number(hit):progress(time,fire,contact);
+      const beamAlpha=1-progress(time,contact+35,spawn+280);
+      const chargeAlpha=charge*(1-progress(time,contact-30,spawn+215));
+      const age=progress(time,contact,settled-35);
       for(const beam of beams) {
         if(travel && beamAlpha) drawBeam(beam,travel,beamAlpha,time);
         if(chargeAlpha) glow(...beam.from,36+42*charge,beam.color,chargeAlpha*.96);
-        if(time>=995 && age<1) impact(beam,age,(1-age)*.94);
+        if(hit && age<1) impact(beam,age,(1-age)*(reduced?.45:.94));
       }
-      const flash=reduced?0:progress(time,975,1020)*(1-progress(time,1020,1260));
+      const flash=reduced?0:progress(time,contact-30,contact+32)*(1-progress(time,contact+32,spawn+160));
       if(flash) {
-        ctx.fillStyle=`rgba(255,218,254,${flash*.67})`;
+        ctx.fillStyle=`rgba(255,218,254,${flash*.31})`;
         ctx.fillRect(0,0,artWidth,artHeight);
       }
-      if(time>=1780) drawModel=null;
+      if(revealed)beams.forEach(beam=>silhouette(beam,time));
+      if(time>=settled)drawModel=null;
     };
   }
 
@@ -202,7 +249,7 @@
     const frame = shell.querySelector('.ci-frame');
     frame.replaceChildren();
     frame.setAttribute('aria-label',shot.alt);
-    backdrop(frame,shot);
+    const scenery=backdrop(frame,shot);
     if (shot.id === 'reveal') {
       reveal(frame);
       drift(frame,shot);
@@ -211,7 +258,7 @@
     const plate=el('div','ci-plate');
     plate.append(picture(shot.art,'ci-film'));
     frame.append(plate);
-    if (shot.id === 'cast') castSpell(plate);
+    if (shot.id === 'cast') castSpell(frame,plate,scenery);
     if (shot.id === 'charge') frame.append(el('div','ci-speed'));
     if (shot.id === 'throne') doorFrame(frame);
     drift(frame,shot);
@@ -229,7 +276,7 @@
     shell.querySelector('.ci-speaker').textContent=shot.who;
     shell.querySelector('.ci-counter').textContent=String(page+1).padStart(2,'0')+' / '+String(shots.length).padStart(2,'0');
     shell.querySelector('.ci-line').textContent=shot.line;
-    shell.querySelector('.ci-continue').textContent=page === shots.length-1 ? '던전 입장' : '다음';
+    shell.querySelector('.ci-continue').textContent=shot.id==='cast'?'변신 보기':page===shots.length-1?'던전 입장':'다음';
     for (const [i,step] of Array.from(shell.querySelectorAll('.ci-step')).entries()) step.classList.toggle('ci-lit',i<=page);
     const dialogue = shell.querySelector('.ci-dialog');
     dialogue.classList.remove('ci-enter-line');
@@ -341,6 +388,13 @@
     // A press arriving on the same beat as an automatic cut belongs to the
     // departing line. Consecutive deliberate manual presses remain responsive.
     if(frozen || performance.now()-lastAutoCut<210) return;
+    if(shots[page]?.id==='cast'&&elapsed<spellTiming.spawn){
+      elapsed=spellTiming.settled;
+      remaining=Math.min(remaining,shots[page].dwell-elapsed);
+      lastTime=Math.max(lastTime,performance.now());
+      drawModel?.(elapsed);
+      return;
+    }
     next('manual');
   }
   function stop() {

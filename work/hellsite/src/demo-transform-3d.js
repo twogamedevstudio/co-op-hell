@@ -140,7 +140,7 @@
     }
   }
 
-  function hoveringFace(scene,player,origin,landing,time,reduced,scale,mood) {
+  function hoveringFace(scene,player,origin,landing,time,reduced,scale,mood,fromSize,toSize) {
     const isTravel=time>=timeline.lock;
     const hoverT=smooth(interval(time,timeline.impact,timeline.impact+.43));
     const camera=eyeProgress(scene), yaw=Math.atan2(camera[0]-origin[0],camera[2]-origin[2]);
@@ -162,7 +162,7 @@
         spark(scene,echo,.105-n*.010,n%2?lavender:plum);
       }
     }
-    const size=scale*(.40+.14*hoverT)*(isTravel?1-.50*blend:1);
+    const size=between(fromSize*(1+.31*hoverT),toSize,blend);
     window.HellDemoModels3D.face(scene,{x:point[0],y:point[1],z:point[2],player,size,mood});
   }
 
@@ -209,11 +209,19 @@
     const mood=oldPose.mood??'idle';
     const face=models.facePoint(scene,forms[player],oldPose);
     const landing=models.facePoint(scene,result,{...anchor,player,anchored:true,billboard:false});
+    const focus=anchors[transform.focusId];
+    if(focus){
+      const light=smooth(interval(time,timeline.roulette,timeline.roulette+.20))*(1-smooth(interval(time,timeline.bind,rejoinEnd)));
+      scene.spotlight?.(focus,light);
+    }
     portal(scene,witch,time,lowMotion,manifest);
     reverseBeam(scene,witch,face,time,lowMotion);
     clearImpact(scene,face,time,lowMotion);
     shelfMarks(scene,transform,anchors,time,lowMotion);
-    if(time>=timeline.impact&&time<timeline.bind) hoveringFace(scene,player,face,landing,time,lowMotion,old.size,mood);
+    if(time>=timeline.impact&&time<timeline.bind){
+      hoveringFace(scene,player,face,landing,time,lowMotion,old.size,mood,
+        models.faceSize(forms[player],old.size),models.faceSize(result,anchor.size));
+    }
     if(time>=timeline.bind) joinedBody(scene,transform,anchor,beside(scene,old,partner),player,time,lowMotion,mood);
   }
 

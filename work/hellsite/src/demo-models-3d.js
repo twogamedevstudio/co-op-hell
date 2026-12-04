@@ -1,16 +1,17 @@
 (() => {
   'use strict';
 
-  // Coordinates are Blender's exported Y-up, +Z forward space. Dimensions
-  // describe the part of each object's front that will carry the original face.
+  // Measured on the Blender fronts (+Z). Each mark holds a separate face film
+  // through hops, turns and body swaps. The last value is its relative size.
   const faces={
-    pickaxe:[.02,.75,.31],cart:[0,.49,.42],lantern:[0,.51,.32],
-    crystal:[-.02,.54,.38],rope:[0,.54,.38],hammer:[.05,.79,.29],
-    anvil:[0,.53,.37],bellows:[.08,.49,.43],tongs:[0,.49,.29],
-    bucket:[0,.47,.37],key:[0,.70,.30],shield:[0,.52,.42],
-    torch:[0,.54,.25],chain:[0,.50,.28],barrel:[0,.49,.40],
+    sword:[0,.655,.043,.34],wand:[0,.83,.072,.38],
+    pickaxe:[-.014,.903,.060,.29],cart:[0,.65,.380,.41],lantern:[0,.439,.182,.35],
+    crystal:[-.02,.568,.277,.41],rope:[-.024,.395,.374,.39],hammer:[.038,.807,.144,.34],
+    anvil:[0,.675,.313,.41],bellows:[-.163,.645,.465,.42],tongs:[.015,.480,.079,.29],
+    bucket:[0,.369,.300,.39],key:[.009,.713,.072,.30],shield:[0,.561,.109,.43],
+    torch:[.028,.626,.097,.28],chain:[.014,.472,.122,.29],barrel:[0,.546,.327,.41],
   };
-  const planarFaces=new Set(['pickaxe','tongs','key','torch','chain']);
+  const filmInset={bellows:.24,cart:.14,bucket:.14,rope:.13};
   const motions={
     sword:[.15,.20,12],wand:[.10,.13,9],pickaxe:[.14,.26,12],
     cart:[.05,.16,14],lantern:[.13,.23,9],crystal:[.17,.12,8],
@@ -20,70 +21,14 @@
     chain:[.19,.27,12],barrel:[.08,.29,13],
   };
   const moodTiles={idle:0,action:1,win:2,lose:3};
-  const patches=new WeakMap();
   const outlineEdges=new WeakMap();
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const idOf=form=>typeof form==='string'?form:form?.id;
   const model=id=>window.HellDemoMeshes?.[id];
+  const levelOf=form=>clamp(Math.floor(Number(form?.level)||0),0,3);
   const faceTile=(player,mood)=>(player===1?4:0)+(moodTiles[mood]??0);
-
-  function clip(points,axis,threshold,direction){
-    const clipped=[];
-    let previous=points.at(-1),before=(previous[axis]-threshold)*direction;
-    for(const point of points){
-      const after=(point[axis]-threshold)*direction;
-      if((before<0)!==(after<0)){
-        const t=before/(before-after);
-        clipped.push(previous.map((x,i)=>x+(point[i]-x)*t));
-      }
-      if(after>=0)clipped.push(point);
-      previous=point;before=after;
-    }
-    return clipped;
-  }
-
-  function facePatch(id,asset){
-    if(patches.has(asset))return patches.get(asset);
-    const [x,y,size]=faces[id]||[0,.50,.36],left=x-size/2, right=x+size/2, low=y-size/2, high=y+size/2;
-    const edges=[[0,left,1],[0,right,-1],[1,low,1],[1,high,-1]];
-    const corners=[],fragments=[];
-    let front=-Infinity;
-    for(const polygon of asset.faces){
-      const [a,b,c]=polygon.map(index=>asset.vertices[index]);
-      // Faces angled away from the player cannot carry the front decal.
-      const area=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
-      if(area<1e-6)continue;
-      let points=polygon.map(index=>asset.vertices[index]);
-      for(const [axis,threshold,direction] of edges){
-        if(!points.length)break;
-        points=clip(points,axis,threshold,direction);
-      }
-      if(points.length<3)continue;
-      for(const p of points)front=Math.max(front,p[2]);
-      fragments.push(points);
-    }
-    const decalVertex=([px,py,pz])=>[px,py,pz+.0015,(px-left)/size,(high-py)/size];
-    if(planarFaces.has(id)||!fragments.length){
-      const z=front===-Infinity?0:front;
-      const [a,b,c,d]=[[left,low,z],[right,low,z],[right,high,z],[left,high,z]].map(decalVertex);
-      corners.push(a,b,c,a,c,d);
-    }else{
-      for(const polygon of fragments){
-        const points=polygon.map(decalVertex);
-        for(let j=1;j+1<points.length;j++)corners.push(points[0],points[j],points[j+1]);
-      }
-    }
-    let anchorZ=-Infinity;
-    for(let i=0;i<corners.length;i+=3){
-      const [a,b,c]=corners.slice(i,i+3),bx=b[0]-a[0],by=b[1]-a[1],cx=c[0]-a[0],cy=c[1]-a[1];
-      const area=bx*cy-by*cx;
-      if(Math.abs(area)<1e-8)continue;
-      const dx=x-a[0],dy=y-a[1],u=(dx*cy-dy*cx)/area,v=(bx*dy-by*dx)/area;
-      if(Math.min(u,v,1-u-v)>=-1e-6)anchorZ=Math.max(anchorZ,a[2]+u*(b[2]-a[2])+v*(c[2]-a[2]));
-    }
-    const patch={vertices:corners,anchor:[x,y,Number.isFinite(anchorZ)?anchorZ:Number.isFinite(front)?front:0]};
-    patches.set(asset,patch);return patch;
-  }
+  const mount=id=>faces[id]||[0,.55,.16,.36];
+  const faceSize=(form,size=1)=>size*mount(idOf(form))[3];
 
   function meshEdges(asset){
     if(outlineEdges.has(asset))return outlineEdges.get(asset);
@@ -158,7 +103,7 @@
     const starter=id==='wand'||id==='sword'?id:player?'wand':'sword';
     const transform={x,y:y+lift,z,rx:rx+(anchored?0:.08*step*strength),ry:yaw,rz:lean,
       sx:1+squash,sy:1-squash,sz:1+squash};
-    const weapon={size,billboard:false,face:mood,shadow:false,action:hit,held,pose,time,player};
+    const weapon={size,billboard:false,face:mood,inkFace:false,shadow:false,action:hit,held,pose,time,player};
     return {transform,starter,weapon,player,size,face,mood,lift};
   }
 
@@ -167,23 +112,46 @@
   }
 
   function hero(scene,form,o={}){
-    const id=idOf(form),asset=model(id);
+    const id=idOf(form),asset=model(id),level=levelOf(form);
     const {transform,starter,weapon,player,size,face,mood,lift}=heroPose(scene,id,o);
     if(!(size>0))return;
     if(o.shadow!==false&&!scene.canShadow)scene.shadow(transform.x,transform.z,size*.24,size*.15,(o.y??0)+lift);
     const d=scene.ink;
-    if(!asset){
-      d.group(transform,()=>{
-        const positions=face===false?d.decals.map(batch=>batch.length):null;
-        scene.hero(starter,weapon);
-        if(positions)d.decals.forEach((batch,i)=>{batch.length=positions[i];});
+    if(asset){
+      d.group(scalePose(transform,size),()=>{
+        d.asset(asset);
+        if(level>0)formTrim(d,asset,id,level,player);
       });
-      return;
+    }else{
+      d.group(transform,()=>scene.hero(starter,{...weapon,level}));
     }
-    d.group(scalePose(transform,size),()=>{
-      d.asset(asset);
-      if(face!==false)d.decal(facePatch(id,asset).vertices,faceTile(player,mood));
-    });
+    if(face!==false){
+      const [x,y,z]=facePoint(scene,form,o);
+      drawFace(scene,{player,x,y,z,size:faceSize(form,size),mood});
+    }
+  }
+
+  const trimAnchors=new WeakMap();
+  function formTrim(d,asset,id,level,player){
+    let anchors=trimAnchors.get(asset);
+    if(!anchors){
+      const [x,y]=mount(id);
+      const span=Math.max(...asset.vertices.map(p=>Math.abs(p[0])));
+      anchors=[-1,1].map(side=>[0,1,2].map(i=>{
+        const cy=Math.max(.12,y-.235-i*.071),cx=x+side*span*.68;
+        return asset.vertices.reduce((best,p)=>{
+          const merit=v=>Math.abs(v[0]-cx)*1.2+Math.abs(v[1]-cy)*3.8-v[2]*.30;
+          return merit(p)<merit(best)?p:best;
+        });
+      }));
+      trimAnchors.set(asset,anchors);
+    }
+    const crown=player?'#78ead6':'#ffd588';
+    for(let i=0;i<level;i++){
+      const [x,y,z]=anchors[player?1:0][i];
+      d.ball(x,y,z+.012,.031,.032,.021,{color:'#8d573a',emissive:.09},0);
+      d.ball(x,y,z+.030,.021,.021,.013,{color:crown,emissive:.48},0);
+    }
   }
 
   function facePoint(scene,form,o={}){
@@ -191,12 +159,18 @@
     const {transform,starter,weapon,size}=heroPose(scene,id,o);
     let point;
     d.group(scalePose(transform,asset?size:size/2),()=>{
-      point=asset?d.point(facePatch(id,asset).anchor):window.HellModels.facePoint(d,starter,weapon);
+      point=asset?d.point(mount(id).slice(0,3)):window.HellModels.facePoint(d,starter,weapon);
     });
-    return point;
+    // Bias along this pixel's own view ray. The expression keeps its visual
+    // point on the object's surface while clearing its beveled foreground.
+    const ray=point.map((value,i)=>value-scene.eye[i]);
+    const length=Math.hypot(...ray)||1;
+    const clearance=asset?(filmInset[id]??.11):.063;
+    const inset=Math.min(.36,length*.1,clearance*size)/length;
+    return point.map((value,i)=>value-ray[i]*inset);
   }
 
-  function face(scene,o={}){
+  function drawFace(scene,o={}){
     const {player=0,x=0,y=0,z=0,size=.42,mood='idle',rise=0,billboard=true,rx=0,ry=0,rz=0}=o;
     if(!(size>0))return;
     const d=scene.ink,half=size/2,origin=[x,y+rise,z];
@@ -223,5 +197,5 @@
     });
   }
 
-  window.HellDemoModels3D=Object.freeze({hero,witch,prop,face,facePoint});
+  window.HellDemoModels3D=Object.freeze({hero,witch,prop,face:drawFace,facePoint,faceSize});
 })();
