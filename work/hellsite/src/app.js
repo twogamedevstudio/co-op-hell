@@ -3,7 +3,6 @@
   const $ = id => document.getElementById(id);
   const svg = id => '<svg aria-hidden="true"><use href="#ic-' + id + '"/></svg>';
   const menuItems = ['startBtn','minigameBtn','helpBtn'];
-  const phases = {title:'입장 대기',gateIntro:'관문 소개',demo:'튜토리얼',demoEnd:'튜토리얼 종료',doorClosing:'문 닫는 중',countdown:'시작 준비',startCue:'시작',opening:'문 열림',play:'전투 중',reaction:'관문 결과',closing:'전투 결산',payout:'돌파 보상',shop:'지옥 상점',event:'우연한 조우',receipt:'정산',finisher:'협동 필살기',finalblow:'마지막 일격',victory:'챕터 클리어',defeat:'원정 종료'};
   let mode = 'title', modal = '', selected = 0, returnFocus = null, currentHUD;
   let audio = null, master = null, muted = false, menuFocus = false, passMode=false;
   try {passMode=localStorage.getItem('hell.test.pass')==='on';} catch {}
@@ -17,7 +16,10 @@
   }
   try {muted = localStorage.getItem('hell.audio.v1') === 'off'} catch {}
   const keys = new Set(), edges = new Set();
-  const controls = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','Digit1','Digit2','Numpad1','Numpad2']);
+  const swordKeys = ['KeyA','KeyD','KeyW','KeyS','Space'];
+  const wandKeys = ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter','NumpadEnter'];
+  const controls = new Set([...swordKeys,...wandKeys,'Digit1','Digit2','Numpad1','Numpad2']);
+  const isActionKey = code => code==='Space'||code==='Enter'||code==='NumpadEnter';
   const clearInput = () => {keys.clear();edges.clear()};
   const playing = () => mode==='run'||mode==='minigame';
   const musicMode = () => mode==='minigame'?'run':mode==='run'&&currentHUD?.boss?'boss':mode;
@@ -67,22 +69,14 @@
   }
   function hud(state) {
     currentHUD=state;
-    $('hearts').innerHTML=Array.from({length:state.maxHp},(_,i)=>'<svg aria-hidden="true" class="'+(i<state.hp?'':'empty')+'"><use href="#ic-heart"/></svg>').join('');
-    $('hearts').setAttribute('aria-label','체력 '+state.hp+' / '+state.maxHp);$('coins').textContent=state.coins;
-    const relicCount=state.relics.length;
-    const supplies=(state.boosters?.length||0)+(state.activeBoosters?.length||0);
-    $('bagCount').textContent=(relicCount||supplies)?[relicCount?'유물 '+relicCount:'',supplies?'소모품 '+supplies:''].filter(Boolean).join(' / '):'비어 있음';
-    $('multValue').textContent='×'+Number(state.mult??1).toLocaleString('ko-KR',{maximumFractionDigits:2});
-    const atStop=state.phase==='event'||state.phase==='shop';
-    $('wayLabel').textContent=mode==='run'?(atStop?'다음 관문':state.boss?'현재 위치':'돌파 뒤'):'일반 관문 3회';
-    $('wayValue').textContent=mode==='run'?(atStop?(window.HellMinis.games.find(g=>g.id===state.route?.[state.stage])?.name||'왕좌'):state.nextStop):'보스 1회';
-    const done=state.phase==='victory'?4:state.cleared;
-    $('routeCount').textContent=done+' / 4';
-    [...$('routeStops').querySelectorAll('b')].forEach((el,i)=>{el.classList.toggle('done',i<done);el.classList.toggle('active',i>=done && i===state.stage-1)});
-    $('sideState').textContent=mode==='intro'?'서막 상영 중':state.phase==='practice'?'거울 극장 연습':(phases[state.phase] || '입장 대기');
-    $('scoreLabel').textContent=mode==='run'?'런 점수':'최고 점수';$('scoreValue').textContent=(mode==='run'?state.score:state.best).toLocaleString('ko-KR');
-    $('activeContract').hidden=!state.contract;
-    $('activeContract').textContent=state.contract||'';
+    if(mode==='run'){
+      $('hearts').innerHTML=Array.from({length:state.maxHp},(_,i)=>'<svg aria-hidden="true" class="'+(i<state.hp?'':'empty')+'"><use href="#ic-heart"/></svg>').join('');
+      $('hearts').setAttribute('aria-label','공유 체력 '+state.hp+' / '+state.maxHp);
+      $('coins').textContent=state.coins;
+      $('routeCount').textContent=state.cleared+' / 4';
+      $('activeContract').hidden=!state.contract;
+      $('activeContract').textContent=state.contract||'';
+    }
     $('bestRecord').hidden=mode!=='title'||!state.best;
     $('bestRecord').textContent=state.best?'최고 기록 '+state.best.toLocaleString('ko-KR'):'';
     if(mode==='run')window.HellMusic?.play(musicMode());
@@ -90,6 +84,7 @@
   function view(next) {
     mode=next;document.body.dataset.view=next;clearInput();$('titleView').hidden=next!=='title';$('runView').hidden=!playing();$('introView').hidden=next!=='intro';
     $('runView').setAttribute('aria-label',next==='minigame'?'미니게임':'챕터 진행');
+    $('runStatus').hidden=next!=='run';
     $('pauseBtn').disabled=next==='title';$('surface').dataset.view=next;
     document.activeElement?.blur?.();setMusic();
   }
@@ -99,7 +94,7 @@
   }
   function start() {
     if(mode!=='title'||modal)return;
-    activateAudio();sound('confirm');view('intro');$('sideState').textContent='서막 상영 중';
+    activateAudio();sound('confirm');view('intro');
     window.HellIntro.start(()=>{if(mode==='intro'){view('run');window.HellRun.start()}});
   }
   function selectMenu(i) {
@@ -144,7 +139,7 @@
   function help() {
     sound('menu');pop('help','둘이서 조작하기',
       '<div class="help-player"><b>1P　검</b><span>W A S D로 이동 · 스페이스로 행동</span></div>'+
-      '<div class="help-player wand"><b>2P　지팡이</b><span>방향키로 이동 · 좌클릭으로 마법</span></div>'+
+      '<div class="help-player wand"><b>2P　지팡이</b><span>방향키로 이동 · Enter로 마법</span></div>'+
       '<p>관문 셋을 돌파하고 왕좌에서 세 장치를 차례로 작동시키세요.</p>'+
       '<p><kbd>1</kbd> 돋보기는 3초간 멈춰 공략을 보여 줍니다. <kbd>2</kbd> 모래시계는 4초간 시간을 늦춥니다. 왕좌에서 모래시계가 떨어지면 금화 7개로 한 번 더 쓸 수 있습니다.</p>',okay());
   }
@@ -177,25 +172,27 @@
     pop('credits','음악과 글꼴',$('creditTemplate').innerHTML+$('designNotes').innerHTML,okay());
   }
   function player(n) {
-    const c=n===1?['KeyA','KeyD','KeyW','KeyS','Space']:['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Mouse0'];
-    let x=Number(keys.has(c[1]))-Number(keys.has(c[0])),y=Number(keys.has(c[3]))-Number(keys.has(c[2]));
+    const [left,right,up,down,...actions]=n===1?swordKeys:wandKeys;
+    let x=Number(keys.has(right))-Number(keys.has(left)),y=Number(keys.has(down))-Number(keys.has(up));
     if(x&&y){x*=Math.SQRT1_2;y*=Math.SQRT1_2}
-    return {x,y,lens:n===1&&(edges.has('Digit1')||edges.has('Numpad1')),frost:n===1&&(edges.has('Digit2')||edges.has('Numpad2')),left:edges.has(c[0]),right:edges.has(c[1]),up:edges.has(c[2]),down:edges.has(c[3]),action:edges.has(c[4]),held:keys.has(c[4])};
+    return {x,y,lens:n===1&&(edges.has('Digit1')||edges.has('Numpad1')),frost:n===1&&(edges.has('Digit2')||edges.has('Numpad2')),
+      left:edges.has(left),right:edges.has(right),up:edges.has(up),down:edges.has(down),
+      action:actions.some(code=>edges.has(code)),held:actions.some(code=>keys.has(code))};
   }
   function press(code) {
     if(keys.has(code))return;keys.add(code);
     if(modal) {
-      if(code==='Space'){closePopup();return}
+      if(isActionKey(code)){closePopup();return}
       return;
     }
-    if(mode==='intro'){if(code==='Space'||code==='Mouse0'){sound('flip');window.HellIntro.advance()}return}
+    if(mode==='intro'){if(isActionKey(code)){sound('flip');window.HellIntro.advance()}return}
     if(mode==='title'){
       if(['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(code)){
         const offset=code==='KeyA'||code==='ArrowLeft'?-1:1;
         menuFocus=true;selectMenu((selected+offset+menuItems.length)%menuItems.length);
         $(menuItems[selected]).focus({preventScroll:true});sound('flip');
       }
-      if(code==='Space'||code==='Mouse0')$(menuItems[selected]).click();
+      if(isActionKey(code))$(menuItems[selected]).click();
       return;
     }
     edges.add(code);
@@ -203,22 +200,20 @@
   window.addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey)return;
     if(e.code==='Escape'){e.preventDefault();if(!e.repeat){if(modal)closePopup();else pauseMenu()}return}
-    if(e.code==='Space'){
-      if((modal||mode==='intro')&&e.target.closest?.('button,a,summary,input,label'))return;
-      if(mode==='title'&&e.target.closest?.('.start-row button'))return;
-      if(mode==='minigame'&&e.target.closest?.('#runView button'))return;
+    if(isActionKey(e.code)){
+      const control=e.target.closest?.('button,a,summary,input,label');
+      if(control&&(!playing()||modal||control.matches('.gate-intro button,.hr-rehearse,.minigame-result-actions button')))return;
     }
     if(controls.has(e.code)){e.preventDefault();if(!e.repeat){activateAudio();press(e.code)}}
   });
   window.addEventListener('keyup',e=>keys.delete(e.code));
   window.addEventListener('pointerdown',e=>{
     if(e.button!==0)return;activateAudio();
-    if(e.target.closest('button,a,summary,details,[data-intro-control]'))return;
     if(modal){if(e.target===$('popup'))closePopup();return}
-    if(mode!=='title'||e.target.closest('#titleView')){e.preventDefault();press('Mouse0')}
+    if(playing()||e.target.closest('button,a,summary,details,[data-intro-control]'))return;
+    if(mode==='intro'){e.preventDefault();sound('flip');window.HellIntro.advance();}
+    else if(e.target.closest('#titleView')){e.preventDefault();$(menuItems[selected]).click();}
   });
-  window.addEventListener('pointerup',e=>{if(e.button===0)keys.delete('Mouse0')});
-  window.addEventListener('pointercancel',()=>keys.delete('Mouse0'));
   window.addEventListener('blur',()=>{clearInput();if(playing()&&!modal)pauseMenu()});
   document.addEventListener('visibilitychange',()=>{clearInput();if(document.hidden&&playing()&&!modal)pauseMenu();window.HellMusic?.pause(document.hidden||!!modal)});
   $('surface').addEventListener('contextmenu',e=>e.preventDefault());

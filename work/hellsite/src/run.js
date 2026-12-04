@@ -329,7 +329,7 @@
   function sceneReceipt(kicker,title,body,picture,next,prompt){
     enter('receipt');messageNext=next;
     host().innerHTML='<section class="hr-scene hr-message"><div class="hr-storyart">'+image(picture)+'</div><div class="hr-textblock"><div class="hr-kicker">'+kicker+'</div><h2>'+title+'</h2><p>'+body+'</p>'+
-      '<div class="hr-prompt"><kbd>SPACE</kbd> 또는 <kbd>좌클릭</kbd> '+prompt+'</div></div></section>';publish();
+      '<div class="hr-prompt"><kbd>SPACE</kbd> 또는 <kbd>ENTER</kbd> '+prompt+'</div></div></section>';publish();
   }
   function alternateRooms(){
     const other=run.route.filter((_,i)=>i!==run.stage);
@@ -392,7 +392,7 @@
     enter('event');choice={cursor:[0,0],locked:[false,false],delay:0,notice:'',time:16};
     host().innerHTML='<section class="hr-scene hr-incident"><div class="hr-storyart">'+image(incident.portrait)+'</div><div class="hr-textblock"><div class="hr-kicker">'+incident.tag+
       '</div><h2>'+incident.name+'</h2><p>'+incident.text+'</p><div class="hr-branches">'+incident.branches.map((b,i)=>'<div class="hr-branch" data-label="'+b.name+'">'+image(icons[i])+'<b>'+b.name+'</b></div>').join('')+
-      '</div><div class="hr-focus-copy"></div><div class="hr-control"><strong class="decision-clock">16초</strong> A·D / ←·→ 선택　 SPACE / 좌클릭 확정</div><div class="hr-notice" aria-live="polite"></div></div></section>';
+      '</div><div class="hr-focus-copy"></div><div class="hr-control"><strong class="decision-clock">16초</strong> A·D / ←·→ 선택　 SPACE / ENTER 확정</div><div class="hr-notice" aria-live="polite"></div></div></section>';
     choice.paint=mountCursors(host().querySelector('.hr-branches'),[...host().querySelectorAll('.hr-branch')],choice,eventUI);eventUI();publish();
   }
   function describe(vote,lines){
@@ -446,7 +446,7 @@
     host().innerHTML='<section class="hr-scene hr-market"><div class="hr-storyart">'+image('merchant')+'</div><div class="hr-textblock"><div class="hr-kicker">지옥성 지하</div>'+
       '<div class="hr-markethead"><h2>뿔난 상인의 가게</h2><b>'+run.coins+' G</b></div><div class="hr-shelf">'+shop.rows.map((item,i)=>
         '<div class="hr-stock '+(shopClosed(i)?'sold':'')+'" data-label="'+item.name+'">'+image(item.icon)+'<b>'+item.name+'</b><strong>'+(shop.sold.has(i)?'매진':item.price+' G'+(item.price>run.coins?' · 부족':''))+'</strong></div>').join('')+
-      '<div class="hr-leave" data-label="나가기"><i aria-hidden="true">➜</i><b>나가기</b></div></div><div class="hr-focus-copy"></div><div class="hr-control">A·D / ←·→ 선택　　SPACE / 좌클릭 확정</div><div class="hr-notice" aria-live="polite"></div></div></section>';
+      '<div class="hr-leave" data-label="나가기"><i aria-hidden="true">➜</i><b>나가기</b></div></div><div class="hr-focus-copy"></div><div class="hr-control">A·D / ←·→ 선택　　SPACE / ENTER 확정</div><div class="hr-notice" aria-live="polite"></div></div></section>';
     shop.paint=mountCursors(host().querySelector('.hr-shelf'),[...host().querySelectorAll('.hr-stock,.hr-leave')],shop,shopUI);shopUI();publish();
   }
   function shopUI(){
@@ -481,7 +481,7 @@
   }
   function finisher(){
     enter('finisher');host().innerHTML='<section class="hr-scene hr-end hr-finisher"><div class="hr-endart">'+image('throne')+'</div><div class="hr-endcopy">'+
-      '<h2>함께, 마지막 일격!</h2><div class="hr-strikes"><span>1P 검　<kbd>SPACE</kbd></span><span>2P 지팡이　<kbd>좌클릭</kbd></span></div></div></section>';publish();
+      '<h2>함께, 마지막 일격!</h2><div class="hr-strikes"><span>1P 검　<kbd>SPACE</kbd></span><span>2P 지팡이　<kbd>ENTER</kbd></span></div></div></section>';publish();
   }
   function finish(win){
     if(win){if(!testPass)stampScore(true);run.cleared=4;}
@@ -493,7 +493,7 @@
       '<h2>'+(win?'지옥성 함락!':'원정 종료')+'</h2><p>'+path.join(' › ')+'</p>'+
       '<div class="hr-stats"><div>돌파<b>'+run.cleared+' / 4</b></div><div>이번 점수<b>'+run.score.toLocaleString()+'</b></div><div>'+bestLabel+'<b>'+bestNow.toLocaleString()+'</b></div></div>'+
       (run.assisted?'<small>통과모드 사용 · 최고 기록 집계 제외</small>':'')+
-      '<div class="hr-prompt"><kbd>SPACE</kbd> 새 원정　　<kbd>좌클릭</kbd> 타이틀</div></div></section>';snd(win?'win':'lose');publish();
+      '<div class="hr-prompt"><kbd>SPACE</kbd> 새 원정　　<kbd>ENTER</kbd> 타이틀</div></div></section>';snd(win?'win':'lose');publish();
   }
   function update(dt,input){
     if(!run||paused||!input?.p1||!input?.p2)return;

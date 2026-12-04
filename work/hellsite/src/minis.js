@@ -4,16 +4,16 @@
   const TAU=Math.PI*2, PI=Math.PI;
   const ink='#19131e',paper='#fff1d5',orange='#ff9b57',mint='#79f5d8',gold='#ffdc70',pink='#ff697d';
   const games=[
-    {id:'shatter',name:'맞물림 금고',view:'금고 정면',layout:'bench',verb:'금고를 열어!',sword:'스페이스로 손잡이를 돌려 금빛 홈에서 멈추기',wand:'손잡이와 홈이 포개지면 클릭해 핀 꽂기',duration:8},
+    {id:'shatter',name:'맞물림 금고',view:'금고 정면',layout:'bench',verb:'금고를 열어!',sword:'스페이스로 손잡이를 돌려 금빛 홈에서 멈추기',wand:'손잡이와 홈이 포개지면 ENTER를 눌러 핀 꽂기',duration:8},
     {id:'rail',name:'광산 특급',view:'횡스크롤',layout:'side',verb:'광석을 깨고 해골을 넘겨!',sword:'W·S로 선로를 맞춰 풀린 광석과 해골 베기',wand:'↑·↓로 선로를 맞춰 광석 봉인과 솟은 해골 쏘기',duration:9},
-    {id:'forge',name:'펄펄 대장간',view:'모루 근접',layout:'bench',verb:'달궈서 펴!',sword:'A·D로 휜 곳에 맞춰 금빛이 되면 스페이스',wand:'클릭을 꾹 눌러 가열하고, 양면이 펴지면 다시 클릭해 담금질',duration:9},
-    {id:'mirrors',name:'반사 광선포',view:'분할 1인칭',layout:'first',verb:'문양을 교신해!',sword:'W로 위 문양, S로 아래 문양을 골라 스페이스 유지',wand:'주문 문양을 알려주고 ↑·↓로 포신을 맞춰 클릭 발사',duration:9},
-    {id:'volley',name:'해골 스매시',view:'코트 추적',layout:'court',verb:'셋 만에 꽂아!',sword:'A·D로 공을 받아 스페이스. 돌아오는 공은 한 번 더 스매시!',wand:'방향키로 민트 고리에 날아가 클릭으로 검에게 토스',duration:8},
-    {id:'bridge',name:'반격의 도개교',view:'쿼터뷰',layout:'quarter',verb:'폭탄으로 징을 울려!',sword:'W·S로 길을 맞춘 뒤 A·D로 대포를 보고 방패 유지',wand:'검 뒤 민트 원에 서서 방패가 빛날 때 클릭',duration:9},
-    {id:'hunt',name:'도깨비 야바위',view:'테이블 추적',layout:'table',verb:'열쇠 도둑을 잡아!',sword:'2P가 비춘 열쇠를 따라가 A·D와 스페이스로 들추기',wand:'방향키와 클릭 유지로 열쇠를 비추고 도망친 혼을 흡입',duration:9},
-    {id:'brew',name:'폭탄 호박 수프',view:'수직 스크롤',layout:'lift',verb:'호박을 건네!',sword:'A·D로 냄비를 금빛 받침에 옮기고 스페이스로 받아 내기',wand:'방향키로 호박에 다가가 클릭을 꾹 누른 뒤 받침 위에서 떼기',duration:9},
-    {id:'bells',name:'메아리 종탑',view:'종탑 정면',layout:'bench',verb:'같은 음을 울려!',sword:'A·W·D로 종 선택, 스페이스로 선창하거나 같은 음으로 화답',wand:'←·↑·→로 종 선택, 클릭으로 선창하거나 같은 음으로 화답',duration:10},
-    {id:'aegis',name:'영혼 올가미',view:'탑다운',layout:'top',verb:'두 홈을 밝혀!',sword:'핵 한쪽에서 스페이스 유지. 함께 움직여 빛난 홈 두 곳에 넣기',wand:'핵 반대쪽에서 클릭 유지. 탄을 피하며 검과 같은 방향으로 끌기',duration:8}
+    {id:'forge',name:'펄펄 대장간',view:'모루 근접',layout:'bench',verb:'달궈서 펴!',sword:'A·D로 휜 곳에 맞춰 금빛이 되면 스페이스',wand:'ENTER를 꾹 눌러 가열하고, 양면이 펴지면 다시 ENTER를 눌러 담금질',duration:9},
+    {id:'mirrors',name:'반사 광선포',view:'분할 1인칭',layout:'first',verb:'문양을 교신해!',sword:'W로 위 문양, S로 아래 문양을 골라 스페이스 유지',wand:'주문 문양을 알려주고 ↑·↓로 포신을 맞춰 ENTER 발사',duration:9},
+    {id:'volley',name:'해골 스매시',view:'코트 추적',layout:'court',verb:'셋 만에 꽂아!',sword:'A·D로 공을 받아 스페이스. 돌아오는 공은 한 번 더 스매시!',wand:'방향키로 민트 고리에 날아가 ENTER로 검에게 토스',duration:8},
+    {id:'bridge',name:'반격의 도개교',view:'쿼터뷰',layout:'quarter',verb:'폭탄으로 징을 울려!',sword:'W·S로 길을 맞춘 뒤 A·D로 대포를 보고 방패 유지',wand:'검 뒤 민트 원에 서서 방패가 빛날 때 ENTER',duration:9},
+    {id:'hunt',name:'도깨비 야바위',view:'테이블 추적',layout:'table',verb:'열쇠 도둑을 잡아!',sword:'2P가 비춘 열쇠를 따라가 A·D와 스페이스로 들추기',wand:'방향키와 ENTER 유지로 열쇠를 비추고 도망친 혼을 흡입',duration:9},
+    {id:'brew',name:'폭탄 호박 수프',view:'수직 스크롤',layout:'lift',verb:'호박을 건네!',sword:'A·D로 냄비를 금빛 받침에 옮기고 스페이스로 받아 내기',wand:'방향키로 호박에 다가가 ENTER를 꾹 누른 뒤 받침 위에서 떼기',duration:9},
+    {id:'bells',name:'메아리 종탑',view:'종탑 정면',layout:'bench',verb:'같은 음을 울려!',sword:'A·W·D로 종 선택, 스페이스로 선창하거나 같은 음으로 화답',wand:'←·↑·→로 종 선택, ENTER로 선창하거나 같은 음으로 화답',duration:10},
+    {id:'aegis',name:'영혼 올가미',view:'탑다운',layout:'top',verb:'두 홈을 밝혀!',sword:'핵 한쪽에서 스페이스 유지. 함께 움직여 빛난 홈 두 곳에 넣기',wand:'핵 반대쪽에서 ENTER 유지. 탄을 피하며 검과 같은 방향으로 끌기',duration:8}
   ];
   const at=(x,y)=>({x,y}), clamp=(v,l,h)=>Math.max(l,Math.min(h,v)),rand=(l,h)=>l+Math.random()*(h-l);
   const dist=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y),lerp=(a,b,t)=>a+(b-a)*t;

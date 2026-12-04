@@ -36,7 +36,7 @@
   function tramStart(s){s.signalWait=0;s.u=0;s.phase='ride';s.lever=0;s.switch=0;s.rail=0;s.age=0;s.board=0;s.brake=0;s.canBrake=false;}
   const tram={
     id:'tram',name:'유령 정류장',layout:'track',view:'분기장 조감',verb:'유령을 태워!',
-    sword:'광차가 금빛 정차선에 닿을 때 스페이스로 제동',wand:'유령 쪽 ←·→로 분기기를 틀고 클릭으로 고정',duration:9,
+    sword:'광차가 금빛 정차선에 닿을 때 스페이스로 제동',wand:'유령 쪽 ←·→로 분기기를 틀고 ENTER로 고정',duration:9,
     theme:'rail',camera:{eye:[6.65,7.80,11.15],target:[.20,.95,-.05],fov:38},poses:['guard','cast'],trophy:'ghost',
     init(s,h){players(s,h);s.want=either(h);tramStart(s);},
     tick(s,i,dt,h){
@@ -114,7 +114,7 @@
   const threadNames=['해','달','별'],threadCols=[gold,mint,rose];
   const loom={
     id:'loom',name:'도깨비 베틀',view:'직조기 정면',layout:'weave',verb:'무늬를 짜!',
-    sword:'W·S로 지시한 틈을 열고 북이 지나갈 때까지 스페이스 유지',wand:'←·↑·→로 해·달·별 실을 고르고 클릭해 북 보내기',duration:9,
+    sword:'W·S로 지시한 틈을 열고 북이 지나갈 때까지 스페이스 유지',wand:'←·↑·→로 해·달·별 실을 고르고 ENTER를 눌러 북 보내기',duration:9,
     theme:'tower',camera:{eye:[.75,3.35,11.6],target:[0,1.54,.1],fov:36},poses:['charge','cast'],trophy:'gear',
     init(s,h){players(s,h);const first=randomIndex(h,3);s.pattern=[first,(first+1+randomIndex(h,2))%3];s.pattern.push(3-s.pattern[0]-s.pattern[1]);
       s.first=either(h);s.open=0;s.spool=1;s.phase='shed';s.shuttle=0;s.woven=[];s.tension=0;},
@@ -179,7 +179,7 @@
   }
   const drill={
     id:'drill',name:'심층 채굴기',view:'갱도 투시',layout:'bore',verb:'광맥을 뚫어!',
-    sword:'A·D로 드릴을 빛난 균열에 맞추고 스페이스 유지',wand:'←·↑·→로 표시된 단면을 돌려 맞추고 클릭 유지',duration:9,
+    sword:'A·D로 드릴을 빛난 균열에 맞추고 스페이스 유지',wand:'←·↑·→로 표시된 단면을 돌려 맞추고 ENTER 유지',duration:9,
     theme:'crypt',camera:{eye:[5.19,4.22,10.43],target:[0,1.31,-1.68],fov:39},poses:['charge','channel'],trophy:'boulder',
     init(s,h){players(s,h);s.rig=0;s.dial=1;s.rot=1;s.depth=0;seamStart(s,h);},
     tick(s,i,dt,h){
@@ -311,7 +311,7 @@
   }
   const lanterns={
     id:'lanterns',name:'달빛 그림자극',view:'인형극 정면',layout:'screen',verb:'그림자를 겹쳐!',
-    sword:'A·D로 인형을 옮겨 그림자의 좌우를 맞추고 스페이스 유지',wand:'↑·↓로 그림자의 높이를 맞추고 클릭 유지',duration:9,
+    sword:'A·D로 인형을 옮겨 그림자의 좌우를 맞추고 스페이스 유지',wand:'↑·↓로 그림자의 높이를 맞추고 ENTER 유지',duration:9,
     theme:'stage',camera:{eye:[.86,2.89,10.38],target:[0,1.63,-.42],fov:41},poses:['guard','channel'],trophy:'torch',
     init(s,h){players(s,h);s.puppet=0;s.lamp=1.47;s.sign=either(h);s.high=either(h);s.form=randomIndex(h,2);outlineGoal(s);},
     tick(s,i,dt,h){
@@ -365,7 +365,7 @@
         f.dashes(along(.34),a,6,'#d3bb8a',.016);f.dashes(a,b,5,'#ccaf81',.014);
       }
       f.hero(0,[-2.97,.03,.31],1.81,{ry:.27,rz:s.puppet*.09});f.hero(1,[3.85,.02,1.94],1.76,{ry:-.21,rz:(s.lamp-1.5)*.15});
-      caption(f,s.fit?'함께 고정!  SPACE + 클릭':s.onX?'2P · 그림자 높이 맞춰!':s.onY?'1P · 그림자 좌우 맞춰!':'인형은 좌우 · 빛은 위아래',s.fit?gold:mint);
+      caption(f,s.fit?'함께 고정!  SPACE + ENTER':s.onX?'2P · 그림자 높이 맞춰!':s.onY?'1P · 그림자 좌우 맞춰!':'인형은 좌우 · 빛은 위아래',s.fit?gold:mint);
     }
   };
 
@@ -375,7 +375,7 @@
   const onBeat=(s,beat)=>beat<=.44+s.power*.025||beat>=.82-s.magic*.012;
   const resonant={
     id:'resonance',name:'발구름 건반',view:'징검다리 조감',layout:'rhythm',verb:'박자에 건너!',
-    sword:'A·D로 깃발을 겨눈 뒤 금빛 박자에 스페이스 점프',wand:'←·↑·→로 다음 빛난 건반을 골라 클릭해 깃발 꽂기',duration:10,
+    sword:'A·D로 깃발을 겨눈 뒤 금빛 박자에 스페이스 점프',wand:'←·↑·→로 다음 빛난 건반을 골라 ENTER를 눌러 깃발 꽂기',duration:10,
     theme:'rift',camera:{eye:[3.95,7.95,10.32],target:[0,.39,-.42],fov:36},poses:['hammer','cast'],trophy:'bell',
     init(s,h){
       players(s,h);const first=either(h)<0?0:2;s.path=[first,1,randomIndex(h,2)*2];

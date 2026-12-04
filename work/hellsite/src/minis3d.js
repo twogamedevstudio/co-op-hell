@@ -201,8 +201,8 @@
     }
     f.hero(0,[sx-.62+.22*s.a.pop,.07,1.07],1.98,{ry:.27,rz:.18-.31*s.a.pop});
     f.hero(1,[2.61,.08,.35],2.12,{ry:-.36,rz:-.11});
-    const prompt=s.phase==='steam'?'담금질 완료!':quench?'2P · 새로 클릭해 담금질!':s.phase==='flip'?'칼날 뒤집기!':ready?
-      '1P · '+(s.bend<0?'왼쪽 A':'오른쪽 D')+'로 맞추고 스페이스!':'2P · 클릭 꾹 · '+tip+' 가열!';
+    const prompt=s.phase==='steam'?'담금질 완료!':quench?'2P · 새로 ENTER를 눌러 담금질!':s.phase==='flip'?'칼날 뒤집기!':ready?
+      '1P · '+(s.bend<0?'왼쪽 A':'오른쪽 D')+'로 맞추고 스페이스!':'2P · ENTER 꾹 · '+tip+' 가열!';
     f.top(prompt,ready?orange:quench?cyan:gold);
     f.hud.push(c=>{
       if(!quench){const x=329,w=302,y=109;c.fillStyle='#171323';c.fillRect(x-3,y-3,w+6,17);c.fillStyle=iron;c.fillRect(x,y,w,11);
@@ -227,7 +227,7 @@
       const spot=courtPos(f.geo.flightAt(s,.84));
       f.ring(spot,.73,cyan,'xy',.049);
       for(let j=0;j<11;j++){const q=courtPos(f.geo.flightAt(s,j/11));f.orb(q,.057,cream);}
-      f.tag(above(spot,.93),strike?'클릭!':'토스 고리',cyan,-6);
+      f.tag(above(spot,.93),strike?'ENTER!':'토스 고리',cyan,-6);
     }else if(s.phase==='return'){
       const spot=courtPos({x:s.returnX,y:357,z:1.35});
       f.ring([spot[0],.04,spot[2]],.79,orange);f.ring(spot,.73,gold,'xy',.048);
@@ -279,7 +279,7 @@
       const ready=s.aim;
       f.ring(b,.56+.15*Math.sin(s.clock*15),ready?cyan:gold,'xy',.065);
       f.dashes(b,gong,7,ready?cyan:brass,.027);
-      f.top(ready?'2P · 지금 클릭!':'2P · 민트 원으로!',cyan);
+      f.top(ready?'2P · 지금 ENTER!':'2P · 민트 원으로!',cyan);
     }else if(s.phase==='gong'||s.phase==='return')f.top('반격!  '+(s.n+1)+' / 2',gold);
     else f.top((s.side<0?'왼쪽':'오른쪽')+' 대포 · 방패!  '+Math.min(2,s.n+1)+' / 2',orange);
   };
@@ -305,7 +305,7 @@
         }
       }
       if(s.lens&&s.focus<0)f.ring(tip,.37,cyan,'xy',.030);
-      f.top(s.phase==='peek'?(s.revealed?'1P · 열쇠를 기억해!':'2P · 클릭을 누르고 세 혼을 비춰!'):
+      f.top(s.phase==='peek'?(s.revealed?'1P · 열쇠를 기억해!':'2P · ENTER를 누르고 세 혼을 비춰!'):
         s.phase==='shuffle'?'1P · 열쇠 도둑을 따라가!':'1P · A·D로 골라 SPACE',s.phase==='peek'&&!s.revealed?cyan:orange);
     }else{
       const q=f.geo.wisp(s),g=ghostPos(q,1.49+.17*Math.sin(s.elapsed*5));
@@ -322,7 +322,7 @@
           }
         }
       }
-      f.top(s.tethered?'2P · 흡입 중! 계속 따라가!':'2P · 혼 옆에서 클릭 유지!',cyan);
+      f.top(s.tethered?'2P · 흡입 중! 계속 따라가!':'2P · 혼 옆에서 ENTER 유지!',cyan);
       f.hud.push(c=>meter(c,390,88,180,s.capture,cyan));
     }
     const settle=s.phase==='chase'?clamp(s.elapsed/.43,0,1):0,aside=s.origin<400?1:-1;
@@ -358,8 +358,8 @@
     f.hero(0,[pot[0]-1.04,.27,1.39],1.91,{ry:.29,rz:s.lid?.13:0});
     f.hero(1,[m[0]-.47,Math.max(.07,m[1]-.82),m[2]-.24],1.74,{ry:-.15});
     const overBay=Math.abs(s.b.x-s.bay)<65+s.magic*8;
-    f.top(s.phase==='fall'?'2P · 빛나는 호박에 클릭을 꾹!':s.phase==='carry'?
-      (overBay?'2P · 클릭을 떼서 건네!':'2P · 호박을 금빛 받침 위로!'):s.phase==='drop'?'1P · 받침에서 스페이스로 받아!':'수프 한 그릇!',s.phase==='drop'?orange:s.phase==='serve'?gold:cyan);
+    f.top(s.phase==='fall'?'2P · 빛나는 호박에 ENTER를 꾹!':s.phase==='carry'?
+      (overBay?'2P · ENTER를 떼서 건네!':'2P · 호박을 금빛 받침 위로!'):s.phase==='drop'?'1P · 받침에서 스페이스로 받아!':'수프 한 그릇!',s.phase==='drop'?orange:s.phase==='serve'?gold:cyan);
     f.hud.push(c=>chip(c,480,477,'수프 '+Math.min(s.n+(s.phase==='serve'?1:0),2)+' / 2',gold,14));
   };
   const bellXs=[[153,280,407],[553,680,807]],noteNames=['도','미','솔'],keyNames=[['A','W','D'],['←','↑','→']];

@@ -282,28 +282,28 @@
     const key=(j,l)=>(j?['←','↑','→']:['A','W','D'])[l];
     const side=k.side<0?'왼쪽':'오른쪽',dir=k.side<0?'A':'D',ws=k.goal<0?'위':'아래';
     switch(k.id){
-      case 'shatter':return [k.flags[0]?'손잡이에서 손 떼기':'SPACE 유지 · 금빛 홈까지 회전',k.flags[0]&&!k.on[0]?'클릭 · 핀 꽂기':'검이 홈에 멈추면 클릭'];
-      case 'rail':return [aim(0,'y',g,k.phase?'SPACE · 광석 베기':'광석 봉인 해제 대기'),aim(1,'y',g,k.phase?'봉인 해제됨':'클릭 · 광석 봉인 파괴')];
-      case 'forge':return [k.phase?'담금질 대기':k.flags[1]?'SPACE · 지금 두드리기':'금빛 열기에서 SPACE',k.phase?(k.on[1]?'클릭 뗐다 다시 · 담금질':'클릭 · 담금질'):'클릭 꾹 · 열기 유지'];
-      case 'mirrors':return [k.flags[0]?'SPACE 꾹 · 거울 고정':'W 위 / S 아래 · 문양 선택 후 SPACE 꾹',aim(1,'y',-g*.67,k.flags[0]?'클릭 · 반사광 발사':'검이 문양에 고정하면 클릭')+'  '+(ws==='위'?'위 △':'아래 ◇')];
-      case 'volley':return [!k.phase?(k.value<.71?'SPACE · 올려치기':'공이 내려올 때 SPACE'):k.phase===2?'SPACE · 마무리 스매시':'토스 기다리기',k.phase===1?aim(1,'x',g,'클릭 · 검에게 토스'):'민트 고리에서 토스 준비'];
-      case 'bridge':return [dir+' · '+side+' 보고 SPACE 유지',aim(1,'x',-g,k.value>.62?'클릭 · 방패 반격':'방패 뒤에서 기다리기')];
-      case 'hunt':return [k.phase===0?'드러난 혼을 기억해':k.phase===1?key(0,k.note)+' · '+sides[k.note]+' 혼 SPACE':'도둑을 놓치지 마!',k.phase<2?'클릭 유지 · 열쇠 혼 비추기':aim(1,'x',g+.12*Math.sin(k.t*2.6),'클릭 유지 · 혼 흡입')];
-      case 'brew':return [aim(0,'x',g,'SPACE 유지 · 솥 받치기'),k.phase?'호박이 솥으로 떨어지는 중':aim(1,'x',g,k.armed&&k.flags[0]&&k.on[0]?'클릭 떼기 · 솥에 투입':'클릭 유지 · 호박 들어 올리기')];
-      case 'bells':return [k.phase?'검 선창 완료':key(0,k.note)+' · '+tones[k.note]+' SPACE',k.phase?key(1,k.note)+' · 같은 음 클릭':'검의 선창 듣기'];
-      case 'aegis':return !k.phase?['A + SPACE 유지 · 왼쪽 매듭','→ + 클릭 유지 · 오른쪽 매듭']:
-        [dir+' + SPACE · 함께 끌기',(k.side<0?'←':'→')+' + 클릭 · 함께 끌기'];
-      case 'siege':return [k.phase?'탄 유도 기다리기':k.value>=.55?'SPACE 떼기 · 투석':'SPACE 유지 · 투석기 당기기',aim(1,'y',g,k.phase?'클릭 · 점화':'탄 유도 준비')];
-      case 'portrait':return [key(0,k.note)+' + SPACE 유지 · '+['왼쪽 베기','치켜들기','오른쪽 베기'][k.note],aim(1,'x',g,k.flags[0]?'클릭 · 촬영':'포즈 고정 기다리기')];
-      case 'glass':return [k.flags[0]&&k.flags[1]&&!k.on[1]?'SPACE · 유리틀 닫기':dir+' 유지 · 파이프 돌리기',k.flags[1]?'클릭 떼고 크기 유지':'클릭 유지 · 유리 불기'];
-      case 'post':return [k.phase?'주소 날인 완료':key(0,k.note)+' · '+['달','별','왕관'][k.note]+' 도장 SPACE',key(1,k.note)+' · '+sides[k.note]+' 우편함 클릭'];
-      case 'floe':return [norm(k.x[0],g,k.width)?aim(0,'y',-g*.52,k.phase?'구조 완료':'SPACE · 표류 혼 구조'):aim(0,'x',g,''),aim(1,'y',g,'클릭 유지 · 밧줄 감기')];
-      case 'tram':return [k.phase?k.value<.65?'SPACE · 지금 제동':'금빛 제동선 기다리기':'분기 고정 대기',(k.side<0?'←':'→')+' + 클릭 · 선로 고정'];
+      case 'shatter':return [k.flags[0]?'손잡이에서 손 떼기':'SPACE 유지 · 금빛 홈까지 회전',k.flags[0]&&!k.on[0]?'ENTER · 핀 꽂기':'검이 홈에 멈추면 ENTER'];
+      case 'rail':return [aim(0,'y',g,k.phase?'SPACE · 광석 베기':'광석 봉인 해제 대기'),aim(1,'y',g,k.phase?'봉인 해제됨':'ENTER · 광석 봉인 파괴')];
+      case 'forge':return [k.phase?'담금질 대기':k.flags[1]?'SPACE · 지금 두드리기':'금빛 열기에서 SPACE',k.phase?(k.on[1]?'ENTER 뗐다 다시 · 담금질':'ENTER · 담금질'):'ENTER 꾹 · 열기 유지'];
+      case 'mirrors':return [k.flags[0]?'SPACE 꾹 · 거울 고정':'W 위 / S 아래 · 문양 선택 후 SPACE 꾹',aim(1,'y',-g*.67,k.flags[0]?'ENTER · 반사광 발사':'검이 문양에 고정하면 ENTER')+'  '+(ws==='위'?'위 △':'아래 ◇')];
+      case 'volley':return [!k.phase?(k.value<.71?'SPACE · 올려치기':'공이 내려올 때 SPACE'):k.phase===2?'SPACE · 마무리 스매시':'토스 기다리기',k.phase===1?aim(1,'x',g,'ENTER · 검에게 토스'):'민트 고리에서 토스 준비'];
+      case 'bridge':return [dir+' · '+side+' 보고 SPACE 유지',aim(1,'x',-g,k.value>.62?'ENTER · 방패 반격':'방패 뒤에서 기다리기')];
+      case 'hunt':return [k.phase===0?'드러난 혼을 기억해':k.phase===1?key(0,k.note)+' · '+sides[k.note]+' 혼 SPACE':'도둑을 놓치지 마!',k.phase<2?'ENTER 유지 · 열쇠 혼 비추기':aim(1,'x',g+.12*Math.sin(k.t*2.6),'ENTER 유지 · 혼 흡입')];
+      case 'brew':return [aim(0,'x',g,'SPACE 유지 · 솥 받치기'),k.phase?'호박이 솥으로 떨어지는 중':aim(1,'x',g,k.armed&&k.flags[0]&&k.on[0]?'ENTER 떼기 · 솥에 투입':'ENTER 유지 · 호박 들어 올리기')];
+      case 'bells':return [k.phase?'검 선창 완료':key(0,k.note)+' · '+tones[k.note]+' SPACE',k.phase?key(1,k.note)+' · 같은 음 ENTER':'검의 선창 듣기'];
+      case 'aegis':return !k.phase?['A + SPACE 유지 · 왼쪽 매듭','→ + ENTER 유지 · 오른쪽 매듭']:
+        [dir+' + SPACE · 함께 끌기',(k.side<0?'←':'→')+' + ENTER · 함께 끌기'];
+      case 'siege':return [k.phase?'탄 유도 기다리기':k.value>=.55?'SPACE 떼기 · 투석':'SPACE 유지 · 투석기 당기기',aim(1,'y',g,k.phase?'ENTER · 점화':'탄 유도 준비')];
+      case 'portrait':return [key(0,k.note)+' + SPACE 유지 · '+['왼쪽 베기','치켜들기','오른쪽 베기'][k.note],aim(1,'x',g,k.flags[0]?'ENTER · 촬영':'포즈 고정 기다리기')];
+      case 'glass':return [k.flags[0]&&k.flags[1]&&!k.on[1]?'SPACE · 유리틀 닫기':dir+' 유지 · 파이프 돌리기',k.flags[1]?'ENTER 떼고 크기 유지':'ENTER 유지 · 유리 불기'];
+      case 'post':return [k.phase?'주소 날인 완료':key(0,k.note)+' · '+['달','별','왕관'][k.note]+' 도장 SPACE',key(1,k.note)+' · '+sides[k.note]+' 우편함 ENTER'];
+      case 'floe':return [norm(k.x[0],g,k.width)?aim(0,'y',-g*.52,k.phase?'구조 완료':'SPACE · 표류 혼 구조'):aim(0,'x',g,''),aim(1,'y',g,'ENTER 유지 · 밧줄 감기')];
+      case 'tram':return [k.phase?k.value<.65?'SPACE · 지금 제동':'금빛 제동선 기다리기':'분기 고정 대기',(k.side<0?'←':'→')+' + ENTER · 선로 고정'];
       case 'loom':{const row=k.phase===0?k.side:-k.side,dye=k.phase===0?k.note:2-k.note;
-        return [aim(0,'y',row*.55,'SPACE 유지 · 날실 열기'),key(1,dye)+' · '+['해','달','별'][dye]+' 실로 클릭'];}
-      case 'drill':return [aim(0,'x',g,'SPACE 유지 · 약점 천공'),key(1,k.note)+' + 클릭 유지 · 약점 투시'];
-      case 'lanterns':return [aim(0,'x',g,'SPACE 유지 · 인형 고정'),aim(1,'y',-g,'클릭 유지 · 등불 고정')];
-      case 'resonance':return [aim(0,'x',g,k.phase?'SPACE · 발판 도약':'깃발 기다리기'),key(1,k.note)+' · '+sides[k.note]+' 깃발 클릭'];
+        return [aim(0,'y',row*.55,'SPACE 유지 · 날실 열기'),key(1,dye)+' · '+['해','달','별'][dye]+' 실로 ENTER'];}
+      case 'drill':return [aim(0,'x',g,'SPACE 유지 · 약점 천공'),key(1,k.note)+' + ENTER 유지 · 약점 투시'];
+      case 'lanterns':return [aim(0,'x',g,'SPACE 유지 · 인형 고정'),aim(1,'y',-g,'ENTER 유지 · 등불 고정')];
+      case 'resonance':return [aim(0,'x',g,k.phase?'SPACE · 발판 도약':'깃발 기다리기'),key(1,k.note)+' · '+sides[k.note]+' 깃발 ENTER'];
     }
   }
   function translate(v,id,p,scale,rotation={}){
@@ -661,19 +661,19 @@
       get wardSpent(){return s.wardSpent;},
       settled:()=>finalShot(s),
       hint(){if(s.phase==='work'){const [a,b]=help(s);return tags[s.work.id][0]+'　검은 '+a+' / 지팡이는 '+b;}
-        return s.phase==='counter'?'금빛 틈에서 한 사람씩 눌러도 된다. 검은 SPACE, 지팡이는 클릭.':(s.wave+1)+'번째 왕좌탄 · '+s.route.slice(0,s.wave+1).map(id=>tags[id][0]).join(' → ');},
+        return s.phase==='counter'?'금빛 틈에서 한 사람씩 눌러도 된다. 검은 SPACE, 지팡이는 ENTER.':(s.wave+1)+'번째 왕좌탄 · '+s.route.slice(0,s.wave+1).map(id=>tags[id][0]).join(' → ');},
       cues(){
         if(s.phase==='work')return help(s);
         if(s.phase==='counter'){
           const ready=opening(s);
           return [s.counter[0]?'검 준비 완료':ready?'지금 SPACE':'금빛 틈에 SPACE',
-            s.counter[1]?'지팡이 준비 완료':ready?'지금 클릭':'금빛 틈에 클릭'];
+            s.counter[1]?'지팡이 준비 완료':ready?'지금 ENTER':'금빛 틈에 ENTER'];
         }
         if(s.phase==='return'||s.phase==='impact')return ['반격탄 발사','왕좌로!'];
         const next=tags[s.route[s.index]][0];
         return [next+'에서 받기',next+'에 마법 준비'];
       },
-      sword:'검으로 왕좌탄을 가공하고 스페이스로 반격',wand:'마법으로 장치를 조작하고 클릭으로 함께 발사',
+      sword:'검으로 왕좌탄을 가공하고 스페이스로 반격',wand:'마법으로 장치를 조작하고 ENTER로 함께 발사',
       tick(dt,i){
         if(s.result)return s.result;
         const committed=finalShot(s);
@@ -702,7 +702,7 @@
           [paired.p1,paired.p2].forEach((p,i)=>{
             const names=[];if(p.x)names.push(i?(p.x<0?'←':'→'):(p.x<0?'A':'D'));
             if(p.y)names.push(i?(p.y<0?'↑':'↓'):(p.y<0?'W':'S'));
-            if(p.held||p.action)names.push(i?'클릭':'SPACE');
+            if(p.held||p.action)names.push(i?'ENTER':'SPACE');
             if(names.length){lastKeys[i]=names.join(' + ');held[i]=.22;}else if((held[i]-=.04)<=0)lastKeys[i]='';
           });
         }

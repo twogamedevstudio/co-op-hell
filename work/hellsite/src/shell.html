@@ -24,7 +24,6 @@
     <symbol id="ic-pad" viewBox="0 0 24 24"><path d="M7 6h10q3 0 4 5l1 6q0 3-3 2l-4-3H9l-4 3q-3 1-3-2l1-6q1-5 4-5Z"/><path d="M7 9v5m-2.5-2.5h5M16 11h.1m2 2h.1"/></symbol>
     <symbol id="ic-close" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
     <symbol id="ic-pause" viewBox="0 0 24 24"><path d="M8 4v16m8-16v16" stroke-width="4"/></symbol>
-    <symbol id="ic_mouse" viewBox="0 0 24 24"><path d="M6 10q0-7 6-7t6 7v5q0 6-6 6t-6-6Zm0 0h12M12 3v7"/><path d="M7 9q0-5 4-5v5Z" fill="currentColor"/></symbol>
     <symbol id="ic-play" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="m5 3 15 9-15 9Z"/></symbol>
   </defs></svg>
   <div class="cabinet">
@@ -33,44 +32,48 @@
       <div class="header-tools"><span class="online">로컬 2인</span><b class="head-rule"></b><button id="optionsBtn" class="iconbtn settings-btn">옵션</button><button id="soundBtn" class="iconbtn" aria-label="소리 끄기" title="소리 끄기"><svg><use href="#ic-sound"/></svg></button><button id="fullBtn" class="iconbtn" aria-label="전체 화면" title="전체 화면"><svg><use href="#ic-full"/></svg></button></div>
     </header>
     <main class="console">
-      <aside class="status-panel" aria-label="런 현황">
-        <div class="chapter-box">
-          <div class="chapter-number"><span>제1장</span></div>
-          <img class="chapter-paint" data-art="cover" alt="">
-          <div class="chapter-name">마왕성의 문턱</div>
+      <div id="runStatus" class="run-status" role="group" aria-label="원정 현황" hidden>
+        <span>돌파 <b id="routeCount">0 / 4</b></span>
+        <span id="hearts" role="img"></span>
+        <span class="run-gold"><svg aria-hidden="true"><use href="#ic-coin"/></svg><b id="coins">0</b><span>금화</span></span>
+        <button id="bagBtn" type="button"><img data-art="chest" alt="">공동 주머니</button>
+        <span id="activeContract" hidden></span>
+      </div>
+      <div class="monitor">
+        <div class="surface" id="surface">
+          <section id="titleView" aria-label="타이틀 화면">
+            <img class="cover-art" data-art="cover" alt=""><div class="cover-shade"></div><canvas id="titleModels" class="title-cast" aria-label="금빛 눈의 검과 청록빛 눈의 지팡이"></canvas><div class="embers" aria-hidden="true"></div>
+
+            <h1 class="title-sign" aria-label="협동 게임 지옥"><!-- GAME_LOGO --></h1>
+            <div class="weapon-tag tag-sword"><strong>1P　검</strong></div>
+            <div class="weapon-tag tag-wand"><strong>2P　지팡이</strong></div>
+            <div class="title-actions"><div class="start-row"><button id="startBtn"><svg><use href="#ic-play"/></svg>게임 시작 <kbd id="menuKey">SPACE</kbd></button><button id="minigameBtn"><svg><use href="#ic-pad"/></svg>미니게임 선택</button><button id="helpBtn"><svg><use href="#ic-book"/></svg>조작법</button></div></div>
+          </section>
+          <section id="introView" hidden aria-label="인트로"></section>
+          <section id="runView" hidden aria-label="챕터 진행"></section>
+          <section id="popup" role="dialog" aria-modal="true" aria-labelledby="popTitle" hidden><div class="popup-card"><div class="popup-header"><div><h2 id="popTitle"></h2></div><button id="popClose" class="iconbtn" aria-label="닫기"><svg><use href="#ic-close"/></svg></button></div><div id="popBody"></div><div id="popFoot"></div></div></section>
         </div>
-        <section class="route"><div class="subhead"><span>던전 경로</span><small id="routeCount">0 / 4</small></div>
-          <div class="route-stops" id="routeStops"><b>1</b><i></i><b>2</b><i></i><b>3</b><i></i><b class="boss-stop"><svg><use href="#ic-imp"/></svg></b></div>
-          <div class="route-legend"><span id="wayLabel">미니게임</span><span id="wayValue">보스</span></div>
-        </section>
-        <div class="stats">
-          <div class="statrow"><span>공유 체력</span><div id="hearts"></div></div>
-          <div class="statrow"><span>지옥 금화</span><div class="coin-num"><svg><use href="#ic-coin"/></svg><b id="coins">0</b></div></div>
-        </div>
-        <button id="bagBtn" class="bag-btn" aria-label="공동 주머니 열기"><img class="bag-paint" data-art="chest" alt=""><span class="bag-copy"><strong>공동 주머니</strong><span id="bagCount">0개</span></span></button>
-        <div class="multbox"><span>연속 돌파 배율</span><strong id="multValue">×1</strong></div>
-        <div class="scorebox"><span id="scoreLabel">최고 점수</span><strong id="scoreValue">0</strong></div>
-        <p id="activeContract" hidden></p><div class="aside-foot"><span id="sideState">입장 대기</span></div>
-      </aside>
-      <div class="right-column">
-        <div class="monitor">
-          <div class="surface" id="surface">
-            <section id="titleView" aria-label="타이틀 화면">
-              <img class="cover-art" data-art="cover" alt=""><div class="cover-shade"></div><canvas id="titleModels" class="title-cast" aria-label="금빛 눈의 검과 청록빛 눈의 지팡이"></canvas><div class="embers" aria-hidden="true"></div>
-              
-              <h1 class="title-sign" aria-label="협동 게임 지옥"><!-- GAME_LOGO --></h1>
-              <div class="weapon-tag tag-sword"><strong>1P　검</strong></div>
-              <div class="weapon-tag tag-wand"><strong>2P　지팡이</strong></div>
-              <div class="title-actions"><div class="start-row"><button id="startBtn"><svg><use href="#ic-play"/></svg>게임 시작 <kbd id="menuKey">SPACE</kbd></button><button id="minigameBtn"><svg><use href="#ic-pad"/></svg>미니게임 선택</button><button id="helpBtn"><svg><use href="#ic-book"/></svg>조작법</button></div></div>
-            </section>
-            <section id="introView" hidden aria-label="인트로"></section>
-            <section id="runView" hidden aria-label="챕터 진행"></section>
-            <section id="popup" role="dialog" aria-modal="true" aria-labelledby="popTitle" hidden><div class="popup-card"><div class="popup-header"><div><h2 id="popTitle"></h2></div><button id="popClose" class="iconbtn" aria-label="닫기"><svg><use href="#ic-close"/></svg></button></div><div id="popBody"></div><div id="popFoot"></div></div></section>
+      </div>
+      <div class="controller-deck" aria-label="플레이어 프로필과 조작 안내">
+        <div class="player-ctl p-one">
+          <div class="player-profile">
+            <img class="player-portrait" data-art="sword" alt="">
+            <div class="player-name"><span>1P</span><b>검</b></div>
+          </div>
+          <div class="player-keys">
+            <span class="key-group"><span>이동</span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>
+            <span class="key-group"><span>행동</span><kbd>SPACE</kbd></span>
           </div>
         </div>
-        <div class="controller-deck" aria-label="플레이어 조작 안내">
-          <div class="player-ctl p-one"><span class="player-num">1P</span><span class="ctl-name"><b>검</b></span><span class="key-group"><span>이동</span><em>W</em><em>A</em><em>S</em><em>D</em></span><span class="key-group actionkeys"><span>행동</span><em>SPACE</em></span></div>
-          <div class="player-ctl p-two"><span class="player-num">2P</span><span class="ctl-name"><b>지팡이</b></span><span class="key-group arrowkeys"><span>이동</span><em>↑</em><em>←</em><em>↓</em><em>→</em></span><span class="key-group actionkeys"><span>행동</span><em><svg><use href="#ic_mouse"/></svg> 좌클릭</em></span></div>
+        <div class="player-ctl p-two">
+          <div class="player-profile">
+            <img class="player-portrait" data-art="wand" alt="">
+            <div class="player-name"><span>2P</span><b>지팡이</b></div>
+          </div>
+          <div class="player-keys">
+            <span class="key-group"><span>이동</span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span>
+            <span class="key-group"><span>행동</span><kbd>ENTER</kbd></span>
+          </div>
         </div>
       </div>
     </main>

@@ -45,7 +45,7 @@
   const tuned=s=>Math.abs(s.dial-s.pitch[s.n])<.42+.03*s.power;
   const safe={
     id:'safe',name:'귀 밝은 축음기',view:'축음기 클로즈업',layout:'bench',verb:'숨은 음을 찾아!',
-    sword:'A·D로 바늘 이동 · 빛난 눈금에서 스페이스',wand:'클릭으로 음을 보내 눈금 밝히기',duration:8,
+    sword:'A·D로 바늘 이동 · 빛난 눈금에서 스페이스',wand:'ENTER로 음을 보내 눈금 밝히기',duration:8,
     theme:'archive',camera:{eye:[.30,3.02,10.5],target:[0,1.67,.08],fov:34},poses:['charge','cast'],trophy:'key',
     intro:['쉿, 금고가 노래해!','지팡이가 나팔을 울리면 검이 빛난 눈금에 바늘을 맞춰 잠금을 푼다.'],
     fusion:{family:'mirrors',label:'청음 나팔'},
@@ -55,9 +55,9 @@
       s.dial=0;s.notch=0;s.direction=0;s.repeatIn=0;s.pulse=0;s.ringTime=4;s.readyBefore=false;s.phase='tune';
     },
     variant:s=>s.pitch[0],
-    hint:s=>s.pulse>0?'빛난 삼각 눈금까지 바늘을 돌린 뒤 스페이스를 누른다.':'지팡이가 나팔에 클릭하면 숨은 눈금이 잠시 빛난다.',
+    hint:s=>s.pulse>0?'빛난 삼각 눈금까지 바늘을 돌린 뒤 스페이스를 누른다.':'지팡이가 나팔에 ENTER를 누르면 숨은 눈금이 잠시 빛난다.',
     cues:s=>s.phase!=='tune'?['눈금 고정','다음 음 듣기']:[
-      s.pulse&&tuned(s)?'SPACE · 눈금 고정':'A/D · 한 칸씩 돌리기',s.pulse?'빛난 눈금 알려주기':'클릭 · 숨은 눈금 울리기'],
+      s.pulse&&tuned(s)?'SPACE · 눈금 고정':'A/D · 한 칸씩 돌리기',s.pulse?'빛난 눈금 알려주기':'ENTER · 숨은 눈금 울리기'],
     tutorial(s){
       const p1={},p2={};
       if(s.phase==='tune'&&s.age>.20){
@@ -151,7 +151,7 @@
   const direction=s=>s.start*(s.n%2===0?1:-1);
   const suture={
     id:'suture',name:'도망가는 깃발',view:'수선대 정면',layout:'craft',verb:'깃발을 꿰매!',
-    sword:'A·D로 실북을 화살표 끝까지 밀기',wand:'↑·↓로 핀을 옮겨 클릭을 꾹 눌러 붙잡기',duration:9.5,
+    sword:'A·D로 실북을 화살표 끝까지 밀기',wand:'↑·↓로 핀을 옮겨 ENTER를 꾹 눌러 붙잡기',duration:9.5,
     theme:'tailor',camera:{eye:[.05,2.73,10.4],target:[0,1.68,0],fov:34},poses:['charge','channel'],trophy:'satchel',
     intro:['달아나기 전에 한 땀!','지팡이가 벌어진 솔기를 집으면 검이 실북을 반대편으로 밀어 꿰맨다.'],
     fusion:{family:'loom',label:'자수 북'},
@@ -160,9 +160,9 @@
       s.pattern=[first,-first,h.rand(0,1)<.5?-1:1];s.pin=0;s.press=0;s.cross=0;s.phase='stitch';s.pinHeight=1.77;
     },
     variant:s=>(s.pattern[0]>0?2:0)+(s.start>0?1:0),
-    hint:s=>'지팡이가 '+(row(s)<0?'위':'아래')+'쪽 고리를 클릭한 채로 잡고, 검은 '+(direction(s)<0?'A':'D')+'를 끝까지 누른다.',
+    hint:s=>'지팡이가 '+(row(s)<0?'위':'아래')+'쪽 고리를 ENTER를 누른 채로 잡고, 검은 '+(direction(s)<0?'A':'D')+'를 끝까지 누른다.',
     cues:s=>s.phase==='unfurl'?['수선 완료','수선 완료']:[
-      (direction(s)<0?'A · 왼쪽':'D · 오른쪽')+'으로 실북 밀기',(row(s)<0?'↑':'↓')+' + 클릭 꾹 · 솔기 집기'],
+      (direction(s)<0?'A · 왼쪽':'D · 오른쪽')+'으로 실북 밀기',(row(s)<0?'↑':'↓')+' + ENTER 꾹 · 솔기 집기'],
     tutorial(s){
       const p1={},p2={};
       if(s.phase==='stitch'&&s.age>.16){
@@ -315,7 +315,7 @@
   const eggReady=s=>s.tilt*crackSide(s)>.57;
   const hatch={
     id:'hatch',name:'톡톡 불사조 부화실',view:'화로 근접',layout:'nest',verb:'알에서 나와!',
-    sword:'A·D로 부리가 두드리는 쪽에 알 기울이기',wand:'금빛으로 벌어진 틈에 클릭 · 온기 보내기',duration:8,
+    sword:'A·D로 부리가 두드리는 쪽에 알 기울이기',wand:'금빛으로 벌어진 틈에 ENTER · 온기 보내기',duration:8,
     theme:'nursery',camera:{eye:[.55,3.37,10.6],target:[0,1.58,0],fov:34},poses:['guard','cast'],trophy:'torch',
     intro:['누가 안에서 톡톡?','검이 부리가 나온 쪽으로 알을 기울이면 지팡이가 금빛 틈에 온기를 보낸다.'],
     fusion:{family:'forge',label:'부화로'},
@@ -323,9 +323,9 @@
       actors(s,h);s.first=h.rand(0,1)<.5?-1:1;s.tilt=0;s.flash=0;s.phase='peck';
     },
     variant:s=>s.first,
-    hint:s=>'부리가 나온 '+(crackSide(s)<0?'왼쪽으로 A':'오른쪽으로 D')+'를 누른 채, 틈이 금빛일 때 지팡이가 클릭한다.',
+    hint:s=>'부리가 나온 '+(crackSide(s)<0?'왼쪽으로 A':'오른쪽으로 D')+'를 누른 채, 틈이 금빛일 때 지팡이가 ENTER를 누른다.',
     cues:s=>s.phase==='hatching'?['껍질이 열렸다','부화 성공!']:s.phase==='crack'?['다음 부리 기다리기','껍질이 갈라진다']:[
-      (crackSide(s)<0?'A · 왼쪽':'D · 오른쪽')+'으로 기울이기',eggReady(s)?'클릭 · 온기 보내기':'부리가 나온 쪽을 봐!'],
+      (crackSide(s)<0?'A · 왼쪽':'D · 오른쪽')+'으로 기울이기',eggReady(s)?'ENTER · 온기 보내기':'부리가 나온 쪽을 봐!'],
     tutorial(s){
       const p1={},p2={};
       if(s.phase==='peck'&&s.age>.27){p1.x=crackSide(s);p2.action=eggReady(s)&&s.age>.85;}

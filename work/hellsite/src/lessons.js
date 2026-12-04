@@ -43,7 +43,7 @@
       keys(){return masks.map((mask,i)=>{
         if(finished)return '✓';
         const names=i?['←','→','↑','↓']:['A','D','W','S'];
-        const out=names.filter((_,j)=>mask&(1<<j));if((mask&16)||flashes[i]>0)out.push(i?'클릭':'SPACE');
+        const out=names.filter((_,j)=>mask&(1<<j));if((mask&16)||flashes[i]>0)out.push(i?'ENTER':'SPACE');
         return out.join(' + ');
       });}
     };

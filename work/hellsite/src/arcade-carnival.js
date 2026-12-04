@@ -119,13 +119,13 @@
   }
   const marionette={
     id:'marionette',name:'꼭두각시 외줄극장',view:'인형극 횡단면',layout:'side',verb:'한 발씩 건너!',
-    sword:'주황 발은 스페이스로 딛고 버티기',wand:'민트 발은 클릭으로 딛고 버티기',duration:8,
+    sword:'주황 발은 스페이스로 딛고 버티기',wand:'민트 발은 ENTER로 딛고 버티기',duration:8,
     theme:'stage',camera:{eye:[.1,3.18,11.6],target:[0,1.51,.0],fov:34},poses:['guard','channel'],trophy:'ghost',
     intro:['왼발, 오른발, 놓치지 마!','한 명이 발을 꾹 고정하면 다른 한 명이 빛나는 발판으로 내딛는다.'],
     fusion:{family:'bells',label:'인형 발판'},variant:s=>s.first*2+Number(s.direction>0),
-    hint:s=>s.turn?'검은 스페이스를 꾹 누른다. 지팡이는 잡고 있던 클릭을 뗐다 눌러 민트 발을 옮긴다.':'지팡이는 클릭을 꾹 누른다. 검은 잡고 있던 스페이스를 뗐다 눌러 주황 발을 옮긴다.',
+    hint:s=>s.turn?'검은 스페이스를 꾹 누른다. 지팡이는 잡고 있던 ENTER를 뗐다 눌러 민트 발을 옮긴다.':'지팡이는 ENTER를 꾹 누른다. 검은 잡고 있던 스페이스를 뗐다 눌러 주황 발을 옮긴다.',
     cues:s=>[0,1].map(j=>{
-      const button=j?'클릭':'SPACE';
+      const button=j?'ENTER':'SPACE';
       if(j!==s.turn)return button+' 꾹 · 발 고정';
       if(s.phase==='step')return '발판으로 이동 중';
       if(s.pendingStep>0)return '반대 발이 받치면 출발';
@@ -219,12 +219,12 @@
   function inNeedle(s){return beltPieces(s).find(b=>!s.picked.includes(b.token)&&b.kind===s.order[s.n]&&Math.abs(b.x-needle)<.48+s.power*.035);}
   const skewer={
     id:'skewer',name:'도깨비 숯불집',view:'석쇠 앞 작업대',layout:'quarter',verb:'꿰고 뒤집어!',
-    sword:'주문 재료가 꼬챙이 홈에 오면 스페이스',wand:'한 면이 금빛으로 익을 때마다 클릭',duration:9,
+    sword:'주문 재료가 꼬챙이 홈에 오면 스페이스',wand:'한 면이 금빛으로 익을 때마다 ENTER',duration:9,
     theme:'banquet',camera:{eye:[-1.8,5.85,10.45],target:[0,1.18,.05],fov:35},poses:['slash','cast'],trophy:'pumpkin',
     intro:['꼬치 하나, 앞뒤로 노릇!','검이 주문대로 꿰면 지팡이가 꼬치를 돌려 양면을 굽는다.'],
     fusion:{family:'forge',label:'꼬치 석쇠'},variant:s=>s.order[0],
-    hint:s=>s.phase==='thread'?'주문판에 나온 '+foodNames[s.order[s.n]]+'이 금빛 홈을 지날 때 스페이스를 누른다.':'재료 아래의 불꽃이 금빛으로 바뀐 뒤 클릭한다. 앞뒤 한 번씩 굽는다.',
-    cues:s=>[s.phase==='thread'?foodNames[s.order[s.n]]+' · 금빛 홈에서 SPACE':'주문 완성 기다리기',s.phase==='thread'?'꼬치가 올라오면 굽기':s.heat>=.5?'클릭 · 반 바퀴 뒤집기':'금빛이 될 때까지 굽기'],
+    hint:s=>s.phase==='thread'?'주문판에 나온 '+foodNames[s.order[s.n]]+'이 금빛 홈을 지날 때 스페이스를 누른다.':'재료 아래의 불꽃이 금빛으로 바뀐 뒤 ENTER를 누른다. 앞뒤 한 번씩 굽는다.',
+    cues:s=>[s.phase==='thread'?foodNames[s.order[s.n]]+' · 금빛 홈에서 SPACE':'주문 완성 기다리기',s.phase==='thread'?'꼬치가 올라오면 굽기':s.heat>=.5?'ENTER · 반 바퀴 뒤집기':'금빛이 될 때까지 굽기'],
     init(s,h){players(s,h);const first=h.rand(0,1)<.5?0:1;s.order=[first,1-first];s.feed=h.rand(0,1)<.5?0:1;s.belt=h.rand(0,.45);s.n=0;s.picked=[];s.faces=0;s.phase='thread';s.heat=0;s.cool=0;s.turn=0;s.age=0;},
     tick(s,i,dt,h){
       s.age+=dt;s.cool=Math.max(0,s.cool-dt);s.turn=Math.max(0,s.turn-dt);
@@ -306,14 +306,14 @@
   }
   const magnet={
     id:'magnet',name:'극성 분류소',view:'자기 선로 정면',layout:'front',verb:'철구를 집어!',
-    sword:'A·D로 금빛 홈에 집게를 옮기고 스페이스',wand:'클릭으로 극성을 바꿔 철구를 금빛 홈으로',duration:9,
+    sword:'A·D로 금빛 홈에 집게를 옮기고 스페이스',wand:'ENTER로 극성을 바꿔 철구를 금빛 홈으로',duration:9,
     theme:'vault',camera:{eye:[.08,3.75,11.64],target:[0,1.38,-.12],fov:34},poses:['guard','cast'],trophy:'boulder',
     intro:['철구야, 이리 붙어!','지팡이가 극성을 바꿔 철구를 보내면 검이 금빛 홈에서 집는다.'],
     fusion:{family:'tram',label:'극성 집게'},variant:s=>s.first,
-    hint:s=>side(socket(s))+' 홈이 목표다. 철구가 반대로 가면 지팡이가 다시 클릭해 극성을 뒤집는다.',
+    hint:s=>side(socket(s))+' 홈이 목표다. 철구가 반대로 가면 지팡이가 다시 ENTER를 눌러 극성을 뒤집는다.',
     cues:s=>s.phase==='lift'?['철구 운반 중','다음 홈 확인']:[
       canGrab(s)?'SPACE · 철구 잡기':!clawReady(s)?(s.claw<socket(s)?'D':'A')+' · 금빛 홈으로':oreReady(s)?(s.claw<s.ore?'D':'A')+' · 철구 바로 위로':'집게 멈추고 철구 기다리기',
-      s.pole===0?'클릭 · 자석 켜기':s.pole!==sign(socket(s))?'클릭 · 극성 뒤집기':'철구 도착 기다리기'],
+      s.pole===0?'ENTER · 자석 켜기':s.pole!==sign(socket(s))?'ENTER · 극성 뒤집기':'철구 도착 기다리기'],
     init(s,h){players(s,h);s.first=h.rand(0,1)<.5?-1:1;s.initial=h.rand(0,1)<.5?-1:1;s.ore=h.rand(-.22,.22);s.claw=0;s.pole=0;s.speed=0;s.age=0;s.n=0;s.phase='sort';s.drop=0;s.release=0;},
     tick(s,i,dt,h){
       s.age+=dt;s.drop=Math.max(0,s.drop-dt);s.release=Math.max(0,s.release-dt);

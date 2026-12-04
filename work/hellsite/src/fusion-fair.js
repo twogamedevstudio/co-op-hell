@@ -42,7 +42,7 @@
         if(!k.phase&&a.hit&&k.flags[0]){k.phase=1;k.tool=k.t;}
         k.flags[1]=k.phase&&k.t-k.tool>.28;return k.flags[1]&&b.hit;
       },
-      cue:k=>[k.phase?'재료가 꽂혔다':k.flags[0]?'SPACE · 지금 꿰기':'재료가 불판 위에 오면 SPACE',k.flags[1]?'클릭 · 뒤집기':'꼬치가 금빛이면 클릭'],
+      cue:k=>[k.phase?'재료가 꽂혔다':k.flags[0]?'SPACE · 지금 꿰기':'재료가 불판 위에 오면 SPACE',k.flags[1]?'ENTER · 뒤집기':'꼬치가 금빛이면 ENTER'],
       pilot(k,a,b,f){a.action=!k.phase&&k.flags[0]&&f%4===0;b.action=k.flags[1]&&f%4===1;},
       draw(d,k){
         d.box(0,.055,.02,.91,.13,.48,iron);
@@ -58,7 +58,7 @@
         if(!k.phase&&a.on&&b.hit){k.phase=1;k.tool=k.t;}
         return k.phase&&k.t-k.tool>.17&&b.on&&a.hit;
       },
-      cue:k=>k.phase?['SPACE · 검의 발 내딛기','클릭 꾹 · 발 받치기']:['SPACE 꾹 · 발 받치기','클릭 · 지팡이 발 내딛기'],
+      cue:k=>k.phase?['SPACE · 검의 발 내딛기','ENTER 꾹 · 발 받치기']:['SPACE 꾹 · 발 받치기','ENTER · 지팡이 발 내딛기'],
       pilot(k,a,b,f){if(!k.phase){a.held=true;b.action=f%5===1;}else{b.held=true;a.action=k.t-k.tool>.17&&f%5===3;}},
       draw(d,k){
         rod(d,[-.37,.67,0],[.37,.67,0],.028,brass);d.ball(0,.39,0,.12,.14,.10,'#aa7561',0);
@@ -77,7 +77,7 @@
         k.flags=[near(k.x[0],k.goal,k.width),near(k.value,k.goal,.15)&&near(k.x[0],k.value,.30)];
         return k.flags[0]&&k.flags[1]&&a.hit;
       },
-      cue:k=>[k.flags[0]?(k.flags[1]?'SPACE · 철구 잡기':'집게 고정 · 철구 기다리기'):key(k.goal-k.x[0])+' · 금빛 홈으로',k.phase?'극성 유지':'클릭 · 극성 뒤집기'],
+      cue:k=>[k.flags[0]?(k.flags[1]?'SPACE · 철구 잡기':'집게 고정 · 철구 기다리기'):key(k.goal-k.x[0])+' · 금빛 홈으로',k.phase?'극성 유지':'ENTER · 극성 뒤집기'],
       pilot(k,a,b,f){b.action=!k.phase&&f%5===1;a.x=steer(k.x[0],k.goal);a.action=k.flags[1]&&k.flags[0]&&f%5===3;},
       draw(d,k){
         for(const j of [-1,1]){d.box(j*.28,.22,0,.16,.39,.18,j<0?coral:teal);d.box(j*.28,.45,0,.16,.09,.18,cream);}
@@ -94,7 +94,7 @@
         k.flags=[k.armed,k.facing[1]===k.side&&b.on];
         if(k.flags[0]&&k.flags[1])k.value+=dt*1.9;return k.value>=1;
       },
-      cue:k=>[k.armed?'SPACE 꾹 · 턱 받치기':'입이 열리면 SPACE 꾹',arrow(k.side)+' + 클릭 꾹 · '+side(k.side)+' 콧구멍'],
+      cue:k=>[k.armed?'SPACE 꾹 · 턱 받치기':'입이 열리면 SPACE 꾹',arrow(k.side)+' + ENTER 꾹 · '+side(k.side)+' 콧구멍'],
       pilot(k,a,b){a.held=true;b.x=k.side;b.held=k.armed;},
       draw(d,k){
         d.ball(0,.29,-.02,.39,.23,.29,teal,1);d.ball(0,k?.armed?.08:.15,.13,.30,.07,.20,'#94a677',0);
@@ -106,7 +106,7 @@
       tag:['잠수종','bell','#86cacf',.37,-.34,.15],
       tick(s,k,a,b){if(!k.phase&&b.hit){k.phase=1;k.tool=k.t;}
         k.flags[0]=near(k.y[0],k.goal,k.width);return k.phase&&k.flags[0]&&k.t-k.tool>.35&&b.hit;},
-      cue:k=>[k.flags[0]?'수심 유지':(k.goal<k.y[0]?'W':'S')+' · 해파리 깊이로',!k.phase?'클릭 · 음파 보내기':k.t-k.tool<=.35?'음파가 돌아오는 중':k.flags[0]?'클릭 · 그물 닫기':'그물 높이 맞추기'],
+      cue:k=>[k.flags[0]?'수심 유지':(k.goal<k.y[0]?'W':'S')+' · 해파리 깊이로',!k.phase?'ENTER · 음파 보내기':k.t-k.tool<=.35?'음파가 돌아오는 중':k.flags[0]?'ENTER · 그물 닫기':'그물 높이 맞추기'],
       pilot(k,a,b,f){a.y=steer(k.y[0],k.goal);b.action=(!k.phase||k.flags[0])&&f%6===1;},
       draw(d,k){
         const y=.25-(k?.y[0]||0)*.15;d.ball(-.12,y,0,.30,.19,.17,'#c69c51',1);
@@ -122,7 +122,7 @@
         if(!k.phase&&k.flags[0]&&a.on&&b.on){k.value+=dt*2.1;if(k.value>=1)k.phase=1;}
         return k.phase&&k.flags[0]&&!b.on&&a.hit;
       },
-      cue:k=>[k.phase?'손 뗐다 SPACE · 매듭 자르기':(k.flags[0]?'SPACE 꾹 · 칼 대기':(k.goal<k.y[0]?'W':'S')+' · 띠 높이로'),k.phase?'클릭 떼기 · 회전 멈춤':'클릭 꾹 · 과일 돌리기'],
+      cue:k=>[k.phase?'손 뗐다 SPACE · 매듭 자르기':(k.flags[0]?'SPACE 꾹 · 칼 대기':(k.goal<k.y[0]?'W':'S')+' · 띠 높이로'),k.phase?'ENTER 떼기 · 회전 멈춤':'ENTER 꾹 · 과일 돌리기'],
       pilot(k,a,b,f){a.y=steer(k.y[0],k.goal);b.held=!k.phase;a.held=!k.phase;a.action=k.phase&&f%5===0;},
       draw(d,k){
         d.ball(0,.31,0,.28,.30,.25,'#e0a356',1);
@@ -136,7 +136,7 @@
       tag:['청음 나팔','padlock','#a2d8ca',.37,-.06,.44],
       tick(s,k,a,b,dt){if(b.hit)k.charge=2.25;else k.charge=Math.max(0,k.charge-dt);
         k.flags[0]=k.charge>0&&near(k.x[0],k.goal,k.width);return k.flags[0]&&a.hit;},
-      cue:k=>[k.charge<=0?'밝아질 눈금 보기':k.flags[0]?'SPACE · 눈금 잠그기':key(k.goal-k.x[0])+' · 빛난 눈금으로','클릭 · 나팔로 눈금 찾기'],
+      cue:k=>[k.charge<=0?'밝아질 눈금 보기':k.flags[0]?'SPACE · 눈금 잠그기':key(k.goal-k.x[0])+' · 빛난 눈금으로','ENTER · 나팔로 눈금 찾기'],
       pilot(k,a,b,f){b.action=k.charge<.35&&f%5===0;a.x=steer(k.x[0],k.goal);a.action=k.flags[0]&&f%5===2;},
       draw(d,k){targetDial(d,k);d.tube([-.32,.12,-.02],[-.50,.40,.04],.04,.15,brass,10);}
     },
@@ -146,7 +146,7 @@
         k.flags[1]=b.on&&b.y*k.side>.1;
         if(k.flags[1]&&a.x*k.side>.1)k.value+=dt*2;
         return k.value>=1;},
-      cue:k=>[key(k.side)+' 꾹 · 북 밀기',(k.side<0?'↑':'↓')+' + 클릭 꾹 · 천 고정'],
+      cue:k=>[key(k.side)+' 꾹 · 북 밀기',(k.side<0?'↑':'↓')+' + ENTER 꾹 · 천 고정'],
       pilot(k,a,b){b.y=k.side;b.held=true;a.x=k.side;},
       draw(d,k){
         const gap=k?.flags[1]?.022:.085;
@@ -160,7 +160,7 @@
       tag:['부화로','torch','#f4a173',-.15,.46,.22],
       tick(s,k,a,b,dt){k.charge=Math.max(0,Math.min(1,k.charge+dt*(a.x*k.side>.1?2.7:-.9)));
         k.flags[0]=k.charge>.70;return k.flags[0]&&b.hit;},
-      cue:k=>[key(k.side)+' 꾹 · 금 간 쪽으로',k.flags[0]?'지금 클릭 · 온기 보내기':'균열이 빛나면 클릭'],
+      cue:k=>[key(k.side)+' 꾹 · 금 간 쪽으로',k.flags[0]?'지금 ENTER · 온기 보내기':'균열이 빛나면 ENTER'],
       pilot(k,a,b,f){a.x=k.side;b.action=k.flags[0]&&f%5===3;},
       draw(d,k){
         d.ring(0,.074,0,.33,.045,brass,'xz',14);

@@ -162,7 +162,7 @@
       }
       f.ring(end,.49,mint,'xz',.044);
     }
-    const reach=geo.railContact(s),labels={sealed:'클릭 · 봉인 해제',open:'SPACE · 광석 베기',skull:'SPACE · 해골 토스',air:'클릭 · 공중 사격'};
+    const reach=geo.railContact(s),labels={sealed:'ENTER · 봉인 해제',open:'SPACE · 광석 베기',skull:'SPACE · 해골 토스',air:'ENTER · 공중 사격'};
     const cue=!reach.aligned?(reach.wand?'↑↓':'W/S')+' · 선로 맞추기':!reach.inRange?'선로 유지':labels[s.phase];
     f.tag([p[0]+.30,p[1]+1.02,p[2]],cue,reach.ready?cream:col,-4,15);
     weaponEffects(f,s,travel,origin);
