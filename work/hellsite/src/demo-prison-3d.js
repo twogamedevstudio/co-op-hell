@@ -188,7 +188,7 @@
     }
   }
 
-  function puzzle(scene,{state,mode,ghosts,pads,near,prompts,needed,tools,vault,bells},active,add,
+  function puzzle(scene,{state,mode,ghosts,pads,near,prompts,needed,tools,vault,soul},active,add,
     {point=map,scale=1,hole=gateHole}={}){
     const d=scene.ink,{flash,elapsed,phase}=state;
     const at=(x,y,h)=>{
@@ -251,7 +251,7 @@
       if(active&&!flash&&(phase==='roam'||phase==='choose'))pads.forEach(([x,y],i)=>{
         if(near[i])ring(at(x,y,.12),.50+i*.12,roles[i]);
       });
-    }else{
+    }else if(mode===1){
       const {pathMarks}=window.HellDemoMineForge3D;
       pads.forEach(([x,y],i)=>{
         const p=at(x,y,.115);
@@ -262,49 +262,79 @@
         }
         if(active&&!flash)add((i+1)+'P',[p[0]+(i?.67:-.67)*scale,p[1],p[2]],roles[i],14);
       });
-      if(mode===1){
-        const [x,y,z]=at(480,257,.57);
-        const dialPoint=(a,r,h=.08)=>[x+Math.cos(a)*r*scale,y+h*scale,z+Math.sin(a)*r*scale];
-        box(x,y-.30*scale,z,2.62,.60,2.15,colors.slate);
-        d.tube([x,y,z],[x,y+.14*scale,z],.93*scale,.93*scale,colors.black,24);
-        ring([x,y+.17*scale,z],.89,colors.lilac);
-        const arc=Array.from({length:9},(_,i)=>dialPoint(state.notch-.30+i*.075,.87,.20));
-        d.line(arc,.105*scale,glow(colors.gold,.91),6);
-        const tip=dialPoint(state.dial,.86,.22), pivot=[x,y+.22*scale,z];
-        beam(d,pivot,tip,.056*scale,colors.silver);
-        orb(tip,.135,glow(vault?.ready?colors.mint:colors.gold));
-        for(let i=0;i<2;i++){
-          const p=[x+(i-.5)*.45*scale,y+.58*scale,z-.23*scale];
-          ring(p,.13,i<state.pins?colors.mint:colors.lilac,'xy');
-          if(i<state.pins)orb(p,.087,glow(colors.mint));
+      const [x,y,z]=at(480,257,.57);
+      const dialPoint=(a,r,h=.08)=>[x+Math.cos(a)*r*scale,y+h*scale,z+Math.sin(a)*r*scale];
+      box(x,y-.30*scale,z,2.62,.60,2.15,colors.slate);
+      d.tube([x,y,z],[x,y+.14*scale,z],.93*scale,.93*scale,colors.black,24);
+      ring([x,y+.17*scale,z],.89,colors.lilac);
+      const arc=Array.from({length:9},(_,i)=>dialPoint(state.notch-.30+i*.075,.87,.20));
+      d.line(arc,.105*scale,glow(colors.gold,.91),6);
+      const tip=dialPoint(state.dial,.86,.22), pivot=[x,y+.22*scale,z];
+      beam(d,pivot,tip,.056*scale,colors.silver);
+      orb(tip,.135,glow(vault?.ready?colors.mint:colors.gold));
+      for(let i=0;i<2;i++){
+        const p=[x+(i-.5)*.45*scale,y+.58*scale,z-.23*scale];
+        ring(p,.13,i<state.pins?colors.mint:colors.lilac,'xy');
+        if(i<state.pins)orb(p,.087,glow(colors.mint));
+      }
+      targets[0]=pivot;targets[1]=tip;
+    }else{
+      const {core,socket,sockets,grips,slot,efforts,moving,seating,bolt,stun}=soul;
+      const low=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
+      const bob=low?0:.075*Math.sin(elapsed*5);
+      const center=at(...core,.84+bob), [x,y,z]=center;
+      const lit='#d6c0ff', energized=grips.every(Boolean);
+      const danger='#ff9773';
+      if(active&&!flash&&bolt){
+        const border=glow(danger,bolt.warning>0?.76:.47);
+        for(const side of [-1,1]){
+          const lane=bolt.y+side*bolt.radius;
+          d.line([at(153,lane,.075),at(807,lane,.075)],.037*scale,border);
         }
-        targets[0]=pivot;targets[1]=tip;
-      }else{
-        const {prisonBellKeys,prisonBellTones}=window.HellDemoB;
-        const tones=phase==='listen'?[bells.tones[Number(state.age>=.26)]]:bells.targets;
-        pads.forEach(([px],i)=>{
-          const [x,y,z]=at(px,260,0), tint=roles[i];
-          box(x,y+.16*scale,z,3.38,.32,.58,colors.slate);
-          box(x,y+1.58*scale,z,3.43,.14,.48,colors.iron);
-          for(const side of [-1,1])box(x+side*1.65*scale,y+.84*scale,z,.15,1.57,.31,colors.slate);
-          for(let tone=0;tone<3;tone++){
-            const p=at(px+(tone-1)*66,260,1.02);
-            const chosen=bells.choice[i]===tone, wanted=i===(phase==='listen'?bells.caller:bells.player)&&tones.includes(tone);
-            const last=bells.last, struck=last?.player===i&&last.tone===tone&&elapsed-last.at<.28;
-            const metal=active&&wanted?glow(tint,.86):colors.brass;
-            const [bx,by,bz]=p, radius=.31*scale;
-            beam(d,[bx,by+.29*scale,bz],[bx,y+1.57*scale,bz],.046*scale,colors.iron);
-            d.tube([bx,by-.23*scale,bz],[bx,by+.26*scale,bz],radius,.15*scale,metal,15);
-            d.ring(bx,by-.24*scale,bz,radius,.034*scale,metal,'xz',15);
-            orb([bx,by-.28*scale,bz],.077,colors.iron);
-            if(active&&!flash){
-              if(chosen)ring([bx,y+.35*scale,bz],.41,tint,'xz',i===bells.player?.049:.026);
-              if(wanted||struck)ring([bx,by,bz+.11*scale],struck?.51:.39,struck&&!last.correct?'#ff997c':tint,'xy');
-              add(prisonBellKeys[i][tone]+' '+prisonBellTones[tone],at(px+(tone-1)*66,260,1.76),
-                wanted||chosen?tint:colors.silver,13);
-            }
-            if(chosen)targets[i]=p;
+        const origin=bolt.direction<0?807:153;
+        if(bolt.warning>0){
+          const from=at(origin,bolt.y,.084), to=at(960-origin,bolt.y,.084);
+          window.HellDemoMineForge3D.pathMarks(d,[from[0],from[2]],[to[0],to[2]],danger,low?0:elapsed,from[1]);
+          const p=at(origin,bolt.y,.27);
+          ring(p,.37,danger,'xz',.067);
+          orb(p,.14,glow(danger,.94));
+        }else{
+          const tip=at(bolt.x,bolt.y,.40);
+          const tail=at(clamp(bolt.x-bolt.direction*45,153,807),bolt.y,.31);
+          beam(d,tail,tip,.10*scale,glow(danger,.94));
+          orb(tip,.19,glow('#ffddad',1));
+        }
+      }
+      sockets.forEach((socket,i)=>{
+        const p=at(...socket,.09), color=i<slot?colors.mint:i===slot?lit:'#695d88';
+        d.tube(p,[p[0],p[1]+.20*scale,p[2]],.62*scale,.54*scale,colors.slate,12);
+        ring([p[0],p[1]+.208*scale,p[2]],.47,color,'xz',.071);
+        if(i===slot)ring(at(...socket,.10),.76,color,'xz',.049);
+        orb([p[0],p[1]+.25*scale,p[2]],.10,glow(color));
+        if(active&&!flash&&i===slot)add('빛나는 홈 '+(i+1),at(...socket,.32),lit,14);
+      });
+      if(active&&!flash&&!seating){
+        const a=at(...core,.08),b=at(...socket,.08);
+        window.HellDemoMineForge3D.pathMarks(d,[a[0],a[2]],[b[0],b[2]],lit,low?0:elapsed,a[1]);
+      }
+      const vertices=[[x,y+.54*scale,z],[x+.30*scale,y,z],[x,y,z+.27*scale],[x-.30*scale,y,z],
+        [x,y,z-.27*scale],[x,y-.45*scale,z]];
+      const faces=offset=>[0,1,2,3].map(i=>[offset,i+1,(i+1)%4+1]);
+      d.mesh(vertices,faces(0),glow(energized?'#e9ddff':'#b9a0e6',energized?.80:.45));
+      d.mesh(vertices,faces(5),glow('#9b7ddd',energized?.76:.35));
+      ring(at(...core,.05),.35,stun?danger:lit,'xz',.046);
+      if(active){
+        pads.forEach(([px,py],i)=>{
+          const tint=roles[i], a=state.actors[i], grip=grips[i], pad=at(px,py,.07);
+          ring(pad,.39,tint,'xz',near[i]||grip?.064:.029);
+          const from=grip?at(a.x,a.y,.61):at(px,py,.25);
+          beam(d,from,center,(grip?.063:.025)*scale,glow(tint,grip?.93:.29));
+          if(!flash&&!grip)add((i+1)+'P 고리',at(px,py+15,.16),tint,14);
+          if(grip&&!moving&&!seating&&(efforts[i][0]||efforts[i][1])){
+            const tip=at(a.x+efforts[i][0]*23,a.y+efforts[i][1]*13,.10);
+            beam(d,pad,tip,.048*scale,glow(tint));
           }
+          targets[i]=center;
         });
       }
     }
@@ -349,18 +379,17 @@
     ctx.fillStyle=color;ctx.fillText(message,x,y);
   }
 
-  function status(ctx,{state,vault,bells},y=99){
+  function status(ctx,{state,vault,soul},y=99){
     if(state.flash)return false;
     if(state.notice){
       tag(ctx,480,y,state.message,'#ffc4a8');
       return true;
     }
-    if(bells){
-      const {player,echo,hits}=bells, stage=state.phase;
-      const hint=stage==='listen'?'빛나는 종 보기':
-        stage==='call'?'빛난 종 하나 치기':window.HellDemoB.prisonBellTones[echo]+' 종으로 답하기';
-      tag(ctx,480,y,'메아리 '+hits+'/3 · '+(player<0?'':(player+1)+'P ')+hint,
-        roles[player<0?bells.caller:player]);
+    if(soul){
+      const {grips,slot,efforts,moving,seating,bolt}=soul;
+      const hint=bolt?'주황색 탄 길을 같이 피해요':!grips.every(Boolean)?'핵 양쪽 고리를 잡아요':seating?'홈에 봉인 중…':moving?'함께 당기는 중':
+        efforts.some(p=>p.some(Boolean))?'빛나는 홈 쪽으로 방향을 맞춰요':'둘이 같은 방향으로 이동!';
+      tag(ctx,480,y,'홈 '+slot+'/2 · '+hint,bolt?'#ffb092':'#d6c0ff');
       return true;
     }
     if(!vault)return false;
@@ -393,7 +422,7 @@
     scene.lightCampaign?.('prison');
     for(const [i,x] of [-7.18,-4.09,4.09,7.18].entries())sconce(scene.ink,x,-4.32,elapsed,i);
     candidates(scene,effect,transform);
-    portcullis(scene,{elapsed,flash,complete,needed,powered:[state.turning||data.bells?.player===0,state.phase==='pin'||data.bells?.player===1]});
+    portcullis(scene,{elapsed,flash,complete,needed,powered:[state.turning||data.soul?.grips[0],state.phase==='pin'||data.soul?.grips[1]]});
     const labels=[], add=(text,point,color,size)=>labels.push({text,point,color,size});
     const targets=puzzle(scene,data,!transform&&!upgrade,add);
     const poses=actors.map((actor,i)=>heroPose(actor,i,elapsed));
@@ -406,7 +435,7 @@
         actors:poses,anchors:candidateAnchors,witch:{x:0,y:1.23,z:-2.62,size:2.55}
       });
     }
-    if(!transform&&!upgrade)window.HellToolEffects3D?.draw(scene,tools,poses,targets,elapsed);
+    if(!transform&&!upgrade&&!data.soul)window.HellToolEffects3D?.draw(scene,tools,poses,targets,elapsed);
     scene.end();
     ctx.save();
     window.Hell3D.present(ctx,canvas);
@@ -417,7 +446,7 @@
       }
       tag(ctx,480,67,mission.rule,colors.gold,18);
       if(!status(ctx,data))tag(ctx,480,99,mission.tip,colors.silver,14);
-      tag(ctx,480,488,complete+' / '+needed,colors.gold,17);
+      tag(ctx,868,67,complete+' / '+needed,colors.gold,17);
       relayHUD(ctx,prompts);
     }
     ctx.restore();

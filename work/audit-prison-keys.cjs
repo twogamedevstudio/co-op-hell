@@ -38,16 +38,27 @@ function prisonIntents(view,memory) {
     if(steer(input,state.actors[player],target,21))input.tap=true;
     return inputs;
   }
-  keys.forEach((key,i)=>{if(!near[i])steer(inputs[key],state.actors[i],pads[i]);});
-  if(mode===2&&view.bells.player>=0){
-    const {player,tones,echo}=view.bells;
-    const input=inputs[keys[player]];
-    if(near[player]){
-      const tone=echo??tones[0];
-      input.x=tone-1;
-      input.y=tone===1?-1:0;
-    }
+  if(mode===2){
+    const {grips,core,socket,bolt}=view.soul, both=grips.every(Boolean);
+    const destination=bolt&&!memory.ignoreBolt?[socket[0],306]:socket;
+    keys.forEach((key,i)=>{
+      const input=inputs[key], {id,request}=view.tools[i];
+      if(grips[i]){
+        input.held=['sword','wand','shield'].includes(id);
+        if(both){
+          const [dx,dy]=destination.map((v,axis)=>v-core[axis]);
+          input.x=Math.abs(dx)>7?Math.sign(dx):0;
+          input.y=Math.abs(dy)>7?Math.sign(dy):0;
+        }
+      }else if(!near[i])steer(input,state.actors[i],pads[i]);
+      else {
+        input.held=request==='hold';
+        input.tap=request==='tap'||request==='release';
+      }
+    });
+    return inputs;
   }
+  keys.forEach((key,i)=>{if(!near[i])steer(inputs[key],state.actors[i],pads[i]);});
   keys.forEach((key,i)=>{
     if(!near[i])return;
     const {id,request}=view.tools[i];
@@ -130,8 +141,8 @@ if(require.main===module){
   }
   assert(orders.size>1,'the gate must shuffle the three rounds');
   assert(missCaught,'the tracked ghost must still be catchable after a miss');
-  function until(game,test,input){
-    for(let frames=0;frames<360;frames++){
+  function until(game,test,input,maxFrames=360){
+    for(let frames=0;frames<maxFrames;frames++){
       const view=game.view();
       if(test(view))return view;
       game.tick(dt,input(view));
@@ -167,7 +178,7 @@ if(require.main===module){
   const customVault=opening(1,[{id:'pickaxe'},{id:'torch'}]);
   assert.match(customVault.view().mission.tip,/톱니/);
   assert.match(customVault.view().mission.tip,/불꽃 모으기/);
-  assert.match(customVault.wand,/ENTER 꾹 눌렀다 놓기.*핀.*종/,'the torch intro must teach the charged release');
+  assert.match(customVault.wand,/ENTER 꾹 눌렀다 놓기.*핀.*불꽃 고리/,'the torch intro must teach the charged release');
 
   const vault=opening(1), vaultMemory={};
   until(vault,view=>view.vault&&view.near[1],view=>prisonInputs(view,vaultMemory));
@@ -178,44 +189,95 @@ if(require.main===module){
   vault.tick(dt,{p2:{action:true}});
   assert.equal(vault.view().state.pins,1,'a pin on the mint timing cue must count');
 
-  const bells=opening(2);
-  const {bells:{caller,tones}}=until(bells,view=>view.near.every(Boolean)&&view.state.phase==='call',view=>{
+  const approachSoul=(game,extra={})=>until(game,view=>view.near.every(Boolean),view=>{
     const input={p1:{},p2:{}};
-    keys.forEach((key,i)=>{if(!view.near[i])steer(input[key],view.state.actors[i],view.pads[i]);});
+    keys.forEach((key,i)=>{
+      if(!view.near[i])steer(input[key],view.state.actors[i],view.pads[i]);
+      else if(extra[key]?.held)input[key].x=i?-1:1;
+      Object.assign(input[key],extra[key]);
+    });
     return input;
   });
-  const directions=[['A','W','D'],['←','↑','→']], names=['도','미','솔'];
-  function chooseBell(player,tone,ring=false){
-    bells.tick(dt,{[keys[player]]:{x:tone-1,y:tone===1?-1:0,action:ring,held:ring}});
-    bells.tick(dt);
+  const hold={held:true}, press={...hold,action:true}, linked={p1:hold,p2:hold};
+  for(const party of [[],[{id:'shield'}]]){
+    for(const [i,key] of keys.entries()){
+      const game=opening(2,party);
+      approachSoul(game,{[key]:hold});
+      const walking={...hold,x:i?-1:1};
+      for(let frame=0;frame<6;frame++)game.tick(dt,{[key]:walking});
+      assert(!game.view().soul.grips[i],'walking with a held action must not grab the core');
+      assert(game.view().near[i],'the stale-input check must end within grip range');
+      until(game,view=>view.soul.grips[i],()=>({[key]:hold}));
+      const cue=game.view().prompts[i];
+      assert.equal(cue.key,i?'ENTER 꾹':'SPACE 꾹','a lone player must see which key to keep holding');
+      assert.match(cue.label,/짝이 잡을 때까지 유지/);
+      assert(window.HellCue.read(game.cues()[i]).active,'the waiting cue must keep the held key highlighted');
+      game.tick(dt);
+      assert(!game.view().soul.grips[i],'releasing must drop a hold-grip');
+    }
   }
-  function selectionCue(player,targets){
-    const {key,label,ready}=bells.view().prompts[player];
-    assert(!ready,'an unlit selection must not show the strike prompt');
-    assert(targets.some(tone=>key===directions[player][tone]&&label.includes(names[tone]+' 종')),
-      'the prompt must name a lit bell and the direction to select it');
+  const aegis=opening(2);
+  const soulStart=approachSoul(aegis).soul;
+  const core=[...soulStart.core], direction=Math.sign(soulStart.socket[0]-core[0]);
+  const pull={x:direction,held:true}, against={x:-direction,held:true};
+  aegis.tick(dt,{p1:{...pull,action:true}});
+  assert(aegis.view().soul.grips[0],'a fresh press at the ring may grab even with direction held');
+  for(let frame=0;frame<30;frame++)aegis.tick(dt,{p1:pull});
+  assert.deepEqual([...aegis.view().soul.core],core,'a single grip cannot pull the core');
+  aegis.tick(dt,{p1:pull,p2:{...against,action:true}});
+  for(let frame=0;frame<30;frame++)aegis.tick(dt,{p1:pull,p2:against});
+  assert(aegis.view().soul.grips.every(Boolean));
+  assert.deepEqual([...aegis.view().soul.core],core,'opposite pulls cannot move the core');
+  aegis.tick(dt,{p1:pull,p2:pull});
+  const moved=[...aegis.view().soul.core];
+  assert(Math.sign(moved[0]-core[0])===direction,'matching pulls must move the core toward the socket');
+  aegis.tick(dt,{p2:pull});
+  assert.deepEqual([...aegis.view().soul.core],moved,'releasing a grip must stop the core');
+  const gripMemory={};
+  const first=until(aegis,view=>view.soul.slot===1,view=>prisonInputs(view,gripMemory));
+  assert.equal(aegis.progress(),0,'lighting the first socket must not fill a keyhole');
+  assert(Math.hypot(first.soul.core[0]-soulStart.socket[0],first.soul.core[1]-soulStart.socket[1])<20,
+    'the core must actually reach the socket to light it');
+  until(aegis,view=>view.soul.slot===2,view=>prisonInputs(view,gripMemory));
+  assert.equal(aegis.progress(),1/3,'lighting both sockets must award exactly one key');
+
+  const danger=opening(2);
+  approachSoul(danger);
+  danger.tick(dt,{p1:press,p2:press});
+  const warning=danger.view().soul.bolt;
+  assert(warning?.warning>0&&!danger.view().soul.stun,'the bolt must warn before it can stun');
+  const towardLane={...hold,y:Math.sign(warning.y-danger.view().soul.core[1])};
+  until(danger,view=>Math.abs(view.soul.core[1]-warning.y)<4,()=>({p1:towardLane,p2:towardLane}));
+  const hit=until(danger,view=>view.soul.stun>0,()=>linked);
+  const frozen=[...hit.soul.core];
+  assert(hit.soul.grips.every(Boolean)&&danger.progress()===0,'the bolt must preserve both grips without giving a key');
+  danger.tick(dt,{p1:pull,p2:pull});
+  assert.deepEqual([...danger.view().soul.core],frozen,'a hit must interrupt shared movement');
+  until(danger,view=>!view.soul.stun,()=>linked);
+  danger.tick(dt,{p1:pull,p2:pull});
+  assert.notDeepEqual([...danger.view().soul.core],frozen,'pulling must resume without having to re-grab');
+
+  function soulRoute(seed,ignoreBolt){
+    const game=create(seed), memory={ignoreBolt}, input=view=>prisonInputs(view,memory);
+    const frames=Math.ceil(game.duration/dt);
+    const start=until(game,view=>view.soul,input,frames).state.elapsed;
+    let hit=false, pulledDuringBolt=false;
+    const end=until(game,view=>view.soul.slot===2,view=>{
+      hit||=view.soul.stun>0;
+      pulledDuringBolt||=view.soul.bolt?.warning===0&&view.soul.moving;
+      return input(view);
+    },frames);
+    return {seconds:end.state.elapsed-start,hit,pulledDuringBolt};
   }
-  const wrong=[0,1,2].find(tone=>!tones.includes(tone));
-  chooseBell(caller,wrong);
-  selectionCue(caller,tones);
-  bells.cues().forEach((cue,i)=>{
-    const panel=window.HellCue.read(cue);
-    assert(panel.active&&directions[i].every(key=>panel.keys.includes(key)),
-      'both players must see their three note keys highlighted');
+
+  const routes=seeds.map(seed=>{
+    const dodge=soulRoute(seed,false), ignore=soulRoute(seed,true);
+    assert(!dodge.hit&&dodge.pulledDuringBolt,'the pair must be able to pull along the safe lane while a bolt flies');
+    assert(ignore.hit,`the direct route in seed ${seed} must actually take a hit`);
+    assert(dodge.seconds<ignore.seconds,
+      `seed ${seed}: detouring (${dodge.seconds.toFixed(2)}s) must beat ignoring the bolt (${ignore.seconds.toFixed(2)}s)`);
+    return {dodge:+dodge.seconds.toFixed(2),ignore:+ignore.seconds.toFixed(2)};
   });
-  chooseBell(caller,wrong,true);
-  assert.equal(bells.view().state.phase,'call','an unlit bell cannot call');
-  chooseBell(caller,tones[0]);
-  assert(bells.view().prompts[caller].ready,'selecting a lit bell must show the strike prompt');
-  chooseBell(caller,tones[0],true);
-  chooseBell(caller,tones[0],true);
-  assert.equal(bells.view().bells.hits,0,'the caller cannot answer their own bell');
-  chooseBell(1-caller,tones[1]);
-  selectionCue(1-caller,[tones[0]]);
-  chooseBell(1-caller,tones[1],true);
-  assert.equal(bells.view().bells.hits,0,'a different tone cannot answer the call');
-  chooseBell(1-caller,tones[0],true);
-  assert.equal(bells.view().bells.hits,1,'only the partner matching the called tone counts');
 
   const idle=create(91);
   for(let elapsed=0;elapsed<59;elapsed++)assert.equal(idle.tick(1,{}),undefined);
@@ -223,5 +285,6 @@ if(require.main===module){
   assert.equal(idle.tick(dt,{}),'lose','input cannot reopen a timed-out gate');
   assert.equal(idle.progress(),0);
   console.log(JSON.stringify({successful,orders:orders.size,revealed,missCaught,shieldStop:true,barrelRoll:true,formTips:true,
-    pinTiming:true,matchedBells:true,timeout:true,longestSeconds:+longest.toFixed(2)}));
+    pinTiming:true,pairedSoulPull:true,holdCue:true,staleGripBlocked:true,boltDodge:true,boltRecovery:true,routes,
+    timeout:true,longestSeconds:+longest.toFixed(2)}));
 }

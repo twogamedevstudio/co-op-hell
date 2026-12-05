@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const {prisonIntents}=require('./audit-prison-keys.cjs');
+const {forgeIntents}=require('./audit-form-relay.cjs');
 
 const window = {};
 const context = vm.createContext({window});
@@ -17,9 +18,11 @@ const neutral = () => ({p1:{},p2:{}});
 const snapshot = battle => battle.sectors.map(sector=>({
   clock:sector.state.elapsed, completed:sector.complete, mode:sector.mode,
   lane:sector.state.targetLane??sector.state.lane, target:sector.state.target, progress:sector.progress,
-  forgeWork:sector.work&&{phase:sector.state.phase,meter:sector.work.meter,side:sector.work.side},
+  forgeWork:sector.work&&{phase:sector.state.phase,meter:sector.work.meter,hot:[...sector.work.hot],shape:sector.work.shape,
+    swing:sector.state.swing&&{...sector.state.swing}},
   prisonPuzzle:sector.stage===2?{phase:sector.state.phase,dial:sector.state.dial,
-    bells:sector.bells&&{choices:[...sector.bells.choice],hits:sector.bells.hits,echo:sector.bells.echo},
+    soul:sector.soul&&{core:[...sector.soul.core],slot:sector.soul.slot,grips:[...sector.soul.grips],
+      bolt:sector.soul.bolt,stun:sector.soul.stun},
     pinSweep:sector.vault?.progress,ghosts:sector.ghosts?.map(({x,y})=>[x,y])}:null,
   position:sector.actors.map(({x,y})=>[x,y]),
 }));
@@ -31,19 +34,19 @@ const whileSpeaking={turn:0,curse:0,beam:0};
 let dialogues=0,repeatedDialogues=0,heldSeals=0,closingSpellFrames=0;
 
 function solveArea(sector,memory) {
-  const input = neutral(), {stage,state,pads,near} = sector;
+  const input = neutral(), {stage,state} = sector;
   if (state.flash||state.reset) return input;
   if(stage===2)return prisonIntents(sector,memory);
+  if(stage===1)return forgeIntents(sector);
   const requests=sector.tools?.map(tool=>tool.request)??sector.toolRequests;
   function requestTools(){
     keys.forEach((key,i)=>{
-      input[key].held=requests[i]==='hold'&&!(i===1&&sector.work?.stopHeat);
+      input[key].held=requests[i]==='hold';
       input[key].tap=requests[i]==='tap';
     });
     return input;
   }
-  if (stage===0) {
-    const hazard=sector.next;
+  const hazard=sector.next;
     if(hazard&&hazard.ahead<29){
       let lane=state.targetLane;
       if(hazard.type==='pit'){
@@ -56,15 +59,6 @@ function solveArea(sector,memory) {
       }else if(hazard.lanes.includes(lane))lane=lane===1?0:1;
       if(lane!==state.targetLane)input.p2.x=Math.sign(lane-state.targetLane);
     }else input.p1.y=-1;
-    return requestTools();
-  }
-  keys.forEach((key,i)=>{
-    if (near[i]) return;
-    const [x,y] = pads[i], actor = state.actors[i];
-    const dx=x-actor.x,dy=y-actor.y,length=Math.hypot(dx,dy);
-    if(!sector.prompts[i]?.key)return;
-    input[key].x=dx/length;input[key].y=dy/length;
-  });
   return requestTools();
 }
 
@@ -144,8 +138,8 @@ function play(seed,incoming=[],{injectHolds=false,curses}={}) {
   let testTurn=false, curseReleasePlayer=null, priorSpellAt;
   const countdown=[],talks=new Map();
   const physicalHold={held:true,movementHeld:true,x:1,action:true};
+  let before=game.view(), old=snapshot(before);
   for (let frame=0;frame<3400&&!result;frame++) {
-    const before = game.view(), old = snapshot(before);
     let input = planInputs(before,held);
     if (before.phase==='active'&&spells>0&&spells<curses) {
       input=neutral();held.fill(false);
@@ -278,8 +272,10 @@ function play(seed,incoming=[],{injectHolds=false,curses}={}) {
       assert.ok(before.sectors.every(sector=>sector.cleared&&sector.sealed));
       assert.ok(after.endTime>=before.endTime);
     }
+    before=after;
+    old=next;
   }
-  const battle = game.view();
+  const battle = before;
   assert.equal(result,'win',`Seed ${seed} failed to clear each task`);
   assert.equal(battle.phase,'won');
   assert.equal(battle.totalDone,6);
@@ -412,7 +408,7 @@ assert.deepEqual(Array.from(incompleteHistory.view().sectors,sector=>sector.mode
 assert.deepEqual([...rotations].sort(),[-1,1]);
 assert.deepEqual([...players].sort(),[0,1]);
 assert.deepEqual([...targets].sort(),Array.from(props.flat(),prop=>prop.id).filter(id=>id!=='bellows').sort());
-assert.equal(taskModes.size,9);
+assert.equal(taskModes.size,7);
 assert.ok(revisits>=count);
 assert.ok(repeatedDialogues>=count,'repeated board dialogue lost coverage');
 assert.ok(heldSeals>0&&closingSpellFrames>0,'cleared board/curse overlap lost coverage');

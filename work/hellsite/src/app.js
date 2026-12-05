@@ -211,6 +211,9 @@
       case 'lose':[294,233,175].forEach((n,i)=>tone(n,i*.12,.28,'triangle',.16));break;
       case 'spell':tone(390,0,.18,'triangle',.12,960);break;
       case 'hit':tone(190,0,.10,'sawtooth',.10,48);break;
+      case 'forgeClang':scrape(3100,1150,.14,.24);tone(176,0,.10,'triangle',.21,65);
+        tone(797,0,.31,'sine',.16);tone(1319,.013,.22,'sine',.10);break;
+      case 'forgeMiss':tone(135,0,.10,'triangle',.15,58);scrape(900,310,.09,.10);break;
       case 'boss':tone(155,0,.55,'sawtooth',.11,58);break;
       case 'turnLeft':
       case 'turnRight': {

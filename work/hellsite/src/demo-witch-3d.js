@@ -481,39 +481,10 @@
     });
   }
 
-  function furnace(scene,x,z,heat,selected) {
-    const c=heat>=1?gold:heat>.07?'#f89663':'#9d5664';
-    scene.box(x,floor+.56,z,.89,1.12,.66,'#6f4e59');
-    scene.box(x,floor+.98,z-.09,.77,.44,.62,'#76515b');
-    scene.box(x,floor+1.20,z-.24,.42,.44,.46,'#5c444e');
-    scene.box(x,floor+.56,z+.338,.71,.52,.063,'#3e2839');
-    scene.box(x,floor+.54,z+.379,.55,.34,.029,glow(c,.39+.52*heat));
-    scene.box(x,floor+.55,z-.335,.51,.18,.025,glow(c,.47+.35*heat));
-    for(const step of [-.18,0,.18])scene.box(x+step,floor+.55,z+.39,.037,.38,.036,'#583442');
-    for(const step of [-.16,0,.16])scene.box(x+step,floor+.55,z-.356,.037,.27,.036,'#583442');
-    if(selected)scene.box(x,floor+.863,z+.37,.56,.046,.065,glow(gold));
-  }
-
-  function forge(scene,data,active,time,add) {
-    const {mode,work}=data;
-    const {stations,boardScale:scale,boardDepth:depth}=window.HellDemoB.forgeLayout;
-    const {forgeAnvil,forgeDetail}=window.HellDemoMineForge3D;
-    for(const station of stations){
-      const x=station*scale,z=depth+.20*scale, goal=active&&station===work.x;
-      if(mode!==0)furnace(scene,x,3.50+Math.abs(x)*.15,.10,goal);
-      marker(scene,x,z,.58,goal?gold:mint,goal,time);
-      if(mode===1){
-        disk(scene,x,floor,z,.32,.40,.62,'#745569',12);
-        disk(scene,x,floor+.62,z,.35,.35,.028,glow(mint,goal?.78:.38),14);
-      }else{
-        forgeAnvil(scene,station,{scale,floor,depth});
-      }
-    }
-    for(const side of [-1,1]){
-      disk(scene,side*3.15,floor,6.25,.35,.30,.23,'#343044',8);
-      window.HellDemoModels3D.prop(scene,side===1?'bellows':'torch',{x:side*3.15,y:floor+.23,z:6.25,size:.57,ry:side*.43,reveal:active?1:.59});
-    }
-    return forgeDetail(scene,data,active,add,{scale,floor,depth});
+  function forge(scene,data,active,time,add,motion) {
+    const {boardScale:scale,boardDepth:depth}=window.HellDemoB.forgeLayout;
+    return window.HellDemoMineForge3D.forgeDetail(scene,data,active,add,
+      {scale,floor,depth,guides:!data.cleared,tail:motion?.tail??0});
   }
 
   function prisonPoint(point) {
@@ -583,7 +554,8 @@
   function buildSector(scene,data,{active=false,incoming=false,elapsed=0,closing=0,motion=null,add=()=>{}}={}) {
     wedge(scene,data,active,incoming,elapsed);
     const frame=data.stage===2&&closing>0?{...data,state:{...data.state,flash:Math.max(0,data.state.flash-closing*.90)}}:data;
-    const target=data.sealed?[0,floor+1.14,5.10]:hardware[data.stage](scene,frame,active,elapsed,add,motion);
+    const poseMotion=data.stage===1&&closing>0?{tail:closing*.90}:motion;
+    const target=data.sealed?[0,floor+1.14,5.10]:hardware[data.stage](scene,frame,active,elapsed,add,poseMotion);
     if(data.sealed||closing>0)sealShutter(scene,data,data.sealed?1:closing);
     return target;
   }
@@ -595,11 +567,12 @@
     const x=rider?.x??(actor.x-.50)*(data.stage===2?654/87:6.8);
     const z=rider?.z??(data.stage===2?4.29+actor.y*2.10:4.66+actor.y*2.05);
     const action=Number(actor.action)||0;
-    return {
-      x,y:rider?.y??floor+.043,z,rz:rider?.rz??0,size:cart?.99:1.49,player,time,action,
+    const pose={
+      x,y:rider?.y??floor+.043,z,rz:rider?.rz??0,size:cart?.99:data.stage===1?1.08:1.49,player,time,action,
       mood:mood==='idle'&&action>0?'action':mood,
       moving:actor.moving,ry:player===0?.10:-.10,ground:!cart
     };
+    return data.stage===1&&!data.sealed?window.HellDemoMineForge3D.forgePose(pose,data.state.swing,player,undefined,motion?.tail):pose;
   }
 
   function exitPose(data,index,time,mood) {
@@ -629,7 +602,8 @@
     const actorTime=pausedSpell?(spell.reducedMotion?0:elapsed-spell.time):elapsed;
     if(!turn){
       const data=pausedSpell&&spell.actors?{...sectors[stage],actors:spell.actors}:sectors[stage];
-      const pose=data.sealed?exitPose(data,index,actorTime,terminal):actorPose(data,index,actorTime,terminal,mineMotion(battle,stage,lowMotion));
+      const motion=stage===1&&battle.closing?{tail:battle.closing.progress*.90}:mineMotion(battle,stage,lowMotion);
+      const pose=data.sealed?exitPose(data,index,actorTime,terminal):actorPose(data,index,actorTime,terminal,motion);
       return putActor(pose,(stage-rotation)*angleStep);
     }
 
@@ -903,7 +877,7 @@
           active,incoming,closing:closing?.stage===i?closing.progress:0,elapsed:lowMotion?0:elapsed,motion:mineMotion(battle,i,lowMotion),
           add:(value,point,tint,size)=>labels.push({value,point:scene.ink.point(point),tint,size})
         });
-        if(active||lingering&&i===impact.stage){
+        if(active||closing?.stage===1&&i===1||lingering&&i===impact.stage){
           toolTarget=Array.isArray(target[0])?target.map(point=>scene.ink.point(point)):scene.ink.point(target);
         }
       });
@@ -934,11 +908,13 @@
     });
     actors.forEach((pose,index)=>drawActor(scene,pose,(spell?.forms??forms)[index],system.showPlayer(spell,index)));
     const tools=sectors[stage].tools??battle.tools;
-    if(phase==='active'&&tools){
+    if(stage===1&&toolTarget&&(phase==='active'||phase==='closing'))
+      window.HellDemoMineForge3D.forgeEffects(scene,sectors[stage],spell?.forms??forms,actors,toolTarget,elapsed,closing?closing.progress*.90:0);
+    if(phase==='active'&&tools&&stage!==1&&!sectors[stage].soul){
       const roomTools=stage===0?tools.map((tool,i)=>tool.id===(i===0?'sword':'wand')?null:tool):tools;
       window.HellToolEffects3D?.draw(scene,roomTools,actors,toolTarget,elapsed);
     }
-    if(lingering&&toolTarget){
+    if(lingering&&toolTarget&&impact.stage!==1){
       const data={...sectors[impact.stage],actors:impact.actors};
       const anchors=impact.actors.map((_,i)=>putActor(actorPose(data,i,impact.at),angles[impact.stage]));
       const faded=impact.tools.map((tool,i)=>impact.stage===0&&tool.id===(i===0?'sword':'wand')

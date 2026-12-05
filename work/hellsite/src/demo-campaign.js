@@ -374,13 +374,13 @@
       const names=run.forms.map(f=>f.name+' +'+f.level).join('　·　');
       card('광차 도착',names,run.practice?practiceActions():[button('다음 관문',advance,{next:true})]);
     }else if(run.practice){
-      card('연습 성공',game.name,[
+      card('연습 성공',run.stage===1?'검 완성 · 두 도구 강화 +1':game.name,[
         button('다시 연습',mount,{next:true}),
         button('관문 선택',()=>app()?.showMinigames(),{secondary:true}),
       ]);
     }else{
       const levels=run.forms.map(form=>form.name+' +'+form.level).join(' · ');
-      card(run.stage===2?'감옥 탈출!':'관문 돌파!', run.stage===2?levels:'두 도구 강화 +1', [
+      card(run.stage===2?'감옥 탈출!':'검 완성!', run.stage===2?levels:'두 도구 강화 +1', [
         button(run.stage===2?'마녀에게 도전':'다음 관문',advance,{next:true}),
       ]);
     }
@@ -420,7 +420,7 @@
     app()?.clearInput();
     if(run.practice){
       setPhase('summary');skipButton.hidden=true;
-      card('변신 완료',(spell.player+1)+'P · '+spell.result.name,run.scenario?practiceActions():[
+      card('변신 완료',(run.stage===1?'뒤틀린 미완성 칼날 · ':'')+(spell.player+1)+'P · '+spell.result.name,run.scenario?practiceActions():[
         button('이 형태로 다시 연습',mount,{next:true}),
         button('관문 선택',()=>app()?.showMinigames(),{secondary:true}),
       ]);
@@ -455,7 +455,7 @@
       if(before<impact&&time>=impact)app()?.sound('hit');
       if(before<bind&&time>=bind)app()?.sound('note2');
     }
-    if(prior&&battle.totalDone>prior.done)app()?.sound('coin');
+    if(prior&&battle.totalDone>prior.done&&battle.stage!==1)app()?.sound('coin');
     const mine=battle.sectors[0];
     if(battle.stage===0&&battle.phase==='active'){
       cartAudio=window.HellCartHUD.sound(mine,cartAudio,app()?.sound);
@@ -493,7 +493,7 @@
         const previous=game.progress();
         outcome=game.tick(step,input);
         remaining=run.stage===2?game.view().state.timeLeft:Math.max(0,remaining-step);
-        if(!outcome&&game.progress()>previous)app()?.sound(['coin','hit','door'][run.stage]);
+        if(!outcome&&run.stage===2&&game.progress()>previous)app()?.sound('door');
         if(run.stage!==2&&!outcome&&remaining<=0)outcome='lose';
       }
       if(render||outcome)paint(undefined,snapshot);
