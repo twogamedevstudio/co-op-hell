@@ -22,6 +22,7 @@
   const wheel=x=>'<circle cx="'+x+'" cy="17" r="3" fill="#33283c" stroke="#f0c484"/><path class="cart-spokes" style="transform-origin:'+x+'px 17px" d="M'+(x-1.8)+' 17h3.6m-1.8-1.8v3.6" stroke="#ffdeb0" stroke-width="1"/>';
   const wagon='<svg viewBox="0 0 34 22" aria-hidden="true"><path d="m4 5 4 10h17l5-10-6 2H9Z" fill="#df976d" stroke="#ffe3ae" stroke-width="1.3"/><path d="m8 8 2 5h12m-6-5v5" fill="none" stroke="#784b58" stroke-width="1.4"/>'+wheel(11)+wheel(23)+'</svg>';
   const cap=key=>'<kbd>'+key+'</kbd>';
+  const boosts={defeat:'격파 · 가속!',dodge:'회피 · 가속!',jump:'도약 성공 · 가속!',loss:'충돌 · 부스트 해제'};
   const profiles={
     rock:{icon:'lane',owner:1,label:'2P · 바위를 피해 선로 변경',keys:['←','→']},
     pit:{icon:'gap',owner:0,label:'표지가 밝아지면 뛰세요!',keys:['SPACE']},
@@ -52,7 +53,7 @@
             for(const target of state.crossfire.targets){
               if(target.status==='hit'||target.status==='defeated')continue;
               const lesson=target.type==='bolt'?'intercept':target.type==='skeleton'?'skeleton':
-                target.type==='goblin'&&target.ahead<=state.meleeRange+3?'aimedSword':null;
+                target.type==='goblin'&&target.ahead<=state.crossfire.aim[0].reach+3?'aimedSword':null;
               if(lesson&&!seen.has(lesson)){kind=lesson;aimTarget=target.id;break;}
             }
           }
@@ -95,12 +96,14 @@
       '<span>남은 시간</span><b>0:00</b></span><span class="cart-hearts" role="img"></span></div>'+
       '<div class="cart-itinerary" role="progressbar" aria-label="출발역에서 도착역까지 주행 거리" aria-valuemin="0" aria-valuemax="100">'+
       '<span class="cart-station">'+depot+'</span><div class="cart-route-bed"><div class="cart-journey"><i></i></div>'+
-      '<div class="cart-route-train">'+wagon+'</div></div><span class="cart-station cart-terminal">'+finish+'</span><b class="cart-percent">0%</b></div>';
+      '<div class="cart-route-train">'+wagon+'</div></div><span class="cart-station cart-terminal">'+finish+'</span><b class="cart-percent">0%</b></div>'+
+      '<div class="cart-pace"><span>'+picture('speed')+'<b aria-label="현재 속도">0.0</b></span><strong role="status"></strong></div>';
     hint.className='cart-lesson';hint.hidden=true;hint.setAttribute('role','status');
     room.append(dash,hint);
     const clock=dash.querySelector('b'),hearts=dash.querySelector('.cart-hearts'),route=dash.querySelector('.cart-journey i');
     const meter=dash.querySelector('.cart-itinerary'),train=dash.querySelector('.cart-route-train');
     const percentLabel=meter.querySelector('.cart-percent');
+    const speed=dash.querySelector('.cart-pace b'), boost=dash.querySelector('.cart-pace strong');
     const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const playerKeys=[...document.querySelectorAll('.player-hud [data-key]')];
     let previousHp=null,lastHint='',previousRide='';
@@ -143,6 +146,13 @@
           previousHp=state.hp;
         }
         hearts.classList.toggle('damaged',live&&state.hit>.03);
+        const pace=state.speed.toFixed(1)+' m/s', cue=live?state.boostCue?.kind:null;
+        const active=live&&ride!=='braking'&&!state.result&&state.boost>0;
+        const message=cue?boosts[cue]:active?'부스트 +'+state.boost.toFixed(1):'';
+        if(speed.textContent!==pace)speed.textContent=pace;
+        if(boost.textContent!==message)boost.textContent=message;
+        dash.classList.toggle('boosted',active);
+        dash.classList.toggle('boost-lost',cue==='loss');
         const fraction=Math.min(1,Math.max(0,state.distance/state.length)),percent=Math.floor(fraction*100);
         route.style.transform='scaleX('+fraction+')';
         train.style.left=(fraction*100)+'%';

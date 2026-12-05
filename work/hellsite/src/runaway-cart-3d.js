@@ -32,11 +32,11 @@
     return dimmed.get(color);
   }
 
-  function drawAsset(scene,id,{x=0,y=0,z=0,scale=1,rx=0,ry=0,rz=0,reveal=1}={}) {
+  function drawAsset(scene,id,{x=0,y=0,z=0,scale=1,rx=0,ry=0,rz=0,reveal=1,paint}={}) {
     const mesh=window.HellRunawayCartMeshes?.[id];
     if(!mesh)return false;
     const [sx,sy,sz]=Array.isArray(scale)?scale:[scale,scale,scale];
-    const paint=reveal<1?{shade:.40+reveal*.60,tint:[.024,.013,.065],emissive:.06}:undefined;
+    if(!paint&&reveal<1)paint={shade:.40+reveal*.60,tint:[.024,.013,.065],emissive:.06};
     scene.ink.group({x,y,z,sx,sy,sz,rx,ry,rz},()=>scene.ink.asset(mesh,paint));
     return true;
   }
@@ -146,11 +146,26 @@
     }
   }
 
+  function flameBurst(scene,center,direction,radius,pace,lowMotion) {
+    const side=unit(cross(direction,scene.up),scene.r);
+    const root=axis(center,direction,-radius*2.7);
+    const width=radius*(1.3+pace*1.25);
+    for(let i=-2;i<=2;i++){
+      if(lowMotion&&i%2)continue;
+      const belly=axis(axis(center,side,i*width*.45),scene.up,radius*(.25+Math.abs(i)*.13));
+      const tip=axis(axis(belly,direction,radius*(1.20-Math.abs(i)*.27)),scene.up,radius*.65);
+      tube(scene,root,belly,radius*.24,radius*.62,glow(i%2?'#ff7047':amber,.92),6);
+      tube(scene,belly,tip,radius*.62,0,glow(i%2?gold:'#ff8546',.98),6);
+      if(i%2===0)spark(scene,...tip,radius*(.55-.30*pace),gold);
+    }
+    tube(scene,root,axis(center,direction,radius*.71),radius*.14,radius*.45,glow(cream),6);
+  }
+
   function crossfireBurst(scene,center,radius,pace,type,lowMotion) {
     const left=1-clamp(pace);
     if(left<.015)return;
     const hostile=['damage','danger','miss','nearMiss','near-miss'].includes(type);
-    const tint=hostile?'#c890ff':type==='strike'?gold:mint;
+    const tint=hostile?'#c890ff':type==='flame'?'#ff8848':type==='strike'?gold:mint;
     const expansion=radius*(.54+pace*2.48);
     screenRing(scene,center,expansion,expansion,.031*radius*left,glow(tint,.92),pace*.80,16);
     screenRing(scene,axis(center,scene.f,-radius*.13),expansion*.63,expansion*.63,.018*radius*left,glow(cream,.86),.28,12);
@@ -185,7 +200,7 @@
     if(target.status==='passed'||target.status==='gone')return;
     if(type==='bolt'){
       if(target.launched===false){
-        spectralMuzzle(scene,center,clamp(halfHeight*.72,.15,.54),clamp((target.charge??0)/.86),time,lowMotion);
+        spectralMuzzle(scene,center,clamp(halfHeight*.72,.15,.54),target.chargeProgress,time,lowMotion);
         return;
       }
       const prior=unproject(ctx,scene,lerp(target.baseX??x,x,.87),lerp(target.baseY??y,y,.87),depth+.52);
@@ -195,8 +210,8 @@
     }
     const id=crossfireAssets[type];
     if(!id)return;
-    const ghost=type==='ghost', scale=clamp(halfHeight*1.21,.28,2.42);
     const progress=clamp(target.progress??0);
+    const ghost=type==='ghost', scale=clamp(halfHeight*lerp(.98,1.25,progress),.28,2.42);
     const turn=yawOf(difference(scene.eye,center));
     const beat=lowMotion?0:Math.sin(time*(ghost?4.6:9.2)+progress*2.4);
     const [cx,cy,cz]=center;
@@ -207,7 +222,8 @@
         scale:cartScale,rolled:target.rolled,tint});
     }
     scene.ink.group({x:cx,y:cy,z:cz,ry:turn+beat*(ghost?.10:.047),rx:ghost?.09:-progress*.15,rz:beat*(ghost?.077:.049),sx:scale,sy:scale,sz:scale},()=>{
-      if(!drawAsset(scene,id,{y:-bodyCenter}))scene.ink.group({y:-bodyCenter},()=>fallbackCreature(scene,id));
+      const paint={emissive:.29,tint:target.role===0?[.09,.043,.014]:[.025,.085,.079]};
+      if(!drawAsset(scene,id,{y:-bodyCenter,paint}))scene.ink.group({y:-bodyCenter},()=>fallbackCreature(scene,id));
     });
     const weakDepth=tunnelDepth(ctx,scene,weak.x,weak.y,Math.max(.93,depth-scale*(target.shielded?.70:.51)));
     const point=unproject(ctx,scene,weak.x,weak.y,weakDepth);
@@ -335,10 +351,14 @@
       if(pace<.985){
         const direction=unit(difference(point,start),scene.f);
         const perspective=clamp(depth/1.42,.28,1);
-        if(shot.form==='bellows')scene.ring(...point,(.18+pace*.14)*perspective,.026,glow('#d1fbef'),'xy',13);
-        else if(shot.form==='bucket')scene.ball(...point,.17*perspective,.105*perspective,.14*perspective,glow('#82ddf4'),1);
-        else projectile(scene,point,direction,(.09+pace*.06)*perspective,false,lowMotion,time);
-        if(pace<.32)tube(scene,start,point,.010*perspective,.035*perspective,glow(mint,.72),5);
+        if(shot.form==='torch'){
+          const end=unproject(ctx,scene,to.x,to.y,tunnelDepth(ctx,scene,to.x,to.y,finish));
+          flameBurst(scene,point,unit(difference(end,start),scene.f),(.14+pace*.15)*perspective,pace,lowMotion);
+        }else{
+          if(shot.form==='bucket')scene.ball(...point,.17*perspective,.105*perspective,.14*perspective,glow('#82ddf4'),1);
+          else projectile(scene,point,direction,(.09+pace*.06)*perspective,false,lowMotion,time);
+          if(pace<.32)tube(scene,start,point,.010*perspective,.035*perspective,glow(mint,.72),5);
+        }
       }else if(!bursts.some(burst=>burst.targetId===shot.targetId||Math.hypot(burst.x-x,burst.y-y)<.028)){
         const life=clamp(shot.impactProgress??((shot.impactAge??shot.age-shot.duration)/.24));
         crossfireBurst(scene,point,shot.hit?.31:.16,life,shot.hit?'intercept':'nearMiss',lowMotion);
@@ -438,11 +458,11 @@
   function enemyCart(scene,{x,y=.16,z,yaw,scale,rolled,tint,dim=false}) {
     drawCart(scene,{x,y,z,yaw,scale,wheelAngle:rolled/.235,reveal:dim?.43:.74});
     scene.ink.group({x,y,z,ry:yaw,sx:scale,sy:scale,sz:scale},()=>{
-      const light=glow(pigment(tint,dim),dim?.34:.83);
+      const light=glow(pigment(tint,dim),dim?.34:.97);
       scene.box(0,.66,1.48,1.78,.15,.11,pigment('#473242',dim));
       for(const side of [-1,1]){
         scene.box(side*.68,.66,1.55,.39,.092,.064,light);
-        scene.ball(side*.84,1.05,1.31,.13,.13,.095,light,0);
+        scene.ball(side*.84,1.05,1.31,.18,.15,.10,light,0);
       }
     });
   }
@@ -1020,8 +1040,9 @@
     if(combat.phase==='flight'){
       const x=lerp(pose.x,lane,smooth(clamp(flight*3.2)));
       const origin=[x,height,z];
-      if(combat.form==='bellows'){
-        scene.ring(...origin,.26+flight*.22,.038,glow('#d1fbef'),'xy',14);
+      if(combat.form==='torch'){
+        flameBurst(scene,origin,unit(difference([laneX(combat.targetLane),1.02,combat.toAt-combat.at+z],[pose.x,pose.y+.49,pose.z]),[0,0,1]),
+          .22+flight*.16,flight,lowMotion);
         return;
       }
       if(combat.form==='bucket'){
@@ -1042,6 +1063,10 @@
       return;
     }
     if(combat.phase!=='impact'||linger>=.999)return;
+    if(combat.form==='torch'){
+      crossfireBurst(scene,[lane,height,z],.42,linger,'flame',lowMotion);
+      return;
+    }
     const radius=.27+linger*.87;
     scene.ring(lane,height,z,radius,.041*(1-linger),glow(mint),'xy',16);
     scene.ring(lane,height-.18,z,radius*.64,.023*(1-linger),glow(cream),'xz',13);
@@ -1053,7 +1078,8 @@
 
   function speedEffects(scene,cart,view,first,lowMotion) {
     const velocity=view.speed??0,speed=clamp(velocity/Math.max(1,view.maxSpeed??11));
-    const boost=clamp(Math.max(view.drive??0,view.throttle??0,(view.acceleration??0)/4));
+    const earned=view.phase!=='braking'&&!view.result&&view.throttle>=0?(view.boost??0):0;
+    const boost=clamp(Math.max(view.drive??0,view.throttle??0,(view.acceleration??0)/4,earned*.67));
     if(lowMotion||speed<.28||boost<.13)return;
     const distance=view.distance??0;
     const count=Math.ceil(5+boost*11);
@@ -1061,7 +1087,7 @@
       const side=i%2?1:-1, z=phase(i*3.71-distance*1.28,36)-5, x=side*(3.57+(i%5)*.38);
       const size=.44+boost*speed*(1.66+i%3*.29);
       const y=.34+(i%4)*.58;
-      scene.line([x,y,z],[x,y+.032,z-size],.009+boost*.010,glow(side===1?gold:lilac,.27+boost*.51));
+      scene.line([x,y,z],[x,y+.032,z-size],.009+boost*.010,glow(earned>.1?gold:side===1?gold:lilac,.27+boost*.51));
     }
     if(first>.91)return;
     for(const side of [-1,1]){
@@ -1139,7 +1165,7 @@
     const jump=(view.jump??0)*1.47+switchLift*.47*stiffness;
     const tilt=(view.turn??0)*(.091+.117*switchLift)*stiffness;
     const braking=clamp(Math.max((view.brake?.hold??0)/(view.brake?.required||.65),view.braking??0));
-    const hit=ended||dim?0:clamp(Math.max(view.hit??0,(view.bump??0)*.46)),recoil=lowMotion||cockpit?0:hit**3;
+    const hit=ended||dim?0:clamp(view.hit??0),recoil=lowMotion||cockpit?0:hit**3;
     const rebound=recoil*Math.sin((1-hit)*Math.PI*2);
     const trackPose={x:laneX(view.lane??1),y:Math.max(-.025,jump+chatter-.077*settled*stiffness)};
     const cart={...trackPose,y:trackPose.y+.21*recoil,z:-.29*recoil,pitch:.20*recoil-.36*rebound,

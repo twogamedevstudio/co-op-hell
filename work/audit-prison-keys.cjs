@@ -39,17 +39,26 @@ function prisonIntents(view,memory) {
     return inputs;
   }
   keys.forEach((key,i)=>{if(!near[i])steer(inputs[key],state.actors[i],pads[i]);});
+  if(mode===2&&view.bells.player>=0){
+    const {player,tones,echo}=view.bells;
+    const input=inputs[keys[player]];
+    if(near[player]){
+      const tone=echo??tones[0];
+      input.x=tone-1;
+      input.y=tone===1?-1:0;
+    }
+  }
   keys.forEach((key,i)=>{
     if(!near[i])return;
     const {id,request}=view.tools[i];
     if(request==='hold'&&prompts[i]?.key!=='SPACE 놓기')inputs[key].held=true;
     if(request!=='tap'&&request!=='release')return;
-    const notchDistance=Math.abs(Math.atan2(Math.sin(state.dial-state.notch),Math.cos(state.dial-state.notch)));
-    if(i===0&&mode===1&&id==='shield'&&state.turning&&notchDistance>.24)return;
+    if(i===0&&mode===1&&id==='shield'&&state.turning){
+      const notchDistance=Math.abs(Math.atan2(Math.sin(state.dial-state.notch),Math.cos(state.dial-state.notch)));
+      if(notchDistance>.24)return;
+    }
     inputs[key].tap=true;
   });
-  if(mode===2&&state.phase==='flight'&&near[1]&&Math.abs(state.aim-state.goal)>.075)
-    inputs.p2.y=Math.sign(state.aim-state.goal);
   return inputs;
 }
 
@@ -69,7 +78,7 @@ module.exports={prisonIntents,prisonInputs};
 
 if(require.main===module){
   const window={},context=vm.createContext({window});
-  for(const name of ['demo-campaign','demo-form-tools','demo-b']){
+  for(const name of ['cues','demo-campaign','demo-form-tools','demo-b']){
     const file=path.join(__dirname,'hellsite','src',name+'.js');
     vm.runInContext(fs.readFileSync(file,'utf8'),context,{filename:file});
   }
@@ -155,12 +164,10 @@ if(require.main===module){
   assert(Math.hypot(rolling.x-start[0],rolling.y-start[1])>0,'the tap should keep rolling without a direction key');
   until(barrel,view=>view.state.phase==='reveal',()=>({}));
 
-  const customVault=opening(1,[{id:'pickaxe'},{id:'bellows'}]);
+  const customVault=opening(1,[{id:'pickaxe'},{id:'torch'}]);
   assert.match(customVault.view().mission.tip,/톱니/);
-  assert.match(customVault.view().mission.tip,/바람 모으기/);
-  const customSiege=opening(2,[{id:'barrel'},{id:'bucket'}]);
-  assert.match(customSiege.view().mission.tip,/굴려 쏘기/);
-  assert.match(customSiege.view().mission.tip,/물로 폭발/);
+  assert.match(customVault.view().mission.tip,/불꽃 모으기/);
+  assert.match(customVault.wand,/ENTER 꾹 눌렀다 놓기.*핀.*종/,'the torch intro must teach the charged release');
 
   const vault=opening(1), vaultMemory={};
   until(vault,view=>view.vault&&view.near[1],view=>prisonInputs(view,vaultMemory));
@@ -171,13 +178,44 @@ if(require.main===module){
   vault.tick(dt,{p2:{action:true}});
   assert.equal(vault.view().state.pins,1,'a pin on the mint timing cue must count');
 
-  const siege=opening(2);
-  until(siege,view=>view.near.every(Boolean),view=>prisonIntents(view,{}));
-  const aimPadY=siege.view().state.actors[1].y;
-  for(let frame=0;frame<12;frame++)siege.tick(dt,{p1:{held:true},p2:{y:-1}});
-  siege.tick(dt,{p2:{y:1}});
-  assert.equal(siege.view().state.actors[1].y,aimPadY,'early aim arrows must not move 2P off the aiming position');
-  assert(siege.view().state.notice>0&&siege.view().state.phase==='load','releasing a partial charge must explain why it did not launch');
+  const bells=opening(2);
+  const {bells:{caller,tones}}=until(bells,view=>view.near.every(Boolean)&&view.state.phase==='call',view=>{
+    const input={p1:{},p2:{}};
+    keys.forEach((key,i)=>{if(!view.near[i])steer(input[key],view.state.actors[i],view.pads[i]);});
+    return input;
+  });
+  const directions=[['A','W','D'],['←','↑','→']], names=['도','미','솔'];
+  function chooseBell(player,tone,ring=false){
+    bells.tick(dt,{[keys[player]]:{x:tone-1,y:tone===1?-1:0,action:ring,held:ring}});
+    bells.tick(dt);
+  }
+  function selectionCue(player,targets){
+    const {key,label,ready}=bells.view().prompts[player];
+    assert(!ready,'an unlit selection must not show the strike prompt');
+    assert(targets.some(tone=>key===directions[player][tone]&&label.includes(names[tone]+' 종')),
+      'the prompt must name a lit bell and the direction to select it');
+  }
+  const wrong=[0,1,2].find(tone=>!tones.includes(tone));
+  chooseBell(caller,wrong);
+  selectionCue(caller,tones);
+  bells.cues().forEach((cue,i)=>{
+    const panel=window.HellCue.read(cue);
+    assert(panel.active&&directions[i].every(key=>panel.keys.includes(key)),
+      'both players must see their three note keys highlighted');
+  });
+  chooseBell(caller,wrong,true);
+  assert.equal(bells.view().state.phase,'call','an unlit bell cannot call');
+  chooseBell(caller,tones[0]);
+  assert(bells.view().prompts[caller].ready,'selecting a lit bell must show the strike prompt');
+  chooseBell(caller,tones[0],true);
+  chooseBell(caller,tones[0],true);
+  assert.equal(bells.view().bells.hits,0,'the caller cannot answer their own bell');
+  chooseBell(1-caller,tones[1]);
+  selectionCue(1-caller,[tones[0]]);
+  chooseBell(1-caller,tones[1],true);
+  assert.equal(bells.view().bells.hits,0,'a different tone cannot answer the call');
+  chooseBell(1-caller,tones[0],true);
+  assert.equal(bells.view().bells.hits,1,'only the partner matching the called tone counts');
 
   const idle=create(91);
   for(let elapsed=0;elapsed<59;elapsed++)assert.equal(idle.tick(1,{}),undefined);
@@ -185,5 +223,5 @@ if(require.main===module){
   assert.equal(idle.tick(dt,{}),'lose','input cannot reopen a timed-out gate');
   assert.equal(idle.progress(),0);
   console.log(JSON.stringify({successful,orders:orders.size,revealed,missCaught,shieldStop:true,barrelRoll:true,formTips:true,
-    pinTiming:true,earlyAim:true,timeout:true,longestSeconds:+longest.toFixed(2)}));
+    pinTiming:true,matchedBells:true,timeout:true,longestSeconds:+longest.toFixed(2)}));
 }

@@ -9,16 +9,16 @@
     ]),
     Object.freeze([
       prop('hammer','대장간 망치','1P','break'),prop('anvil','모루','1P','guard'),
-      prop('bellows','풀무','2P','wind'),prop('tongs','집게','공용','grab'),prop('bucket','담금질 양동이','공용','carry'),
+      prop('bellows','풀무','2P','wind'),prop('torch','횃불','2P','light'),prop('bucket','담금질 양동이','공용','carry'),
     ]),
     Object.freeze([
       prop('key','감옥 열쇠','2P','unlock'),prop('shield','방패','1P','guard'),
-      prop('torch','횃불','2P','light'),prop('chain','쇠사슬','공용','pull'),prop('barrel','나무통','공용','carry'),
+      prop('tongs','집게','공용','grab'),prop('chain','쇠사슬','공용','pull'),prop('barrel','나무통','공용','carry'),
     ]),
   ]);
   const stages = ['미친 폭주 광차','대장간','지하 감옥','마녀의 회전 결계'];
   const baseForms = [prop('sword','검','1P','cut'),prop('wand','지팡이','2P','cast')];
-  const failures=[[0,'pickaxe','rope'],[1,'bellows','bucket'],[0,'shield','barrel']];
+  const failures=[[0,'pickaxe','rope'],[1,'torch','bucket'],[0,'shield','barrel']];
   const host = () => document.getElementById('runView');
   const app = () => window.HellApp;
   const profileRows = () => [...document.querySelectorAll('.player-ctl')];
@@ -30,12 +30,7 @@
 
   function eligibleForms(stage,player,forms){
     return props[stage].filter(item=>
-      (item.role==='공용'||item.role===(player+1)+'P')&&!forms.some(form=>form.id===item.id));
-  }
-
-  function selectForm(stage,player,forms,random=Math.random){
-    const eligible=eligibleForms(stage,player,forms);
-    return eligible[Math.floor(random()*eligible.length)];
+      item.id!=='bellows'&&(item.role==='공용'||item.role===(player+1)+'P')&&!forms.some(form=>form.id===item.id));
   }
 
   function spotlightOrder(ids,winner,reducedMotion,random){
@@ -58,10 +53,15 @@
   }
 
   function createSpell(stage,currentForms,random=Math.random,preset=null){
-    const player=preset?.player??Math.floor(random()*2);
+    let player=preset?.player??Math.floor(random()*2);
     const forms=currentForms.map(form=>({...form}));
-    const result=preset?.result??selectForm(stage,player,forms,random);
-    const eligibleIds=eligibleForms(stage,player,forms).map(form=>form.id);
+    let eligible=eligibleForms(stage,player,forms);
+    if(!preset?.result&&!eligible.length){
+      player=1-player;
+      eligible=eligibleForms(stage,player,forms);
+    }
+    const result=preset?.result??eligible[Math.floor(random()*eligible.length)];
+    const eligibleIds=eligible.map(form=>form.id);
     const reducedMotion=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     return {
       player,forms,props:props[stage],result,eligibleIds,reducedMotion,

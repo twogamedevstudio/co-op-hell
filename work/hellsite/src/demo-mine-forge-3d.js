@@ -376,7 +376,7 @@
       {id:'hammer',x:-4.39,y:.69,z:-.52,size:.84,ry:-.43,rz:-.25},
       {id:'anvil',x:-5.33,y:.41,z:-1.27,size:.82,ry:.29,rz:0},
       {id:'bellows',x:-2.64,y:.87,z:-1.73,size:.86,ry:.41,rz:0},
-      {id:'tongs',x:-1.10,y:.88,z:-1.69,size:.86,ry:.09,rz:-.29},
+      {id:'torch',x:-1.10,y:.88,z:-1.69,size:.86,ry:.09,rz:0},
       {id:'bucket',x:4.63,y:.57,z:-1.49,size:.86,ry:-.32,rz:.05}
     ];
     for(const {x,y,z} of fixtures){
@@ -398,7 +398,6 @@
     const {x,mark,lead,padRadius}=work, d=scene.ink;
     const {hitOffset,hearth,bath}=window.HellDemoB.forgeLayout;
     const point=(px,py,pz)=>[px*scale,floor+py*scale,depth+pz*scale];
-    if(data.ore)return oreDetail(scene,data,active&&guides,add,point,scale);
     const tint=phase==='overheat'?rose:lead?mint:gold, ready=phase==='strike'||phase==='quench'||phase==='dip'||mode===2;
     const wet=mode===0&&(phase==='quench'||flash);
     const bladeX=wet?x+bath.x:x, bladeZ=wet?bath.z:.20;
@@ -471,105 +470,29 @@
       d.ring(bx,by+.004,bz,.39*scale,.016*scale,glow(color,on?.74:.28),'xz',i?20:4);
       d.box(bx,by+.003,bz+(padRadius-.08)*scale,.24*scale,.027*scale,.084*scale,glow(color));
       if(!on&&show)pathMarks(d,[mover.x*scale,depth+mover.y*scale],[bx,bz],color,elapsed,by+.012);
-      add((i+1)+'P',point(px+(i?.64:-.64),.14,pz+.16),color,14);
+      const label=mode===0?(i?phase==='quench'?'2P 물통':'2P 화로':'1P 타격'):(i+1)+'P';
+      add(label,point(px+(i?.64:-.64),.14,pz+.16),color,14);
     });
     return targets(markPoint);
   }
 
-  function oreShape(d,[x,y,z],shape,color,size){
-    const tint=glow(color,.65);
-    if(shape==='round')d.ball(x,y,z,size*.45,size*.45,size*.45,tint,2);
-    else if(shape==='square')d.box(x,y,z,size*.76,size*.76,size*.76,tint,.12,.34,.08);
-    else if(shape==='diamond')d.box(x,y,z,size*.71,size*.71,size*.25,tint,0,0,Math.PI/4);
-    else {
-      const r=size*.46, low=y-size*.36;
-      d.mesh([[x,y+size*.60,z],[x-r,low,z-r],[x+r,low,z-r],[x+r,low,z+r],[x-r,low,z+r]],
-        [[0,1,2],[0,2,3],[0,3,4],[0,4,1],[4,3,2,1]],tint);
-    }
-  }
-
-  function oreDetail(scene,{ore,work,state,pads,prompts,near},active,add,point,scale){
-    const {bins,order,filled,carry,docks}=ore, d=scene.ink, colors=[gold,mint];
-    const {padRadius}=window.HellDemoB.forgeLayout;
-    function disk(p,r,h,color,n=14){
-      d.tube(p,[p[0],p[1]+h*scale,p[2]],r*scale,r*scale,color,n);
-    }
-    bins.forEach(({owner,shape,pad:[x,z]},id)=>{
-      const rack=x+(owner?.68:-.68), color=colors[owner];
-      d.box(...point(rack,.24,z),.62*scale,.46*scale,.86*scale,'#64465b');
-      d.box(...point(rack,.47,z),.70*scale,.12*scale,.92*scale,glow(color,.38));
-      if(!carry.includes(id)&&!order.slice(0,filled).includes(id))oreShape(d,point(rack,shape==='diamond'?.87:.78,z),shape,color,.58*scale);
-    });
-    disk(point(work.x,.035,1.75),.355,.36,'#5a4359',8);
-    disk(point(work.x,.397,1.75),.388,.062,brass,8);
-    for(let i=0;i<filled;i++){
-      const bin=bins[order[i]];
-      oreShape(d,point(work.x+(i-1)*.165,.59,1.75),bin.shape,colors[bin.owner],.22*scale);
-    }
-    carry.forEach((id,i)=>{
-      if(id===null)return;
-      const {x,y}=state.actors[i];
-      oreShape(d,point(x+(i?-.35:.35),1.40,y+.20),bins[id].shape,colors[i],.48*scale);
-    });
-    if(active){
-      docks.forEach(([x,z],i)=>{
-        d.ring(...point(x,.076,z),padRadius*scale,.034*scale,glow(colors[i],.48),'xz',22);
-        add((i+1)+'P',point(x+(i?.47:-.47),.12,z+.38),colors[i],13);
-      });
-      pads.forEach(([x,z],i)=>{
-        if(!prompts[i]?.key)return;
-        const [px,py,pz]=point(x,.082,z), color=colors[i];
-        d.ring(px,py,pz,padRadius*scale,.054*scale,glow(color,near[i]?1:.74),'xz',25);
-        const a=state.actors[i], from=point(a.x,0,a.y);
-        if(!near[i])pathMarks(d,[from[0],from[2]],[px,pz],color,state.elapsed,py);
-      });
-    }
-    return pads.map(([x,z])=>point(x,.63,z));
-  }
-
-  function oreGlyph(ctx,x,y,shape,color){
-    ctx.fillStyle=color;
-    ctx.beginPath();
-    if(shape==='round')ctx.arc(x,y,7.7,0,2*Math.PI);
-    else if(shape==='square')ctx.roundRect(x-7,y-7,14,14,1.5);
-    else if(shape==='diamond'){
-      ctx.moveTo(x,y-9);ctx.lineTo(x+7,y);ctx.lineTo(x,y+9);ctx.lineTo(x-7,y);
-    }else{
-      ctx.moveTo(x,y-9);ctx.lineTo(x+8,y+7);ctx.lineTo(x-8,y+7);
-    }
-    ctx.closePath();ctx.fill();
-  }
-
-  function oreHUD(ctx,ore,state,center,y){
-    const {order,bins,filled}=ore, colors=[gold,mint];
-    ctx.save();
-    ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 13px "Malgun Gothic", sans-serif';
-    ctx.beginPath();ctx.roundRect(center-116,y-18,232,state.miss?81:64,10);ctx.fillStyle='#21182e';ctx.fill();
-    ctx.fillStyle=cream;ctx.fillText('광석 순서',center,y-7);
-    order.forEach((id,i)=>{
-      const {shape,owner}=bins[id], x=center+(i-1)*62, color=colors[owner];
-      ctx.globalAlpha=i===filled?1:i<filled?.64:.56;
-      ctx.beginPath();ctx.roundRect(x-25,y+5,50,31,6);
-      ctx.fillStyle='#4b3c59';ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=i===filled?2.3:1;ctx.stroke();
-      oreGlyph(ctx,x-9,y+20,shape,color);
-      ctx.fillStyle=color;ctx.fillText(i<filled?'✓':(owner+1)+'P',x+10,y+20);
-    });
-    ctx.globalAlpha=1;
-    if(state.miss){ctx.fillStyle=rose;ctx.fillText(state.notice,center,y+49);}
-    ctx.restore();
-  }
-
-  function forgeHUD(ctx,{mode,state,work,ore},{x:center=480,y=78}={}) {
+  function forgeHUD(ctx,{mode,state,work},{x:center=480,y=78}={}) {
     if(state.flash||!work)return;
-    if(ore){oreHUD(ctx,ore,state,center,y);return;}
-    const {pattern,lead,meter,band,stopHeat}=work;
+    const {pattern,lead,meter,band,stopHeat,side}=work;
     const {phase,beats,windowLeft,miss,notice}=state;
     const timed=windowLeft>0, color=lead?mint:gold;
     ctx.save();
     ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.fillStyle='#21182e';
-    ctx.beginPath();ctx.roundRect(center-81,y-14,162,miss?57:42,9);ctx.fill();
-    pattern.forEach((player,i)=>{
+    ctx.beginPath();ctx.roundRect(center-112,y-14,224,miss?57:42,9);ctx.fill();
+    if(mode===0){
+      const step=phase==='quench'?'3 · 2P 담금질':
+        phase==='strike'?(beats+1)+' · 1P '+side+' 끝 치기':
+        phase==='flip'?'2 · 반대쪽으로':
+        (beats+1)+' · 2P '+(phase==='overheat'?'식는 중':side+' 끝 달구기');
+      ctx.font='800 15px "Malgun Gothic", sans-serif';ctx.fillStyle=color;
+      ctx.fillText(step,center,y);
+    }else pattern.forEach((player,i)=>{
       const x=center+(i-(pattern.length-1)/2)*23, tint=player?mint:gold;
       const lit=i===beats+(mode===1&&phase==='dip'?1:0);
       ctx.globalAlpha=i<beats||lit?1:.34;
@@ -578,7 +501,7 @@
       if(i<beats||mode===1&&i===0&&phase==='dip'){ctx.fillStyle=tint;ctx.fill();}
     });
     ctx.globalAlpha=1;
-    const left=center-66,width=132,barY=y+11;
+    const left=center-96,width=192,barY=y+11;
     ctx.fillStyle='#594761';ctx.fillRect(left,barY,width,8);
     if(band){
       const x=left+width*band[0], w=width*(band[1]-band[0]);
@@ -629,7 +552,7 @@
     scene.end();
     window.Hell3D.present(ctx,canvas);
     if (transform||upgrade) return;
-    tags(ctx,layout.labels.concat([{x:480,y:497,label:state.complete+' / '+needed,
+    tags(ctx,layout.labels.concat([{x:stage===1?868:480,y:stage===1?78:497,label:state.complete+' / '+needed,
       color:state.flash?gold:cream,size:18,strong:state.complete===needed}]));
     if(prompts){
       forgeHUD(ctx,data);

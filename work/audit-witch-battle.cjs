@@ -17,9 +17,9 @@ const neutral = () => ({p1:{},p2:{}});
 const snapshot = battle => battle.sectors.map(sector=>({
   clock:sector.state.elapsed, completed:sector.complete, mode:sector.mode,
   lane:sector.state.targetLane??sector.state.lane, target:sector.state.target, progress:sector.progress,
-  forgeMeter:sector.work?.meter,
-  ore:sector.ore&&{order:[...sector.ore.order],filled:sector.ore.filled,carry:[...sector.ore.carry]},
-  prisonPuzzle:sector.stage===2?{phase:sector.state.phase,dial:sector.state.dial,travel:sector.state.travel,
+  forgeWork:sector.work&&{phase:sector.state.phase,meter:sector.work.meter,side:sector.work.side},
+  prisonPuzzle:sector.stage===2?{phase:sector.state.phase,dial:sector.state.dial,
+    bells:sector.bells&&{choices:[...sector.bells.choice],hits:sector.bells.hits,echo:sector.bells.echo},
     pinSweep:sector.vault?.progress,ghosts:sector.ghosts?.map(({x,y})=>[x,y])}:null,
   position:sector.actors.map(({x,y})=>[x,y]),
 }));
@@ -211,8 +211,7 @@ function play(seed,incoming=[],{injectHolds=false,curses}={}) {
       if(before.phase!=='active'||before.stage!==index){
         assert.equal(sector.clock,old[index].clock,'inactive trial clock');
         assert.equal(sector.completed,old[index].completed,'inactive completed tasks');
-        assert.equal(sector.forgeMeter,old[index].forgeMeter,'forge handoff meter advanced while the board was paused');
-        assert.deepEqual(sector.ore,old[index].ore,'ore order or carried items advanced while the board was paused');
+        assert.deepEqual(sector.forgeWork,old[index].forgeWork,'forge work advanced while the board was paused');
         assert.deepEqual(sector.prisonPuzzle,old[index].prisonPuzzle,'prison puzzle advanced while the board was paused');
       }
       if(old[index].completed===before.sectors[index].needed)assert.ok(after.sectors[index].cleared);
@@ -259,6 +258,7 @@ function play(seed,incoming=[],{injectHolds=false,curses}={}) {
       assert.ok(props[after.stage].some(prop=>prop.id===result.id));
       assert.ok(result.role==='공용'||result.role===`${player+1}P`);
       assert.ok(eligibleIds.includes(result.id));
+      assert.ok(!eligibleIds.includes('bellows'),'the witch must never spotlight or bind the shelf-only bellows');
       assert.ok(!before.forms.some(form=>form.id===result.id));
       players.add(player);targets.add(result.id);
     }
@@ -317,7 +317,7 @@ function timeout() {
 function testFailureSchedule(){
   const {createFailureSpell,seekSpell}=window.HellDemoCampaign;
   const initial=[{id:'sword'},{id:'wand'}];
-  [[0,'pickaxe','rope'],[1,'bellows','bucket'],[0,'shield','barrel']].forEach(([player,a,b],stage)=>{
+  [[0,'pickaxe','rope'],[1,'torch','bucket'],[0,'shield','barrel']].forEach(([player,a,b],stage)=>{
     for(const [loss,expected] of [a,b,a,b].entries()){
       const normal=createFailureSpell(stage,initial,loss,()=>.19);
       for(let t=0;t<=timeline.bind;t+=dt)seekSpell(normal,t);
@@ -330,6 +330,7 @@ function testFailureSchedule(){
         assert.equal(spell.player,player);
         assert.equal(spell.result.id,expected);
         assert.equal(spell.focusId,expected);
+        assert.ok(spell.eligibleIds.includes(expected),'the scheduled body must be eligible for its seat');
       }
     }
     const worn=initial.map((f,i)=>i===player?{id:a}:f);
@@ -337,6 +338,29 @@ function testFailureSchedule(){
   });
 }
 
+function testCosmeticCurseTargets(){
+  const {createSpell}=window.HellDemoCampaign;
+  const forms=[{id:'sword'},{id:'wand'},...props.flat()];
+  let cases=0;
+  for(const left of forms)for(const right of forms)for(const [stage,room] of props.entries()){
+    const held=[left,right], worn=new Set(held.map(form=>form.id));
+    const available=room.filter(form=>form.id!=='bellows'&&!worn.has(form.id));
+    for(const target of [0,1]){
+      const context=`room ${stage}, ${left.id}/${right.id}, target ${target+1}P`;
+      const spell=createSpell(stage,held,()=>target===0?.25:.75);
+      const canTarget=available.some(form=>[`${target+1}P`,'공용'].includes(form.role));
+      assert.equal(spell.player,canTarget?target:1-target,context);
+      assert(available.includes(spell.result),`curse must bind an unworn cosmetic: ${context}`);
+      assert([`${spell.player+1}P`,'공용'].includes(spell.result.role),`wrong seat: ${context}`);
+      assert(spell.eligibleIds.includes(spell.result.id),`bound form must be in the spotlight pool: ${context}`);
+      assert(!spell.order.includes('bellows'),`bellows must stay on the shelf: ${context}`);
+      cases++;
+    }
+  }
+  return cases;
+}
+
+const curseTargetCases=testCosmeticCurseTargets();
 const count=512;
 for (let seed=1;seed<=count;seed++) {
   const available = props.flat();
@@ -387,13 +411,13 @@ const drawn=window.HellDemoB.create(3,[],272);
 assert.deepEqual(Array.from(incompleteHistory.view().sectors,sector=>sector.mode),[drawn.view().sectors[0].mode,drawn.view().sectors[1].mode,0]);
 assert.deepEqual([...rotations].sort(),[-1,1]);
 assert.deepEqual([...players].sort(),[0,1]);
-assert.deepEqual([...targets].sort(),Array.from(props.flat(),prop=>prop.id).sort());
+assert.deepEqual([...targets].sort(),Array.from(props.flat(),prop=>prop.id).filter(id=>id!=='bellows').sort());
 assert.equal(taskModes.size,9);
 assert.ok(revisits>=count);
 assert.ok(repeatedDialogues>=count,'repeated board dialogue lost coverage');
 assert.ok(heldSeals>0&&closingSpellFrames>0,'cleared board/curse overlap lost coverage');
 for(const [kind,movement] of Object.entries(whileSpeaking))assert.ok(movement>0,'no accepted player progress during '+kind);
 console.log(JSON.stringify({wins:count+1,rotations:[...rotations].sort(),taskModes:taskModes.size,
-  transformedPlayers:players.size,uniqueTransformations:targets.size,repeatedSpells,deterministicSchedule:true,
+  transformedPlayers:players.size,uniqueTransformations:targets.size,curseTargetCases,repeatedSpells,deterministicSchedule:true,
   revisits,longestSeconds:+longest.toFixed(2),dialogues,repeatedDialogues,
   failureDialogue:witchLines.fail.length,whileSpeaking,heldSeals,closingSpellFrames}));

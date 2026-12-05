@@ -7,8 +7,8 @@
   const basalt = '#231b34', brass = '#bb8a69', darkBrass = '#664551', lilac = '#917aad';
   const rooms = [
     {name:'광산',accent:'#a9a7ff',deep:'#372f56',top:'#5b507b',edge:'#7364a0',inlay:['#514971','#625680'],forms:['pickaxe','cart','lantern','crystal','rope']},
-    {name:'대장간',accent:'#ffab72',deep:'#57343f',top:'#765262',edge:'#a86a57',inlay:['#6d4b5d','#815b68'],forms:['hammer','anvil','bellows','tongs','bucket']},
-    {name:'지하 감옥',accent:'#8cd7e7',deep:'#2c4055',top:'#425570',edge:'#59748b',inlay:['#394862','#4e627b'],forms:['key','shield','torch','chain','barrel']}
+    {name:'대장간',accent:'#ffab72',deep:'#57343f',top:'#765262',edge:'#a86a57',inlay:['#6d4b5d','#815b68'],forms:['hammer','anvil','bellows','torch','bucket']},
+    {name:'지하 감옥',accent:'#8cd7e7',deep:'#2c4055',top:'#425570',edge:'#59748b',inlay:['#394862','#4e627b'],forms:['key','shield','tongs','chain','barrel']}
   ];
   const playerColors = [gold,mint];
   const stone = ['#343048','#3c314c','#4e3b5c'];
@@ -509,9 +509,9 @@
         forgeAnvil(scene,station,{scale,floor,depth});
       }
     }
-    for(const side of data.ore?[]:[-1,1]){
+    for(const side of [-1,1]){
       disk(scene,side*3.15,floor,6.25,.35,.30,.23,'#343044',8);
-      window.HellDemoModels3D.prop(scene,side===1?'bellows':'tongs',{x:side*3.15,y:floor+.23,z:6.25,size:.57,ry:side*.43,reveal:active?1:.59});
+      window.HellDemoModels3D.prop(scene,side===1?'bellows':'torch',{x:side*3.15,y:floor+.23,z:6.25,size:.57,ry:side*.43,reveal:active?1:.59});
     }
     return forgeDetail(scene,data,active,add,{scale,floor,depth});
   }

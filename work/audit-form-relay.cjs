@@ -16,7 +16,7 @@ const gameKeys = ['p1','p2'];
 const moveKeys = ['left','right','up','down'];
 const starter = [{id:'sword',role:'1P'},{id:'wand',role:'2P'}];
 const forms = props.flat();
-const allowed=[['pickaxe','rope','shield','barrel'],['bellows','bucket']];
+const allowed=[['pickaxe','rope','shield','barrel'],['torch','bucket']];
 const available = starter.map((native,i)=>[native,...forms.filter(form=>allowed[i].includes(form.id))]);
 const dt = 1/60;
 
@@ -117,56 +117,6 @@ function holdFor(game,seconds,inputs){
   for(let i=0;i<Math.ceil(seconds/dt);i++)game.tick(dt,inputs);
 }
 
-function clearOre(game){
-  const controls=[0,1].map(()=>({held:false,lastPress:-Infinity,moves:[false,false,false,false]}));
-  for(let i=0;i<900;i++){
-    const view=game.view();
-    if(!view.ore)return;
-    game.tick(dt,plan(view,1,controls));
-  }
-  assert.fail('The shown ore order did not unlock the forge');
-}
-
-function testOreHandoffs(){
-  const game=world.HellDemoB.create(1,starter,0x83a17);
-  const {order,bins,docks}=game.view().ore, first=bins[order[0]], next=bins[order[1]];
-  assert.notEqual(first.owner,next.owner,'the first handoff must involve both players');
-  function interact(i,pad){
-    const key=gameKeys[i];
-    for(let step=0;step<200;step++){
-      const {x,y}=game.view().state.actors[i];
-      const dx=pad[0]-x,dy=pad[1]-y,d=Math.hypot(dx,dy);
-      if(d<.12){
-        game.tick(dt,{[key]:{action:true,held:true}});
-        game.tick(dt);
-        return;
-      }
-      game.tick(dt,{[key]:{x:dx/d,y:dy/d}});
-    }
-    assert.fail('Could not reach the ore interaction spot');
-  }
-  interact(next.owner,first.pad);
-  assert.equal(game.view().ore.carry[next.owner],null,'a player must not be able to take the other side’s ore');
-  assert(game.view().state.miss>0,'foreign ore pickup should explain why it did not work');
-  const spare=bins.findIndex(({owner},i)=>owner===next.owner&&!order.includes(i));
-  interact(next.owner,bins[spare].pad);
-  interact(next.owner,docks[next.owner]);
-  const wrongOreNotice=game.view().state.notice;
-  assert.equal(game.view().ore.filled,0,'an ore not on the order card must not fill a slot');
-  assert.equal(game.view().ore.carry[next.owner],spare,'rejecting a wrong ore must leave it in hand');
-  assert(game.view().state.miss>0,'an ore not on the order card should give visible feedback');
-  interact(next.owner,next.pad);
-  assert.equal(game.view().ore.carry[next.owner],order[1],'the same action must carry a matching owned ore');
-  interact(next.owner,docks[next.owner]);
-  assert.equal(game.view().ore.filled,0,'the second slot must not be accepted before the first');
-  assert.equal(game.view().ore.carry[next.owner],order[1],'a wrong-order delivery must not consume the carried ore');
-  assert(game.view().state.miss>0,'an out-of-order ore should give visible feedback');
-  assert.notEqual(game.view().state.notice,wrongOreNotice,'the feedback must distinguish a wrong ore from a wrong turn');
-  clearOre(game);
-  assert.equal(game.progress(),0,'the order unlocks forging, not a completed piece');
-  assert(game.view().work.band,'the base forge must flow from the order directly into heating');
-}
-
 function untilReady(game,player,inputs){
   for(let step=0;step<120;step++){
     if(game.view().prompts[player]?.ready)return;
@@ -184,8 +134,7 @@ function heatToStrike(game,heat){
 
 function testForgeCooperation(){
   const forge=world.HellDemoB.create(1,starter,0x83a17);
-  clearOre(forge);
-  onPads(forge);
+  assert(forge.view().prompts[1]?.ready,'both players start in place to begin heating immediately');
   const heat={p2:{held:true}},strike={p1:{held:true,action:true}};
   forge.tick(dt,strike);
   assert(!forge.view().prompts[0]?.ready,'swinging at a cold blade must not flatten the bend');
@@ -204,7 +153,6 @@ function testForgeCooperation(){
   assert(!forge.view().prompts[1]?.key,'the heater must not be sent back during the strike window');
   const sides=new Set([1,0x83a17].map(seed=>{
     const game=world.HellDemoB.create(1,starter,seed);
-    clearOre(game);
     const view=game.view();
     return Math.sign(view.pads[0][0]-view.work.x);
   }));
@@ -214,15 +162,15 @@ function testForgeCooperation(){
 function testForgeHandoffs(){
   const tap={held:true,action:true},heat={p2:{held:true}},strike={p1:tap},dip={p2:tap};
   const forge=world.HellDemoB.create(1,starter,0x83a17);
-  clearOre(forge);
-  onPads(forge);
   heatToStrike(forge,heat);
   forge.tick(dt,strike);
   holdFor(forge,.55,{});
   untilReady(forge,1,{});
   heatToStrike(forge,heat);
+  assert(!forge.view().prompts[0]?.ready,'a player still at the first bend must move to the next marked spot');
   forge.tick(dt,strike);
   onPads(forge,[0]);
+  untilReady(forge,0,{});
   assert(forge.view().prompts[0]?.ready,'a strike from the previous spot must leave the second bend ready to strike');
   forge.tick(dt,strike);
   assert.equal(forge.progress(),0,'two strikes without quenching must not finish a blade');
@@ -236,9 +184,35 @@ function testForgeHandoffs(){
 
 }
 
+function testTorchDoseAndQuench(){
+  const forge=world.HellDemoB.create(1,[starter[0],{id:'torch'}],0x83a17);
+  const flame={p2:{action:true,held:true}}, strike={p1:{action:true}};
+  const tap=()=>{forge.tick(dt,flame);forge.tick(dt);};
+  forge.tick(dt,flame);
+  holdFor(forge,.74,{p2:{held:true}});
+  assert.equal(forge.view().work.meter,.25,'holding the torch after one press must apply just one dose');
+  forge.tick(dt);
+  tap();
+  assert(forge.view().work.stopHeat,'two fresh flames must bring the first end to gold');
+  untilReady(forge,0,{});
+  forge.tick(dt,strike);
+  holdFor(forge,.55,{});
+  onPads(forge,[0]);
+  tap();tap();tap();
+  assert(forge.view().work.stopHeat,'three fresh flames must bring the second end to gold');
+  untilReady(forge,0,{});
+  forge.tick(dt,strike);
+  forge.tick(dt,flame);
+  onPads(forge,[1],{p2:{held:true}});
+  assert.equal(forge.progress(),0,'a flame started at the hearth cannot quench on arrival');
+  forge.tick(dt);
+  tap();
+  assert.equal(forge.progress(),1/3,'a fresh flame at the water ring must finish the blade');
+}
+
 testForgeCooperation();
 testForgeHandoffs();
-testOreHandoffs();
+testTorchDoseAndQuench();
 for(const stage of stages){
   assert.deepEqual([...modes[stage]].sort(),stage===1?[0]:[0,1,2],'room rule coverage '+stage);
   available.forEach((pool,i)=>pool.forEach(form=>assert(covered.has(stage+':'+i+':'+form.id),'Missing form activation: '+form.id)));

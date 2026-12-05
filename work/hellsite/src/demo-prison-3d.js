@@ -9,12 +9,12 @@
   const roles=[colors.gold,colors.mint];
   const candidateAnchors={
     shield:{x:-6.62,y:.16,z:-2.86,size:1.10,ry:.26,rz:-.16},
-    torch:{x:3.94,y:1.34,z:-4.03,size:1.02,ry:-.19,rz:.08},
+    tongs:{x:3.94,y:.98,z:-3.92,size:.89,ry:-.19,rz:.12},
     chain:{x:-2.66,y:.81,z:-4.10,size:.89,ry:.12,rz:.05},
     key:{x:1.44,y:.99,z:-3.85,size:.77,ry:-.22,rz:-.32},
     barrel:{x:5.80,y:.12,z:-2.76,size:.98,ry:.35}
   };
-  const dimFallback={chain:'padlock',barrel:'chest'};
+  const dimFallback={chain:'padlock',barrel:'chest',tongs:'padlock'};
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   const glow=(color,emissive=.74)=>({color,emissive});
   const map=([x,y])=>[(x-480)/52,0,(y-296)/23.5];
@@ -103,11 +103,11 @@
   }
 
   function fittings(d){
-    const key=candidateAnchors.key,torch=candidateAnchors.torch,chain=candidateAnchors.chain;
+    const {key,tongs,chain}=candidateAnchors;
     d.box(key.x,1.35,key.z-.18,.48,.60,.12,colors.iron);
     beam(d,[key.x,1.55,key.z-.16],[key.x,1.47,key.z+.02],.052,colors.brass);
-    d.box(torch.x,1.57,torch.z-.18,.27,.42,.26,colors.black);
-    d.ring(torch.x,1.65,torch.z,.16,.037,colors.brass,'xz',12);
+    d.box(tongs.x,.83,tongs.z-.13,.67,.30,.40,colors.black);
+    d.box(tongs.x,.99,tongs.z-.13,.74,.055,.45,colors.brass);
     d.box(chain.x,1.66,chain.z-.18,.28,.30,.20,colors.iron);
     d.ring(chain.x,1.66,chain.z-.02,.13,.032,colors.brass,'xy',12);
   }
@@ -188,7 +188,7 @@
     }
   }
 
-  function puzzle(scene,{state,mode,ghosts,pads,near,prompts,needed,tools,vault},active,add,
+  function puzzle(scene,{state,mode,ghosts,pads,near,prompts,needed,tools,vault,bells},active,add,
     {point=map,scale=1,hole=gateHole}={}){
     const d=scene.ink,{flash,elapsed,phase}=state;
     const at=(x,y,h)=>{
@@ -219,17 +219,12 @@
           if(form==='pickaxe'){
             const hook=[[x-.29*k,y+.24*k,z+.30*k],[x-.38*k,y+.05*k,z+.32*k],[x-.19*k,y-.03*k,z+.34*k]];
             d.line([from,...hook],.040*k,glow(colors.gold,fade),7);
-          }else if(form==='bellows'){
-            const dx=x-from[0],dz=z-from[2],length=Math.hypot(dx,dz)||1;
-            for(let i=0;i<7;i++){
-              const t=(i+2*age)/9, side=.30*k*Math.sin(i*2.4)*t;
-              orb([from[0]+dx*t+dz/length*side,y+.09*k*Math.cos(i),from[2]+dz*t-dx/length*side],
-                .047+.078*t,glow('#eee2c5',fade*.76));
-            }
+          }else if(form==='torch'){
+            ring([x,y-.40*k,z],.43+age*.32,'#ffab72','xz',.045*fade);
             for(let i=0;i<5;i++){
               const dx=(i-2)*(.18+.12*age)*k;
               orb([x+dx,y+(.38+.10*(i%2)+.38*age)*k,z+.24*k],(.09+(i%2)*.026)*fade,
-                glow('#f2dfbb',fade*.65));
+                glow(i%2?'#ffc285':'#ff8a54',fade));
             }
           }else if(form==='bucket'){
             ring([x,y,z+.07*k],.50+age*.15,'#82ddf4','xy',.045*fade);
@@ -285,27 +280,32 @@
         }
         targets[0]=pivot;targets[1]=tip;
       }else{
-        const [x,y,z]=at(310,289,.42), [wx,wy,wz]=at(650,273,0);
-        const rows=window.HellDemoB.prisonWallRows;
-        box(x,y-.10*scale,z,1.60,.37,.92,colors.slate);
-        const catapult=[x+(.53-state.charge*.81)*scale,y+(.49-state.charge*.32)*scale,z];
-        beam(d,[x,y,z],catapult,.092*scale,colors.brass);
-        for(const dx of [-.57,.57])ring([x+dx*scale,y-.08*scale,z+.40*scale],.23,colors.silver,'xy');
-        for(let row=0;row<rows.length;row++)for(let col=0;col<3;col++){
-          const missing=col===1&&state.brokenRows.includes(row);
-          if(!missing)box(wx+(col-1)*.52*scale,wy+rows[row]*scale,wz,.49,.36,.42,
-            row%2?colors.slate:colors.bevel);
-        }
-        const target=[wx,wy+rows[state.goalRow]*scale,wz+.26*scale];
-        if(!flash)ring(target,.30,colors.mint,'xy',.049);
-        if(phase==='flight'&&!flash){
-          const t=state.travel, arc=t<.66?.35*Math.sin(t/.66*Math.PI):0;
-          const p=[x+(wx-x)*t,wy+(.28+state.aim*1.51+arc)*scale,z+(wz+.44*scale-z)*t];
-          orb(p,.20,glow(['tap','letGo'].includes(tools[1].request)?colors.mint:colors.gold));
-          ring(p,.26,colors.gold,'xy');
-          targets[1]=p;
-        }else if(!flash)orb(catapult,.22,glow(state.charge>=.64?colors.gold:colors.silver));
-        targets[0]=catapult;
+        const {prisonBellKeys,prisonBellTones}=window.HellDemoB;
+        const tones=phase==='listen'?[bells.tones[Number(state.age>=.26)]]:bells.targets;
+        pads.forEach(([px],i)=>{
+          const [x,y,z]=at(px,260,0), tint=roles[i];
+          box(x,y+.16*scale,z,3.38,.32,.58,colors.slate);
+          box(x,y+1.58*scale,z,3.43,.14,.48,colors.iron);
+          for(const side of [-1,1])box(x+side*1.65*scale,y+.84*scale,z,.15,1.57,.31,colors.slate);
+          for(let tone=0;tone<3;tone++){
+            const p=at(px+(tone-1)*66,260,1.02);
+            const chosen=bells.choice[i]===tone, wanted=i===(phase==='listen'?bells.caller:bells.player)&&tones.includes(tone);
+            const last=bells.last, struck=last?.player===i&&last.tone===tone&&elapsed-last.at<.28;
+            const metal=active&&wanted?glow(tint,.86):colors.brass;
+            const [bx,by,bz]=p, radius=.31*scale;
+            beam(d,[bx,by+.29*scale,bz],[bx,y+1.57*scale,bz],.046*scale,colors.iron);
+            d.tube([bx,by-.23*scale,bz],[bx,by+.26*scale,bz],radius,.15*scale,metal,15);
+            d.ring(bx,by-.24*scale,bz,radius,.034*scale,metal,'xz',15);
+            orb([bx,by-.28*scale,bz],.077,colors.iron);
+            if(active&&!flash){
+              if(chosen)ring([bx,y+.35*scale,bz],.41,tint,'xz',i===bells.player?.049:.026);
+              if(wanted||struck)ring([bx,by,bz+.11*scale],struck?.51:.39,struck&&!last.correct?'#ff997c':tint,'xy');
+              add(prisonBellKeys[i][tone]+' '+prisonBellTones[tone],at(px+(tone-1)*66,260,1.76),
+                wanted||chosen?tint:colors.silver,13);
+            }
+            if(chosen)targets[i]=p;
+          }
+        });
       }
     }
     if(flash&&state.keyFrom){
@@ -349,10 +349,18 @@
     ctx.fillStyle=color;ctx.fillText(message,x,y);
   }
 
-  function status(ctx,{state,vault},y=99){
+  function status(ctx,{state,vault,bells},y=99){
     if(state.flash)return false;
     if(state.notice){
       tag(ctx,480,y,state.message,'#ffc4a8');
+      return true;
+    }
+    if(bells){
+      const {player,echo,hits}=bells, stage=state.phase;
+      const hint=stage==='listen'?'빛나는 종 보기':
+        stage==='call'?'빛난 종 하나 치기':window.HellDemoB.prisonBellTones[echo]+' 종으로 답하기';
+      tag(ctx,480,y,'메아리 '+hits+'/3 · '+(player<0?'':(player+1)+'P ')+hint,
+        roles[player<0?bells.caller:player]);
       return true;
     }
     if(!vault)return false;
@@ -385,7 +393,7 @@
     scene.lightCampaign?.('prison');
     for(const [i,x] of [-7.18,-4.09,4.09,7.18].entries())sconce(scene.ink,x,-4.32,elapsed,i);
     candidates(scene,effect,transform);
-    portcullis(scene,{elapsed,flash,complete,needed,powered:[state.turning||state.charge>0,state.phase==='flight']});
+    portcullis(scene,{elapsed,flash,complete,needed,powered:[state.turning||data.bells?.player===0,state.phase==='pin'||data.bells?.player===1]});
     const labels=[], add=(text,point,color,size)=>labels.push({text,point,color,size});
     const targets=puzzle(scene,data,!transform&&!upgrade,add);
     const poses=actors.map((actor,i)=>heroPose(actor,i,elapsed));

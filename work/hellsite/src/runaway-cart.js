@@ -24,6 +24,7 @@
   const key = ['SPACE','ENTER'];
   const gapRadius=2.07,jumpLanding=.55;
   const riderSpeed=2.55, cartContact=1.35, warningRange=31;
+  const boostGain=1.35, boostMax=2, boostDecay=.28;
   const exteriorFar=61, exteriorPast=-5;
   const handoffReaction=1;
   const axis = (input,k)=>Number(input?.[k])||0;
@@ -99,17 +100,20 @@
     const tune=configurations[mode],length=trial?(mode===2?62:55):lengths.finish;
     const [blade,wand]=forms.map(form=>form.id);
     const melee=tune.melee+1.5+({pickaxe:1.6,rope:3,shield:-.95,barrel:2.4}[blade]??0);
-    const reach=tune.reach+(trial?1:0)+({bellows:-2,bucket:1}[wand]??0);
+    const reach=tune.reach+(trial?1:0)+({torch:-5,bucket:1}[wand]??0);
     const laneHit=blade==='shield'?.55:blade==='barrel'?.35:.49;
-    const shotSpeed=wand==='bellows'?48:wand==='bucket'?25:34;
-    const actionLabels=forms.map((form,i)=>window.HellFormTools?.label(form,'cart',i?'마법 발사':'베기')??(i?'마법 발사':'베기'));
+    const shotSpeed=wand==='torch'?48:wand==='bucket'?25:34;
+    const defaultActions=['베기',wand==='torch'?'불꽃 쏘기':'마법 발사'];
+    const actionLabels=forms.map((form,i)=>window.HellFormTools?.label(form,'cart',defaultActions[i])??defaultActions[i]);
     const minimum=3.15, hopDuration=.30;
     const maxHp=trial?3:4, cooldown=[0,0];
     const brake={targetLane:trial?1:randomLane(random),distance:length,hold:0,required:.65,speed:4.10,hit:false};
     const state={
       phase:practice?'climax':trial?'rails':'boarding',phaseTime:0,elapsed:0,timeLeft:duration,complete:0,flash:0,reset:0,
-      hp:maxHp,maxHp,distance:practice?lengths.ambush:0,length,speed:trial||practice?tune.cruise:0,startSpeed:tune.cruise,maxSpeed:tune.max,
-      attackRange:reach,wandRange:reach,meleeRange:melee,invulnerable:0,hit:0,bump:0,jump:0,turn:0,firstPerson:0,
+      hp:maxHp,maxHp,distance:practice?lengths.ambush:0,length,speed:trial||practice?tune.cruise:0,startSpeed:tune.cruise,
+      maxSpeed:tune.max,boostedMaxSpeed:tune.max+boostMax,
+      attackRange:reach,wandRange:reach,meleeRange:melee,hit:0,jump:0,turn:0,firstPerson:practice?1:0,
+      boost:0,boostCue:null,
       throttle:0,acceleration:0,drive:0,braking:0,laneHop:0,hopProgress:0,hopTime:0,landing:0,
       jumpAge:0,jumpTarget:null,targetLane:1,lane:1,target:1,laneWait:0,result:null,reason:null,trialJump:false,
       actors:trial||practice?base.map((_,i)=>({...slot(seatX(i),seatZ),boarded:true,boarding:1})):[slot(-1.64,1.16),slot(1.64,1.16)],
@@ -118,12 +122,20 @@
     if(practice)for(const hazard of state.hazards)hazard.status='passed';
     let originalInput=null, originalElapsed=null, serial=0, courseDistance=state.distance;
     const crossfire=armedView?.create(random,{meleeRange:melee,blade,wand,emit:aimEvent,damage});
+    if(practice)crossfire.step(0,state.distance,state.speed,blank,blank);
 
     function aimEvent(type,target,player,detail) {
       if(type==='aimSwing'||type==='aimShot')state.attack[player]=state.pulse[player]=1;
       event(type,target,player,detail);
+      if(type==='aimBreak')boost('defeat');
     }
     const aiming=()=>!!crossfire&&state.phase==='climax';
+
+    function boost(kind) {
+      if(!state.hp||state.phase==='braking')return;
+      state.boost=Math.min(boostMax,state.boost+boostGain);
+      state.boostCue={kind,until:state.elapsed+1.35};
+    }
 
     function event(type,hazard,player,detail={}){
       state.events.push({serial:++serial,type,id:hazard?.id??null,hazard:hazard?.type??null,player,at:state.elapsed,
@@ -141,7 +153,10 @@
       courseDistance=state.distance;
       for(const hazard of state.hazards){
         hazard.ahead=hazard.at-state.distance;
-        if(hazard.status==='passing'&&hazard.ahead<exteriorPast)hazard.status='passed';
+        if(hazard.status==='passing'&&hazard.ahead<exteriorPast){
+          hazard.status='passed';
+          boost('dodge');
+        }
         hazard.warning=!resolved(hazard)&&hazard.ahead<=warningRange&&hazard.ahead>=-.65;
         const valid=attackable(hazard)&&hazard.ahead>=-.12;
         const closing=state.speed+(hazard.status==='ahead'?riderSpeed:0);
@@ -158,7 +173,7 @@
 
     function syncTrialRoute() {
       if(!trial||state.distance===courseDistance||state.complete>=needed)return;
-      const minimumAhead=cartContact+(tune.max+riderSpeed)*handoffReaction;
+      const minimumAhead=cartContact+(state.boostedMaxSpeed+riderSpeed)*handoffReaction;
       for(const hazard of state.hazards){
         if(!hazard.cart||hazard.status!=='ahead')continue;
         hazard.at=Math.max(hazard.at,state.distance+minimumAhead);
@@ -206,7 +221,7 @@
     function targets() {
       const wanted=[null,null];
       for(const hazard of state.hazards){
-        const tolerance=hazard.role===0&&blade==='shield'?.53:hazard.role===0&&blade==='barrel'?.35:.44;
+        const tolerance=hazard.role===0&&blade==='shield'?.53:hazard.role===0&&blade==='barrel'?.35:hazard.role===1&&wand==='torch'?.76:.44;
         if(!hazard.armed||Math.abs(hazard.lane-state.lane)>tolerance||wanted[hazard.role])continue;
         wanted[hazard.role]=hazard;
       }
@@ -227,6 +242,7 @@
         enemy.status='broken';
         enemy.armed=false;
         event('break',enemy,player);
+        boost('defeat');
       }
     }
 
@@ -294,14 +310,15 @@
       }
     }
 
-    function damage(hazard,amount=1) {
-      if(state.invulnerable>0){
-        if(hazard?.cart||hazard?.type==='rock')state.bump=1;
-        return;
-      }
-      state.hp=Math.max(0,state.hp-amount);
-      state.invulnerable=1.42;
+    function damage(hazard) {
+      if(!state.hp)return;
+      state.hp--;
       state.hit=1;
+      if(state.boost>0){
+        state.speed=Math.max(0,state.speed-state.boost);
+        state.boost=0;
+        state.boostCue={kind:'loss',until:state.elapsed+1.35};
+      }
       event('hit',hazard);
     }
 
@@ -338,7 +355,7 @@
       const edge=pit.ahead-gapRadius;
       const lane=pit.lanes.includes(state.targetLane)?state.targetLane:
         pit.lanes.reduce((a,b)=>Math.abs(b-state.lane)<Math.abs(a-state.lane)?b:a);
-      return {id:pit.id,lane,edge,ready:!state.jumpTarget&&edge<=state.speed*.52};
+      return {id:pit.id,lane,edge,ready:!state.jumpTarget&&edge<=state.speed*.68};
     }
 
     function beginJump(input) {
@@ -383,7 +400,10 @@
             hazard.status='hit';
             hazard.hit=1;
             damage(hazard);
-          }else if(next>=far)hazard.status='passed';
+          }else if(next>=far){
+            hazard.status='passed';
+            boost(jumped?'jump':'dodge');
+          }
           if(jumped&&hazard.lanes.length===lanes.length)state.trialJump=true;
           continue;
         }
@@ -409,6 +429,7 @@
         }
         if(!occupies(hazard,lane)){
           hazard.status=hazard.cart?'passing':'passed';
+          if(!hazard.cart)boost('dodge');
         }else{
           hazard.status='broken';
           hazard.hit=1;
@@ -424,7 +445,7 @@
       state.flash=success?.55:0;
       if(state.complete>=needed)return 'win';
       const complete=state.complete;
-      Object.assign(state,{distance:0,length,speed:tune.cruise,hp:maxHp,invulnerable:0,hit:0,bump:0,jump:0,jumpAge:0,jumpTarget:null,trialJump:false,
+      Object.assign(state,{distance:0,length,speed:tune.cruise,hp:maxHp,hit:0,jump:0,jumpAge:0,jumpTarget:null,trialJump:false,boost:0,boostCue:null,
         laneHop:0,hopProgress:0,hopTime:0,landing:0,combat:[null,null],
         reset:success?.52:.76,hazards:route(random,mode,true,complete),phase:'rails',phaseTime:0});
       updateHazards();
@@ -440,8 +461,7 @@
         finish('win','stopped');
       }else if(!brake.hit){
         brake.hit=true;
-        const impact=!aligned&&state.speed>=tune.cruise+1.8?maxHp:1;
-        damage(null,impact);
+        damage(null);
         event('overrun');
       }
       state.speed=Math.min(state.speed,minimum*.43);
@@ -454,11 +474,12 @@
       const accelerate=cockpit?Math.sign(axis(p1,'throttle')):p1.up?1:p1.down?-1:-Math.sign(axis(p1,'y'));
       const settling=state.phase==='braking'&&brake.hold>=brake.required;
       const brakeSpeed=settling?clamp((length-state.distance)*.58,1.25,minimum):minimum;
-      const target=accelerate<0?brakeSpeed:accelerate>0?tune.max:tune.cruise;
+      const bonus=state.phase==='braking'?0:state.boost;
+      const target=accelerate<0?brakeSpeed:(accelerate>0?tune.max:tune.cruise)+bonus;
       const engaged=state.hazards.some(hazard=>hazard.status==='engaged');
       const rolling=!trial&&state.phase==='rails'&&state.phaseTime<=1.08;
       const motor=rolling?tune.cruise*ease(state.phaseTime/1.08):target;
-      state.speed=moveToward(state.speed,Math.min(target,motor),dt*(rolling?9.5:accelerate?tune.acceleration:1.95));
+      state.speed=moveToward(state.speed,Math.min(target,motor),dt*(rolling?9.5:accelerate||bonus&&state.speed<target?tune.acceleration:1.95));
       const fromLane=state.lane;
       if(cockpit)steer(dt,axis(p2,'rail'),p2.railUp,p2.railDown);
       else steer(dt,axis(p2,'x'),p2.left,p2.right);
@@ -495,6 +516,7 @@
         if(state.phase==='ambush'&&state.distance>=lengths.ambush){
           if(crossfire)state.combat=[null,null];
           phase('climax');
+          crossfire?.step(0,state.distance,state.speed,blank,blank);
         }
         if(state.phase==='climax'&&state.distance>=lengths.climax)phase('braking');
         if(state.phase==='braking')braking(dt,accelerate);
@@ -522,8 +544,8 @@
       state.phaseTime+=wall;
       state.flash=Math.max(0,state.flash-dt);
       state.hit=Math.max(0,state.hit-dt*2.05);
-      state.bump=Math.max(0,state.bump-dt*3.5);
-      state.invulnerable=Math.max(0,state.invulnerable-dt);
+      state.boost=Math.max(0,state.boost-dt*boostDecay);
+      if(state.boostCue?.until<=state.elapsed)state.boostCue=null;
       const previousHop=state.hopTime;
       state.hopTime=Math.max(0,state.hopTime-dt);
       state.landing=Math.max(0,state.landing-dt*4.4);
@@ -607,6 +629,7 @@
       finishAs(outcome){
         if(trial||outcome!=='win'&&outcome!=='lose')return;
         Object.assign(state,{result:outcome,reason:'debug',speed:0,jump:0,jumpAge:0,jumpTarget:null,turn:0,firstPerson:0,
+          boost:0,boostCue:null,
           throttle:0,acceleration:0,drive:0,braking:0,laneHop:0,hopProgress:0,hopTime:0,landing:0,combat:[null,null],
           controls:[sample(),sample()]});
         if(outcome==='win'){

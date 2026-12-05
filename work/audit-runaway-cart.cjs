@@ -19,7 +19,7 @@ const forms = [
 const dt = 1/60;
 const neutral = () => ({p1:{}, p2:{}});
 const roleKey = ['p1','p2'];
-const twoTools = ['pickaxe','rope','shield','barrel'].flatMap(id=>['bellows','bucket'].map(wand=>[{id},{id:wand}]));
+const twoTools = ['pickaxe','rope','shield','barrel'].flatMap(id=>['torch','bucket'].map(wand=>[{id},{id:wand}]));
 const driving = new Set(['rails','ambush','climax','braking']);
 const live = hazard => hazard.status==='ahead'||hazard.status==='engaged';
 const attackable = hazard => Number.isInteger(hazard.role) && hazard.role>=0 && hazard.role<=1;
@@ -256,15 +256,64 @@ function testSpeed() {
   const game=create(forms,169);
   enterRails(game);
   const stopped=game.view();
-  for(let i=0;i<90;i++)game.tick(dt,{p1:{y:-1},p2:{}},dt);
+  for(let i=0;i<130;i++)game.tick(dt,{p1:{y:-1},p2:{}},dt);
   const accelerated=game.view();
   for(let i=0;i<45;i++)game.tick(dt,{p1:{y:1},p2:{}},dt);
   const slowed=game.view();
   assert.ok(accelerated.speed>stopped.speed);
+  assert.equal(accelerated.speed/accelerated.maxSpeed,1,'normal full throttle must reach full wheel and motion feedback');
   assert.ok(slowed.speed<accelerated.speed);
   assert.ok(slowed.distance>accelerated.distance&&accelerated.distance>stopped.distance);
   assert.equal(slowed.hp,stopped.hp);
   assert.ok(accelerated.drive>0&&slowed.braking>0);
+}
+
+function testExteriorBoost() {
+  for(const jump of [false,true]){
+    const game=window.HellRunawayCart.createTrial(0,forms,()=>0,1);
+    const {hp,hazards:[rock,pit]}=game.view();
+    const throttle={y:-1};
+    let unboosted,peak=0,pressed=false;
+    for(let frame=0;frame<240;frame++){
+      const before=game.view();
+      if(live(rock))unboosted=before.speed;
+      else if(live(pit))peak=Math.max(peak,before.speed);
+      const action=jump&&!pressed&&!!before.jumpCue?.ready;
+      pressed||=action;
+      game.tick(dt,{p1:{...throttle,action},p2:{}});
+      const after=game.view();
+      if(!live(rock)&&live(pit))assert.ok(after.boost>0&&after.hp===hp,'dodging the rock must earn boost without damage');
+      if(live(pit))continue;
+      assert.ok(peak>unboosted+.5,'clean dodge must raise top speed even while holding W');
+      if(jump){
+        assert.equal(after.hp,hp);
+        assert.equal(after.boostCue?.kind,'jump','clean landing must earn another boost');
+        assert.ok(after.boost>before.boost);
+      }else{
+        assert.equal(after.hp,hp-1);
+        assert.equal(after.boostCue?.kind,'loss');
+        assert.equal(after.boost,0);
+        assert.ok(after.speed<before.speed,'crashing must actually slow the boosted cart');
+      }
+      break;
+    }
+    assert.equal(pit.status,jump?'passed':'hit','the trial must reach the gap');
+  }
+}
+
+function testCloseCrashes() {
+  const game=create(forms,931);
+  enterRails(game);
+  const {hp,hazards:[first,second]}=game.view();
+  Object.assign(second,{at:first.at+4,lane:first.lane,lanes:[first.lane]});
+  for(let frame=0;frame<220&&live(second);frame++){
+    const before=game.view();
+    game.tick(dt,{p1:{y:-1},p2:{x:Math.sign(first.lane-before.targetLane)}},dt);
+  }
+  const after=game.view(),hits=after.events.filter(event=>event.type==='hit');
+  assert.deepEqual(Array.from(hits,event=>event.id),[first.id,second.id]);
+  assert.ok(hits[1].at-hits[0].at<1,'fixture must produce two distinct crashes within one second');
+  assert.equal(after.hp,hp-2,'the first crash must not protect against the next one');
 }
 
 function testLaneHop() {
@@ -381,7 +430,8 @@ function testTrialCartHandoff(){
   const game=window.HellRunawayCart.createTrial(1,forms,()=>0,1);
   const {state,hp}=game.view();
   const enemy=state.hazards.find(hazard=>hazard.mandatory);
-  Object.assign(state,{distance:state.length-2.25,speed:state.maxSpeed,lane:enemy.lane,targetLane:enemy.lane,trialJump:true});
+  Object.assign(state,{distance:state.length-2.25,speed:state.boostedMaxSpeed,boost:state.boostedMaxSpeed-state.maxSpeed,
+    lane:enemy.lane,targetLane:enemy.lane,trialJump:true});
   for(const hazard of state.hazards){
     if(hazard!==enemy)hazard.status='passed';
   }
@@ -411,7 +461,7 @@ function testSpaceJump() {
     while(game.view().distance<far+1){
       const before=game.view();
       const press=!pressed&&(shouldJump?before.jumpCue?.ready&&(timing!=='edge'||near-before.distance<=before.speed*dt)
-        :timing==='early'&&pit.at-before.distance<10);
+        :timing==='early'&&pit.at-before.distance<12);
       pressed||=press;
       game.tick(dt,{p1:{y:throttle,action:press,held:pressed},p2:{}});
       const view=game.view();
@@ -525,7 +575,7 @@ function testCockpitCombat(){
   fire(0);
   wait();
   assert.ok(targetActive(target(goblin))&&event('aimMiss',undefined,0),'early Space should miss');
-  distance=target(goblin).at-6;
+  distance=target(goblin).at-12.5;
   tick();
   aimAt(0,goblin);
   assert.equal(target(goblin).armed,false);
@@ -554,7 +604,15 @@ function testCockpitCombat(){
   assert.equal(target(goblin).status,'defeated');
   assert.ok(event('aimBreak',goblin,0).ahead<=6.35);
 
-  distance=270;
+  const incoming=view().targets.find(item=>item.type==='goblin'&&item.id!==goblin&&targetActive(item));
+  assert.ok(incoming,'the second cart must be visibly approaching');
+  distance=incoming.at+1;
+  tick();
+  assert.equal(target(incoming.id).status,'hit','an undefeated cockpit cart must crash');
+  wait(12);
+  assert.equal(hits.filter(id=>id===incoming.id).length,1);
+
+  distance=Math.max(distance,270);
   tick();
   const ghost=view().targets.find(item=>item.type==='ghost').id;
   aimAt(1,ghost);
@@ -563,11 +621,6 @@ function testCockpitCombat(){
   assert.ok(targetActive(target(ghost)),'wand hit before its bolt arrived');
   wait(27);
   assert.ok(event('aimBreak',ghost,1));
-  const incoming=view().targets.find(item=>item.type==='goblin'&&item.id!==goblin).id;
-  distance=target(incoming).at+1;
-  wait(12);
-  assert.equal(target(incoming).status,'hit','an undefeated cockpit cart must crash');
-  assert.equal(hits.filter(id=>id===incoming).length,1);
   assert.ok(!hits.includes(goblin)&&!hits.includes(ghost),'defeated cockpit carts cannot cause damage');
 
   distance=291.2;
@@ -582,7 +635,7 @@ function testCockpitCombat(){
   distance=365;
   tick();
   const secondBolt=view().targets.find(item=>item.type==='bolt'&&item.id!==bolt).id;
-  wait(58);
+  for(let frame=0;frame<120&&!target(secondBolt).launched;frame++)tick();
   aimAt(1,secondBolt);
   fire(1);
   wait(25);
@@ -604,6 +657,67 @@ function testCockpitCombat(){
   fire(0);
   wait(12);
   assert.ok(event('aimBreak',skeleton,0)&&view().finalCleared);
+}
+
+function testTorchBurst() {
+  for(const wand of ['torch','wand']){
+    const hits=[];
+    const battle=window.HellCartCrossfire.create(()=>.43,{wand,emit(type,target){
+      if(type==='aimBreak')hits.push(target.id);
+    }});
+    const ghost=()=>battle.view(true).targets.find(target=>target.type==='ghost');
+    const step=(distance,offset,action=false)=>{
+      const aim=battle.view(true).aim[1], {x,y}=ghost().weak;
+      battle.step(dt,distance,10,{},{x:Math.abs(x+offset-aim.x)>.009?Math.sign(x+offset-aim.x):0,
+        y:Math.abs(y-aim.y)>.009?Math.sign(y-aim.y):0,action});
+    };
+    battle.step(dt,270,10,{},{});
+    for(let frame=0;frame<45;frame++)step(270,0);
+    assert.equal(battle.requests()[1],wand==='torch'?null:'tap','the short flame must wait until the ghost is closer');
+    const near=ghost().at-13;
+    for(let frame=0;frame<24;frame++)step(near,.12);
+    step(near,.12,true);
+    for(let frame=0;frame<28;frame++)step(near,.12);
+    assert.equal(hits.includes(ghost().id),wand==='torch','only the wider burst should hit with this much lateral offset');
+  }
+}
+
+function testCockpitBoostAndWarning() {
+  const game=create(forms,151,{start:'climax'});
+  const initial=game.view(), notice=new Map(), ready=new Map();
+  const first=initial.crossfire.targets.find(target=>target.type==='goblin')?.id;
+  assert.ok(first,'the first cart should already be marked when the cockpit opens');
+  let baseSpeed=0,peak=0,defeated=false;
+  for(let frame=0;frame<480;frame++){
+    const before=game.view(),p1={throttle:1};
+    const targets=before.crossfire.targets.filter(target=>target.type==='goblin'&&targetActive(target));
+    for(const target of targets){
+      if(!notice.has(target.id))notice.set(target.id,before.elapsed);
+      if(target.armed&&!ready.has(target.id))ready.set(target.id,before.elapsed);
+    }
+    const target=targets.find(target=>target.id===first);
+    if(target){
+      baseSpeed=before.speed;
+      p1.action=steerAim(p1,before.crossfire.aim[0],target,0)&&target.armed;
+    }
+    game.tick(dt,{p1,p2:{}},dt);
+    const after=game.view();
+    if(target&&after.events.some(event=>event.type==='aimBreak'&&event.id===first)){
+      defeated=true;
+      assert.equal(after.boostCue?.kind,'defeat');
+    }
+    if(defeated)peak=Math.max(peak,before.speed);
+    if(after.hp===before.hp)continue;
+    const hit=after.events.find(event=>event.type==='hit'&&event.at===after.elapsed);
+    assert.ok(defeated&&peak>baseSpeed+.5,'a cockpit defeat must increase speed while holding E');
+    assert.ok(after.elapsed-notice.get(hit.id)>=1.5,'an approaching cart must be visible well before impact at boosted speed');
+    assert.ok(after.elapsed-ready.get(hit.id)>=.55,'the attack window must be usable at boosted speed');
+    assert.equal(after.hp,initial.hp-1);
+    assert.equal(after.boost,0);
+    assert.equal(after.boostCue?.kind,'loss');
+    return;
+  }
+  assert.fail('never reached the boosted cockpit collision');
 }
 
 function testSeededStrips(){
@@ -650,8 +764,6 @@ function testSeededStrips(){
   return clears;
 }
 
-const stripClears=testSeededStrips();
-
 function testCockpitDriving(){
   const game=create(forms,151,{start:'climax'});
   const start=game.view();
@@ -665,6 +777,10 @@ function testCockpitDriving(){
   assert.notEqual(driven.targetLane,start.targetLane);
   assert.ok(driven.speed>start.speed);
 }
+
+testCockpitCombat();
+testTorchBurst();
+testCockpitBoostAndWarning();
 
 const phases=['boarding','rails','ambush','climax','braking','resolving'];
 const wins=96, courses=new Set(), modes=new Set();
@@ -706,10 +822,11 @@ assert.equal(incorrect.result,'lose');
 assert.equal(incorrect.end.reason,'crash');
 assert.equal(incorrect.end.hp,0);
 assert.equal(incorrect.damage.length,incorrect.end.maxHp);
-assert.ok(incorrect.damage.slice(1).every((time,index)=>time-incorrect.damage[index]>1.2));
 testTimeout();
 testBoarding();
 testSpeed();
+testExteriorBoost();
+testCloseCrashes();
 testLaneHop();
 testRockCollision();
 testEnemyCartCollision();
@@ -719,7 +836,6 @@ testSpaceJump();
 testOffLaneGap();
 testLateLaneSwitch();
 testSoundCues();
-testCockpitCombat();
 testCockpitDriving();
 const meleeProbe=manual(931,{probeMelee:true});
 assert.ok(meleeProbe.witnessedMiss);
@@ -846,8 +962,10 @@ function testFacesStayOnBody(){
 }
 testFacesStayOnBody();
 
+const stripClears=testSeededStrips();
 console.log(JSON.stringify({manualWins:wins,modes:[...modes].sort(),distinctCourses:courses.size,
   reactionSeconds:[.24,.64],minimumWarningSeconds:+minWarning.toFixed(2),longestWinSeconds:+maxTime.toFixed(2),
   wrongRoleCrash:true,independentTimeout:true,physicalBoarding:true,physicalSpeed:true,
   laneHop:true,timedSpaceJump:true,meleeMiss:true,delayedWandImpact:true,separateSoundCues:true,cockpitCombat:true,
-  cockpitDriving:true,stripClears,intercepts,missingDefenseHits:exposed.defensiveHits}));
+  cockpitDriving:true,exteriorBoost:true,cockpitBoostAndWarning:true,closeCrashes:true,torchBurst:true,
+  stripClears,intercepts,missingDefenseHits:exposed.defensiveHits}));

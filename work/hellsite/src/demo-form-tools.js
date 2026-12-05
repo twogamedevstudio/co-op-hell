@@ -2,18 +2,20 @@
   'use strict';
 
   const actions={
-    pickaxe:{cart:'곡괭이 걸기',ore:'광석 떼기',dock:'광석 털기',prep:'곡괭이 걸기',strike:'놓아 펴기',
-      ghost:'유령 걸기',dial:'한 톱니 돌리기',load:'곡괭이 걸어 장전',launch:'걸쇠 풀기'},
-    rope:{cart:'밧줄 던지기',ore:'밧줄로 집기',dock:'고리 풀기',prep:'밧줄 걸기',strike:'당겨 펴기',
-      ghost:'밧줄 던지기',dial:'줄 당겨 돌리기',load:'줄 감아 장전',launch:'줄 풀어 쏘기'},
-    bellows:{cart:'짧은 바람 쏘기',ore:'광석 빨아들이기',dock:'광석 불어 넣기',heat:'한 번 풀무질',
-      quench:'바람으로 담그기',ghost:'유령에 바람 불기',prime:'바람 모으기',pin:'핀 불어 넣기',burst:'바람으로 폭발'},
-    bucket:{cart:'물 튀기기',ore:'광석 퍼 담기',dock:'광석 쏟기',heat:'한 바가지 붓기',quench:'물 부어 담그기',
-      ghost:'유령에 물 뿌리기',prime:'물 채우기',pin:'물추 기울이기',burst:'물로 폭발'},
-    shield:{cart:'방패로 밀기',ore:'받쳐 들기',dock:'기울여 넣기',strike:'눌러 펴기',
-      ghost:'방패로 멈추기',dial:'방패로 천천히 돌리기',wedge:'방패로 고정',load:'포탄 밀어 쏘기'},
-    barrel:{cart:'굴러 들이받기',ore:'나무통에 담기',dock:'굴려 꺼내기',strike:'굴려 펴기',
-      ghost:'굴러 밀기',dial:'통 굴려 돌리기',load:'나무통 굴려 쏘기'},
+    pickaxe:{cart:'곡괭이 걸기',prep:'곡괭이 걸기',strike:'놓아 펴기',
+      ghost:'유령 걸기',dial:'한 톱니 돌리기',bell:'갈고리로 종 치기'},
+    rope:{cart:'밧줄 던지기',prep:'밧줄 걸기',strike:'당겨 펴기',
+      ghost:'밧줄 던지기',dial:'줄 당겨 돌리기',bell:'종줄 당기기'},
+    torch:{cart:'불꽃 쏘기',heat:'불꽃 한 번 +¼',quench:'불꽃으로 물통 작동',
+      ghost:'불꽃으로 유령 비추기',prime:'불꽃 모으기',pin:'불꽃으로 핀 꽂기',
+      bellPrime:'불꽃 모으기',bell:'불꽃으로 종 울리기'},
+    bucket:{cart:'물 튀기기',heat:'한 바가지 +¼',quench:'물 부어 담그기',
+      ghost:'유령에 물 뿌리기',prime:'물 채우기',pin:'물추 기울이기',
+      bellPrime:'물 채우기',bell:'물추로 종 울리기'},
+    shield:{cart:'방패로 밀기',strike:'눌러 펴기',
+      ghost:'방패로 멈추기',dial:'방패로 천천히 돌리기',wedge:'방패로 고정',bell:'방패로 종 밀기'},
+    barrel:{cart:'굴러 들이받기',strike:'굴려 펴기',
+      ghost:'굴러 밀기',dial:'통 굴려 돌리기',bell:'통 굴려 종 치기'},
   };
   const keys=['SPACE','ENTER'];
   const label=(form,verb,fallback)=>actions[form.id]?.[verb]??fallback;
@@ -36,8 +38,10 @@
       return tool.request?{...p,key:tool.key,hold:false,label:tool.label??p.label}:p;
     }
     function brief(form,i){
-      const verbs=stage===0?['cart']:stage===1?i?['ore','heat','quench']:['ore','prep','strike']:
-        i?['ghost','pin','burst']:['ghost','dial','load'];
+      if(stage===2&&form.id==='torch')
+        return key(i,'tap')+' · '+label(form,'ghost')+' / '+key(i,'hold')+' 눌렀다 놓기 · '+label(form,'pin')+' / '+label(form,'bell');
+      const verbs=stage===0?['cart']:stage===1?i?['heat','quench']:['prep','strike']:
+        i?['ghost','pin','bell']:['ghost','dial','bell'];
       const names=verbs.map(v=>label(form,v,null)).filter(Boolean);
       if(names.length)return keys[i]+' · '+names.join(' / ');
       if(stage===1){
@@ -54,6 +58,8 @@
     return {...raw,relayOrder:mode===0?[1,0]:[0,1],briefRoles:forms.map(brief),view,
       cues(){
         const v=view();
+        if(v.bells&&!v.state.flash&&!v.state.lost&&v.state.complete<v.needed)
+          return v.prompts.map((p,i)=>window.HellDemoB.prisonBellKeys[i].join('/')+' · '+cue(p));
         return v.prompts?v.prompts.map(cue):raw.cues().map((text,i)=>
           v.tools[i].request&&!(i===0&&v.jumpCue)&&label(forms[i],'cart',null)?cue(v.tools[i]):text);
       },
