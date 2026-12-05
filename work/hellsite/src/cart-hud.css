@@ -19,6 +19,9 @@
 .cart-hearts{gap:3px;padding-left:11px;border-left:1px solid #bca9b04f;color:#ff899a}
 .cart-hearts svg{width:clamp(13px,1.55cqw,19px);height:clamp(13px,1.55cqw,19px)}
 .cart-hearts .empty{color:#625667}
+.cart-hp-loss{visibility:hidden;width:2.5ch;text-align:center;font:850 12px/1 system-ui,sans-serif;color:#ff9c99}
+.cart-hearts.damaged .cart-hp-loss{visibility:visible}
+.cart-hearts.damaged .lost{outline:1px solid #ff9c99;border-radius:4px;background:#ff9c9933}
 .cart-dashboard.low .cart-clock{color:#ff9d96}
 .cart-vitals{display:flex;align-items:center;justify-content:center;gap:11px}
 .cart-itinerary{display:grid;grid-template-columns:17px minmax(0,1fr) 17px 4ch;align-items:end;gap:7px;height:22px;padding:0 2px}

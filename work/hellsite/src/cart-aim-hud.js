@@ -60,6 +60,7 @@
     slash.dataset.player = '1';
     slash.innerHTML = '<b class="cart-aim-owner">1P</b><i></i><kbd>SPACE</kbd>';
     layer.append(slash);
+    const reach=slash.querySelector('kbd');
     const {aim, meter} = makeReticle(layer);
 
     const bridge = document.createElement('div');
@@ -135,6 +136,7 @@
       const selected = new Set();
       const [blade, wand] = crossfire.aim;
       const band = blade.band;
+      reach.textContent='SPACE · '+blade.reach.toFixed(1)+'m';
       slash.style.left = percent(band.left);
       slash.style.top = percent(band.top);
       slash.style.width = percent(band.right - band.left);
@@ -146,6 +148,7 @@
       if (id) selected.add(id);
       aim.dataset.state = status;
       position(aim, wand);
+      aim.querySelector('svg').style.scale=wand.spread;
       const target = id && targets.find(candidate => String(candidate.id) === id);
       const progress = status === 'hit' ? 1 : Math.max(0, Math.min(1, target?.progress ?? 0));
       meter.setAttribute('stroke-dasharray', `${progress.toFixed(3)} 1`);

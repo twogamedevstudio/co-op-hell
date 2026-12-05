@@ -4,6 +4,7 @@
   const step=3.36, cameraFar=76;
   const bone='#dddaf4', cream='#ffe9c8', gold='#ffd18a', amber='#ff9b69', mint='#81f4df', lilac='#c993fa';
   const alloy='#bd927a', iron='#625c74', deep='#261b35';
+  const damageTint='#ff9c99';
   const railAsset='runaway_rail', brokenAsset='runaway_broken_rail', wheelAsset='runaway_wheel';
   const roleColors=[gold,mint];
   const names={monster:'runaway_monster',ward:'runaway_ward',skeleton:'runaway_skeleton'};
@@ -168,6 +169,11 @@
     const center=unproject(ctx,scene,x,y,depth);
     const vertical=unproject(ctx,scene,x,y+(target.radiusY??.054),depth);
     const halfHeight=lengthOf(difference(center,vertical));
+    if(target.cart&&target.crash>.03){
+      const scale=clamp(halfHeight,.36,1.1);
+      crashDebris(scene,center[0],center[2]-.30,target.crash,lowMotion,false,{cart:true,y:Math.max(.16,center[1]-1),scale});
+      if(target.status==='hit')return;
+    }
     if(target.status==='hit'||target.status==='miss'||target.status==='defeated'||target.status==='intercepted'){
       if(bursts.some(burst=>burst.targetId===target.id||Math.hypot(burst.x-weak.x,burst.y-weak.y)<.034))return;
       const pace=clamp(target.impactProgress??(target.fade===undefined?(target.impactAge??0)/.38:1-target.fade));
@@ -194,8 +200,13 @@
     const turn=yawOf(difference(scene.eye,center));
     const beat=lowMotion?0:Math.sin(time*(ghost?4.6:9.2)+progress*2.4);
     const [cx,cy,cz]=center;
+    const tint=roleColors[target.role],bodyCenter=ghost?1.05:1.02;
+    if(target.cart&&!target.blocked){
+      const cartScale=clamp(scale*.67,.28,1.25);
+      enemyCart(scene,{x:cx,y:clamp(cy-scale*bodyCenter-cartScale*.95,.16,.50),z:cz,yaw:turn,
+        scale:cartScale,rolled:target.rolled,tint});
+    }
     scene.ink.group({x:cx,y:cy,z:cz,ry:turn+beat*(ghost?.10:.047),rx:ghost?.09:-progress*.15,rz:beat*(ghost?.077:.049),sx:scale,sy:scale,sz:scale},()=>{
-      const bodyCenter=ghost?1.05:1.02;
       if(!drawAsset(scene,id,{y:-bodyCenter}))scene.ink.group({y:-bodyCenter},()=>fallbackCreature(scene,id));
     });
     const weakDepth=tunnelDepth(ctx,scene,weak.x,weak.y,Math.max(.93,depth-scale*(target.shielded?.70:.51)));
@@ -211,7 +222,6 @@
       screenRing(scene,axis(point,scene.f,-ring*.14),ring*pulse,ring*pulse,.034*scale,glow(mint,.89),0,18);
       if(target.vulnerable!==false)screenRing(scene,axis(point,scene.f,-ring*.16),ring*.65,ring*.70,.017*scale,glow(lilac,.85),0,14);
     }else{
-      const tint=roleColors[target.role];
       const ready=target.vulnerable!==false;
       if(!ready||!cockpitAsset(scene,'weak_point',point,ring*1.75,arm)){
         const diamond=[cameraShape(scene,point,0,ring*.64),cameraShape(scene,point,ring*.49,0),
@@ -295,6 +305,20 @@
     });
   }
 
+  function toolContact(scene,form,from,to,power){
+    if(form==='rope'){
+      tube(scene,from,to,.022*power,.034*power,glow('#e6b977'),6);
+      scene.ring(...to,.17+.11*power,.025*power,glow(gold),'xy',13);
+    }else if(form==='pickaxe'){
+      tube(scene,blend(from,to,.75),to,.039*power,.012,glow(cream),5);
+      spark(scene,...to,.28*power,gold);
+    }else{
+      const roll=form==='barrel';
+      scene.ring(...to,(roll?.28:.48)+.14*power,.044*power,glow(roll?amber:'#dce9fb'),roll?'xz':'xy',18);
+      if(roll)tube(scene,from,to,.042*power,.075*power,glow(amber,.68),6);
+    }
+  }
+
   function drawCrossfire(ctx,scene,state,forms,time,lowMotion,showWeapons) {
     const targets=state.targets??[],bursts=state.bursts??[];
     for(const target of targets)drawCrossfireTarget(ctx,scene,target,time,lowMotion,bursts);
@@ -311,7 +335,9 @@
       if(pace<.985){
         const direction=unit(difference(point,start),scene.f);
         const perspective=clamp(depth/1.42,.28,1);
-        projectile(scene,point,direction,(.09+pace*.06)*perspective,false,lowMotion,time);
+        if(shot.form==='bellows')scene.ring(...point,(.18+pace*.14)*perspective,.026,glow('#d1fbef'),'xy',13);
+        else if(shot.form==='bucket')scene.ball(...point,.17*perspective,.105*perspective,.14*perspective,glow('#82ddf4'),1);
+        else projectile(scene,point,direction,(.09+pace*.06)*perspective,false,lowMotion,time);
         if(pace<.32)tube(scene,start,point,.010*perspective,.035*perspective,glow(mint,.72),5);
       }else if(!bursts.some(burst=>burst.targetId===shot.targetId||Math.hypot(burst.x-x,burst.y-y)<.028)){
         const life=clamp(shot.impactProgress??((shot.impactAge??shot.age-shot.duration)/.24));
@@ -328,11 +354,16 @@
       const width=(.22+pace*.31)*foreground;
       if(strike.hit){
         const t=1-pace;
-        const from=cameraShape(scene,point,-width,-width*.59);
-        const through=cameraShape(scene,point,0,width*.10);
-        const to=cameraShape(scene,point,width,width*.75);
-        tube(scene,from,through,.018,.060*t,glow(gold),6);
-        tube(scene,through,to,.060*t,.006,glow(cream),6);
+        if(strike.form&&strike.form!=='sword'){
+          const from=gear?.[0].tip??unproject(ctx,scene,.42,.89,1.43);
+          toolContact(scene,strike.form,from,point,t);
+        }else{
+          const from=cameraShape(scene,point,-width,-width*.59);
+          const through=cameraShape(scene,point,0,width*.10);
+          const to=cameraShape(scene,point,width,width*.75);
+          tube(scene,from,through,.018,.060*t,glow(gold),6);
+          tube(scene,through,to,.060*t,.006,glow(cream),6);
+        }
         if(!bursts.some(burst=>burst.targetId===strike.targetId||Math.hypot(burst.x-strike.x,burst.y-strike.y)<.034)){
           crossfireBurst(scene,point,.35*foreground,pace,'strike',lowMotion);
         }
@@ -352,8 +383,32 @@
     }
   }
 
-  function drawCart(scene,{x=0,y=0,z=0,roll=0,yaw=0,scale=1,wheelAngle=0,braking=0,reveal=1}={}) {
-    scene.ink.group({x,y,z,ry:yaw,rz:roll,sx:scale,sy:scale,sz:scale},()=>{
+  function cartImpact(scene,hit,lowMotion) {
+    const burst=lowMotion?0:1-hit, rim=glow(damageTint,.64+.32*hit);
+    for(const end of [-1,1]){
+      scene.ink.line([[-1.05,1.19,end*1.46],[-.79,1.25,end*1.49],[.79,1.25,end*1.49],[1.05,1.19,end*1.46]],
+        .018+.022*hit,rim,4);
+    }
+    for(const side of [-1,1])for(let i=0;i<(lowMotion?2:4);i++){
+      const x=side*(1.03+i*.08+burst*.58),y=.30+i*.13+burst*.34,z=.98-i*.18-burst*1.16;
+      tube(scene,[x,y,z],[x+side*(.18+i*.045),y+.09+i*.026,z-.22],.029*hit,0,glow(i%2?damageTint:cream),4);
+    }
+  }
+
+  function cockpitImpact(ctx,scene,hit,lowMotion) {
+    const t=lowMotion?0:1-hit;
+    for(const side of [-1,1]){
+      for(let i=0;i<(lowMotion?2:4);i++){
+        const x=.50+side*(.23+i*.048+t*.035),y=.92-i*.024-t*.08;
+        const root=unproject(ctx,scene,x,y,1.3);
+        const tip=unproject(ctx,scene,x+side*.039,y-.043-i*.009,1.3);
+        tube(scene,root,tip,.018*hit,0,glow(i%2?damageTint:cream,.94),4);
+      }
+    }
+  }
+
+  function drawCart(scene,{x=0,y=0,z=0,roll=0,yaw=0,pitch=0,scale=1,wheelAngle=0,braking=0,reveal=1,hit=0,lowMotion=false}={}) {
+    scene.ink.group({x,y,z,rx:pitch,ry:yaw,rz:roll,sx:scale,sy:scale,sz:scale},()=>{
       if(!drawAsset(scene,'runaway_cart_body',{reveal})){
         scene.box(0,.60,0,2.04,.30,2.75,'#46364c');
         scene.box(0,.77,0,1.94,.07,2.72,'#81604c');
@@ -375,6 +430,19 @@
         for(const side of [-1,1]){
           scene.ring(side*.982,.347,-.974,.306,.027,glow(lerp(.1,.9,braking)>.5?gold:amber),'yz',12);
         }
+      }
+      if(hit>.03)cartImpact(scene,hit,lowMotion);
+    });
+  }
+
+  function enemyCart(scene,{x,y=.16,z,yaw,scale,rolled,tint,dim=false}) {
+    drawCart(scene,{x,y,z,yaw,scale,wheelAngle:rolled/.235,reveal:dim?.43:.74});
+    scene.ink.group({x,y,z,ry:yaw,sx:scale,sy:scale,sz:scale},()=>{
+      const light=glow(pigment(tint,dim),dim?.34:.83);
+      scene.box(0,.66,1.48,1.78,.15,.11,pigment('#473242',dim));
+      for(const side of [-1,1]){
+        scene.box(side*.68,.66,1.55,.39,.092,.064,light);
+        scene.ball(side*.84,1.05,1.31,.13,.13,.095,light,0);
       }
     });
   }
@@ -581,7 +649,7 @@
 
   function signals(scene,hazards,target,view,lowMotion,dim) {
     if(dim)return;
-    const windows=hazards.filter(item=>!['broken','passed','hit'].includes(item.status)&&item.ahead>-.55&&item.ahead<34);
+    const windows=hazards.filter(item=>!['broken','passing','passed','hit'].includes(item.status)&&item.ahead>-.55&&item.ahead<34);
     for(const item of windows){
       const warning=item.warning||item.ahead<29;
       if(!warning)continue;
@@ -694,10 +762,35 @@
     else scene.ink.group({sx:scale,sy:scale,sz:scale},()=>fallbackCreature(scene,id));
   }
 
+  function crashDebris(scene,x,z,hit,lowMotion,dim,{cart=false,y=0,scale=1}={}) {
+    const t=lowMotion?0:1-hit;
+    scene.ink.group({x,y,z,sx:scale,sy:scale,sz:scale},()=>{
+      for(let i=0;i<(lowMotion?4:8);i++){
+        const side=i%2?1:-1,n=i>>1;
+        const px=side*(.77+n*.16+t*(1.35+n*.32));
+        const py=Math.max(.19,.34+n*.15+t*(2.6+n*.48-t*4.4));
+        const pz=1.02-n*.39-t*(.35+n*.21), roll=side*(.72+n*.37+t*4.8);
+        const size=(.24+n*.032)*(1-t*.62);
+        if(cart&&n===0){
+          tube(scene,[px-size*.34,py,pz],[px+size*.34,py+size*.28,pz],size,size,pigment('#bc9aa6',dim),7);
+        }else if(cart){
+          scene.box(px,py,pz,size*.94,size*1.75,size*.55,pigment(n%2?'#c58f72':'#ab8295',dim),t*4,n*.85,roll);
+        }else outcropping(scene,px,py,pz,size,pigment(i%3===0?'#ddbaa9':'#aa8fa9',dim),roll);
+      }
+      for(let i=0;i<(lowMotion?2:6);i++){
+        const side=i%2?1:-1,n=i>>1;
+        const size=(.16+n*.035)*(1-t*.75);
+        scene.ball(side*(.96+n*.31+t*1.04),.24+n*.055,.51-n*.35-t*.49,
+          size*1.32,size*.63,size,pigment('#817085',dim),0);
+      }
+    });
+  }
+
   function danger(scene,item,view,lowMotion,dim) {
     if(item.type==='pit'||item.status==='passed')return;
     const ahead=item.ahead,time=view.elapsed??0,kind=item.type,role=item.role;
-    if(ahead<-5||ahead>61)return;
+    const {exteriorFar,exteriorPast}=window.HellRunawayCart;
+    if(ahead<exteriorPast||ahead>exteriorFar)return;
     const shatter=item.status==='broken',impact=clamp(item.hit??0);
     if(shatter&&impact<.03)return;
     const ward=kind==='ward', skeleton=kind==='skeleton', creature=kind in names;
@@ -706,8 +799,17 @@
     const tint=role===1?mint:role===0?gold:amber;
     for(const lane of spread){
       const x=laneX(lane),wobble=lowMotion?0:Math.sin(time*(ward?3.1:5.3)+ahead*.30);
-      const base=ward?.37+.16*wobble:creature?.052+Math.max(0,wobble)*.095:.08;
+      const riding=item.cart&&item.status!=='engaged';
+      const base=(ward?.37+.16*wobble:creature?.052+Math.max(0,wobble)*.095:.08)+(riding?.68:0);
+      if(item.crash>.03){
+        crashDebris(scene,x,ahead,item.crash,lowMotion,dim,{cart:true});
+        if(shatter)continue;
+      }
       if(shatter){
+        if(kind==='rock'){
+          crashDebris(scene,x,ahead,impact,lowMotion,dim);
+          continue;
+        }
         for(let j=0;j<6;j++){
           const a=j*Math.PI/3, radius=.15+(1-impact)*1.18;
           const xx=x+Math.cos(a)*radius,zz=ahead+Math.sin(a)*radius;
@@ -715,6 +817,7 @@
         }
         continue;
       }
+      if(riding)enemyCart(scene,{x,z:ahead,yaw:Math.PI,scale:.71,rolled:item.rolled,tint,dim});
       scene.ink.group({x,y:base,z:ahead,ry:Math.PI+(creature?wobble*.09:.72),rz:impact*.21},()=>{
         hazardModel(scene,{kind,scale:scaleFactor},dim,ahead>41);
       });
@@ -722,7 +825,7 @@
         guardPlate(scene,x+.57,base+1.08,ahead-.40,.99,mint,dim);
         if(!dim)scene.ring(x+.57,base+1.08,ahead-.483,.511,.029,glow(mint,.69),'xy',18);
       }
-      if(!dim&&creature){
+      if(!dim&&creature&&item.status!=='passing'){
         const maskY=base+scaleFactor*2.12+.28;
         const pulse=lowMotion?1:1+.08*Math.sin(time*4.3+ahead*.32);
         scene.ring(x,.176,ahead,.78*pulse,.025,glow(tint,item.armed?.92:.69),'xz',18);
@@ -815,7 +918,7 @@
       }
       return {
         x:seat?cart.x+x*(1+.92*first):x,y:seat?cart.y+lerp(.65,.55,first):.191+climbing*.49+(slot.hop??0)*.15,
-        z:seat?lerp(z,1.12,first):z,size:seat?lerp(1.43,.91,first):lerp(1.55,1.43,climbing),
+        z:seat?cart.z+lerp(z,1.12,first):z,size:seat?lerp(1.43,.91,first):lerp(1.55,1.43,climbing),
         player:i,time,boarded:seat,action:slot.action||actions[i]||0,moving:slot.moving,
         ry:seat&&i===0?gesture*.32:0,
         rz:seat?cart.roll*(1-first)+(i===0?-.32:.28)*first+gesture*(lowMotion?.26:lerp(.75,.35,first)):0,
@@ -847,18 +950,17 @@
     const phaseTime=view.phaseTime??0,ended=view.phase==='won'||view.phase==='lost';
     const park=ended||transform||view.freeMovement?1:view.result?smooth(clamp(phaseTime/.96)):0;
     const bounce=lowMotion?0:.090*Math.sin((view.distance??0)*5.7)*(view.speed??0)*.09;
-    const shake=lowMotion?0:(view.hit??0)*.08*Math.sin((view.elapsed??0)*31);
     const load=view.phase==='boarding'?smooth(clamp(phaseTime/1.10)):1;
     const turn=view.crossfire?.active?0:clamp(view.turn??0,-1,1);
     // The raised parked camera must stay inside the gallery arches on the outer lanes.
     const reach=lerp(4,2.5,park);
     const pose=[
-      clamp(cart.x*.81-lerp(1.24,1.98,park)+shake,-reach,reach),
+      clamp(cart.x*.81-lerp(1.24,1.98,park),-reach,reach),
       lerp(4.13,5.12,park)+cart.y*.28+bounce,
       lerp(lerp(-6.41,-6.91,load),-8.05,park)
     ];
     const target=[cart.x*.72,1.16,lerp(3.83,2.32,park)];
-    const interior=[cart.x+shake*.67,1.72+cart.y+bounce*.49,-.41];
+    const interior=[cart.x,1.72+cart.y+bounce*.49,-.41];
     const ahead=[cart.x-turn*.49,1.48+cart.y*.21,17.5];
     return {eye:blend(pose,interior,first),target:blend(target,ahead,first),fov:lerp(lerp(47.4,49.6,park),68.6,first)};
   }
@@ -897,7 +999,8 @@
     const distance=Number(enemy?.ahead??combat.ahead);
     if(!combat.connected||!Number.isFinite(distance)||distance<-.70||distance>(view.meleeRange??7.0)+.45)return;
     const shared=[laneX(enemy?.lane??combat.targetLane??view.lane),.91,distance];
-    bladeSweep(scene,shared,1.04,swing,power,true);
+    if(combat.form&&combat.form!=='sword')toolContact(scene,combat.form,[pose.x,pose.y+.55,pose.z+.30],shared,power);
+    else bladeSweep(scene,shared,1.04,swing,power,true);
     for(let i=0;i<(lowMotion?3:7);i++){
       const a=i*Math.PI*.88, r=.29+swing*.81;
       spark(scene,shared[0]+Math.cos(a)*r,shared[1]+Math.sin(a)*r*.60,shared[2]-.05+(i%3)*.18,.18*power,gold);
@@ -917,6 +1020,14 @@
     if(combat.phase==='flight'){
       const x=lerp(pose.x,lane,smooth(clamp(flight*3.2)));
       const origin=[x,height,z];
+      if(combat.form==='bellows'){
+        scene.ring(...origin,.26+flight*.22,.038,glow('#d1fbef'),'xy',14);
+        return;
+      }
+      if(combat.form==='bucket'){
+        scene.ball(x,height+.32*wave(flight),z,.22,.145,.19,glow('#82ddf4'),1);
+        return;
+      }
       const length=.28+flight*1.65, tail=[x-.04,height-.08,z-length];
       tube(scene,tail,origin,.016,.146,glow(mint,.75),7);
       tube(scene,[x,height,z-.44],origin,.055,.087,glow(cream),6);
@@ -1028,11 +1139,14 @@
     const jump=(view.jump??0)*1.47+switchLift*.47*stiffness;
     const tilt=(view.turn??0)*(.091+.117*switchLift)*stiffness;
     const braking=clamp(Math.max((view.brake?.hold??0)/(view.brake?.required||.65),view.braking??0));
-    const cart={x:laneX(view.lane??1),y:Math.max(-.025,jump+chatter-.077*settled*stiffness),
-      roll:clamp(tilt+crash*.125,-.27,.27),yaw:(view.turn??0)*.13,
-      wheelAngle:distance/.313,braking,reveal:dim?.57:1};
+    const hit=ended||dim?0:clamp(Math.max(view.hit??0,(view.bump??0)*.46)),recoil=lowMotion||cockpit?0:hit**3;
+    const rebound=recoil*Math.sin((1-hit)*Math.PI*2);
+    const trackPose={x:laneX(view.lane??1),y:Math.max(-.025,jump+chatter-.077*settled*stiffness)};
+    const cart={...trackPose,y:trackPose.y+.21*recoil,z:-.29*recoil,pitch:.20*recoil-.36*rebound,
+      roll:clamp(tilt+crash*.125+.19*recoil-.25*rebound,-.32,.32),yaw:(view.turn??0)*.13,
+      wheelAngle:distance/.313,braking,reveal:dim?.57:1,hit,lowMotion};
     const {canvas,scene}=window.Hell3D.stage();
-    scene.begin('rail-side',cameraFor(view,cart,first,transform,lowMotion||cockpit),time);
+    scene.begin('rail-side',cameraFor(view,trackPose,first,transform,lowMotion||cockpit),time);
     scene.lightCampaign?.('mine',[cart.x,2.5,first>0?4.1:-.55],dim?.42:1.40);
     const hazards=(view.hazards??[]).filter(item=>item.ahead>-10&&item.ahead<cameraFar&&(!cockpit||!(item.type in names)));
     const pits=hazards.filter(item=>item.type==='pit'&&item.lanes?.length);
@@ -1060,6 +1174,7 @@
     }
     if(cockpit){
       drawCrossfire(ctx,scene,encounter,forms,time,lowMotion,showWeapons);
+      if(showWeapons&&hit>.03)cockpitImpact(ctx,scene,hit,lowMotion);
     }else if(!transform&&!upgrade){
       const swing=view.combat?.[0];
       if(swing?.phase==='jump')jumpSwing(scene,cart,swing);

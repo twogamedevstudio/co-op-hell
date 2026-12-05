@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const {prisonIntents}=require('./audit-prison-keys.cjs');
 
 const window = {};
 const context = vm.createContext({window});
@@ -16,6 +17,10 @@ const neutral = () => ({p1:{},p2:{}});
 const snapshot = battle => battle.sectors.map(sector=>({
   clock:sector.state.elapsed, completed:sector.complete, mode:sector.mode,
   lane:sector.state.targetLane??sector.state.lane, target:sector.state.target, progress:sector.progress,
+  forgeMeter:sector.work?.meter,
+  ore:sector.ore&&{order:[...sector.ore.order],filled:sector.ore.filled,carry:[...sector.ore.carry]},
+  prisonPuzzle:sector.stage===2?{phase:sector.state.phase,dial:sector.state.dial,travel:sector.state.travel,
+    pinSweep:sector.vault?.progress,ghosts:sector.ghosts?.map(({x,y})=>[x,y])}:null,
   position:sector.actors.map(({x,y})=>[x,y]),
 }));
 const {timeline} = window.HellDemoTransform3D;
@@ -25,13 +30,14 @@ const witchLines=Object.fromEntries(Object.entries({fail:3,turn:2,curse:2}).map(
 const whileSpeaking={turn:0,curse:0,beam:0};
 let dialogues=0,repeatedDialogues=0,heldSeals=0,closingSpellFrames=0;
 
-function solveArea(sector) {
+function solveArea(sector,memory) {
   const input = neutral(), {stage,state,pads,near} = sector;
   if (state.flash||state.reset) return input;
+  if(stage===2)return prisonIntents(sector,memory);
   const requests=sector.tools?.map(tool=>tool.request)??sector.toolRequests;
   function requestTools(){
     keys.forEach((key,i)=>{
-      input[key].held=requests[i]==='hold';
+      input[key].held=requests[i]==='hold'&&!(i===1&&sector.work?.stopHeat);
       input[key].tap=requests[i]==='tap';
     });
     return input;
@@ -62,35 +68,19 @@ function solveArea(sector) {
   return requestTools();
 }
 
-function useTool(tool,held,tap,wasHeld,controls){
-  if(!held&&!tap)return false;
-  if(!tool||tool.gesture==='native')return !!(held||(tap&&!wasHeld));
-  if(tool.gesture==='double')return !wasHeld;
-  if(tool.gesture==='release')return tool.step!=='release'&&tool.progress<1;
-  if(tool.direction&&(tool.step==='move'||held&&tool.step==='work')){
-    if(tool.direction==='down') {controls.y=1;controls.down=true;}
-    else {
-      const right=tool.direction==='right';
-      controls.x=right?1:-1;
-      controls[right?'right':'left']=true;
-    }
-  }
-  return held||tool.step!=='work'||!wasHeld;
-}
-
 function planInputs(battle, previous) {
   const sector=battle.sectors[battle.stage];
-  const desired = battle.phase==='active' ? solveArea(sector) : neutral();
+  const desired = battle.phase==='active' ? solveArea(sector,previous.prison??={}) : neutral();
   return Object.fromEntries(keys.map((key,i)=>{
     const {tap,held,...controls}=battle.waiting[i]?{}:desired[key];
-    const active=useTool(sector.tools?.[i],held,tap,previous[i],controls);
+    const active=!!(held||tap&&!previous[i]);
     const action=active&&!previous[i];
     previous[i]=active;
     return [key,{...controls,held:active,action}];
   }));
 }
 
-const rotations = new Set(), targets = new Set(), taskModes = new Set(), players = new Set(), firedGestures = new Set();
+const rotations = new Set(), targets = new Set(), taskModes = new Set(), players = new Set();
 let longest = 0, revisits = 0;
 
 function testFailureDialogue(){
@@ -149,6 +139,7 @@ function checkTalk(before,after,talks){
 
 function play(seed,incoming=[],{injectHolds=false,curses}={}) {
   const game = window.HellDemoB.create(3,incoming,seed), held=[false,false];
+  const shadow=injectHolds?window.HellDemoB.create(3,incoming.map((f,i)=>({...f,id:i?'wand':'sword'})),seed):null;
   let result, spells=0, binds=0, turnReleaseChecks=0, curseReleaseChecks=0, checkFinishing=false;
   let testTurn=false, curseReleasePlayer=null, priorSpellAt;
   const countdown=[],talks=new Map();
@@ -171,17 +162,24 @@ function play(seed,incoming=[],{injectHolds=false,curses}={}) {
       else input=neutral();
       if(++turnReleaseChecks===4)testTurn=false;
     }
-    if(injectHolds&&!curseReleaseChecks&&before.spell?.time<timeline.bind&&before.spell.time+wall>=timeline.bind){
+    if(injectHolds&&!curseReleaseChecks&&before.spell?.time<timeline.bind&&before.spell.time+wall>=timeline.bind)
       curseReleasePlayer=before.spell.player;
-      input[keys[curseReleasePlayer]]=physicalHold;
-    }
-    if(curseReleasePlayer!==null&&before.waiting[curseReleasePlayer]){
-      assert.equal(before.waiting[1-curseReleasePlayer],false,'curse gated both players');
-      input[keys[curseReleasePlayer]]=curseReleaseChecks<3?physicalHold:{};
-      if(++curseReleaseChecks===4)curseReleasePlayer=null;
+    if(curseReleasePlayer!==null){
+      input[keys[curseReleasePlayer]]={...physicalHold,action:curseReleaseChecks===0};
+      held[curseReleasePlayer]=true;
+      curseReleaseChecks++;
     }
     result=game.tick(dt,input,wall);
     const after = game.view(), next = snapshot(after);
+    if(shadow){
+      window.matchMedia=()=>({matches:true});
+      shadow.tick(dt,input,wall);
+      delete window.matchMedia;
+      const twin=shadow.view();
+      assert.deepEqual({boards:next,waiting:after.waiting,time:after.timeLeft},
+        {boards:snapshot(twin),waiting:twin.waiting,time:twin.timeLeft},
+        'appearance or spotlight RNG changed the board replay');
+    }
     checkTalk(before,after,talks);
     const playable=before.phase==='active'&&!before.holdingSeal;
     assert.equal(after.timeLeft,Math.max(0,before.timeLeft-(playable?wall:0)));
@@ -213,6 +211,9 @@ function play(seed,incoming=[],{injectHolds=false,curses}={}) {
       if(before.phase!=='active'||before.stage!==index){
         assert.equal(sector.clock,old[index].clock,'inactive trial clock');
         assert.equal(sector.completed,old[index].completed,'inactive completed tasks');
+        assert.equal(sector.forgeMeter,old[index].forgeMeter,'forge handoff meter advanced while the board was paused');
+        assert.deepEqual(sector.ore,old[index].ore,'ore order or carried items advanced while the board was paused');
+        assert.deepEqual(sector.prisonPuzzle,old[index].prisonPuzzle,'prison puzzle advanced while the board was paused');
       }
       if(old[index].completed===before.sectors[index].needed)assert.ok(after.sectors[index].cleared);
       if(before.sectors[index].sealed)assert.ok(after.sectors[index].sealed);
@@ -246,10 +247,7 @@ function play(seed,incoming=[],{injectHolds=false,curses}={}) {
       assert.equal(next[before.stage].lane,old[before.stage].lane,'held directions cannot change the lane');
       if(before.stage!==0)assert.deepEqual(next[before.stage].position,old[before.stage].position,'held directions cannot move characters');
     }
-    if (before.phase==='active'){
-      taskModes.add(before.sectors[before.stage].taskId);
-      for(const tool of after.sectors[before.stage].tools)if(tool.fired>0)firedGestures.add(tool.gesture);
-    }
+    if (before.phase==='active')taskModes.add(before.sectors[before.stage].taskId);
 
     if (!before.spell&&after.spell) {
       const {player,result,eligibleIds,time}=after.spell;
@@ -270,15 +268,11 @@ function play(seed,incoming=[],{injectHolds=false,curses}={}) {
       assert.equal(after.forms[player].id,result.id);
       assert.equal(after.forms[1-player].id,before.forms[1-player].id);
       assert.ok(after.totalDone>=before.totalDone);
-      assert.notEqual(next[after.stage].mode,old[after.stage].mode);
-      const affinity=window.HellFormTools.modeFor([result],after.stage);
-      if(affinity!==old[after.stage].mode)assert.equal(next[after.stage].mode,affinity);
-      if(after.sectors[after.stage].tools){
-        assert.notEqual(after.sectors[after.stage].tools[player].id,before.sectors[before.stage].tools[player].id);
-        assert.equal(after.sectors[after.stage].tools[player].id,result.id);
-      }
-      if(curseReleasePlayer!==null)assert.equal(after.waiting[curseReleasePlayer],true);
+      assert.equal(after.forms[player].level,before.forms[player].level??0);
+      assert.deepEqual(Array.from(after.sectors[after.stage].tools,t=>t.id),['sword','wand']);
+      if(curseReleasePlayer!==null)assert.equal(after.waiting[curseReleasePlayer],false,'curse bind swallowed held input');
     }
+    if(curseReleaseChecks===4)curseReleasePlayer=null;
     if (before.phase==='finishing') {
       checkFinishing=true;
       assert.ok(before.sectors.every(sector=>sector.cleared&&sector.sealed));
@@ -320,48 +314,27 @@ function timeout() {
   assert.ok(battle.sectors.every(sector=>sector.visits>1),'unfinished sectors all receive time');
 }
 
-function enterMineAction(id) {
-  const form=props.flat().find(candidate=>candidate.id===id);
-  const game=window.HellDemoB.create(3,[form],9301,[2,0,0]), previous=[false,false];
-  for(let i=0;i<450;i++){
-    const battle=game.view(),sector=battle.sectors[0],tool=sector.tools[0];
-    if(battle.phase==='active'&&battle.stage===0&&tool.request==='tap'&&sector.next?.role===0)return game;
-    game.tick(dt,planInputs(battle,previous),wall);
-  }
-  throw Error('Mine never reached '+id+' action window');
-}
-
-function testPhysicalTools() {
-  const p1=(game,input)=>game.tick(dt,{p1:input,p2:{}},wall);
-  const skeleton=game=>game.view().sectors[0].state.hazards.find(hazard=>hazard.type==='skeleton');
-  const letStrike=game=>{
-    for(let i=0;i<12&&skeleton(game).status!=='broken';i++)p1(game,{});
-  };
-
-  const rope=enterMineAction('rope');
-  for(let i=0;i<12;i++)p1(rope,{held:true,x:1,action:i===0});
-  assert.notEqual(skeleton(rope).status,'broken','rope cannot pull in the wrong direction');
-  for(let i=0;i<12&&skeleton(rope).status!=='broken';i++)p1(rope,{held:true,x:-1});
-  assert.equal(skeleton(rope).status,'broken','holding and pulling left disarms the real enemy');
-
-  const hammer=enterMineAction('hammer');
-  const charge=hammer.view().sectors[0].tools[0].threshold;
-  for(let i=0;i<2;i++)p1(hammer,{held:true,action:i===0});
-  p1(hammer,{});
-  assert.notEqual(skeleton(hammer).status,'broken','short hammer press does not strike');
-  for(let i=0;i<=Math.ceil(charge/dt);i++)p1(hammer,{held:true,action:i===0});
-  assert.notEqual(skeleton(hammer).status,'broken','charged hammer strikes when released');
-  p1(hammer,{});
-  letStrike(hammer);
-  assert.equal(skeleton(hammer).status,'broken','charged release lands a strike');
-
-  const pickaxe=enterMineAction('pickaxe');
-  p1(pickaxe,{held:true,action:true});
-  assert.notEqual(skeleton(pickaxe).status,'broken','one pickaxe tap does not strike');
-  p1(pickaxe,{});
-  p1(pickaxe,{held:true,action:true});
-  letStrike(pickaxe);
-  assert.equal(skeleton(pickaxe).status,'broken','two distinct taps land a strike');
+function testFailureSchedule(){
+  const {createFailureSpell,seekSpell}=window.HellDemoCampaign;
+  const initial=[{id:'sword'},{id:'wand'}];
+  [[0,'pickaxe','rope'],[1,'bellows','bucket'],[0,'shield','barrel']].forEach(([player,a,b],stage)=>{
+    for(const [loss,expected] of [a,b,a,b].entries()){
+      const normal=createFailureSpell(stage,initial,loss,()=>.19);
+      for(let t=0;t<=timeline.bind;t+=dt)seekSpell(normal,t);
+      seekSpell(normal,timeline.bind);
+      window.matchMedia=()=>({matches:true});
+      const skipped=createFailureSpell(stage,initial,loss,()=>.85);
+      delete window.matchMedia;
+      seekSpell(skipped,timeline.duration);
+      for(const spell of [normal,skipped]){
+        assert.equal(spell.player,player);
+        assert.equal(spell.result.id,expected);
+        assert.equal(spell.focusId,expected);
+      }
+    }
+    const worn=initial.map((f,i)=>i===player?{id:a}:f);
+    assert.equal(createFailureSpell(stage,worn,0,()=>.2).result.id,b);
+  });
 }
 
 const count=512;
@@ -375,7 +348,7 @@ for (let seed=1;seed<=count;seed++) {
 }
 const repeatedSpells=play(455021937,[],{curses:3});
 timeout();
-testPhysicalTools();
+testFailureSchedule();
 function testBossMineControls(){
   const game=window.HellDemoB.create(3,[],9301,[0,0,0]);
   while(game.view().phase==='countdown')game.tick(dt,neutral(),wall);
@@ -410,17 +383,17 @@ const expedition=window.HellDemoB.create(3,[],272,[1,0,2]);
 assert.deepEqual(Array.from(expedition.view().sectors,sector=>sector.mode),[1,0,2]);
 assert.equal(expedition.view().witchTalk,null,'new fight inherited old dialogue');
 const incompleteHistory=window.HellDemoB.create(3,[],272,[null,3,0]);
-assert.deepEqual(Array.from(incompleteHistory.view().sectors,sector=>sector.mode),[0,1,0]);
+const drawn=window.HellDemoB.create(3,[],272);
+assert.deepEqual(Array.from(incompleteHistory.view().sectors,sector=>sector.mode),[drawn.view().sectors[0].mode,drawn.view().sectors[1].mode,0]);
 assert.deepEqual([...rotations].sort(),[-1,1]);
 assert.deepEqual([...players].sort(),[0,1]);
 assert.deepEqual([...targets].sort(),Array.from(props.flat(),prop=>prop.id).sort());
 assert.equal(taskModes.size,9);
-assert.deepEqual([...firedGestures].sort(),['double','native','pull','release','roll','steady','tip','turn']);
 assert.ok(revisits>=count);
 assert.ok(repeatedDialogues>=count,'repeated board dialogue lost coverage');
 assert.ok(heldSeals>0&&closingSpellFrames>0,'cleared board/curse overlap lost coverage');
 for(const [kind,movement] of Object.entries(whileSpeaking))assert.ok(movement>0,'no accepted player progress during '+kind);
 console.log(JSON.stringify({wins:count+1,rotations:[...rotations].sort(),taskModes:taskModes.size,
-  transformedPlayers:players.size,uniqueTransformations:targets.size,repeatedSpells,activatedGestures:firedGestures.size,
-  focusedGestureChecks:3,revisits,longestSeconds:+longest.toFixed(2),dialogues,repeatedDialogues,
+  transformedPlayers:players.size,uniqueTransformations:targets.size,repeatedSpells,deterministicSchedule:true,
+  revisits,longestSeconds:+longest.toFixed(2),dialogues,repeatedDialogues,
   failureDialogue:witchLines.fail.length,whileSpeaking,heldSeals,closingSpellFrames}));

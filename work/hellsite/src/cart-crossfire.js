@@ -8,9 +8,9 @@
   const active=target=>target.visible&&target.status!=='defeated'&&target.status!=='hit';
   const metric=(x,y,shape)=>Math.hypot((x-shape.x)/shape.radiusX,(y-shape.y)/shape.radiusY);
   const eye=(x,y)=>({x,y,targetId:null,state:'idle',feedback:0});
-  const band={left:.09,right:.91,minY:.57,maxY:.83,halfHeight:.047};
+  const strip={left:.04,right:.96,minY:.57,maxY:.83,halfHeight:.047};
+  const cartSpeed=2.4, cartContact=.96;
   const slashTolerance=1;
-  const slashMetric=(y,shape)=>shape.x>=band.left&&shape.x<=band.right?Math.abs(y-shape.y)/band.halfHeight:Infinity;
 
   function course(random) {
     const mirror=random()<.5?-1:1;
@@ -33,17 +33,23 @@
     return pattern.map(([type,at,x,y,dx,dy],i)=>{
       const shielded=type==='skeleton',sourceAt=type==='bolt'?at:null;
       const sign=i===3||i===4?-1:1;
-      return {id:`aim-${i}-${type}`,type,at,sourceAt,baseX:.5+(x-.5)*mirror*jitter(),baseY:y,
+      const cart=!sourceAt;
+      return {id:`aim-${i}-${type}`,type,at:at+(cart?6:0),sourceAt,cart,rolled:0,crash:0,baseX:.5+(x-.5)*mirror*jitter(),baseY:y,
         motionX:dx*mirror*sign,motionY:dy,phaseOffset:random()*Math.PI*2,shielded,
         role:type==='goblin'?0:1,visible:false,vulnerable:false,armed:false,launched:false,pending:0,
         status:'warning',fade:1,progress:0,charge:0,hit:false,blocked:false};
     });
   }
 
-  function create(random,{meleeRange=6.35,emit=()=>{},damage=()=>{}}={}) {
+  function create(random,{meleeRange=6.35,blade='sword',wand='wand',emit=()=>{},damage=()=>{}}={}) {
     const targets=course(random),goal=targets.at(-1);
     const aim=[eye(.50,.68),eye(.63,.39)], cooldown=[0,0];
     const slashRange=meleeRange*.63,windup=.075;
+    const band={...strip,...(blade==='shield'?{left:.025,right:.975,halfHeight:.062}:blade==='barrel'?
+      {left:.064,right:.936,halfHeight:.039}:null)};
+    const slashMetric=(y,shape)=>shape.x>=band.left&&shape.x<=band.right?Math.abs(y-shape.y)/band.halfHeight:Infinity;
+    const wandRange=wand==='bellows'?20:wand==='bucket'?24:23, spread=wand==='bellows'?1.30:wand==='bucket'?1.53:1;
+    const velocity=wand==='bellows'?90:wand==='bucket'?51:65;
     const shots=[],strikes=[],bursts=[];
     let time=0,serial=0,distance=start;
 
@@ -76,6 +82,7 @@
 
     function updateTargets(dt,speed) {
       for(const target of targets){
+        target.crash=Math.max(0,target.crash-dt*2.45);
         if(target.status==='defeated'||target.status==='hit'){
           target.fade=Math.max(0,target.fade-dt*2.45);
           if(target.fade>0)position(target);
@@ -97,11 +104,16 @@
           target.visible=true;
         }
         if(!target.visible)continue;
+        if(target.cart&&!target.blocked){
+          const roll=Math.min(dt*cartSpeed,Math.max(0,target.at-distance-(target===goal?.91:0)));
+          target.at-=roll;
+          target.rolled+=roll;
+        }
         position(target);
         const {role,type,ahead,launched,shielded}=target;
-        const inRange=role===0?ahead<=slashRange:type==='bolt'?launched:ahead<=23;
+        const inRange=role===0?ahead<=slashRange:type==='bolt'?launched&&(wand==='wand'||ahead<=wandRange):ahead<=wandRange;
         target.vulnerable=inRange;
-        target.armed=inRange||role===0&&ahead<=slashRange+speed*windup;
+        target.armed=inRange||role===0&&ahead<=slashRange+(speed+cartSpeed)*windup;
         target.status=shielded?'shielded':inRange?'vulnerable':type==='bolt'&&!launched||ahead>23?'warning':'incoming';
       }
     }
@@ -111,7 +123,7 @@
       for(const target of targets){
         if(!active(target)||target.role!==player||!test(target))continue;
         const score=player?metric(x,y,target.weak):slashMetric(y,target.weak);
-        if(score>=best||(player?score>=1.15:score>slashTolerance))continue;
+        if(score>=best||(player?score>=1.15*spread:score>slashTolerance))continue;
         nearest=target;best=score;
       }
       return nearest;
@@ -171,10 +183,10 @@
         shot.progress=clamp(shot.age/shot.duration);
         shot.x=mix(shot.from.x,shot.to.x,shot.progress);
         shot.y=mix(shot.from.y,shot.to.y,shot.progress);
-        shot.depth=mix(shot.from.depth,target?.depth??shot.to.depth,shot.progress);
+        shot.depth=mix(shot.from.depth,shot.to.depth,shot.progress);
         if(shot.progress<1)continue;
         if(target)target.pending--;
-        shot.hit=!!(target&&active(target)&&target.role===1&&target.vulnerable&&metric(shot.to.x,shot.to.y,target.weak)<=1.24);
+        shot.hit=!!(target&&active(target)&&target.role===1&&target.vulnerable&&metric(shot.to.x,shot.to.y,target.weak)<=1.24*spread);
         shot.phase=shot.hit?'impact':'miss';
         if(shot.hit)impact(target,1);
         else {feedback(1,false);emit('aimMiss',target,1,{x:shot.to.x,y:shot.to.y,depth:shot.depth});}
@@ -188,27 +200,28 @@
       }
     }
 
-    function shoot(player) {
+    function shoot(player,speed) {
       if(cooldown[player]>0)return;
       const {x,y}=aim[player],target=pick(player,x,y,target=>target.armed&&!target.pending),targetId=target?.id??null;
       if(target)target.pending++;
       cooldown[player]=player?.23:.25;
       if(player===0){
         const depth=target?.depth??5.4;
-        strikes.push({id:++serial,x,y,depth,age:0,duration:.51,hit:false,phase:'windup',targetId});
+        strikes.push({id:++serial,x,y,depth,age:0,duration:.51,hit:false,phase:'windup',targetId,form:blade});
         emit('aimSwing',target,0,{x,y,depth});
       }else{
         const depth=target?.depth??23;
-        const from={x:.68,y:.89,depth:1.6},to={x,y,depth};
-        const duration=clamp((depth-from.depth)/65,.13,.38);
-        shots.push({id:++serial,x:from.x,y:from.y,depth:from.depth,from,to,age:0,duration,progress:0,hit:false,phase:'flight',targetId});
+        const from={x:.68,y:.89,depth:1.6};
+        const duration=clamp((depth-from.depth)/velocity,.11,wand==='bucket'?.51:.38);
+        const to={x,y,depth:Math.max(1.55,depth-(speed+(target?.type==='bolt'?7.1:cartSpeed))*duration)};
+        shots.push({id:++serial,x:from.x,y:from.y,depth:from.depth,from,to,age:0,duration,progress:0,hit:false,phase:'flight',targetId,form:wand});
         emit('aimShot',target,1,{x,y,depth,duration});
       }
     }
 
     function collisions() {
       for(const target of targets){
-        if(!active(target)||target.ahead>.96||target.type==='bolt'&&!target.launched)continue;
+        if(!active(target)||target.ahead>cartContact||target.type==='bolt'&&!target.launched)continue;
         if(target===goal){
           if(target.blocked)continue;
           target.blocked=true;
@@ -216,7 +229,8 @@
         }else{
           target.status='hit';target.vulnerable=target.armed=false;target.fade=1;
         }
-        battleBurst(target,target.role,'danger',false);
+        if(target.cart)target.crash=1;
+        else battleBurst(target,target.role,'danger',false);
         damage(target);
       }
     }
@@ -233,7 +247,7 @@
         const step=dt/Math.max(1,Math.hypot(x,y));
         if(player)reticle.x=clamp(reticle.x+x*step*.57,.045,.955);
         reticle.y=clamp(reticle.y+y*step*.64,player?.072:band.minY,player?.928:band.maxY);
-        if(input?.action)shoot(player);
+        if(input?.action)shoot(player,speed);
         const target=pick(player,reticle.x,reticle.y,target=>target.armed&&!target.pending)??pick(player,reticle.x,reticle.y);
         reticle.targetId=target?.id??null;
         if(!reticle.feedback)reticle.state=target?(target.armed?'ready':'acquired'):'idle';
@@ -246,7 +260,7 @@
       limit(travel){return goal.status==='defeated'?travel:Math.min(travel,goal.at-.91);},
       requests(){return aim.map(({x,y},i)=>pick(i,x,y,target=>!target.pending&&target.armed)?'tap':null);},
       view(on){
-        return {active:on,aim:aim.map((reticle,i)=>i?{...reticle}:{...reticle,
+        return {active:on,aim:aim.map((reticle,i)=>i?{...reticle,spread}:{...reticle,reach:slashRange,
           band:{left:band.left,right:band.right,top:reticle.y-band.halfHeight,bottom:reticle.y+band.halfHeight}}),
           targets:targets.filter(target=>target.visible&&target.fade>0).map(target=>({...target})),
           shots:shots.map(shot=>({...shot})),strikes:strikes.map(strike=>({...strike})),bursts:bursts.map(burst=>({...burst})),

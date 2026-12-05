@@ -481,7 +481,6 @@
     });
   }
 
-  const stations=[-1.58,0,1.58];
   function furnace(scene,x,z,heat,selected) {
     const c=heat>=1?gold:heat>.07?'#f89663':'#9d5664';
     scene.box(x,floor+.56,z,.89,1.12,.66,'#6f4e59');
@@ -496,48 +495,25 @@
   }
 
   function forge(scene,data,active,time,add) {
-    const {mode=0,state={}}=data,target=(state.flash?state.served:state.target)??1;
-    const tool=['anvil','bucket','crystal'][mode];
-    const {beatMarks,pathMarks}=window.HellDemoMineForge3D;
-    for(let i=0;i<3;i++){
-      const x=stations[i],z=4.89+Math.abs(x)*.08,goal=active&&i===target,selected=goal&&data.near?.some(Boolean);
-      const heat=goal?clamp(state.heat??0):.10;
-      furnace(scene,x,3.84+Math.abs(x)*.28,heat,goal);
-      marker(scene,x,z,.58,goal?gold:mint,selected||goal,time);
-      window.HellDemoModels3D.prop(scene,tool,{x,y:floor+.12,z,size:.52,ry:mode===1?-.20:0,reveal:active?1:.65});
-      if(goal){
-        if(state.flash>0)add('완성!',[x,floor+1.07,z],gold,17);
-        else{
-          if(mode!==2)meter(scene,x,floor+.23,z+.40,state.meter,state.window&&state.meter<.30?pink:mode===1?mint:gold);
-          if(mode!==1)beatMarks(scene.ink,x,floor+.79,z+.22,mode===0?[0,0]:[0,1,0],state.beats,mode===2||state.window,.80);
-          if(mode===1&&state.clamped){
-            const y=floor+.75-.26*state.meter;
-            scene.ink.box(x,y,z,.24,.064,.16,glow(state.meter>.6?mint:amber),0,.24);
-            if(state.meter>.1)spark(scene,x,y+.18,z,.12+.09*Math.sin(time*11),cream);
-          }
-        }
+    const {mode,work}=data;
+    const {stations,boardScale:scale,boardDepth:depth}=window.HellDemoB.forgeLayout;
+    const {forgeAnvil,forgeDetail}=window.HellDemoMineForge3D;
+    for(const station of stations){
+      const x=station*scale,z=depth+.20*scale, goal=active&&station===work.x;
+      if(mode!==0)furnace(scene,x,3.50+Math.abs(x)*.15,.10,goal);
+      marker(scene,x,z,.58,goal?gold:mint,goal,time);
+      if(mode===1){
+        disk(scene,x,floor,z,.32,.40,.62,'#745569',12);
+        disk(scene,x,floor+.62,z,.35,.35,.028,glow(mint,goal?.78:.38),14);
+      }else{
+        forgeAnvil(scene,station,{scale,floor,depth});
       }
     }
-    for(const side of [-1,1]){
-      disk(scene,side*3.20,floor,5.5,.35,.30,.23,'#343044',8);
-      window.HellDemoModels3D.prop(scene,side===1?'bellows':'tongs',{x:side*3.20,y:floor+.23,z:5.5,size:.57,ry:side*.43,reveal:active?1:.59});
+    for(const side of data.ore?[]:[-1,1]){
+      disk(scene,side*3.15,floor,6.25,.35,.30,.23,'#343044',8);
+      window.HellDemoModels3D.prop(scene,side===1?'bellows':'tongs',{x:side*3.15,y:floor+.23,z:6.25,size:.57,ry:side*.43,reveal:active?1:.59});
     }
-    if(active&&!state.flash)data.pads?.forEach(([x,y],i)=>{
-      const bx=x*.482,bz=4.06+y*.58,color=playerColors[i];
-      scene.ring(bx,floor+.026,bz,.34,.024,glow(color,data.near?.[i]?.88:.51),'xz',i?17:4);
-      scene.box(bx,floor+.04,bz+.31,.129,.021,.047,glow(color,.84));
-      add((i+1)+'P',[bx,floor+.13,bz+.50],color,15);
-      const mover=data.state.actors[i];
-      if(!data.near[i])pathMarks(scene.ink,[mover.x*.482,4.06+mover.y*.58],[bx,bz],color,time,floor+.055);
-    });
-    if(active&&mode===1&&state.clamped){
-      const [bracer,quench]=data.state.actors;
-      const y=floor+.75-.26*state.meter,z=4.89+Math.abs(stations[target])*.08;
-      scene.line([bracer.x*.482,floor+.70,4.06+bracer.y*.58],[stations[target],y,z],.026,glow(gold));
-      if(state.meter>.04)scene.line([quench.x*.482,floor+.70,4.06+quench.y*.58],[stations[target],y,z],.032,glow(mint));
-    }
-    const station=stations[target];
-    return [station,floor+.60,4.89+Math.abs(station)*.08];
+    return forgeDetail(scene,data,active,add,{scale,floor,depth});
   }
 
   function prisonPoint(point) {
@@ -561,94 +537,22 @@
     }
   }
 
-  function prisonMechanism(scene,point,index,mode,charge,open,tint) {
-    const [x,y,z]=point,by=y+.10;
-    const metal='#5a586f',bearing='#383044',lit=glow(tint,.58);
-    if(mode===0){
-      for(const side of [-1,1]){
-        scene.box(x+side*.34,by+.19,z,.14,.38,.22,bearing);
-        scene.box(x+side*.34,by+.33,z,.17,.073,.24,metal);
-      }
-      const lifted=index===1?charge*.48:0;
-      const height=by+.22+lifted;
-      const bar=index===0&&charge<.91?metal:lit;
-      if(!open||index===1)scene.box(x,height,z,.81,.106,.14,bar,0,0,index===1?charge*.43:0);
-      else for(const side of [-1,1])scene.box(x+side*.22,height-.03,z,.32,.10,.13,metal,0,0,side*.18);
-      return [x,height,z];
-    }
-    if(mode===1&&index===0){
-      const height=by+.40;
-      disk(scene,x,by,z,.25,.19,.29,bearing,8);
-      scene.ring(x,height,z,.32,.068,metal,'xy',16);
-      scene.ring(x,height,z+.028,.28,.023,lit,'xy',16);
-      for(let i=0;i<4;i++){
-        const angle=i*Math.PI*.5+charge*3.4;
-        scene.line([x,height,z],[x+.265*Math.cos(angle),height+.265*Math.sin(angle),z],.032,brass);
-      }
-      return [x,height,z];
-    }
-    if(mode===1){
-      disk(scene,x,by,z,.24,.19,.18,bearing,8);
-      const height=by+.23+charge*.42+(open?.12:0);
-      scene.ink.tube([x,by+.16,z],[x,height,z],.062,.060,metal,8);
-      scene.ring(x,height,z,.121,.035,lit,'xy',14);
-      return [x,height,z];
-    }
-    disk(scene,x,by,z,.24,.203,.16,bearing,8);
-    if(index===0){
-      const grip=[x-.22+charge*.42,by+.53-charge*.12,z];
-      scene.line([x,by+.14,z],grip,.054,metal);
-      spark(scene,...grip,.16,tint);
-      return grip;
-    }
-    const height=by+.31;
-    for(const side of [-1,1])scene.line([x+side*.07,by+.13,z],[x+side*.22,height,z],.052,metal);
-    scene.ring(x,height,z,.179,.029,lit,'xz',12);
-    return [x,height,z];
-  }
-
   function prison(scene,data,active,time,add) {
-    const {mode,state,pads,near,hardware,exit,receiver,prompts}=data;
-    const {pathMarks}=window.HellDemoMineForge3D;
-    const bars=state.flash>0,goals=bars&&state.released?state.released:pads;
-    cell(scene,0,3.65,bars);
-    cell(scene,-1.54,4.08,false);
-    cell(scene,1.54,4.08,false);
+    cell(scene,0,3.48,data.cleared);
+    cell(scene,-2.06,3.84,false);
+    cell(scene,2.06,3.84,false);
     for(const side of [-1,1]){
-      disk(scene,side*2.62,floor,4.88,.23,.17,.52,'#4b4d67',8);
-      spark(scene,side*2.62,floor+.72,4.88,.39,side===1?gold:mint);
-      window.HellDemoModels3D.prop(scene,'chain',{x:side*2.29,y:floor+.32,z:4.06,size:.59,rz:side*.29,reveal:active?.84:.55});
+      disk(scene,side*2.87,floor,4.82,.23,.17,.52,'#4b4d67',8);
+      spark(scene,side*2.87,floor+.72,4.82,.32,side===1?gold:mint);
     }
-    const progress=mode===2?state.flight:state.hold;
-    const tools=[];
-    for(let i=0;i<2;i++){
-      const [x,y,z]=prisonPoint(goals[i]),tint=playerColors[i];
-      const waiting=mode===2&&i===1&&state.phase==='ready';
-      const device=prisonPoint(bars||mode===2&&i===1?goals[i]:hardware[i]);
-      if(!waiting)marker(scene,x,z,.38,tint,active&&(near[i]||prompts[i]?.key),time,y);
-      tools.push(prisonMechanism(scene,device,i,mode,progress,bars||state.phase==='escape',tint));
-      if(!active)continue;
-      if(!bars&&!waiting)add((i+1)+'P',[x,y+.14,z+.42],tint,15);
-      if(!bars&&!near[i]&&prompts[i]?.key){
-        const mover=state.actors[i],[ax,,az]=prisonPoint([mover.x,mover.y]);
-        pathMarks(scene.ink,[ax,az],[x,z],tint,time,y+.02);
-      }
-      if(mode!==2&&(state.hold>.03||bars))beam(scene,tools[i],[0,floor+.70,3.96],tint,time,.029);
+    const hole=(slot,count)=>[(slot-(count-1)/2)*.38,floor+1.30,3.75];
+    for(let i=0;i<data.needed;i++){
+      const [x,y,z]=hole(i,data.needed);
+      const earned=i<data.complete&&(i<data.complete-1||data.state.flash<=.08);
+      scene.ring(x,y,z,.105,.025,glow(earned?gold:lilac),'xy',13);
+      if(earned)scene.ball(x,y,z+.03,.061,.074,.035,glow(gold),0);
     }
-    if(active&&bars)add('열렸다!',[0,floor+1.35,3.98],gold,17);
-    if(mode===0&&!bars){
-      const [x,y,z]=prisonPoint(exit),open=state.phase==='escape'&&state.hold>=1;
-      cell(scene,x,(z+prisonPoint(hardware[0])[2])/2,open);
-      if(open)scene.ring(x,y+.02,z,.47,.035,glow(gold),'xz',4);
-    }
-    if(mode===2&&(progress>0||bars)){
-      const travel=bars?1:progress;
-      const [x,y,z]=blend(tools[0],prisonPoint(bars?goals[1]:receiver),travel);
-      const arc=.40+.85*Math.sin(travel*Math.PI);
-      window.HellDemoModels3D.prop(scene,'key',{x,y:y+arc,z,size:.42,rz:-travel*6});
-    }
-    if(active&&mode===1)meter(scene,0,floor+1.36,3.98,progress,gold);
-    return tools;
+    return window.HellDemoPrison3D.puzzle(scene,data,active,add,{point:prisonPoint,scale:.56,hole});
   }
 
   function sealShutter(scene,data,progress) {
@@ -678,7 +582,8 @@
   const hardware=[mine,forge,prison];
   function buildSector(scene,data,{active=false,incoming=false,elapsed=0,closing=0,motion=null,add=()=>{}}={}) {
     wedge(scene,data,active,incoming,elapsed);
-    const target=data.sealed?[0,floor+1.14,5.10]:hardware[data.stage](scene,data,active,elapsed,add,motion);
+    const frame=data.stage===2&&closing>0?{...data,state:{...data.state,flash:Math.max(0,data.state.flash-closing*.90)}}:data;
+    const target=data.sealed?[0,floor+1.14,5.10]:hardware[data.stage](scene,frame,active,elapsed,add,motion);
     if(data.sealed||closing>0)sealShutter(scene,data,data.sealed?1:closing);
     return target;
   }
@@ -875,6 +780,13 @@
     text(ctx,value,x,y,{tint,size:front?14:13});
   }
 
+  function forgeHUDSide(ctx){
+    const bubble=ctx.canvas.closest('.demo-room')?.querySelector('.witch-dialogue[data-anchored]:not([hidden])');
+    if(!bubble)return 132;
+    const rect=bubble.getBoundingClientRect(), field=ctx.canvas.getBoundingClientRect();
+    return rect.left+rect.width/2<field.left+field.width/2?828:132;
+  }
+
   function overlay(ctx,scene,battle,labels,angles,face) {
     const {phase,stage,turn,sectors,spell,witchTalk,totalDone,totalNeeded,visitTime,visitLimit}=battle;
     const target=sectors[stage],finished=phase==='won'||phase==='finishing',lost=phase==='lost';
@@ -884,7 +796,8 @@
     else if(lost)heading='시간 초과';
     else if(turn)heading=(turn.direction===1?'왼쪽':'오른쪽')+'으로 회전 · '+rooms[turn.to].name;
     else if(phase==='closing')heading=rooms[stage].name+' · 구역 봉인';
-    else if(spell)heading=spell.time>=window.HellDemoTransform3D.timeline.bind?'새 규칙 · '+target.rule:'리버스 인외!';
+    else if(spell)heading=spell.time>=window.HellDemoTransform3D.timeline.bind?
+      (spell.player+1)+'P → '+spell.result.name+' · 조작 그대로':'리버스 인외!';
     const total=totalDone??sectors.reduce((sum,data)=>sum+(data.complete??data.state.complete??0),0);
     const need=totalNeeded??sectors.reduce((sum,data)=>sum+data.needed,0);
     card(ctx,278,10,404,41,tint);
@@ -914,6 +827,8 @@
     }
     if(phase==='countdown'&&battle.countdown)text(ctx,String(battle.countdown),480,222,{size:68,weight:900,tint});
     if(phase==='active'&&!target.cleared){
+      if(stage===1)window.HellDemoMineForge3D.forgeHUD(ctx,target,{x:forgeHUDSide(ctx),y:22});
+      if(stage===2)window.HellDemoPrison3D.status(ctx,target,77);
       const prompts=stage===0?[
         {key:'W / S',label:'가속 / 감속'},
         {key:'← →',label:'선로 변경'}
@@ -1045,8 +960,8 @@
     ctx.save();
     window.Hell3D.present(ctx,canvas);
     const head=witchTalk||turn||spell?scene.project([witch.x,witch.y+witch.size*.69,witch.z+witch.size*.13]):null;
-    overlay(ctx,scene,battle,labels,angles,head);
     if(witchTalk)window.HellWitchDialogue.anchor(ctx,head);
+    overlay(ctx,scene,battle,labels,angles,head);
     ctx.restore();
   }
 

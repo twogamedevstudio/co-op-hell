@@ -18,6 +18,8 @@
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   const glow=(color,emissive=.74)=>({color,emissive});
   const map=([x,y])=>[(x-480)/52,0,(y-296)/23.5];
+  const gateDepth=-3.36;
+  const gateHole=(slot,count)=>[(slot-(count-1)/2)*.51,2.93,gateDepth+.41];
 
   function beam(d,a,b,r,color){
     d.tube(a,b,r,r,color,5);
@@ -85,7 +87,6 @@
     for(const x of [-.50,.50]){
       d.box(x,.12,.02,.071,.028,8.10,'#867085');
     }
-    // Brass inlays make the two paths read as separate traversable floors.
     d.box(0,.093,.11,.91,.032,8.05,'#332c47');
     for(let z=-3.8;z<=4;z+=.63){
       d.box(0,.11,z,.64,.019,.024,'#71617e');
@@ -137,25 +138,20 @@
 
   function room(d){
     floor(d);
-    gateFrame(d,.40);
+    gateFrame(d,gateDepth);
     fittings(d);
   }
 
   function portcullis(scene,{elapsed,flash,complete,needed,powered}){
-    const d=scene.ink,z=.40,finished=complete>=needed;
-    const open=flash>0?clamp((.66-flash)/.42,0,1):1;
-    const eased=1-(1-open)**3;
-    const unlocks=complete-(complete>0?1-eased:0);
-    const lift=finished?2.65:unlocks/needed*2.14;
+    const d=scene.ink,z=gateDepth,finished=complete>=needed&&flash<=.08;
+    const lift=finished?2.65:0;
     const gateBright=powered.some(Boolean)||flash>0||finished;
     const light=gateBright?colors.mint:colors.lilac;
     for(const [i,x] of [-1,1].entries()){
       d.ball(x,1.28,z+.35,.087,.087,.050,glow(powered[i]?roles[i]:light,powered[i]?.90:.48),1);
     }
     for(let i=0;i<needed;i++){
-      const x=(i-(needed-1)/2)*.51, opened=i<complete;
-      const t=opened&&i===complete-1?eased:1;
-      const y=2.93+(opened?.21*t:0);
+      const [x,y]=gateHole(i,needed), opened=i<complete&&(i<complete-1||flash<=.08);
       d.tube([x,y,z+.31],[x,y,z+.39],.20,.15,colors.black,6);
       d.ring(x,y,z+.41,.125,.029,glow(opened?colors.gold:colors.lilac,opened?.88:.40),'xy',12);
       if(opened) d.ball(x,y,z+.423,.062,.071,.046,glow(colors.gold,.92),0);
@@ -192,115 +188,135 @@
     }
   }
 
-  function inlay(d,x,z,i,pressure,bright,symbol) {
-    const tint=roles[i];
-    const y=.21-.087*pressure;
-    d.group({x,z,sx:.65,sz:1.39},()=>{
-      d.tube([0,.085,0],[0,.131,0],1.04,1.0,colors.black,8);
-      d.tube([0,.13,0],[0,y+.03,0],.94,.90,bright?colors.silver:colors.slate,8);
-      d.ring(0,y+.061,0,.81,bright?.042:.027,glow(tint,bright?.9:.63),'xz',24);
-      if(symbol){
-        const a=.15+pressure*.43;
-        const b=.11+pressure*.30;
-        const yy=y+.064;
-        const mark=glow(tint,bright?.93:.51);
-        d.line([[0,yy,-.69],[.50,yy,0],[0,yy,.69],[-.50,yy,0],[0,yy,-.69]],.028,mark,4);
-        d.mesh([[0,yy,-a],[b,yy,0],[0,yy,a],[-b,yy,0]],[[0,1,2,3]],mark);
-      }
-      for(let n=0;n<4;n++){
-        const a=n*TAU/4;
-        d.ball(Math.cos(a)*.93,y+.062,Math.sin(a)*.93,.068,.042,.065,glow(tint,bright?.85:.49),0);
-      }
-    });
-  }
-
-  function tether(d,x,z,charge,i,t){
-    const side=i?1:-1;
-    const point=u=>[
-      x+((side*.91)-x)*u,
-      .121+u*1.16+Math.sin(Math.PI*u)*charge*.25,
-      z+(.73-z)*u
-    ];
-    for(let n=0;n<9;n++){
-      const u=n/9, v=u+(charge>.12?.105:.049);
-      const light=charge>.12 ? glow(roles[i],.52+charge*.4) : '#8e7690';
-      beam(d,point(u),point(v),.017+charge*.015,light);
-    }
-    if(charge>.12){
-      for(let n=0;n<3;n++){
-        const u=(t*(.72+i*.1)+n/3)%1;
-        d.ball(...point(u),.047,.047,.047,glow('#fff2ff',.88),0);
-      }
-    }
-  }
-
-  function releaseWave(d,spots,flash){
-    if(!spots||flash<=0)return;
-    const moment=1-flash/.66;
-    for(const [i,spot] of spots.entries()){
-      const [x,,z]=map(spot);
-      d.ring(x,.17+moment*.19,z,.41+moment*.85,.032*(1-moment),glow(roles[i],.96),'xz',18);
-    }
-  }
-
-  function interactive(scene,where,i,mode,{hold,phase,flight,elapsed}){
-    const [x,,z]=where;
-    const d=scene.ink,tint=roles[i];
-    const charge=mode===2?flight:hold;
-    const back=z-.30;
+  function puzzle(scene,{state,mode,ghosts,pads,near,prompts,needed,tools,vault},active,add,
+    {point=map,scale=1,hole=gateHole}={}){
+    const d=scene.ink,{flash,elapsed,phase}=state;
+    const at=(x,y,h)=>{
+      const p=point([x,y]);
+      return [p[0],p[1]+h*scale,p[2]];
+    };
+    const box=(x,y,z,w,h,thick,tint,rz=0)=>d.box(x,y,z,w*scale,h*scale,thick*scale,tint,0,0,rz);
+    const orb=(p,r,tint)=>d.ball(...p,r*scale,r*scale,r*scale,tint,0);
+    const ring=(p,r,tint,axis='xz',weight=.034)=>d.ring(...p,r*scale,weight*scale,glow(tint,.86),axis,24);
+    const targets=pads.map(([x,y])=>at(x,y,.70));
     if(mode===0){
-      if(i===0){
-        for(const side of [-1,1]){
-          d.box(x+side*.55,.34,back,.20,.51,.32,colors.iron);
-          d.box(x+side*(.35+charge*.15),.58+charge*.18,back,.39,.26,.26,colors.slate);
-        }
-        for(const side of [-1,1]){
-          const cut=phase==='escape';
-          d.box(x+side*(cut?.50:.29),.53+(cut?.11:0),back,.57,.11,.14,charge>=1?glow(colors.gold,.85):colors.silver,0,0,cut?side*.37:0);
-        }
-      }else{
-        d.box(x,.29,back,.86,.28,.48,colors.iron);
-        d.ring(x,.47,back,.30,.035,glow(colors.mint,.42+charge*.48),'xz',14);
-        d.group({x,y:.48+charge*.65,z:back,ry:charge*1.13,rz:charge*.31},()=>{
-          d.box(0,0,0,.78,.15,.19,colors.brass);
-          d.box(-.29,0,0,.16,.22,.24,colors.silver);
-          d.tube([.28,0,.08],[.28,0,.19],.10,.073,glow(colors.mint,.45+charge*.41),6);
-        });
+      const tag=state.ghostTag, fade=tag?clamp(1-(elapsed-tag.at)/.31,0,1):0;
+      const roll=state.ghostRoll;
+      if(active&&roll){
+        const mover=state.actors[0],from=at(...roll.from,.16),to=at(mover.x,mover.y,.16);
+        beam(d,from,to,.042*scale,glow(colors.gold,.76));
+        ring(to,.37,colors.gold,'xz',.052);
       }
-    }else if(mode===1){
-      if(i===0){
-        d.box(x,.34,back,.76,.39,.34,colors.iron);
-        d.tube([x,.53,back],[x,.53,back+.25],.147,.147,colors.brass,8);
-        d.group({x,y:.53,z:back+.27,rz:charge*3.6},()=>{
-          d.ring(0,0,0,.29,.043,colors.silver,'xy',14);
-          d.box(0,0,0,.55,.059,.065,colors.brass);
-          d.box(0,0,0,.059,.55,.065,colors.brass);
-          d.ball(.27,0,.03,.074,.075,.066,glow(tint,.64),0);
-        });
-      }else{
-        d.box(x,.29,back,.71,.32,.34,colors.iron);
-        d.tube([x,.37,back],[x,.47+charge*.48,back],.091,.091,colors.brass,7);
-        d.ring(x,.57+charge*.48,back+.04,.11,.032,glow(tint,.46+charge*.42),'xy',14);
-        for(const dir of [-1,1])d.ring(x+dir*.16,.44+charge*.30,back,.108,.029,colors.silver,'xy',10);
+      for(const g of ghosts){
+        const hover=state.ghostStop?.id===g.id?state.ghostStop.at:elapsed;
+        const [x,y,z]=at(g.x,g.y,.72+.08*Math.sin(hover*5+g.id)), k=scale;
+        const body=g.key?'#fff0ab':phase==='reveal'?'#c8c6e9':'#b7bcfb';
+        d.ball(x,y,z,.40*k,.49*k,.35*k,glow(body,g.key?.70:.15),1);
+        d.tube([x,y-.39*k,z],[x+.23*k,y-.68*k,z-.13*k],.26*k,.026*k,glow(body,.18),9);
+        for(const face of [-1,1])d.ball(x+face*.13*k,y+.09*k,z+.31*k,.054*k,.075*k,.035*k,colors.black,0);
+        if(active&&tag?.id===g.id&&fade>0){
+          const from=at(...tag.from,.78), form=tools[tag.player].id, age=1-fade;
+          if(form==='pickaxe'){
+            const hook=[[x-.29*k,y+.24*k,z+.30*k],[x-.38*k,y+.05*k,z+.32*k],[x-.19*k,y-.03*k,z+.34*k]];
+            d.line([from,...hook],.040*k,glow(colors.gold,fade),7);
+          }else if(form==='bellows'){
+            const dx=x-from[0],dz=z-from[2],length=Math.hypot(dx,dz)||1;
+            for(let i=0;i<7;i++){
+              const t=(i+2*age)/9, side=.30*k*Math.sin(i*2.4)*t;
+              orb([from[0]+dx*t+dz/length*side,y+.09*k*Math.cos(i),from[2]+dz*t-dx/length*side],
+                .047+.078*t,glow('#eee2c5',fade*.76));
+            }
+            for(let i=0;i<5;i++){
+              const dx=(i-2)*(.18+.12*age)*k;
+              orb([x+dx,y+(.38+.10*(i%2)+.38*age)*k,z+.24*k],(.09+(i%2)*.026)*fade,
+                glow('#f2dfbb',fade*.65));
+            }
+          }else if(form==='bucket'){
+            ring([x,y,z+.07*k],.50+age*.15,'#82ddf4','xy',.045*fade);
+            for(let i=0;i<6;i++){
+              const a=i*Math.PI/3,r=(.31+.32*age)*k;
+              orb([x+Math.cos(a)*r,y+Math.sin(a)*r,z+.29*k],.066*fade,glow('#9df6ff'));
+            }
+          }else if(form==='shield'){
+            for(const face of [-1,1]){
+              const px=x+face*.43*k;
+              d.line([[px-face*.10*k,y+.33*k,z+.32*k],[px,y+.33*k,z+.32*k],[px,y-.29*k,z+.32*k],
+                [px-face*.10*k,y-.29*k,z+.32*k]],.040*k,glow('#dfedff',.84),5);
+            }
+          }else if(form==='barrel'){
+            ring([x,y-.42*k,z],.35+.54*age,colors.gold,'xz',.055*fade);
+            ring([x,y-.16*k,z+.13*k],.30+.38*age,'#fff3cd','xy',.036*fade);
+          }else ring([x,y-.37*k,z],.51,roles[tag.player],'xz');
+        }
+        if(g.key&&active&&!flash){
+          ring([x,y-.55*k,z],.61,colors.gold);
+          prop(scene,'key',{x,y:y+.64*k,z,size:.61*k,ry:elapsed*3});
+        }
       }
+      if(active&&!flash&&(phase==='roam'||phase==='choose'))pads.forEach(([x,y],i)=>{
+        if(near[i])ring(at(x,y,.12),.50+i*.12,roles[i]);
+      });
     }else{
-      const arrived=phase==='catch';
-      const lever=clamp(flight*4,0,1);
-      d.box(x,.26,back,.61,.24,.36,colors.iron);
-      d.box(x,.37,back,.48,.12,.29,colors.brass);
-      if(!i){
-        const tip=[x-.21+lever*.47,.81-lever*.12,back];
-        beam(d,[x,.36,back],tip,.065,colors.silver);
-        d.ball(...tip,.122,.10,.112,glow(tint,arrived?.91:.55),1);
-      }else{
-        const travel=arrived?1:0;
-        for(const side of [-1,1]){
-          const offset=.27-travel*.10;
-          beam(d,[x+side*.20,.32,back],[x+side*offset,.65,back],.069,colors.silver);
+      const {pathMarks}=window.HellDemoMineForge3D;
+      pads.forEach(([x,y],i)=>{
+        const p=at(x,y,.115);
+        ring(p,.58,roles[i],'xz',near[i]?.048:.027);
+        if(active&&!flash&&!near[i]&&prompts[i]?.key){
+          const a=point([state.actors[i].x,state.actors[i].y]);
+          pathMarks(d,[a[0],a[2]],[p[0],p[2]],roles[i],elapsed,p[1]);
         }
+        if(active&&!flash)add((i+1)+'P',[p[0]+(i?.67:-.67)*scale,p[1],p[2]],roles[i],14);
+      });
+      if(mode===1){
+        const [x,y,z]=at(480,257,.57);
+        const dialPoint=(a,r,h=.08)=>[x+Math.cos(a)*r*scale,y+h*scale,z+Math.sin(a)*r*scale];
+        box(x,y-.30*scale,z,2.62,.60,2.15,colors.slate);
+        d.tube([x,y,z],[x,y+.14*scale,z],.93*scale,.93*scale,colors.black,24);
+        ring([x,y+.17*scale,z],.89,colors.lilac);
+        const arc=Array.from({length:9},(_,i)=>dialPoint(state.notch-.30+i*.075,.87,.20));
+        d.line(arc,.105*scale,glow(colors.gold,.91),6);
+        const tip=dialPoint(state.dial,.86,.22), pivot=[x,y+.22*scale,z];
+        beam(d,pivot,tip,.056*scale,colors.silver);
+        orb(tip,.135,glow(vault?.ready?colors.mint:colors.gold));
+        for(let i=0;i<2;i++){
+          const p=[x+(i-.5)*.45*scale,y+.58*scale,z-.23*scale];
+          ring(p,.13,i<state.pins?colors.mint:colors.lilac,'xy');
+          if(i<state.pins)orb(p,.087,glow(colors.mint));
+        }
+        targets[0]=pivot;targets[1]=tip;
+      }else{
+        const [x,y,z]=at(310,289,.42), [wx,wy,wz]=at(650,273,0);
+        const rows=window.HellDemoB.prisonWallRows;
+        box(x,y-.10*scale,z,1.60,.37,.92,colors.slate);
+        const catapult=[x+(.53-state.charge*.81)*scale,y+(.49-state.charge*.32)*scale,z];
+        beam(d,[x,y,z],catapult,.092*scale,colors.brass);
+        for(const dx of [-.57,.57])ring([x+dx*scale,y-.08*scale,z+.40*scale],.23,colors.silver,'xy');
+        for(let row=0;row<rows.length;row++)for(let col=0;col<3;col++){
+          const missing=col===1&&state.brokenRows.includes(row);
+          if(!missing)box(wx+(col-1)*.52*scale,wy+rows[row]*scale,wz,.49,.36,.42,
+            row%2?colors.slate:colors.bevel);
+        }
+        const target=[wx,wy+rows[state.goalRow]*scale,wz+.26*scale];
+        if(!flash)ring(target,.30,colors.mint,'xy',.049);
+        if(phase==='flight'&&!flash){
+          const t=state.travel, arc=t<.66?.35*Math.sin(t/.66*Math.PI):0;
+          const p=[x+(wx-x)*t,wy+(.28+state.aim*1.51+arc)*scale,z+(wz+.44*scale-z)*t];
+          orb(p,.20,glow(['tap','letGo'].includes(tools[1].request)?colors.mint:colors.gold));
+          ring(p,.26,colors.gold,'xy');
+          targets[1]=p;
+        }else if(!flash)orb(catapult,.22,glow(state.charge>=.64?colors.gold:colors.silver));
+        targets[0]=catapult;
       }
     }
-    if(mode!==2)tether(d,x,z,charge,i,elapsed);
+    if(flash&&state.keyFrom){
+      const [fromX,fromY,fromZ]=at(...state.keyFrom,.78);
+      const keyEnd=hole(state.complete-1,needed);
+      const t=1-flash/.66;
+      prop(scene,'key',{x:fromX+(keyEnd[0]-fromX)*t,y:fromY+(keyEnd[1]-fromY)*t+.62*Math.sin(Math.PI*t)*scale,
+        z:fromZ+(keyEnd[2]-fromZ)*t,size:.64*scale,ry:elapsed*3});
+      if(active)add(state.complete===needed?'탈출!':'열쇠 획득!',[fromX,fromY+.78*scale,fromZ],roles[state.carrier],18);
+    }
+    return targets;
   }
 
   function heroPose(p,i,t){
@@ -333,9 +349,31 @@
     ctx.fillStyle=color;ctx.fillText(message,x,y);
   }
 
-  function draw(ctx,{state,mode,forms,needed,hardware,pads,near,prompts,exit,receiver,tools,transform,upgrade}){
-    const {elapsed,flash,actors,complete,released,hold,phase,flight}=state;
-    const {pathMarks,relayHUD}=window.HellDemoMineForge3D;
+  function status(ctx,{state,vault},y=99){
+    if(state.flash)return false;
+    if(state.notice){
+      tag(ctx,480,y,state.message,'#ffc4a8');
+      return true;
+    }
+    if(!vault)return false;
+    const {progress,band,ready}=vault, x=397, width=166, top=y-7, height=14;
+    ctx.save();
+    ctx.beginPath();ctx.roundRect(x-10,top-7,width+20,height+14,8);
+    ctx.fillStyle='#211832';ctx.fill();
+    ctx.fillStyle='#554660';ctx.fillRect(x,top,width,height);
+    const start=x+width*band[0], goalWidth=width*(band[1]-band[0]);
+    ctx.fillStyle=ready?colors.mint:'#4a837a';ctx.fillRect(start,top,goalWidth,height);
+    ctx.strokeStyle=colors.mint;ctx.lineWidth=1;ctx.strokeRect(start,top,goalWidth,height);
+    ctx.fillStyle=ready?'#ffffff':colors.gold;
+    ctx.fillRect(x+width*progress-1.5,top-3,3,height+6);
+    ctx.restore();
+    return true;
+  }
+
+  function draw(ctx,data){
+    const {state,forms,needed,prompts,tools,transform,upgrade,mission}=data;
+    const {elapsed,flash,actors,complete}=state;
+    const {relayHUD}=window.HellDemoMineForge3D;
     const effect=transform&&window.HellDemoTransform3D;
     const {canvas,scene}=window.Hell3D.stage();
     const burst=flash>0?Math.sin(Math.PI*clamp(flash/.66,0,1)):0;
@@ -347,55 +385,30 @@
     scene.lightCampaign?.('prison');
     for(const [i,x] of [-7.18,-4.09,4.09,7.18].entries())sconce(scene.ink,x,-4.32,elapsed,i);
     candidates(scene,effect,transform);
-    portcullis(scene,{elapsed,flash,complete,needed,powered:[hold>0,flight>0]});
-    releaseWave(scene.ink,released,flash);
-    const spots=pads.map(map),devices=hardware.map(map),poses=actors.map((actor,i)=>heroPose(actor,i,elapsed));
-    const playing=!flash&&complete<needed;
+    portcullis(scene,{elapsed,flash,complete,needed,powered:[state.turning||state.charge>0,state.phase==='flight']});
+    const labels=[], add=(text,point,color,size)=>labels.push({text,point,color,size});
+    const targets=puzzle(scene,data,!transform&&!upgrade,add);
+    const poses=actors.map((actor,i)=>heroPose(actor,i,elapsed));
     for(let i=0;i<2;i++){
-      if(playing){
-        const [x,,z]=spots[i], atExit=mode===0&&i===0&&phase==='escape';
-        inlay(scene.ink,x,z,i,0,near[i]||prompts[i]?.ready,atExit);
-        if(!near[i]&&prompts[i]?.key&&!effect)pathMarks(scene.ink,[poses[i].x,poses[i].z],[x,z],roles[i],elapsed,.12);
-        const device=mode===2&&i===1&&phase!=='ready'?spots[i]:devices[i];
-        interactive(scene,device,i,mode,state);
-      }
       if(upgrade)window.HellDemoUpgrade3D.drawHero(scene,upgrade,{...poses[i],player:i});
       else if(!effect||effect.showPlayer(transform,i))hero(scene,forms[i],poses[i]);
-    }
-    if(playing&&mode===0){
-      const [x,,endZ]=map(exit),gateZ=(devices[0][2]+endZ)/2,open=phase==='escape'&&hold>=1;
-      for(const side of [-1,1])scene.ink.box(x+side*.76,.66,gateZ,.18,1.19,.25,colors.slate);
-      scene.ink.box(x,1.27,gateZ,1.72,.20,.26,colors.brass);
-      for(let bar=-2;bar<=2;bar++)scene.ink.box(x+bar*.23,open?1.33:.65,gateZ,.071,open?.20:1.1,.10,colors.silver);
-      if(open)scene.ring(x,.12,endZ,.61,.046,glow(colors.gold),'xz',4);
-    }
-    if(playing&&mode===2&&phase!=='ready'){
-      const [from,,z0]=devices[0],[to,,z1]=map(receiver);
-      prop(scene,'key',{x:from+(to-from)*flight,y:.76+2.5*Math.sin(flight*Math.PI),
-        z:z0+(z1-z0)*flight,size:.62,rz:-flight*6});
     }
     if(effect){
       effect.draw(scene,transform,{
         actors:poses,anchors:candidateAnchors,witch:{x:0,y:1.23,z:-2.62,size:2.55}
       });
     }
-    if(!transform&&!upgrade){
-      const toolTargets=spots.map((pad,i)=>{
-        const [x,,z]=flash>0&&released?map(released[i]):pad;
-        return [x,.61,z-.20];
-      });
-      window.HellToolEffects3D?.draw(scene,tools,poses,toolTargets,elapsed);
-    }
+    if(!transform&&!upgrade)window.HellToolEffects3D?.draw(scene,tools,poses,targets,elapsed);
     scene.end();
     ctx.save();
     window.Hell3D.present(ctx,canvas);
     if(!effect&&!upgrade){
-      if(playing)spots.forEach(([x,,z],i)=>{
-        if(mode===2&&i===1&&phase==='ready')return;
-        const p=scene.project(x,.17,z+.72);
-        tag(ctx,p.x,p.y,(i+1)+'P',roles[i],13);
-      });
-      if(flash>0)tag(ctx,480,446,complete>=needed?'탈출!':'열렸다!',colors.gold,17);
+      for(const {text,point,color,size} of labels){
+        const p=scene.project(...point);
+        tag(ctx,p.x,p.y,text,color,size);
+      }
+      tag(ctx,480,67,mission.rule,colors.gold,18);
+      if(!status(ctx,data))tag(ctx,480,99,mission.tip,colors.silver,14);
       tag(ctx,480,488,complete+' / '+needed,colors.gold,17);
       relayHUD(ctx,prompts);
     }
@@ -403,5 +416,5 @@
     return true;
   }
 
-  window.HellDemoPrison3D=Object.freeze({draw,room});
+  window.HellDemoPrison3D=Object.freeze({draw,room,puzzle,status});
 })();

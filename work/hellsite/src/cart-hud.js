@@ -33,7 +33,7 @@
     skeleton:{icon:'skeleton',owner:2,label:'2P가 방패를 깨면 1P가 공격',keys:[]},
     brake:{icon:'brake',owner:0,label:'정차선에서 감속',keys:['S']}
   };
-  const finished=h=>['hit','broken','passed'].includes(h.status);
+  const finished=h=>['hit','broken','passing','passed'].includes(h.status);
   function guide(){
     const seen=new Set();
     let cue=null,rest=0;
@@ -63,9 +63,9 @@
           if(kind&&!seen.has(kind)&&profiles[kind]){
             seen.add(kind);
             const info=profiles[kind];
-            const activeTool=state.tools?.[info.owner];
-            const keys=activeTool&&['monster','ward'].includes(kind)&&activeTool.gesture!=='native'?[activeTool.key]:info.keys;
-            cue={...info,keys,kind,elapsed:0,scale:1,answered:false,lane:state.targetLane,hazardId:hazard?.id,aimTarget};
+            const action=state.actionLabels?.[info.owner];
+            const label=action&&['monster','ward','aimedSword'].includes(kind)?(info.owner+1)+'P · '+action:info.label;
+            cue={...info,label,kind,elapsed:0,scale:1,answered:false,lane:state.targetLane,hazardId:hazard?.id,aimTarget};
           }
         }
         if(!cue)return 1;
@@ -106,11 +106,18 @@
     let previousHp=null,lastHint='',previousRide='';
     return {
       clear(){for(const k of playerKeys)k.classList.remove('key-demo');},
-      brief(panel){
+      brief(panel,actions){
         const role=document.createElement('div');
         role.className='cart-brief';
         role.innerHTML='<div aria-label="1P W 가속, S 감속, 스페이스로 베기와 도약"><b>1P</b>'+picture('speed')+cap('W')+cap('S')+picture('sword')+cap('SPACE')+'</div>'+
           '<div aria-label="2P 좌우로 선로 변경, 엔터로 발사"><b>2P</b>'+picture('lane')+cap('←')+cap('→')+picture('wand')+cap('ENTER')+'</div>';
+        actions?.forEach((action,i)=>{
+          const detail=document.createElement('span');
+          detail.textContent=i?action:action+' · 도약';
+          role.children[i].append(detail);
+          role.children[i].setAttribute('aria-label',i?'2P 좌우로 선로 변경, 엔터로 '+action:
+            '1P W 가속, S 감속, 스페이스로 '+action+' 또는 도약');
+        });
         panel.querySelector('.demo-actions').before(role);
       },
       draw(state,lesson,phase){
@@ -128,11 +135,14 @@
         if(clock.textContent!==time)clock.textContent=time;
         dash.classList.toggle('low',sec<=10);
         if(previousHp!==state.hp){
-          hearts.innerHTML=Array.from({length:state.maxHp},(_,i)=>'<i'+(i>=state.hp?' class="empty"':'')+'>'+heart+'</i>').join('');
+          const loss=previousHp===null?0:Math.max(0,previousHp-state.hp);
+          hearts.innerHTML=Array.from({length:state.maxHp},(_,i)=>
+            '<i'+(i>=state.hp?(i<state.hp+loss?' class="empty lost"':' class="empty"'):'')+'>'+heart+'</i>').join('')+
+            '<b class="cart-hp-loss" aria-hidden="true">'+(loss?'−'+loss:'')+'</b>';
           hearts.setAttribute('aria-label','공유 체력 '+state.hp+' / '+state.maxHp);
-          if(previousHp!==null&&state.hp<previousHp)hearts.animate?.([{transform:'scale(1.12)'},{transform:'scale(1)'}],{duration:260});
           previousHp=state.hp;
         }
+        hearts.classList.toggle('damaged',live&&state.hit>.03);
         const fraction=Math.min(1,Math.max(0,state.distance/state.length)),percent=Math.floor(fraction*100);
         route.style.transform='scaleX('+fraction+')';
         train.style.left=(fraction*100)+'%';
