@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const source = path.join(__dirname, 'hellsite', 'src');
 const window = {};
 const context = vm.createContext({window});
-for (const name of ['demo-form-tools', 'cart-crossfire', 'runaway-cart', 'cart-hud', 'cart-aim-hud', 'runaway-cart-3d', 'demo-transform-3d']) {
+for (const name of ['demo-form-tools', 'cart-crossfire', 'runaway-cart', 'cart-hud', 'cart-aim-hud', 'runaway-cart-3d', 'demo-transform-3d', 'witch-dialogue']) {
   const filename = path.join(source, name + '.js');
   vm.runInContext(fs.readFileSync(filename, 'utf8'), context, {filename});
 }
@@ -111,6 +111,10 @@ function manual(seed, {reaction=.28, ignoreRole=false, party=forms, probeMelee=f
 
     if(before.crossfire?.active){
       cockpitInput(before,input,frame,noticed,down,lastAimAttack,reaction,skipDefense);
+      if(skipDefense){
+        const bolt=before.crossfire.targets.find(target=>target.type==='bolt'&&target.launched&&targetActive(target));
+        if(bolt)input.p1.x=Math.sign(bolt.lane-before.targetLane);
+      }
     }else if(driving.has(before.phase)){
       const ready=hazards.filter(hazard=>live(hazard)&&time-(noticed.get(identity(hazard))??Infinity)>=reaction)
         .sort((a,b)=>a.ahead-b.ahead);
@@ -327,6 +331,36 @@ function testCloseCrashes() {
   assert.equal(after.hp,hp-2,'the first crash must not protect against the next one');
 }
 
+function testOpening() {
+  for(const seed of [151,701,931])for(const side of [-1,1]){
+    const game=create(forms,seed),guide=window.HellCartHUD.guide();
+    enterRails(game);
+    let moved=false,dodged=false,jumped=false,pressured=false;
+    const sounds=[];
+    for(let frame=0;frame<25/dt;frame++){
+      const view=game.view(),input=neutral();
+      const last=view.events.at(-1)?.serial??0;
+      if(!moved&&guide.current?.kind==='rock'){
+        input.p1.x=side;
+        moved=true;
+      }
+      if(frame%36===18)input.p1.action=input.p1.held=input.p2.action=input.p2.held=true;
+      const scale=guide.advance(view,input,dt);
+      game.tick(dt*scale,input,dt*scale);
+      const next=game.view();
+      pressured||=moved&&next.phase==='rails'&&next.next?.warning&&next.next.lanes.length===1&&occupies(next.next,next.targetLane);
+      dodged||=next.events.some(event=>event.type==='dodge'&&event.hazard==='rock');
+      jumped||=next.events.some(event=>event.type==='land'&&event.hazard==='pit');
+      window.HellCartHUD.sound(next,last,name=>sounds.push(name));
+      if(frame===20/dt)assert.ok(next.hp>=2,'one lane change and casual attacks must leave at least half health after 20 seconds');
+    }
+    assert.ok(moved&&dodged&&jumped,'the opening must teach a safe lane and allow a casual pair to clear the full-width gap');
+    assert.ok(pressured,'neither opening exit should avoid every later single-track obstacle');
+    assert.ok(sounds.includes('cartParry')&&sounds.includes('cartJump'),'the opening must confirm evasions audibly');
+    assert.ok(game.view().hp>0,'the opening must not end the run after 25 seconds');
+  }
+}
+
 function testLaneHop() {
   const game=create(forms,701);
   enterRails(game);
@@ -400,7 +434,8 @@ function testRockCollision() {
     }
     return game.view();
   };
-  const impact=driveTo(rock.at);
+  assert.equal(driveTo(rock.at-3.2).hp,hp,'the rock must not hit while clear of the cart');
+  const impact=driveTo(rock.at-2);
   assert.equal(impact.hazards.find(hazard=>hazard.id===rock.id).status,'broken','a struck rock must shatter at contact');
   assert.equal(impact.hp,hp-1,'the rock impact must cost one shared heart at contact');
 
@@ -468,6 +503,23 @@ function testRockCartSpacing(){
     assert.equal(after.result,null,'fixture must reach the rock and the following cart');
   }
   assert.fail('fixture did not reach the rock and the following cart');
+}
+
+function testEnemyCartDodgeFeedback(){
+  const game=create(forms,931);
+  enterRails(game);
+  const {hp,hazards}=game.view();
+  const enemy=hazards.find(hazard=>hazard.cart);
+  Object.assign(enemy,{at:14,lane:0,lanes:[0]});
+  const nearMiss=advanceTo(game,'the incoming cart did not reach us',()=>enemy.status==='passing');
+  const dodge=lastEvent(nearMiss,'dodge',enemy.id);
+  assert.equal(nearMiss.hp,hp,'passing on the next track must not cost a heart');
+  assert.ok(enemy.ahead>0&&dodge&&nearMiss.boostCue?.kind==='dodge','the near-miss must confirm the dodge before the carts pass');
+  const sounds=[];
+  window.HellCartHUD.sound(nearMiss,dodge.serial-1,name=>sounds.push(name));
+  assert.ok(sounds.includes('cartParry'),'the near-miss must sound immediately');
+  const cleared=advanceTo(game,'the dodged cart did not recede',()=>enemy.status==='passed');
+  assert.equal(cleared.events.filter(event=>event.id===enemy.id&&event.type==='dodge').length,1,'the pass must not replay the dodge cue');
 }
 
 function testTrialCartHandoff(){
@@ -1253,10 +1305,12 @@ testTimeout();
 testBoarding();
 testSpeed();
 testExteriorBoost();
+testOpening();
 testCloseCrashes();
 testLaneHop();
 testRockCollision();
 testEnemyCartCollision();
+testEnemyCartDodgeFeedback();
 testRockCartSpacing();
 testTrialCartHandoff();
 testSpaceJump();
@@ -1358,7 +1412,9 @@ function testFacesStayOnBody(){
   const effect={player:0,forms,result,eligibleIds:['shield'],focusId:'shield',reducedMotion:true};
   const faceCenter=(time,live)=>{
     begin(outside);
-    spells.draw(scene,{...effect,time},{actors,anchors:{shield:anchor},manifest:false,live});
+    const frame={...effect,time};
+    if(live&&spells.showPlayer(frame,0,true))window.HellDemoModels3D.hero(scene,time>=spells.timeline.bind?result:forms[0],actors[0]);
+    spells.draw(scene,frame,{actors,anchors:{shield:anchor},manifest:false,live});
     const ink=playerInk(effect.player);
     const xs=[];
     for(let i=0;i<ink.length;i+=5)xs.push(ink[i]);
@@ -1366,16 +1422,15 @@ function testFacesStayOnBody(){
     assert.ok(Math.max(...xs)-Math.min(...xs)<.65,'a second copy of the face appeared');
     return xs.reduce((sum,x)=>sum+x,0)/xs.length;
   };
-  for(const live of [false,true]){
-    assert.ok(spells.showProp({...effect,time:3.8},result),'the face needs a body at the landing spot');
-    assert.ok(!spells.showProp({...effect,time:4.1},result),'the shelf must not retain a duplicate at bind');
-    const shelf=faceCenter(spells.timeline.bind,live);
-    assert.ok(Math.abs(shelf-anchor.x)<.4,'the transformed body did not start at the chosen object');
-    const center=faceCenter(4.64,live);
-    assert.ok(center>shelf+1,'the transformed body did not move toward the camera');
-    const joined=faceCenter(5.39,live);
-    assert.ok(Math.abs(joined-actors[0].x)<.45,'the transformed body did not rejoin play');
-  }
+  assert.ok(spells.showProp({...effect,time:3.8},result),'the face needs a body at the landing spot');
+  assert.ok(!spells.showProp({...effect,time:4.1},result),'the shelf must not retain a duplicate at bind');
+  const shelf=faceCenter(spells.timeline.bind,false);
+  assert.ok(Math.abs(shelf-anchor.x)<.4,'the transformed body did not start at the chosen object');
+  const center=faceCenter(4.64,false);
+  assert.ok(center>shelf+1,'the transformed body did not move toward the camera');
+  const joined=faceCenter(5.39,false);
+  assert.ok(Math.abs(joined-actors[0].x)<.45,'the transformed body did not rejoin play');
+  assert.ok(Math.abs(faceCenter(spells.timeline.bind,true)-actors[0].x)<.45,'a live transform must bind on the board');
 
   const upgradeAPI=window.HellDemoUpgrade3D;
   const upgrade=upgradeAPI.create(forms);

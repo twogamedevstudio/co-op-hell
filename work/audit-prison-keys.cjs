@@ -26,10 +26,11 @@ function prisonIntents(view,memory) {
       return inputs;
     }
     if(state.phase==='shuffle')return inputs;
-    const ghost=state.phase==='choose'?ghosts.find(g=>memory.missFirst?g.id!==memory.keeper:g.id===memory.keeper):
-      ghosts.find(g=>g.key);
+    const claimed=ghosts.find(g=>g.claimed);
+    const ghost=claimed??(state.phase==='choose'?ghosts.find(g=>memory.missFirst?g.id!==memory.keeper:g.id===memory.keeper):
+      ghosts.find(g=>g.key));
     keys.forEach((key,i)=>{
-      if(i&&memory.solo)return;
+      if(i&&memory.solo&&!claimed||!i&&claimed)return;
       const target=ghost?[ghost.x,ghost.y]:pads[i];
       if(steer(inputs[key],state.actors[i],target,18)){
         use(i);
@@ -76,8 +77,8 @@ function prisonInputs(view,memory) {
 module.exports={prisonIntents,prisonInputs};
 
 if(require.main===module){
-  const window={},context=vm.createContext({window});
-  for(const name of ['cues','demo-campaign','demo-form-tools','demo-b','demo-mine-forge-3d','demo-prison-3d','demo-tool-effects-3d']){
+  const window={matchMedia:()=>({matches:false})},context=vm.createContext({window});
+  for(const name of ['cues','demo-campaign','demo-form-tools','demo-b','demo-scenes','demo-mine-forge-3d','demo-prison-3d','demo-tool-effects-3d']){
     const file=path.join(__dirname,'hellsite','src',name+'.js');
     vm.runInContext(fs.readFileSync(file,'utf8'),context,{filename:file});
   }
@@ -88,7 +89,7 @@ if(require.main===module){
   let longest=0, revealed=0, missCaught=false;
   for(const [index,seed] of seeds.entries()){
     const game=create(seed),memory={solo:true,missFirst:index===0}, rounds=[];
-    let missed=false, reshuffled=false;
+    let missed=false, reshuffled=false, claimed=false;
     let result,frames=0,beforeReveal;
     for(;!result&&frames<Math.ceil(game.duration/dt)+1;frames++){
       const view=game.view(),done=game.progress(),{phase}=view.state;
@@ -100,7 +101,13 @@ if(require.main===module){
         if(beforeReveal)assert.deepEqual(spots,beforeReveal,'ghosts moved during the peek');
         else {beforeReveal=spots;revealed++;}
       }else beforeReveal=null;
-      if(view.mode===0&&phase==='choose')assert(!view.ghosts.some(g=>g.key),'the key was exposed during the guess');
+      if(view.mode===0&&phase==='choose'&&!view.state.flash){
+        const captured=view.ghosts.find(g=>g.claimed);
+        if(captured){
+          assert.equal(done,rounds.length/3,'a lone capture must still wait for the other player');
+          claimed=true;
+        }else assert(!view.ghosts.some(g=>g.key),'the key was exposed before either player committed');
+      }
       if(missed&&view.mode===0&&phase==='shuffle')reshuffled=true;
       result=game.tick(dt,prisonInputs(view,memory));
       game.view().state.actors.forEach(({x,y},i)=>{
@@ -123,6 +130,7 @@ if(require.main===module){
       }
     }
     assert.equal(result,'win',`Prison seed ${seed} did not finish`);
+    assert(claimed,'the tracking fixture must require both a capture and a scout release');
     assert.equal(new Set(rounds).size,3,'the gate must play each game exactly once');
     orders.add(rounds.join('/'));
     longest=Math.max(longest,frames*dt);
@@ -265,7 +273,8 @@ if(require.main===module){
     const scene={ink,begin:noop,end:noop,model:noop,hero:noop,ring:noop,project:()=>({x:0,y:0})};
     window.Hell3D={stage:()=>({scene}),present:noop,playfieldBounds:()=>({left:0,top:0,right:960,bottom:540})};
     try{
-      game.draw({save:noop,restore:noop,beginPath:noop,roundRect:noop,fill:noop,stroke:noop,fillText:noop,measureText:()=>({width:0})});
+      game.draw({save:noop,restore:noop,beginPath:noop,roundRect:noop,moveTo:noop,lineTo:noop,closePath:noop,
+        fill:noop,stroke:noop,fillRect:noop,fillText:noop,measureText:()=>({width:0})});
     }finally{delete window.Hell3D;}
     assert(paths.length&&paths.every(vertices=>vertices.every(point=>point.every(Number.isFinite))),
       'a crystal bounce must draw finite segments, never interpret its pulse as a fourth location');
@@ -334,6 +343,21 @@ if(require.main===module){
   assert.match(customVault.view().mission.tip,/톱니/);
   assert.match(customVault.view().mission.tip,/불꽃/);
   assert.match(customVault.wand,/ENTER 꾹/,'the torch intro must teach sustained light');
+
+  const rendezvous=opening(1), dialMemory={};
+  const onlyDial=view=>{
+    const inputs=prisonInputs(view,dialMemory);
+    return {p1:inputs.p1};
+  };
+  until(rendezvous,v=>v.vault,onlyDial);
+  for(let frame=0;frame<90;frame++)rendezvous.tick(dt);
+  assert(rendezvous.view().vault,'the aligned lock must wait for the pin player instead of jamming');
+  const readyTogether=until(rendezvous,v=>v.vault?.ready,v=>{
+    const p2={};steer(p2,v.state.actors[1],v.pads[1],19);return {p2};
+  });
+  assert.equal(readyTogether.state.pins,0,'arrival only starts the timing cue');
+  rendezvous.tick(dt,{p2:{action:true,held:true}});
+  assert.equal(rendezvous.view().state.pins,1,'the pin player must get a full shot after arriving');
 
   const vault=opening(1), vaultMemory={};
   until(vault,view=>view.vault&&view.near[1],view=>prisonInputs(view,vaultMemory));

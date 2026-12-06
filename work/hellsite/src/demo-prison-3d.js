@@ -3,7 +3,7 @@
 
   const TAU=2*Math.PI;
   const colors={
-    black:'#201a32',slate:'#51435c',bevel:'#81718a',iron:'#554963',silver:'#92829d',
+    black:'#181e2b',slate:'#424c60',bevel:'#687785',iron:'#374357',silver:'#9caec2',
     brass:'#b79070',gold:'#ffd28e',mint:'#85f4d6',lilac:'#c698ec'
   };
   const roles=[colors.gold,colors.mint];
@@ -38,8 +38,8 @@
   }
 
   function cage(d,x,z,kind) {
-    const stones=['#42364f','#544360','#5d4b68'];
-    d.box(x,1.45,z-.23,2.90,2.65,.49,'#3e324b');
+    const stones=['#303e50','#495163','#4a4c58'];
+    d.box(x,1.45,z-.23,2.90,2.65,.49,'#29313c');
     d.box(x,1.18,z+.026,2.16,2.28,.16,colors.black);
     d.box(x,.14,z+.38,2.56,.21,.66,stones[kind%stones.length]);
     const arch=[[-1.3,.12],[-1.3,1.80],[-1.08,2.17],[-.59,2.52],[0,2.64],[.59,2.52],[1.08,2.17],[1.3,1.8],[1.3,.12]];
@@ -64,21 +64,31 @@
     beam(d,[x,1.42,z+.15],[x,1.77,z+.35],.066,colors.brass);
     d.tube([x,1.74,z+.35],[x,1.83,z+.35],.11,.20,colors.iron,7);
     const lift=2.16+.10*Math.sin(t*8.5+i*2);
-    d.tube([x,1.86,z+.35],[x+.05*Math.sin(t*6+i),lift,z+.34],.16,.018,glow(i%2?'#b784ff':'#ffb97e',.9),6);
-    d.ball(x,1.92,z+.35,.090,.144,.08,glow('#fff0ca',.84),1);
+    const tint=i<2?'#72c8ff':'#ff9b54';
+    d.tube([x,1.86,z+.35],[x+.05*Math.sin(t*6+i),lift,z+.34],.19,.018,glow(tint,.98),6);
+    d.ball(x,1.92,z+.35,.097,.16,.086,glow(i<2?'#d0faff':'#fff0ca',.94),1);
+    for(let j=0;j<5;j++){
+      const age=(t*(.56+j*.055)+j*.21)%1;
+      const h=.024*(1-age), dx=.27*Math.sin(j*2.4+age*2)*age;
+      d.tube([x+dx,2.06+age*.85,z+.38],[x+dx*.97,2.12+age*.87,z+.39],h,0,glow(tint,.95-age*.50),4);
+    }
   }
 
   function floor(d){
     for(const side of [-1,1]){
       const x=side*4.16;
-      d.box(x,.025,-.02,6.37,.06,8.23,side<0?'#5d4a64':'#51495f');
+      d.box(x,.025,-.02,6.37,.06,8.23,'#232b36');
       for(let row=0;row<6;row++)for(let tile=0;tile<4;tile++){
         const xx=x-2.35+tile*1.56, z=-3.35+row*1.34;
-        const stone=side<0?['#635467','#796376','#61516b']:['#5d5268','#6d6179','#5d546c'];
+        const stone=side<0?['#46596b','#455164','#536174']:['#3d5059','#4d5b62','#4c515a'];
         d.box(xx,.064,z,1.51,.025,1.29,stone[(tile+row*7)%3]);
       }
       for(const z of [-4.12,4.10])d.box(x,.096,z,6.39,.019,.064,colors.brass);
       for(const edge of [-3.16,3.16])d.box(x+edge,.096,0,.067,.019,8.25,colors.brass);
+      for(const z of [-3.78,3.74])for(let i=-2;i<=2;i++){
+        d.box(x+i*1.17,.087,z,.91,.026,.39,'#303b48');
+        for(let j=-1;j<=1;j++)d.box(x+i*1.17+j*.21,.105,z,.059,.023,.36,'#72808a');
+      }
       d.box(side*7.31,.24,.10,.42,.34,8.37,'#443a53');
       d.box(side*7.31,.44,.10,.58,.10,8.49,colors.bevel);
     }
@@ -281,7 +291,7 @@
   }
 
   function puzzle(scene,data,active,add,
-    {point=map,scale=1,hole=gateHole}={}){
+    {point=map,scale=1,hole=gateHole,chamber=false}={}){
     const {state,mode,ghosts,pads,near,prompts,needed,tools,vault,soul}=data;
     const d=scene.ink,{flash,elapsed,phase}=state;
     const at=(x,y,h)=>{
@@ -314,6 +324,16 @@
         const [x,y,z]=center;
         if(active)ghostStatus(d,g,index,center,data,k,elapsed,at,low);
         const body=g.key?'#fff0ab':phase==='reveal'?'#c8c6e9':'#a7aef8';
+        if(chamber&&active){
+          const p=at(g.x,g.y,.096);
+          d.tube([p[0],p[1]-.018,p[2]],p,.48,.48,'#24303f',18);
+          if(g.scouted>0)ring(p,.54,colors.mint,'xz',.036);
+          if(g.claimed)window.HellToolEffects3D.aegis(d,p,.60,1.08,colors.mint,.88,low?0:elapsed);
+          if(state.ghostReject?.id===g.id){
+            const amount=pulse(1-(elapsed-state.ghostReject.at)/.48);
+            if(amount>0)window.HellToolEffects3D.impactBurst(d,p,amount,{scale,low,tint:'#ff7a70'});
+          }
+        }
         // Warden specter body + iron prison helm + shackle belt
         d.ball(x,y,z,.40*k,.48*k,.35*k,glow(body,g.key?.76:.20),1);
         d.tube([x,y-.38*k,z],[x+.22*k,y-.68*k,z-.12*k],.26*k,.026*k,glow(body,.22),9);
@@ -335,7 +355,14 @@
         }
       }
       if(active&&!flash&&(phase==='roam'||phase==='choose'))pads.forEach(([x,y],i)=>{
-        if(near[i])ring(at(x,y,.12),.50+i*.12,roles[i]);
+        if(near[i]){
+          const selected=at(x,y,.12);
+          ring(selected,.50+i*.12,roles[i]);
+          if(chamber)for(const sign of [-1,1]){
+            const edge=[selected[0]+sign*(.50+i*.12),selected[1]+.02,selected[2]];
+            d.line([edge,[edge[0],edge[1]+.16,edge[2]]],.024,glow(roles[i],.86),4);
+          }
+        }
       });
     }else if(mode===1){
       const {pathMarks}=window.HellDemoMineForge3D;
@@ -346,12 +373,13 @@
           const a=point([state.actors[i].x,state.actors[i].y]);
           pathMarks(d,[a[0],a[2]],[p[0],p[2]],roles[i],elapsed,p[1]);
         }
-        if(active&&!flash)add((i+1)+'P',[p[0]+(i?.67:-.67)*scale,p[1],p[2]],roles[i],14);
+        if(active&&!flash&&!chamber)add((i+1)+'P',[p[0]+(i?.67:-.67)*scale,p[1],p[2]],roles[i],14);
       });
       const [x,y,z]=at(480,257,.57);
       const dialPoint=(a,r,h=.08)=>[x+Math.cos(a)*r*scale,y+h*scale,z+Math.sin(a)*r*scale];
       // Heavy iron prison shackle padlock body + overhead arched shackle
-      box(x,y-.30*scale,z,2.68,.62,2.18,colors.iron);
+      const jam=chamber&&phase==='jam', kick=jam&&!low?.055*Math.sin(elapsed*86):0;
+      box(x+kick,y-.30*scale,z,2.68,.62,2.18,jam?'#743e48':colors.iron);
       box(x,y-.01*scale,z,2.76,.09,2.24,colors.bevel);
       for(const sx of [-1.15,1.15])for(const sz of [-.86,.86]){
         orb([x+sx*scale,y+.06*scale,z+sz*scale],.07,colors.brass);
@@ -362,7 +390,7 @@
       });
       d.line(shackle,.11*scale,colors.silver,8);
       d.tube([x,y,z],[x,y+.15*scale,z],.95*scale,.95*scale,colors.black,24);
-      ring([x,y+.17*scale,z],.89,colors.lilac);
+      ring([x,y+.17*scale,z],.89,jam?'#ff715d':colors.lilac);
       const arc=Array.from({length:9},(_,i)=>dialPoint(state.notch-.30+i*.075,.87,.20));
       d.line(arc,.105*scale,glow(colors.gold,.91),6);
       if(vault?.lock){
@@ -381,7 +409,7 @@
         d.line(track,.045*scale,'#3d3352',6);
         const [b0,b1]=vault.band;
         const mintPts=Array.from({length:11},(_,i)=>arcPt(b0+(b1-b0)*(i/10)));
-        d.line(mintPts,.078*scale,glow(vault.ready?colors.mint:'#4aa194',vault.ready?.98:.72),6);
+        d.line(mintPts,.078*scale,glow(vault.ready?colors.mint:vault.paused?'#78858c':'#4aa194',vault.ready?.98:.72),6);
         const needle=arcPt(vault.progress);
         orb(needle,.115,glow(vault.ready?'#ffffff':colors.gold,.98));
         if(vault.illuminated&&state.actors[1]){
@@ -401,6 +429,11 @@
         ring(p,.13,i<state.pins?colors.mint:colors.lilac,'xy');
         if(i<state.pins)orb(p,.087,glow(colors.mint));
         if(vault?.cushion&&i===state.pins)ring(p,.21,'#72d9f8','xy',.034);
+      }
+      if(chamber&&Number.isFinite(state.pinSeated)){
+        const amount=pulse(1-(elapsed-state.pinSeated)/.40);
+        const slot=pinPos[Math.max(0,state.pins-1)];
+        if(amount>0)window.HellToolEffects3D.impactBurst(d,slot,amount,{low,tint:colors.mint,plane:'xy',heavy:true});
       }
       targets[0]=pivot;targets[1]=tip;
     }else{
@@ -424,6 +457,11 @@
         for(const side of [-1,1]){
           const lane=bolt.y+side*bolt.radius;
           d.line([at(153,lane,.075),at(807,lane,.075)],.038*scale,border);
+        }
+        if(chamber&&bolt.warning>0){
+          const extent=bolt.radius;
+          d.mesh([at(153,bolt.y-extent,.083),at(807,bolt.y-extent,.083),
+            at(807,bolt.y+extent,.083),at(153,bolt.y+extent,.083)],[[0,1,2,3]],glow('#8c3d46',.49));
         }
         const origin=bolt.direction<0?807:153;
         // Warden Watch-Turret housing on wall edge
@@ -460,7 +498,7 @@
         if(i<slot)ring(at(...sock,.34),.58,colors.mint,'xz',.025);
         if(i===slot-1&&release)impactBurst(d,at(...sock,.34),release,{scale,low,tint:colors.mint,accent:lit,heavy:true});
         orb([p[0],p[1]+.29*scale,p[2]],.10,glow(color));
-        if(active&&!flash&&i===slot)add('해방 제단 '+(i+1),at(...sock,.36),lit,14);
+        if(active&&!flash&&i===slot&&!chamber)add('해방 제단 '+(i+1),at(...sock,.36),lit,14);
       });
       if(active&&!flash&&!seating){
         const a=at(...core,.08),b=at(...socket,.08);
@@ -482,7 +520,10 @@
           // 3D Iron Shackle Chain linking Coffer to Pad/Player
           const anchor=grip?at(a.x,a.y,.46):at(px,py,.24);
           beam(d,anchor,[x+(i?.34:-.34)*scale,y,z],(grip?.038:.025)*scale,grip?glow(tint,.78):colors.iron);
-          if(!flash&&!grip)add((i+1)+'P 쇠사슬',at(px,py+15,.16),tint,14);
+          if(chamber&&!flash&&!grip&&!near[i]){
+            const from=point([a.x,a.y]);
+            window.HellDemoMineForge3D.pathMarks(d,[from[0],from[2]],[pad[0],pad[2]],tint,low?0:elapsed,pad[1]+.03);
+          }else if(!chamber&&!flash&&!grip)add((i+1)+'P 쇠사슬',at(px,py+15,.16),tint,14);
           if(grip&&!moving&&!seating&&(efforts[i][0]||efforts[i][1])){
             const tip=at(a.x+efforts[i][0]*26,a.y+efforts[i][1]*15,.12);
             beam(d,pad,tip,.052*scale,glow(tint));
@@ -504,7 +545,7 @@
         impactBurst(d,lockFace,unlocking,{scale,low,tint:colors.gold,accent:colors.mint,heavy:true,plane:'xy'});
         d.ball(...lockFace,.11*scale,.11*scale,.054*scale,glow('#fff0c0',unlocking),0);
       }
-      if(active)add(state.complete===needed?'탈출!':'열쇠 획득!',[fromX,fromY+.78*scale,fromZ],roles[state.carrier],18);
+      if(active&&!chamber)add(state.complete===needed?'탈출!':'열쇠 획득!',[fromX,fromY+.78*scale,fromZ],roles[state.carrier],18);
     }
     if(active)puzzleEffects(d,data,at,scale,elapsed,low);
     return targets;
@@ -513,7 +554,7 @@
   function heroPose(p,i,t){
     const [x,y,z]=map([p.x,p.y]);
     return {
-      player:i,x,y:y+.11,z,time:t,size:1.53,
+      player:i,x,y:y+.11,z,time:t,size:2.16,
       moving:p.moving,action:p.action,facing:p.facing,motion:p.motion,velocity:p.velocity,
       ry:i?-.20:.20
     };
@@ -523,38 +564,24 @@
     const {player,x,z,action}=pose;
     if(window.HellDemoModels3D?.hero)window.HellDemoModels3D.hero(scene,form,pose);
     else scene.hero(player?'wand':'sword',{...pose,pose:player?'cast':'slash',face:action>.15?'action':'idle'});
-    scene.ring(x,.105,z,.39,action>.15?.032:.018,glow(roles[player],.69),'xz',20);
+    scene.ring(x,.112,z,.45,action>.15?.038:.025,glow(roles[player],.88),'xz',24);
   }
 
-  function effects(scene,data,forms,actors,targets,time,{scale=1,lowMotion}={}){
+  function effects(scene,data,forms,actors,targets,time,{scale=1,lowMotion,chamber=false}={}){
     const system=window.HellToolEffects3D;
     if(!system||!targets)return;
     const {state,soul,tools,shieldGuard,soulEffects}=data,tagged=tagPulse(state)>0?state.ghostTag.player:-1;
     const items=actors.map((_,i)=>{
       const tool=tools?.[i],id=forms?.[i]?.id??tool?.id,grip=soul?.grips[i];
-      return {...tool,id,engaged:grip||tool?.engaged,progress:grip?1:tool?.progress,fired:tagged===i?0:tool?.fired};
+      return {...tool,id,engaged:(!chamber&&grip)||tool?.engaged,progress:!chamber&&grip?1:tool?.progress,fired:tagged===i?0:tool?.fired};
     });
-    system.draw(scene,items,actors,targets,time,{mode:soul?'soul':undefined,scale,lowMotion});
+    system.draw(scene,items,actors,targets,time,{mode:soul?'soul':undefined,scale,lowMotion,chamber});
     const player=shieldGuard?.player??items.findIndex(tool=>tool.id==='shield');
     const power=Math.max(pulse(shieldGuard?.pulse),pulse(soulEffects?.guardPulse));
     if(actors[player]&&(shieldGuard?.ready||power>0)){
       const a=actors[player];
       system.aegis(scene.ink,[a.x,a.y+.036*scale,a.z],a.size*.57,a.size*.83,colors.gold,Math.max(power,shieldGuard?.ready?.62:0),0,power);
     }
-  }
-
-  function tag(ctx,x,y,message,color,size=14){
-    ctx.font='700 '+size+'px "Malgun Gothic","Noto Sans KR",sans-serif';
-    ctx.textAlign='center';ctx.textBaseline='middle';
-    const width=ctx.measureText(message).width+22;
-    x=clamp(x,width/2+4,956-width/2);
-    y=clamp(y,62,513);
-    ctx.beginPath();
-    ctx.roundRect(x-width/2,y-(size+12)/2,width,size+12,8);
-    ctx.fillStyle='#211832ed';
-    ctx.fill();
-    ctx.strokeStyle=color+'a8';ctx.lineWidth=1.5;ctx.stroke();
-    ctx.fillStyle=color;ctx.fillText(message,x,y);
   }
 
   function status(ctx,{state,vault,soul,needed},y=77){
@@ -579,21 +606,22 @@
   function draw(ctx,data){
     const {state,forms,needed,prompts,transform,upgrade,result}=data;
     const {elapsed,flash,actors,complete}=state;
-    const {actionBadges,statusPill}=window.HellDemoMineForge3D;
+    const {chamberGlow,chamberHUD}=window.HellDemoScenes;
     const effect=transform&&window.HellDemoTransform3D;
     const {canvas,scene}=window.Hell3D.stage();
     const low=reduced(), burst=low?0:Math.sin(Math.PI*pulse(flash/.66));
-    const drift=low?0:.23*Math.sin(elapsed*.42);
+    const tall=clamp(-window.Hell3D.playfieldBounds(ctx).top/67.5,0,1);
     const camera={
-      eye:[drift,11.25-.32*burst,12.65-.49*burst],target:[0,.47,-.12],fov:39.2
+      eye:[0,12.55-.18*burst,21-.23*burst],
+      target:[0,.39+.28*tall,.49-1.45*tall],fov:30.1
     };
     scene.begin('demo-prison',camera,elapsed);
     scene.lightCampaign?.('prison',gateHole(Math.max(0,complete-1),needed),.34+1.20*pulse(flash/.66));
-    for(const [i,x] of [-7.18,-4.09,4.09,7.18].entries())sconce(scene.ink,x,-4.32,elapsed,i);
+    const torchX=[-7.18,-4.09,4.09,7.18];
+    for(const [i,x] of torchX.entries())sconce(scene.ink,x,-4.32,low?0:elapsed,i);
     candidates(scene,effect,transform);
     portcullis(scene,{elapsed,flash,complete,needed,powered:[state.turning||data.soul?.grips[0],state.phase==='pin'||data.soul?.grips[1]]});
-    const labels=[], add=(text,point,color,size)=>labels.push({text,point,color,size});
-    const targets=puzzle(scene,data,!transform&&!upgrade,add);
+    const targets=puzzle(scene,data,!transform&&!upgrade,null,{chamber:true});
     const poses=(data.actors??actors).map((actor,i)=>heroPose(actor,i,elapsed));
     for(let i=0;i<2;i++){
       if(upgrade)window.HellDemoUpgrade3D.drawHero(scene,upgrade,{...poses[i],player:i});
@@ -604,19 +632,20 @@
         actors:poses,anchors:candidateAnchors,witch:{x:0,y:1.23,z:-2.62,size:2.55}
       });
     }
-    if(!transform&&!upgrade)effects(scene,data,forms,poses,targets,elapsed);
+    if(!transform&&!upgrade&&!result)effects(scene,data,forms,poses,targets,elapsed,{chamber:true});
     scene.end();
     ctx.save();
     window.Hell3D.present(ctx,canvas);
+    const flicker=low?1:.93+.07*Math.sin(elapsed*8);
+    const glowPoints=torchX.map((x,i)=>[[x,1.94,-3.97],1.78,i<2?'#54bffc':'#ff8d47',.72*flicker]);
+    if(flash)glowPoints.push([gateHole(Math.max(0,complete-1),needed),1.43,'#ffbf68',burst*.75]);
+    if(data.vault?.ready)glowPoints.push([targets[1],.62,'#87ffd2',.64]);
+    if(data.soul?.bolt?.warning)glowPoints.push([map([data.soul.bolt.direction<0?807:153,data.soul.bolt.y]),1.13,'#ff694d',.66]);
+    chamberGlow(ctx,scene,glowPoints);
     if(!effect&&!upgrade){
-      for(const {text,point,color,size} of labels){
-        const p=scene.project(...point);
-        tag(ctx,p.x,p.y,text,color,size);
-      }
-      statusPill(ctx,complete+' / '+needed,868,77,colors.gold);
       if(!result){
-        status(ctx,data);
-        actionBadges(ctx,scene,poses,prompts);
+        status(ctx,data,window.Hell3D.playfieldBounds(ctx).top+53);
+        chamberHUD(ctx,{complete,needed,flash},prompts,colors.mint);
       }
     }
     ctx.restore();

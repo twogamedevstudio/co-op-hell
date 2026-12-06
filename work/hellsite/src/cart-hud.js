@@ -27,14 +27,12 @@
   };
   const picture=id=>'<svg aria-hidden="true" viewBox="0 0 24 24" class="cart-glyph" fill="none" stroke="currentColor" stroke-width="1.6">'+shapes[id]+'</svg>';
   const heart='<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-heart"/></svg>';
-  const depot='<svg viewBox="0 0 18 20" aria-hidden="true"><path d="M2 17V8l7-5 7 5v9M5 17V9h8v8M1 18h16" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>';
-  const finish='<svg viewBox="0 0 18 20" aria-hidden="true"><path d="M3 18V2m0 1h12v9H3" stroke="currentColor" fill="none" stroke-width="1.5"/><path fill="currentColor" d="M4 4h3v3H4zm6 0h3v3h-3zM7 7h3v3H7zm6 0h1v3h-1z"/></svg>';
-  const wheel=x=>'<circle cx="'+x+'" cy="17" r="3" fill="#33283c" stroke="#f0c484"/><path class="cart-spokes" style="transform-origin:'+x+'px 17px" d="M'+(x-1.8)+' 17h3.6m-1.8-1.8v3.6" stroke="#ffdeb0" stroke-width="1"/>';
-  const wagon='<svg viewBox="0 0 34 22" aria-hidden="true"><path d="m4 5 4 10h17l5-10-6 2H9Z" fill="#df976d" stroke="#ffe3ae" stroke-width="1.3"/><path d="m8 8 2 5h12m-6-5v5" fill="none" stroke="#784b58" stroke-width="1.4"/>'+wheel(11)+wheel(23)+'</svg>';
   const cap=key=>'<kbd>'+key+'</kbd>';
   const combos={shatter:'해골 분쇄',tether:'올가미 당기기',ignition:'점화 폭발',quenchSteam:'증기 폭발',critical:'조명 치명타'};
-  const boosts={defeat:'격파 · 가속!',dodge:'회피 · 가속!',jump:'도약 성공 · 가속!',loss:'충돌 · 부스트 해제',
+  const boosts={defeat:'격파 · 가속!',dodge:'회피 · 가속!',jump:'도약 성공 · 가속!',
     rock:'바위 분쇄 · 가속!',ram:'통 돌진 · 가속!',shockwave:'망치 충격파 · 가속!',unlock:'봉인 해제 · 가속!'};
+  const impacts={rock:'바위 충돌',pit:'끊어진 선로에 추락',monster:'고블린 광차 충돌',goblin:'고블린 광차 충돌',
+    ward:'유령 광차 충돌',ghost:'유령 광차 충돌',skeleton:'해골 수문장에 막힘',bolt:'마법탄 피격'};
   const formName=(label,i)=>Object.keys(shapes).find(id=>window.HellCartCrossfire.profile(id,i).label===label&&
     window.HellCartCrossfire.formId(id,i)===id)??(i?'wand':'sword');
   const guardText=guard=>guard?.pulse>.08?'이지스 · 방어 성공!':guard?.ready?'이지스 · 준비':guard?'이지스 · '+Math.ceil(guard.cooldown)+'초':'';
@@ -45,7 +43,8 @@
     monster:{owner:0,keys:['SPACE']},
     ward:{owner:1,keys:['ENTER']},
     bolt:{icon:'bolt',owner:1,label:'날아오는 마법탄 요격',keys:['ENTER']},
-    aimedStrike:{owner:0,keys:['W/S','SPACE']},
+    aimedStrike:{icon:'sword',owner:0,label:'높이를 맞춰 고블린 공격',keys:['W/S','SPACE']},
+    aimedShot:{icon:'wand',owner:1,label:'유령의 핵을 조준',keys:['방향키','ENTER']},
     intercept:{icon:'bolt',owner:1,label:'날아오는 마법탄을 조준해 요격',keys:['방향키','ENTER']},
     skeleton:{icon:'skeleton',owner:2,label:'2P가 방패를 깨면 1P가 공격',keys:[]},
     brake:{icon:'brake',owner:0,label:'정차선으로 이동해 감속',keys:['A/D','S']}
@@ -71,13 +70,14 @@
             for(const target of state.crossfire.targets){
               if(['hit','defeated','passing'].includes(target.status))continue;
               const lesson=target.type==='bolt'?'intercept':target.type==='skeleton'?'skeleton':
-                target.type==='goblin'&&target.ahead<=state.crossfire.aim[0].reach+3?'aimedStrike':null;
+                target.type==='goblin'&&target.ahead<=state.crossfire.aim[0].reach+6?'aimedStrike':
+                target.type==='ghost'&&target.armed?'aimedShot':null;
               if(lesson&&!seen.has(lesson)){kind=lesson;aimTarget=target.id;break;}
             }
           }
           else if(hazard&&!seen.has(hazard.type)){
             const attack=Number.isInteger(hazard.role);
-            if(!attack||hazard.armed)kind=hazard.type;
+            if(hazard.type==='pit'?state.jumpCue?.edge<=12:hazard.type==='rock'?hazard.ahead<=21:!attack||hazard.armed)kind=hazard.type;
           }
           if(kind&&!seen.has(kind)&&profiles[kind]){
             seen.add(kind);
@@ -101,7 +101,7 @@
           const target=state.crossfire?.targets.find(t=>t.id===cue.aimTarget);
           cue.answered||=!target||target.status==='defeated'||(cue.kind==='skeleton'&&!target.shielded);
         }
-        const duration=cue.answered?1.02:cue.kind==='skeleton'?1.72:1.50;
+        const duration=cue.answered?1.02:cue.kind==='skeleton'||cue.kind==='pit'?2.5:1.85;
         const ease=t=>{const x=Math.max(0,Math.min(1,t));return x*x*(3-2*x);};
         const ramp=ease(cue.elapsed/.20)*ease((duration-cue.elapsed)/.36);
         cue.scale=1-ramp*(state.crossfire?.active?.12:.34);
@@ -115,26 +115,16 @@
     dash.className='cart-dashboard';
     dash.innerHTML='<div class="cart-vitals"><b class="cart-ride"></b><span class="cart-clock" role="timer">'+picture('timer')+
       '<span>남은 시간</span><b>0:00</b></span><span class="cart-hearts" role="img"></span></div>'+
-      '<div class="cart-itinerary" role="progressbar" aria-label="출발역에서 도착역까지 주행 거리" aria-valuemin="0" aria-valuemax="100">'+
-      '<span class="cart-station">'+depot+'</span><div class="cart-route-bed"><div class="cart-journey"><i></i></div>'+
-      '<div class="cart-route-train">'+wagon+'</div></div><span class="cart-station cart-terminal">'+finish+'</span><b class="cart-percent">0%</b></div>'+
-      '<div class="cart-pace"><span>'+picture('speed')+'<b aria-label="현재 속도">0.0</b></span>'+
-      '<span class="cart-lanes" role="img"><i></i><i></i><i></i></span><span class="cart-forms"></span></div>'+
-      '<div class="cart-feedback"><strong role="status"></strong><small class="cart-guard" role="status"></small></div>';
+      '<div class="cart-journey" role="progressbar" aria-label="출발역에서 도착역까지 주행 거리" aria-valuemin="0" aria-valuemax="100"><i></i></div>'+
+      '<div class="cart-feedback" role="status"></div>';
     hint.className='cart-lesson';hint.hidden=true;hint.setAttribute('role','status');
     room.append(dash,hint);
     const clock=dash.querySelector('.cart-clock b'), rideLabel=dash.querySelector('.cart-ride');
-    const hearts=dash.querySelector('.cart-hearts'),route=dash.querySelector('.cart-journey i');
-    const meter=dash.querySelector('.cart-itinerary'),train=dash.querySelector('.cart-route-train');
-    const percentLabel=meter.querySelector('.cart-percent');
-    const speed=dash.querySelector('.cart-pace b'), boost=dash.querySelector('.cart-feedback strong');
-    const lanes=dash.querySelector('.cart-lanes');
-    const guard=dash.querySelector('.cart-guard'), equipped=dash.querySelector('.cart-forms');
-    const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const playerKeys=[...document.querySelectorAll('.player-hud [data-key]')];
-    let previousHp=null,lastHint='',previousRide='',previousForms='',previousLanes='';
+    const hearts=dash.querySelector('.cart-hearts'),meter=dash.querySelector('.cart-journey'),route=meter.firstElementChild;
+    const feedback=dash.querySelector('.cart-feedback');
+    let previousHp=null,lastHint='',previousRide='';
     return {
-      clear(){for(const k of playerKeys)k.classList.remove('key-demo');},
+      clear(){dash.hidden=hint.hidden=true;},
       brief(panel,actions){
         const role=document.createElement('div');
         role.className='cart-brief';
@@ -154,19 +144,6 @@
       draw(state,lesson,phase){
         const live=phase==='play',ride=state.phase;
         dash.hidden=!live&&phase!=='upgrade';
-        const forms=state.formIds.join('/');
-        if(forms!==previousForms){
-          previousForms=forms;
-          equipped.innerHTML=state.formIds.map((id,i)=>'<span class="cart-p'+(i+1)+'">'+picture(id)+'</span>').join('');
-          equipped.setAttribute('role','img');
-          equipped.setAttribute('aria-label',state.actionLabels.map((label,i)=>(i+1)+'P '+label).join(', '));
-        }
-        if(state.autopilot&&state.controls){
-          const [a,b]=state.controls;
-          const pressed={KeyA:a.x<0,KeyD:a.x>0,KeyW:a.y<0,KeyS:a.y>0,Space:a.held||a.action||state.attack[0]>.67,
-            ArrowLeft:b.x<0,ArrowRight:b.x>0,ArrowUp:b.y<0,ArrowDown:b.y>0,Enter:b.held||b.action||state.attack[1]>.67};
-          for(const k of playerKeys)k.classList.toggle('key-demo',live&&!!pressed[k.dataset.key]);
-        }
         if(ride!==previousRide){
           room.dataset.ride=ride;previousRide=ride;
           rideLabel.textContent=state.result==='lose'?'운행 종료':rideLabels[ride]??'';
@@ -183,63 +160,20 @@
           hearts.setAttribute('aria-label','공유 체력 '+state.hp+' / '+state.maxHp);
           previousHp=state.hp;
         }
-        hearts.classList.toggle('damaged',live&&state.hit>.03);
-        const pace=state.speed.toFixed(1)+' m/s', cue=live?state.boostCue?.kind:null;
-        const active=live&&ride!=='braking'&&!state.result&&state.boost>0;
-        const combo=live?comboText(state.comboCue):'';
-        const current=Math.round(state.lane), stop=ride==='braking'?state.brake.targetLane:-1;
-        const warnings=live&&!state.result&&state.crossfire?.active?state.crossfire.laneWarnings:[];
-        const warning=warnings[current], danger=warning?.role===1&&window.HellCartCrossfire.urgent(warning);
-        const message=(danger?(current+1)+'번 선로 위험 · A/D로 회피':'')||combo||(cue&&boosts[cue])||(active?'부스트 +'+state.boost.toFixed(1):
-          live&&state.hit>.03?'충돌 · 공유 체력 감소':state.crossfire?.active?'자동 주행':'');
-        const guardMessage=live&&state.formIds?.includes('shield')?guardText(state.shieldGuard):'';
-        if(speed.textContent!==pace)speed.textContent=pace;
-        if(boost.textContent!==message)boost.textContent=message;
-        if(guard.textContent!==guardMessage)guard.textContent=guardMessage;
-        guard.style.color=state.shieldGuard?.ready||state.shieldGuard?.pulse>.08?'#ffe087':'#ebd7c3';
-        dash.classList.toggle('boosted',active||Boolean(combo)||cue==='ram');
-        dash.classList.toggle('combo',Boolean(combo));
-        dash.classList.toggle('lane-danger',Boolean(danger));
+        const hit=live&&state.events.findLast(event=>event.type==='hit'&&state.elapsed-event.at<1.25);
+        const warning=live&&state.crossfire?.active&&state.crossfire.laneWarnings[state.targetLane];
+        const danger=warning&&window.HellCartCrossfire.urgent(warning);
+        const cue=live&&state.boostCue?.kind;
+        const guardMessage=live&&state.shieldGuard?.pulse>.08?guardText(state.shieldGuard):'';
+        const message=hit?(impacts[hit.hazard]??'정차 실패')+' · 체력 −1':danger?'A/D · 옆 선로로 회피':
+          guardMessage||comboText(live&&state.comboCue)||(cue&&boosts[cue])||'';
+        if(feedback.textContent!==message)feedback.textContent=message;
         dash.classList.toggle('damaged',live&&state.hit>.03);
-        dash.style.setProperty('--impact',state.hit);
-        dash.classList.toggle('boost-lost',cue==='loss');
-        const threatened=warnings.flatMap((warning,i)=>warning?[i+1]:[]).join(', ');
-        const junction=current+':'+stop+':'+threatened;
-        if(previousLanes!==junction){
-          previousLanes=junction;
-          lanes.setAttribute('aria-label','현재 선로 '+(current+1)+(stop<0?'':', 정차 선로 '+(stop+1))+
-            (threatened?', 위험 선로 '+threatened:''));
-          [...lanes.children].forEach((node,i)=>{
-            node.toggleAttribute('data-current',i===current);
-            node.toggleAttribute('data-stop',i===stop);
-            node.toggleAttribute('data-threat',Boolean(warnings[i]));
-          });
-        }
+        feedback.classList.toggle('danger',Boolean(hit||danger));
         const fraction=state.progress,percent=Math.floor(fraction*100);
         route.style.transform='scaleX('+fraction+')';
-        train.style.left=(fraction*100)+'%';
-        if(!reduceMotion){
-          train.style.setProperty('--roll',(state.distance*38%360)+'deg');
-          train.style.setProperty('--lift',(-3*(state.laneHop||0)-4*(state.jump||0)-.42*Math.sin(state.distance*3))+'px');
-        }
-        if(meter.getAttribute('aria-valuenow')!==String(percent)){
-          meter.setAttribute('aria-valuenow',String(percent));
-          percentLabel.textContent=percent+'%';
-        }
-        meter.classList.toggle('arrived',fraction>=1&&state.result==='win');
-        if(live&&state.boardingCues?.some(Boolean)){
-          const pending=state.boardingCues.map((label,i)=>label?[label,i]:null).filter(Boolean);
-          const boarding='boarding:'+pending.map(([,i])=>i).join('');
-          hint.hidden=false;
-          if(lastHint!==boarding){
-            lastHint=boarding;
-            hint.dataset.player='2';
-            hint.setAttribute('aria-label',pending.map(([label,i])=>(i+1)+'P '+label).join(', '));
-            hint.innerHTML=picture('cart')+pending.map(([label,i])=>'<b class="cart-p'+(i+1)+'">'+(i+1)+'P · '+label+'</b>').join('');
-          }
-          return;
-        }
-        hint.hidden=!live||!lesson;
+        if(meter.getAttribute('aria-valuenow')!==String(percent))meter.setAttribute('aria-valuenow',String(percent));
+        hint.hidden=!live||!lesson||Boolean(hit||danger);
         if(hint.hidden){lastHint='';return;}
         if(lastHint!==lesson.kind){
           lastHint=lesson.kind;
@@ -260,9 +194,9 @@
     const events=view.events??[];
     const newest=events.at(-1)?.serial??0;
     if(last===null)return newest;
-    const names={switch:'cartSwitch',land:'cartLand',jump:'cartJump',shot:'cartBolt',shield:'cartShield',break:'cartBreak',hit:'cartHit',block:'cartHit',
+    const names={switch:'cartSwitch',land:'cartLand',jump:'cartJump',shot:'cartBolt',shield:'cartShield',break:'cartBreak',hit:'cartHit',
       aimSwing:'cartSwing',aimShot:'cartBolt',aimShield:'cartShield',aimBreak:'cartBreak',intercept:'cartParry',dodge:'cartParry',hostileShot:'cartHostileShot',
-      overrun:'cartHit',ambush:'cartAmbush',climax:'cartClimax',braking:'cartBrake',rails:'cartDepart',
+      ambush:'cartAmbush',climax:'cartClimax',braking:'cartBrake',rails:'cartDepart',
       rockBreak:'rockBreak',shieldBlock:'shieldBlock',coopCombo:'coopCombo',quenchSteam:'quenchSteam',grapple:'formRope',
       formHammer:'formHammer',formLantern:'formLantern',formCrystal:'formCrystal',formKey:'formKey',prismBounce:'prismBounce',lanternBeam:'lanternBeam'};
     for(const e of events){

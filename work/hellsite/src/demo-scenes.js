@@ -189,5 +189,61 @@
     }, describe, onDone);
   }
 
-  window.HellDemoScenes = Object.freeze({defeat});
+  function chamberGlow(ctx,scene,lights){
+    ctx.save();
+    ctx.globalCompositeOperation='screen';
+    for(const [point,radius,color,gain] of lights){
+      const at=scene.project(point);
+      if(!at.visible||gain<=0)continue;
+      const edge=scene.project([point[0]+radius,point[1],point[2]]);
+      const r=Math.abs(edge.x-at.x);
+      const haze=ctx.createRadialGradient(at.x,at.y,0,at.x,at.y,r);
+      haze.addColorStop(0,color+'b8');
+      haze.addColorStop(.19,color+'70');
+      haze.addColorStop(.48,color+'24');
+      haze.addColorStop(1,color+'00');
+      ctx.globalAlpha=gain;
+      ctx.fillStyle=haze;
+      ctx.fillRect(at.x-r,at.y-r,r*2,r*2);
+    }
+    ctx.restore();
+  }
+
+  function chamberHUD(ctx,{complete,needed,flash},prompts,accent){
+    const {left,right,bottom}=window.Hell3D.playfieldBounds(ctx);
+    const cx=(left+right)/2, y=bottom-41;
+    const width=Math.min(282,(right-left)*.33);
+    ctx.save();
+    ctx.textBaseline='middle';
+    for(let i=0;i<2;i++){
+      const prompt=prompts[i];
+      if(!prompt)continue;
+      const tint=i?'#92f5df':'#ffce8a';
+      const x=cx+(i?1:-1)*(width/2+59);
+      ctx.beginPath();ctx.roundRect(x-width/2,y-18,width,45,8);
+      ctx.fillStyle='#14141df2';ctx.fill();
+      ctx.lineWidth=1;ctx.strokeStyle=tint+'99';ctx.stroke();
+      ctx.fillStyle=tint;ctx.fillRect(x-width/2+8,y-10,3,29);
+      ctx.font='800 12px "Malgun Gothic", sans-serif';ctx.textAlign='center';
+      ctx.fillText(`${i+1}P`,x-width/2+25,y-3);
+      ctx.textAlign='left';ctx.font='800 12px "Malgun Gothic", sans-serif';
+      ctx.fillText((prompt.key??'')+(prompt.hold?' 꾹':''),x-width/2+42,y-3,width-50);
+      ctx.fillStyle='#f7eef0';ctx.font='700 13px "Malgun Gothic", sans-serif';
+      ctx.fillText(prompt.label,x-width/2+17,y+14,width-30);
+    }
+    ctx.beginPath();ctx.roundRect(cx-53,y-18,106,45,8);
+    ctx.fillStyle='#14141df2';ctx.fill();
+    ctx.strokeStyle=accent+'99';ctx.lineWidth=1;ctx.stroke();
+    ctx.textAlign='center';ctx.font='800 11px "Malgun Gothic", sans-serif';
+    ctx.fillStyle=accent;ctx.fillText(complete+' / '+needed,cx,y-4);
+    for(let i=0;i<needed;i++){
+      const x=cx+(i-(needed-1)/2)*21;
+      ctx.beginPath();ctx.moveTo(x,y+6);ctx.lineTo(x+7,y+13);ctx.lineTo(x,y+20);ctx.lineTo(x-7,y+13);ctx.closePath();
+      ctx.fillStyle=i<complete?(flash&&i===complete-1?'#fff4c6':accent):'#33323d';ctx.fill();
+      ctx.strokeStyle=i<complete?'#fff4c6':'#71657c';ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  window.HellDemoScenes = Object.freeze({defeat,chamberGlow,chamberHUD});
 })();

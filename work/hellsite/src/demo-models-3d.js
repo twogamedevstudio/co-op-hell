@@ -315,23 +315,25 @@
   }
 
   const tau=Math.PI*2;
-  const velvet=['#312043','#543263','#3c234e','#241833','#36234a','#694279'];
-  const satin=['#675083','#9a6cb0','#513764','#302044'];
-  const gold='#e1b271',antique='#8d5b52',parchment='#ffe4ad',violet='#d7a4ff',aqua='#b1ffef';
-  const skin='#deb2c4',shadowSkin='#99667f',shadowHair='#635477',silverHair='#b9afd9',lightHair='#eee0fc';
-  const ink='#2e1937';
+  const velvet=['#173343','#244d5a','#1e3f50','#142b3a','#284957','#3f656b'];
+  const satin=['#375d65','#80a8a0','#385565','#263544'];
+  const gold='#f5c584',antique='#ac7760',parchment='#ffebbb',violet='#efaafc',aqua='#a0f9de';
+  const skin='#f9cabe',shadowSkin='#b67b87',shadowHair='#a47083',silverHair='#ecd4bb',lightHair='#fff0d5';
+  const ink='#351d34';
   const light=(color,emissive=.58)=>({color,emissive});
   const arc=(n,draw)=>Array.from({length:n},(_,i)=>draw(i,i*tau/n));
   const add=(a,b,k=1)=>a.map((v,i)=>v+b[i]*k);
   const shift=([x,y,z])=>({x,y,z});
-  const speechPoint=[.006,-.041,.109],eyePoint=[0,.030,.119];
+  const speechPoint=[.006,-.040,.103],eyePoint=[0,.028,.106];
+  const faceFrame=[[-.126,-.106,.075],[.126,-.106,.075],[-.148,.099,.090],[.148,.099,.090]];
 
   function witchRig(scene,o){
     const {x=0,y=0,z=0,size=3,time=scene.time??0,action=0,rx=0,ry=0,rz=0,billboard=true}=o;
     const low=o.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
     const t=low?0:time,cast=clamp(Number(action)||0,0,1),wave=Math.sin(t*3.8);
     const expression=o.expression??(cast>=.48?'cast':'smirk');
-    const scan=expression==='scan',shock=expression==='shock';
+    const scan=expression==='scan',shock=expression==='shock',hurt=expression==='hurt';
+    const strain=clamp(o.strain??0,0,1);
     const gaze=clamp(o.gaze??(scan?Math.sin(t*3.6):.29*Math.sin(t*1.65)-ry),-1,1);
     const speaking=o.speaking===true,voice=speaking&&!low?Math.sin(t*22)**2:0;
     const open=low?1:1-.94*Math.max(0,1-Math.abs((t+.71)%3.73-1.86)/.11);
@@ -339,7 +341,7 @@
     const root={x,y:y+size*(.023+.018*wave+.034*cast),z,
       rx:rx-.06*cast,ry:yaw+.09*Math.sin(t*2.6)+.10*cast,rz:rz+.035*wave-.10*cast,
       sx:size,sy:size,sz:size};
-    const head={y:.638,z:.038,rx:-.12*Number(shock)+.08*cast,ry:gaze*.26,
+    const head={y:.638,z:.038,rx:-.10*Number(shock)-.11*Number(hurt)+.08*cast,ry:gaze*.22,
       rz:scan?-.07*gaze:.055+.025*wave};
     const reach=cast+.24*Number(shock);
     const arms=[
@@ -350,23 +352,26 @@
         wrist:[-.276-.043*cast,.449+.030*cast+.009*wave,.115+.021*cast],
         pitch:.10+.32*cast,roll:.19-.22*cast},
     ];
-    return {root,head,arms,expression,gaze,cast,t,open,voice,speaking};
+    return {root,head,arms,expression,gaze,cast,t,open,voice,speaking,strain};
   }
 
   const palmPoint=[0,.034,.011];
   const gripPoint=[0,.023,.017];
   function witchAnchors(scene,pose={}){
     const d=scene.ink,{root,head,arms}=witchRig(scene,pose);
-    let hands,eyes,mouth;
+    let hands,eyes,mouth,face;
     d.group(root,()=>{
       hands=arms.map(({wrist,pitch,roll},i)=>{
         let hand;
         d.group({...shift(wrist),rx:pitch,rz:roll},()=>{hand=d.point(i===0?palmPoint:gripPoint);});
         return hand;
       });
-      d.group(head,()=>{eyes=d.point(eyePoint);mouth=d.point(speechPoint);});
+      d.group(head,()=>{
+        eyes=d.point(eyePoint);mouth=d.point(speechPoint);
+        face=faceFrame.map(point=>d.point(point));
+      });
     });
-    return {hands,eyes,head:mouth};
+    return {hands,eyes,head:mouth,face};
   }
 
   function witchLoft(d,levels,colors,n=16){
@@ -417,7 +422,7 @@
       return [.271*r*Math.sin(a),.122+r*r*curl+layer,.011+.193*r*c];
     };
     const n=32,bands=[.40,.60,.83,1];
-    for(const [layer,colors] of [[-.010,['#342548','#4b315f','#644477']], [0,['#443056','#372347','#523660']]]){
+    for(const [layer,colors] of [[-.010,['#673850','#9b536e','#ab657b']], [0,['#345464','#1c374b','#294a5a']]]){
       const rows=bands.flatMap(r=>arc(n,(_,a)=>brim(a,r,layer)));
       colors.forEach((c,j)=>d.mesh(rows,arc(n,i=>{
         const p=j*n+i,q=j*n+(i+1)%n;
@@ -425,7 +430,7 @@
       }),c,false));
     }
     const seam=arc(n+1,i=>brim(i*tau/n,1,-.004));
-    d.line(seam,.004,antique,4);
+    d.line(seam,.005,light(gold,.45),4);
     for(let i=0;i<18;i++){
       const a=i*tau/18,r=i%2?.69:.87;
       witchStar(d,...brim(a,r,-.011),i%3?.009:.016,i%2?parchment:violet,true);
@@ -437,60 +442,86 @@
       [.322,.038,.038,-.104-wobble*.27,-.024],[.333+wobble*.26,.024,.025,-.150-wobble*.60,-.019],
       [.303+wobble,.0009,.0009,-.224-wobble,-.009]],velvet,14);
     witchLoft(d,[[.132,.122,.106,-.002,-.007],[.161,.112,.094,-.006,-.011],
-      [.169,.110,.092,-.008,-.013]],[antique,'#654066','#7c4b7c'],16);
+      [.169,.110,.092,-.008,-.013]],[gold,'#994b65','#b46579'],16);
     d.group({x:.008,y:.149,z:.105,rz:-.13},()=>{
       d.line([[-.035,-.017,0],[.033,-.017,0],[.039,.013,0],[.030,.023,0],[-.031,.023,0],
         [-.039,.013,0],[-.035,-.017,0]],.0045,gold,5);
-      witchJewel(d,[.003,.003,.005],.016,.023,.011,light('#a36aee',.38));
+      witchJewel(d,[.003,.003,.005],.016,.023,.011,light(aqua,.74));
     });
     d.tube([-.224-wobble,.304+wobble,-.009],[-.226-wobble,.278+wobble,-.006],.002,.002,gold,4);
     witchJewel(d,[-.226-wobble,.268+wobble,-.003],.009,.012,.006,light(violet));
   }
 
+  function cheekWidth(y){
+    return 1-.33*clamp((.014-y)/.112,0,1);
+  }
+
+  function faceDepth(x,y){
+    return .103*Math.sqrt(Math.max(0,1-(x/(.110*cheekWidth(y)))**2-((y-.018)/.113)**2));
+  }
+
+  function faceInk(d,shape,color,lift=.003){
+    const middle=shape.reduce((p,q)=>add(p,q,1/shape.length),[0,0]);
+    const point=([x,y])=>[x,y,faceDepth(x,y)+lift];
+    const rim=shape.flatMap((a,i)=>[a,add(a,add(shape[(i+1)%shape.length],a,-1),.5)]).map(point);
+    d.mesh([point(middle),...rim],rim.map((_,i)=>[0,i+1,1+(i+1)%rim.length]),light(color,.62),false);
+  }
+
   function witchHead(d,rig){
-    const {expression,gaze,t,open,voice,speaking}=rig,shock=expression==='shock',cast=expression==='cast',scan=expression==='scan';
-    d.ball(0,.047,-.044,.121,.119,.104,shadowHair,2);
-    d.ball(0,.011,0,.102,.114,.100,skin,2);
-    d.ball(0,-.088,-.013,.046,.061,.050,shadowSkin,1);
+    const {expression,gaze,t,open,voice,speaking,strain}=rig;
+    const shock=expression==='shock',hurt=expression==='hurt',cast=expression==='cast'||expression==='rage',scan=expression==='scan';
+    d.ball(0,.046,-.042,.120,.119,.102,shadowHair,2);
+    const n=24,rows=14;
+    const mask=Array.from({length:rows+1},(_,j)=>arc(n,(_,a)=>{
+      const b=Math.PI*(.001+.998*j/rows),y=.018+Math.cos(b)*.113,r=Math.sin(b);
+      return [Math.sin(a)*.110*r*cheekWidth(y),y,Math.cos(a)*.103*r];
+    })).flat();
+    const quads=mask.slice(n).map((_,i)=>{
+      const after=(i+1)%n===0?i+1-n:i+1;
+      return [i,after,after+n,i+n];
+    });
+    d.mesh(mask,quads,light(skin,.36),false);
+    d.tube([0,-.124,-.012],[0,-.060,-.002],.039,.044,shadowSkin,10);
     for(const s of [-1,1]){
-      d.ball(s*.100,-.005,-.006,.030,.040,.034,shadowSkin,1);
+      d.ball(s*.096,-.004,-.010,.018,.026,.021,shadowSkin,1);
       for(let i=0;i<4;i++){
-        const drift=(.013+.004*i)*Math.sin(t*3.7+i*.92+s),x=s*(.087+i*.015),z=.063-i*.032;
-        witchRibbon(d,[[s*(.055+i*.013),.124-i*.005,z-.020],[x,.050,z+.009],
-          [x*1.06,-.054,z+.021],[x*1.40+drift,-.148-i*.019,z-.015],
+        const drift=(.013+.004*i)*Math.sin(t*3.7+i*.92+s),x=s*(.107+i*.013),z=.034-i*.028;
+        witchRibbon(d,[[s*(.066+i*.013),.124-i*.005,z-.004],[x,.052,z-.014],
+          [x*1.04,-.054,z-.010],[x*1.28+drift,-.148-i*.019,z-.014],
           [x*(1.13+i*.16)+drift*2,-.239-i*.016,z-.065-i*.01]],
-        [.021,.030,.030,.019,.001],i%2?silverHair:shadowHair,i%2?lightHair:silverHair);
+        [.018,.020,.025,.020,.001],i%2?silverHair:shadowHair,i%2?lightHair:silverHair);
       }
       d.ring(s*.106,-.050,.058,.017,.0028,gold,'xy',10);
-      witchJewel(d,[s*.109,-.078,.061],.009,.015,.008,light(violet));
-      d.group({x:s*.049,y:.030,z:.090,ry:s*.33,rz:s*(scan?.08:.15)},()=>{
-        const lid=(shock?.020:cast?.012:scan?.016:.013)*open;
-        d.ball(0,0,0,.036,lid+.004,.007,ink,1);
-        if(open>.24){
-          d.ball(0,0,.005,.030,lid,.006,'#fff1e0',1);
-          const iris=gaze*.012;
-          d.ball(iris,0,.010,.013,lid*.97,.004,light(cast?violet:'#ba77cc',.41),1);
-          d.ball(iris,0,.013,.0045,lid*.79,.003,ink,0);
-          d.ball(iris-.004,lid*.31,.016,.0037,.0033,.0017,light('#fff4f1',.85),0);
-        }
-        d.line([[s*.006,lid*.53,.006],[s*.028,lid*.55,.005],[s*.039,lid+.004,.003]],.0032,ink,4);
-        const brow=shock?.036:scan?(s*gaze>.1?.028:.021):.019;
-        d.tube([-s*.027,brow-(cast?.008:.002),.003],[s*.008,brow+.006,.007],.0035,.004,shadowHair,5);
-        d.tube([s*.008,brow+.006,.007],[s*.031,brow+.001,.001],.004,.001,shadowHair,5);
-      });
-      d.ball(s*.062,-.022,.080,.022,.009,.006,'#bb809f',1);
+      witchJewel(d,[s*.109,-.078,.061],.009,.015,.008,light(aqua));
+      const blink=open*(hurt?.22:1),lid=(shock?.017:cast?.011:.014)*blink;
+      const eye=points=>points.map(([x,y])=>[s*(.046+x),.024+y+x*(cast?.40:.23)]);
+      faceInk(d,eye([[-.031,-.002],[-.017,lid*.67+.004],[.004,lid+.005],[.026,lid*.54+.004],
+        [.040,.010],[.030,-.004],[.012,-lid*.67-.005],[-.012,-lid*.55-.004]]),ink);
+      if(blink>.25){
+        faceInk(d,eye([[-.026,-.001],[-.011,lid*.77],[.010,lid*.85],[.025,lid*.34],[.021,-lid*.45],
+          [.001,-lid*.66],[-.016,-lid*.49]]),'#fff3e6',.0048);
+        const iris=.001+s*gaze*.009;
+        faceInk(d,eye(arc(12,(_,a)=>[iris+.010*Math.cos(a),.001+lid*.76*Math.sin(a)])),strain>.5?'#c43b64':'#367f74',.0065);
+        faceInk(d,eye(arc(8,(_,a)=>[iris+.0045*Math.cos(a),.001+lid*.61*Math.sin(a)])),ink,.0073);
+        faceInk(d,eye(arc(6,(_,a)=>[iris-s*.004+.0030*Math.cos(a),lid*.34+.0030*Math.sin(a)])),'#fff5e8',.008);
+      }
+      const brow=shock?.028:scan&&s*gaze>.1?.024:.016;
+      faceInk(d,eye([[-.030,brow+(cast?0:.004)],[-.007,brow+.017],[.013,brow+.018],
+        [.031,brow+.010],[.009,brow+.011],[-.014,brow+.007]]),'#855266');
+      faceInk(d,[[s*.043,-.018],[s*.064,-.013],[s*.082,-.014],[s*.069,-.023],[s*.053,-.025]],'#db9291',.0022);
     }
-    witchRibbon(d,[[-.031,.131,.025],[-.016,.112,.086],[-.052,.099,.098],[-.087,.067,.069],[-.099,.035,.048]],
-      [.030,.037,.029,.019,.001],silverHair,lightHair);
-    witchRibbon(d,[[-.027,.128,.027],[.021,.121,.082],[.055,.096,.092],[.084,.065,.070],[.105,.026,.044]],
-      [.026,.031,.028,.020,.001],shadowHair,silverHair);
-    d.ball(0,.004,.102,.018,.020,.019,'#e9bac8',1);
-    const wide=shock?.021:cast||scan?.025:.034,lip=shock?.021:cast?.010:.004;
-    d.group({x:.006,y:-.041,z:.100,rz:shock||cast||scan?0:.16},()=>{
-      d.ball(0,0,0,wide,lip+(speaking?.002+.008*voice:0),.009,'#71354f',1);
-      if(!shock)d.tube([-wide*.70,.002,.006],[wide*.61,.004,.007],.0018,.0028,'#f5d2cd',5);
-    });
-    d.ball(.071,-.033,.084,.003,.003,.003,ink,0);
+    witchRibbon(d,[[-.031,.131,.025],[-.016,.120,.082],[-.052,.107,.087],[-.090,.083,.057],[-.111,.055,.026]],
+      [.027,.029,.023,.012,.001],silverHair,lightHair);
+    witchRibbon(d,[[-.027,.128,.027],[.021,.127,.074],[.056,.108,.081],[.091,.078,.052],[.113,.050,.019]],
+      [.025,.028,.023,.014,.001],shadowHair,silverHair);
+    faceInk(d,[[-.001,.017],[-.013,-.010],[.003,-.017],[.014,-.007],[.005,-.007]],'#d58f8f',.004);
+    const wide=shock?.015:cast||scan?.022:.032,lip=(shock?.017:hurt?.004:cast?.009:.005)+(speaking?.008*voice:0);
+    const smile=shock||hurt||cast||scan?0:.009;
+    const mouth=(u,v)=>[.006+wide*u,-.043+v+u*smile];
+    faceInk(d,[mouth(-1,0),mouth(-.41,.55*lip),mouth(.12,.65*lip),mouth(.62,.43*lip),mouth(1,.006),
+      mouth(.64,-.63*lip),mouth(.12,-lip),mouth(-.44,-.75*lip)],'#893850',.0048);
+    if(!shock&&!hurt)faceInk(d,[mouth(-.63,0),mouth(.58,.001),mouth(.32,-lip*.36),mouth(-.34,-lip*.31)],'#ffe1cf',.006);
+    faceInk(d,arc(7,(_,a)=>[.065+.003*Math.cos(a),-.033+.003*Math.sin(a)]),ink,.003);
     witchHat(d,t,rig.cast);
   }
 
@@ -499,7 +530,7 @@
       [.346,.126,.099,0,-.011],[.445,.090,.078]],velvet,18);
     witchLoft(d,[[.035,.242,.148,0,-.028],[.049,.242,.149,0,-.028]],[antique,'#593951'],18);
     witchLoft(d,[[.375,.110,.085],[.433,.094,.079],[.499,.116,.096],[.552,.140,.089],
-      [.579,.102,.065]],['#563453','#452440','#6f3b62','#2c1c34'],16);
+      [.579,.102,.065]],['#893f56','#62334b','#a65666','#412b3e'],16);
     d.tube([0,.555,0],[0,.588,0],.060,.052,ink,12);
     d.tube([0,.583,0],[0,.592,0],.053,.048,gold,12);
     const rows=[.402,.433,.465,.496,.527,.551],profile=[.084,.083,.095,.100,.099,.090];
@@ -517,7 +548,7 @@
       const drift=Math.sin(t*3.2+s*.8)*.028;
       const panel=[[s*.058,.444,.068],[s*.084,.351,.104],[s*.100,.232,.123],
         [s*.136+drift,.114,.130],[s*.164+drift,.040,.106]];
-      witchRibbon(d,panel,[.016,.023,.038,.043,.032],satin[2],velvet[5],antique);
+      witchRibbon(d,panel,[.016,.023,.038,.043,.032],light('#dca77e',.27),light('#eed6a6',.31),gold);
       witchRibbon(d,[[s*.108,.548,-.025],[s*.163,.416,-.118],[s*.239,.280,-.172],
         [s*.279+drift,.135,-.190-cast*.042],[s*.314+drift*2,.063,-.207-cast*.073]],
       [.020,.024,.032,.025,.001],satin[1],velvet[3],gold);
@@ -608,6 +639,26 @@
     }
   }
 
+  function witchHalo(scene,pose,tint,power,time=0,openings=0){
+    const {x,y,z,size}=pose,radius=size*.424;
+    const center=[x,y+size*.56,z].map((v,i)=>v+scene.f[i]*size*.39);
+    const arc=(r,a)=>center.map((v,i)=>v+r*(scene.r[i]*Math.sin(a)+scene.up[i]*Math.cos(a)));
+    const d=scene.ink;
+    const backing=Array.from({length:33},(_,i)=>arc(radius*.96,i*tau/32));
+    d.mesh([center,...backing],backing.slice(1).map((_,i)=>[0,i+1,i+2]),light('#202b38',.22),false);
+    for(let i=0;i<6;i++){
+      const a=(i+.12)*tau/6+time*.14,b=a+tau/6*.76;
+      const broken=i<openings;
+      const edge=broken?'#6b4a53':tint;
+      d.line(Array.from({length:9},(_,j)=>arc(radius,a+(b-a)*j/8)),size*(broken?.003:.0055),light(edge,.55+power*.25),4);
+      const m=(a+b)/2;
+      if(broken)continue;
+      d.line([arc(radius*1.01,m-.065),arc(radius*1.13,m),arc(radius*1.01,m+.065),arc(radius*.935,m),
+        arc(radius*1.01,m-.065)],size*.004,light(parchment,.70),4);
+    }
+    d.line(Array.from({length:33},(_,i)=>arc(radius*.87,i*tau/32)),size*.0028,light(tint,.33+power*.26),4);
+  }
+
   function witch(scene,o={}){
     const rig=witchRig(scene,o),{root,head,arms,t,cast}=rig,d=scene.ink;
     if(!(root.sx>0))return false;
@@ -618,13 +669,8 @@
       arms.forEach((arm,i)=>witchArm(d,arm,i===1,t,cast));
       witchOrbit(d,t,cast);
     });
-    if(scene.theme==='witch-rotor'){
-      // Presentation runs before the arena's legacy head projection is read.
-      const head=scene.project(witchAnchors(scene,o).head);
-      scene.overlay(ctx=>window.HellWitchDialogue.track(ctx,head));
-    }
     return true;
   }
 
-  window.HellDemoModels3D=Object.freeze({hero,witch,witchAnchors,prop,face:drawFace,facePoint,faceSize,bounds});
+  window.HellDemoModels3D=Object.freeze({hero,witch,witchHalo,witchAnchors,prop,face:drawFace,facePoint,faceSize,bounds});
 })();

@@ -494,7 +494,7 @@
     updateKeycap(code);
   }
   window.addEventListener('keydown',e=>{
-    if(e.altKey||e.ctrlKey||e.metaKey||e.target.closest?.('select'))return;
+    if(e.altKey||e.ctrlKey||e.metaKey)return;
     if(e.code==='Escape'){
       e.preventDefault();
       if(!e.repeat){
@@ -504,14 +504,15 @@
       }
       return;
     }
-    if(modal)return;
+    if(modal||e.target.closest?.('select'))return;
     if(isActionKey(e.code)){
       const control=e.target.closest?.('button,a,summary,input,label');
-      if(control&&(!playing()||control.matches('#bagBtn,.header-tools button,.gate-intro button,.hr-rehearse,.minigame-result-actions button,.hr-example-tools button,.demo-card button,.demo-cutscene button,.spell-skip')))return;
+      if(control&&(!playing()||control.matches('#bagBtn,.header-tools button,.gate-intro button,.hr-rehearse,.minigame-result-actions button,.hr-example-tools button,.demo-card button:not([data-demo-next]),.demo-cutscene button,.spell-skip')))return;
     }
     if(controls.has(e.code)){e.preventDefault();if(!e.repeat){activateAudio();press(e.code)}}
   });
   window.addEventListener('keyup',e=>{keys.delete(e.code);updateKeycap(e.code)});
+  window.addEventListener('resize',()=>{if(mode==='demo')window.HellDemoCampaign.redraw()});
   window.addEventListener('pointerdown',e=>{
     if(e.button!==0)return;activateAudio();
     if(modal){if(e.target===$('popup'))onPopupBack();return}

@@ -368,6 +368,17 @@
       const origin=opts.from??[actor.x+forward[0]*size*.15,actor.y+size*.61,actor.z+forward[2]*size*.15];
       const effect={d,from:origin,to,side,forward,size,time,low,fired,progress,tint,id:tool.id,mode:opts.mode,
         strength:.35+.65*Math.max(fired,progress)};
+      if(opts.chamber){
+        if(tool.input==='charge'&&engaged&&!fired){
+          const r=.34+.29*progress,h=.27;
+          d.ring(...point(origin,0,h),r,.023,glow(progress===1?cream:tint,.62+.38*progress),'xy',22);
+          for(let j=0;j<4;j++){
+            const a=j*tau/4+(low?0:time*2), p=point(origin,Math.cos(a)*r,h+Math.sin(a)*r);
+            shard(d,p,.036+.03*progress,.067+.04*progress,a,glow(tint));
+          }
+        }
+        if(fired>0)impactBurst(d,to,fired,{tint,scale:.63,low,heavy:['fracture','slam','roll'].includes(kind)});
+      }
       if(scale===1)painters[kind](effect);
       else d.group({x:to[0],y:to[1],z:to[2],sx:scale,sy:scale,sz:scale},()=>{
         painters[kind]({...effect,size:size/scale,from:origin.map((value,j)=>(value-to[j])/scale),to:[0,0,0]});

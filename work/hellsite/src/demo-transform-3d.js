@@ -3,7 +3,7 @@
 
   const timeline = Object.freeze({cast:1.04, impact:1.34, roulette:1.48, lock:3.36, bind:4.05, duration:5.4});
   const manifestTime = .60, castTime = timeline.cast, rejoinStart = 4.82, rejoinEnd = 5.36;
-  const plum = '#b974fb', deepPlum = '#6c398a', lavender = '#e0b3ff', pale = '#f8ddff';
+  const plum = '#b974fb', lavender = '#e0b3ff', pale = '#f8ddff';
   const gold = '#ffcd87', mint = '#9aefd6';
   const tau = Math.PI*2;
   const clamp = (value,low=0,high=1) => Math.max(low,Math.min(high,value));
@@ -19,7 +19,8 @@
 
   function showPlayer(transform,index,live=transform?.live??false) {
     if(!transform)return true;
-    return transform.time<timeline.impact?live:index!==transform.player;
+    if(index!==transform.player)return live||transform.time>=timeline.impact;
+    return live&&(transform.time<timeline.impact||transform.time>=timeline.bind);
   }
 
   function showProp(transform,form) {
@@ -101,7 +102,7 @@
     }
   }
 
-  function portal(scene,witch,time,reduced,manifest,talk,live,wallTime,look) {
+  function portal(scene,witch,time,reduced,manifest,talk,live,wallTime,look,tint) {
     const into=smooth(interval(time,.02,manifestTime));
     const out=smooth(interval(time,4.72,5.33));
     const landed=into*(1-out),height=witch.size;
@@ -117,33 +118,28 @@
     const beat=talk?witchGesture(talk,time,reduced):null;
     const vocalClock=Number.isFinite(wallTime)?wallTime:talk&&talk.step<2
       ?.60+(talk.step??0)*1.27+(talk.progress??0)*1.27:time;
-    const dialogue=window.HellWitchDialogue;
+    const dialogue=window.HellWitchDialogue,models=window.HellDemoModels3D;
     const pose={...witch,y:witch.y-.25*(1-landed)+(beat?.lift??0),size:height*(.24+landed*.76),
       time:vocalClock,lowMotion:reduced,action:beat?.action??.88*pulse(time,.54,1.39),
       expression:talk?dialogue.expression(talk):undefined,speaking:!!talk,gaze:look??undefined,
       rx:beat?.rx??0,ry:beat?.ry??0,rz:beat?.rz??(reduced?0:.065*Math.sin(time*2.5)*(1-into))};
     pose.rx+=witch.rx??0;
     if(look!==null){
-      pose.ry+=look*(reduced?.22:.54);
+      pose.ry+=look*(reduced?.18:.35);
       pose.rz-=look*(reduced?.04:.11);
     }
-    scene.ring(...center,radius,.026,glow(plum,.72),'xz',24);
-    scene.ring(witch.x,witch.y+.055,witch.z,radius*.82,.016,glow(lavender,.72),'xz',20);
-    const back=[witch.x,witch.y+height*.49,witch.z-height*.24];
-    scene.ring(...back,radius*.84,.023,glow(deepPlum,.57),'xy',24);
+    scene.ring(...center,radius,.026,glow(tint,.72),'xz',24);
+    scene.ring(witch.x,witch.y+.055,witch.z,radius*.82,.016,glow(pale,.72),'xz',20);
     if(!reduced&&time<manifestTime+.19)scatter(scene,center,{time:vocalClock||time,ratio:into,radius,count:6,width:.095});
-    const rig=window.HellDemoModels3D.witchAnchors(scene,pose);
+    const rig=models.witchAnchors(scene,pose);
     if(manifest){
-      window.HellDemoModels3D.witch(scene,pose);
-      if(talk){
-        const head=scene.project(...rig.head);
-        scene.overlay(ctx=>dialogue.anchor(ctx,head));
-      }
+      models.witchHalo(scene,pose,tint,landed,reduced?0:vocalClock);
+      models.witch(scene,pose);
     }
     const hands=witch.hands??rig.hands;
     const strength=beat?.charge??(time>=.58&&time<timeline.impact+.15?smooth(interval(time,.58,castTime)):0);
     handGlints(scene,hands,pose.size,strength,vocalClock||time,reduced,talk?.step===2||!talk);
-    return {hands,eyes:rig.eyes};
+    return {hands,eyes:rig.eyes,head:scene.project(rig.head),face:dialogue.faceBounds(scene,rig.face)};
   }
 
   function cameraPoint(scene,depth,side,lift) {
@@ -168,6 +164,13 @@
 
   function faceBodyBounds(models,form) {
     return ['sword','wand'].includes(id(form))?{midY:.50,span:1}:models.bounds(form);
+  }
+
+  function actorFaceBounds(scene,form,pose,center){
+    const models=window.HellDemoModels3D;
+    const face=center??models.facePoint(scene,form,pose),half=models.faceSize(form,pose.size)*.53;
+    return window.HellWitchDialogue.faceBounds(scene,[-1,1].flatMap(x=>[-1,1].map(y=>
+      face.map((value,i)=>value+half*(x*scene.r[i]+y*scene.up[i])))));
   }
 
   function sweat(scene,pose,face,clock,flinch,reduced) {
@@ -302,14 +305,14 @@
 
   function resultCaption(ctx,scene,transform,tint,opacity) {
     const {left,right,top,bottom}=window.Hell3D.playfieldBounds(ctx);
-    const x=(left+right)/2,y=(top+bottom)/2+scene.viewHeight*.235;
+    const x=(left+right)/2,y=(top+bottom)/2+scene.viewHeight*.255;
     ctx.save();
     ctx.globalAlpha*=opacity;
-    ctx.font='800 26px system-ui, "Malgun Gothic", sans-serif';
-    const text=resultText(transform),width=ctx.measureText(text).width+36;
+    ctx.font='900 29px system-ui, "Malgun Gothic", sans-serif';
+    const name=transform.result.name,width=Math.max(230,ctx.measureText(name).width+68);
     ctx.beginPath();
-    ctx.roundRect(x-width/2,y-22,width,44,11);
-    ctx.fillStyle='#231832';
+    ctx.roundRect(x-width/2,y-23,width,72,8);
+    ctx.fillStyle='#171622';
     ctx.fill();
     ctx.strokeStyle=tint;
     ctx.lineWidth=1.5;
@@ -317,41 +320,49 @@
     ctx.fillStyle='#fff2e6';
     ctx.textBaseline='middle';
     ctx.textAlign='center';
-    ctx.fillText(text,x,y);
+    ctx.fillText(name,x,y+20);
+    ctx.font='800 15px system-ui, "Malgun Gothic", sans-serif';
+    ctx.fillStyle=tint;
+    ctx.fillText(`${transform.player+1}P  ·  ${transform.victory?'강화 변신':'저주 변신'}`,x,y-7);
     ctx.restore();
   }
 
-  function transformedBody(scene,transform,anchor,destination,reduced,mood) {
+  function transformedBody(scene,transform,anchor,destination,reduced,live) {
     const {time,result,player}=transform;
     const models=window.HellDemoModels3D,tint=player===0?gold:mint;
     const {midY,span}=models.bounds(result);
     const into=smooth(interval(time,timeline.bind,timeline.bind+(reduced?.26:.43)));
     const rejoin=smooth(interval(time,rejoinStart,rejoinEnd));
-    const emphasis=into*(1-rejoin),depth=2.65;
-    const viewSize=depth*.71/(span*scene.lens);
-    const front=scene.eye.map((c,i)=>c+scene.f[i]*depth-scene.up[i]*midY*viewSize);
+    const emphasis=into*(1-rejoin),depth=2.78;
+    const viewSize=live?destination.size:depth*.96/(span*scene.lens);
+    const front=live?[destination.x,destination.y,destination.z]:cameraPoint(scene,depth,0,.11-midY*viewSize);
     const {r,up,f}=scene;
     const from=[anchor.x,anchor.y,anchor.z], to=[destination.x,destination.y,destination.z];
-    const [x,y,z]=lerp(lerp(from,front,into),to,rejoin);
+    const [x,y,z]=live?front:lerp(lerp(from,front,into),to,rejoin);
     const yaw=(px,pz)=>Math.atan2(scene.eye[0]-px,scene.eye[2]-pz);
     const turn=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
-    const size=between(between(anchor.size,viewSize,into),destination.size,rejoin);
+    const size=live?viewSize:between(between(anchor.size,viewSize,into),destination.size,rejoin);
     const pitch=Math.asin(clamp(f[1],-1,1));
-    models.hero(scene,result,{
-      x,y,z,size,player,time,mood,anchored:true,billboard:false,shadow:false,
+    if(!live)models.hero(scene,result,{
+      x,y,z,size,player,time,mood:transform.victory?'win':'action',anchored:true,billboard:false,shadow:false,
       ry:turn(turn(anchor.ry??0,yaw(front[0],front[2]),into),yaw(destination.x,destination.z)+(destination.ry??0),rejoin),
       rx:between(between(anchor.rx??0,pitch,into),destination.rx??0,rejoin),
       rz:between(between(anchor.rz??0,0,into),destination.rz??0,rejoin)
     });
     if(emphasis>.10){
-      const center=[x,y,z].map((c,i)=>c+midY*size*up[i]);
-      const radius=size*span*(.49+.13*into);
+      const center=[x,y,z].map((c,i)=>c+midY*size*up[i]),radius=size*span*(.58+.12*into);
+      const burst=1-smooth(interval(time,timeline.bind+.28,timeline.bind+.80));
       const points=Array.from({length:25},(_,i)=>{
         const angle=i*tau/24;
-        return center.map((c,j)=>c+f[j]*.16+radius*(r[j]*Math.cos(angle)+up[j]*Math.sin(angle)));
+        return center.map((c,j)=>c+f[j]*(live?.12:.52)+radius*(r[j]*Math.cos(angle)+up[j]*Math.sin(angle)));
       });
-      scene.ink.line(points,.016*emphasis,glow(tint,.55+.28*into),5);
-      scene.overlay(ctx=>resultCaption(ctx,scene,transform,tint,emphasis));
+      scene.ink.line(points,.023*emphasis,glow(tint,.55+.28*into),5);
+      if(burst>0)for(let i=0;i<(reduced?4:10);i++){
+        const a=i*tau/(reduced?4:10),spread=radius*(1.20+(.36+.12*(i%3))*(1-burst));
+        const p=center.map((c,j)=>c+f[j]*.28+spread*(r[j]*Math.cos(a)+up[j]*Math.sin(a)));
+        spark(scene,p,size*emphasis*burst*(i%2?.13:.20),i%2?tint:pale);
+      }
+      if(!live)scene.overlay(ctx=>resultCaption(ctx,scene,transform,tint,emphasis));
     }
   }
 
@@ -360,6 +371,7 @@
     const {time,player,forms,result}=transform;
     const old=actors[player], partner=actors[1-player], anchor=anchors[id(result)];
     const models=window.HellDemoModels3D;
+    const tint=player===0?gold:mint;
     const lowMotion=reduce(transform);
     const clock=transform.elapsed??time, choosing=!live&&time<castTime&&witchTalk?.kind==='fail'&&witchTalk.step===1;
     const failCommand=witchTalk?.kind==='fail'&&witchTalk.step===2;
@@ -368,10 +380,10 @@
     const chosen=player?1:-1;
     const look=choosing?between(lowMotion?0:witchTalk.gaze?.scan??-1,chosen,lock):command?chosen*lock:null;
     const flinch=i=>look===null?0:Math.max(0,(i?1:-1)*look);
-    let faces,oldPose={...old,player};
+    let faces,poses,oldPose={...old,player};
     if(!live){
       const settle=1-smooth(interval(time,timeline.impact-.07,timeline.impact));
-      const poses=forms.map((form,i)=>foregroundPose(scene,form,i,clock,flinch(i),settle,lowMotion));
+      poses=forms.map((form,i)=>foregroundPose(scene,form,i,clock,flinch(i),settle,lowMotion));
       oldPose=poses[player];
       if(time<timeline.impact){
         faces=poses.map((pose,i)=>models.facePoint(scene,forms[i],pose));
@@ -383,8 +395,14 @@
       const retreat=smooth(interval(time,timeline.impact+.12,timeline.roulette+.84));
       const depth=6.40,height=depth/scene.lens;
       const center=cameraPoint(scene,depth,0,-height*.21);
-      const [x,y,z]=lerp(center,[witch.x,witch.y,witch.z],retreat);
-      witch={...witch,x,y,z,size:between(height*1.18,witch.size,retreat),
+      const reveal=smooth(interval(time,timeline.lock,timeline.bind+.22));
+      const lead=[witch.x,witch.y,witch.z].map((v,i)=>v-scene.r[i]*chosen*2.32*reveal);
+      const position=lerp(center,lead,retreat),size=between(height*1.18,witch.size,retreat);
+      const hat=scene.project(position.map((v,i)=>v+(i===1?size*1.03:0)));
+      const top=(scene.viewHeight-scene.fieldHeight)*.5+20;
+      const drop=Math.max(0,top-hat.y)*2*hat.depth/(scene.viewHeight*scene.lens);
+      const [x,y,z]=position.map((v,i)=>v-scene.up[i]*drop);
+      witch={...witch,x,y,z,size,
         rx:Math.asin(clamp(scene.f[1],-1,1))*.72*(1-retreat)};
     }
     const mood=oldPose.mood??'idle';
@@ -397,9 +415,24 @@
     }
     const lookFade=1-smooth(interval(time,timeline.impact+.08,timeline.roulette+.78));
     const activeLook=look===null||lookFade<=0?null:look*lookFade;
-    const {hands,eyes}=portal(scene,witch,time,lowMotion,manifest,witchTalk,live,clock,activeLook);
+    const rig=portal(scene,witch,time,lowMotion,manifest,witchTalk,live,clock,activeLook,
+      transform.victory?gold:lock>.8?tint:lavender);
+    const {hands,eyes}=rig;
+    if(!live&&witchTalk&&rig.head){
+      const keep=time<timeline.impact?poses.map((pose,i)=>actorFaceBounds(scene,forms[i],pose,faces[i])):[];
+      scene.overlay(ctx=>window.HellWitchDialogue.anchor(ctx,rig.head,[rig.face,...keep]));
+    }
     const casting=witchTalk?.kind!=='fail'||witchTalk.step===2;
-    if(eyes&&choosing)scanSpell(scene,eyes,hands[0],lerp(faces[0],faces[1],(look+1)/2),.46+.54*Math.abs(look),lowMotion);
+    if(eyes&&choosing)scanSpell(scene,eyes,hands[0],lerp(faces[0],faces[1],(look+1)/2),.31+.30*Math.abs(look),lowMotion);
+    if(!live&&lock>.1&&time<timeline.impact){
+      scene.spotlight?.(oldPose,.47*lock);
+      const size=models.faceSize(forms[player],oldPose.size);
+      const center=face.map((v,i)=>v+scene.f[i]*.09-scene.up[i]*size*.04);
+      for(const side of [-1,1])for(const vertical of [-1,1]){
+        const point=(x,y)=>center.map((v,i)=>v+size*(side*x*scene.r[i]+vertical*y*scene.up[i]));
+        scene.ink.line([point(.48,.68),point(.74,.68),point(.74,.43)],.020*lock,glow(tint),4);
+      }
+    }
     if(casting)reverseBeam(scene,hands,face,time,lowMotion,live);
     clearImpact(scene,face,time,lowMotion);
     shelfMarks(scene,transform,anchors,time,lowMotion);
@@ -407,11 +440,11 @@
       hoveringFace(scene,player,face,landing,time,lowMotion,oldPose.size,mood,
         models.faceSize(forms[player],oldPose.size),models.faceSize(result,anchor.size));
     }
-    if(time>=timeline.bind)transformedBody(scene,transform,anchor,live?old:beside(scene,old,partner),lowMotion,mood);
+    if(time>=timeline.bind)transformedBody(scene,transform,anchor,live?old:beside(scene,old,partner),lowMotion,live);
   }
 
   window.HellDemoTransform3D=Object.freeze({
-    timeline,showPlayer,showProp,propLook,witchHands,witchGesture,handGlints,resultText,
+    timeline,showPlayer,showProp,propLook,witchHands,witchGesture,handGlints,resultText,actorFaceBounds,
     propReveal:(transform,form)=>propLook(transform,form).reveal,
     propOutline:(transform,form)=>propLook(transform,form).outline,
     draw

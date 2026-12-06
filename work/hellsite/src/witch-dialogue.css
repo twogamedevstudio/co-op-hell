@@ -1,8 +1,8 @@
 .witch-dialogue, .witch-dialogue-tail {
-  --bubble-stroke: #bb8d68;
-  --bubble-fill: #261932;
-  --bubble-light: #442a54;
-  --bubble-accent: #f4cf9f;
+  --bubble-stroke: #d8b087;
+  --bubble-fill: #191b2b;
+  --bubble-light: #41354b;
+  --bubble-accent: #ffe2ab;
   position: absolute;
   z-index: 6;
   pointer-events: none;
@@ -30,7 +30,7 @@
   gap: clamp(6px, 1cqw, 12px);
   box-sizing: border-box;
   width: max-content;
-  max-width: min(306px, 57%);
+  max-width: min(306px, 37%);
   margin: 0;
   padding: clamp(5px, .78cqw, 9px) clamp(8px, 1.04cqw, 13px) clamp(5px, .78cqw, 9px) clamp(5px, .78cqw, 9px);
   border: 1px solid var(--bubble-stroke);
@@ -45,7 +45,7 @@
 .witch-dialogue:not([data-anchored]) { visibility: hidden; }
 .witch-dialogue-portrait {
   display: block;
-  width: clamp(36px, 6.35cqw, 65px);
+  width: clamp(32px, 5.25cqw, 58px);
   aspect-ratio: 1;
   overflow: hidden;
   border: 1px solid var(--bubble-stroke);
@@ -84,7 +84,7 @@
   transform: scaleY(var(--eyes, 1));
 }
 .witch-dialogue-portrait .witch-irises {
-  fill: var(--iris, #ac4db8);
+  fill: var(--iris, #468c82);
   transform: translateX(var(--look, 0));
 }
 .witch-dialogue-portrait .witch-brow { transform: translateY(var(--brow, 0)); }

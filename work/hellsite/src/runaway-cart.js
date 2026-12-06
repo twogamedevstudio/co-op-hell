@@ -9,7 +9,7 @@
     const form=incoming?.[i];
     return typeof form==='string'?{id:form}:form?{...form}:{...fallback};
   });
-  const classicLength = {rails:104,ambush:224,climax:305,finish:350};
+  const classicLength = {rails:119,ambush:224,climax:305,finish:350};
   const configurations = [
     {cruise:6.35,max:10.3,acceleration:4.7,steering:3.7,reach:19,melee:6.35},
     {cruise:5.90,max:9.65,acceleration:4.3,steering:3.5,reach:20,melee:6.10},
@@ -28,7 +28,7 @@
   const attackable = hazard=>Number.isInteger(hazard.role)&&!resolved(hazard);
   const key = ['SPACE','ENTER'];
   const gapRadius=2.07,jumpLanding=.55;
-  const riderSpeed=2.55, cartContact=1.35;
+  const riderSpeed=2.55, cartContact=1.35, rockContact=2.65;
   const boardingLabels=['D → 탑승','← 탑승'];
   const boltSpeed=6.8, boltLaunchRange=31;
   const boostGain=1.35, boostMax=2, comboMax=2.6, boostDecay=.28;
@@ -79,13 +79,14 @@
       else add('monster',38,randomLane(random));
       return hazards;
     }
-    add('rock',21,randomLane(random));
+    add('rock',23+Math.floor(random()*3),1);
     const shelf=randomLane(random);
-    add('rock',39,shelf,{lanes:mode===1?[shelf,adjacent(shelf,random)]:[shelf]});
-    add('pit',58,1,{lanes});
-    add('rock',82,randomLane(random));
-    const fracture=mode!==2?randomLane(random):1;
-    add('pit',102,fracture,{lanes:mode===2?[0,1]:[fracture]});
+    const remainingLanes=lanes.filter(lane=>lane!==shelf);
+    if(random()<.5)remainingLanes.reverse();
+    add('rock',44,shelf);
+    add('pit',68,1,{lanes});
+    add('rock',93,remainingLanes[0]);
+    add('pit',113+Math.floor(random()*3),remainingLanes[1]);
 
     const first=random()<.5?'monster':'ward',second=first==='monster'?'ward':'monster';
     add(first,126+Math.floor(random()*8));
@@ -175,6 +176,11 @@
       state.boostCue={kind:'ram',until:state.elapsed+.7};
     }
 
+    function dodge(hazard) {
+      if(!trial&&hazard.dodge)event('dodge',hazard,0);
+      boost('dodge');
+    }
+
     function event(type,hazard,player,detail={}){
       state.events.push({serial:++serial,type,id:hazard?.id??null,hazard:hazard?.type??null,player,at:state.elapsed,
         lane:hazard?.lane??state.targetLane,targetAt:hazard?.at??null,ahead:hazard?hazard.at-state.distance:null,...detail});
@@ -193,7 +199,7 @@
         hazard.ahead=hazard.at-state.distance;
         if(hazard.status==='passing'&&hazard.ahead<exteriorPast){
           hazard.status='passed';
-          boost('dodge');
+          if(trial)boost('dodge');
         }
         hazard.warning=!resolved(hazard)&&hazard.ahead<=warningRange&&hazard.ahead>=-.65;
         const rock=hazard.type==='rock'&&breaksRock(ids[0])&&!resolved(hazard);
@@ -475,6 +481,7 @@
       state.hp--;
       state.hit=1;
       state.ram=0;
+      if(!trial)state.speed=Math.max(0,state.speed-1.65);
       if(state.boost>0){
         state.speed=Math.max(0,state.speed-state.boost);
         state.boost=0;
@@ -516,7 +523,8 @@
       const edge=pit.ahead-gapRadius;
       const lane=pit.lanes.includes(state.targetLane)?state.targetLane:
         pit.lanes.reduce((a,b)=>Math.abs(b-state.lane)<Math.abs(a-state.lane)?b:a);
-      return {id:pit.id,lane,edge,grapple,ready:!state.jumpTarget&&edge<=Math.max(state.speed,minimum)*(grapple?1.15:trial?.68:.86)};
+      const time=trial?(grapple?1.15:.68):pit.lanes.length===3?1.15:grapple?1.15:.86;
+      return {id:pit.id,lane,edge,grapple,ready:!state.jumpTarget&&edge<=Math.max(state.speed,minimum)*time};
     }
 
     function beginJump(input) {
@@ -563,6 +571,7 @@
         if(hazard.type==='pit'){
           const near=hazard.at-gapRadius,far=hazard.at+gapRadius;
           if(next<near)continue;
+          if(previous<near)hazard.dodge=!occupies(hazard,fromLane)&&Math.abs(state.lane-hazard.lane)<1.2;
           const jumped=state.jumpTarget===hazard.id;
           if(previous<far&&occupies(hazard)&&!jumped){
             hazard.status='hit';
@@ -570,7 +579,8 @@
             damage(hazard);
           }else if(next>=far){
             hazard.status='passed';
-            boost(jumped?'jump':'dodge');
+            if(jumped)boost('jump');
+            else dodge(hazard);
           }
           if(jumped&&hazard.lanes.length===lanes.length)state.trialJump=true;
           continue;
@@ -585,7 +595,7 @@
           state.speed=Math.min(state.speed,minimum*.55);
           break;
         }
-        const contact=hazard.cart?cartContact:0;
+        const contact=hazard.cart?cartContact:!trial&&hazard.type==='rock'?rockContact:0;
         if(next<hazard.at-contact)continue;
         let lane=state.lane;
         const past=next-hazard.at-contact;
@@ -595,8 +605,10 @@
           lane=moveToward(fromLane,lane,tune.steering*overlapTime);
         }
         if(!occupies(hazard,lane)){
+          if(passing)continue;
+          hazard.dodge=Math.abs(lane-hazard.lane)<1.2;
           hazard.status=hazard.cart?'passing':'passed';
-          if(!hazard.cart)boost('dodge');
+          if(!trial||!hazard.cart)dodge(hazard);
         }else{
           hazard.status='broken';
           hazard.hit=1;

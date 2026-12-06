@@ -308,6 +308,11 @@ function testSimultaneousMash(){
     assert(role.includes(v.tools[i].name)&&r.forge.cues()[i].includes(v.tools[i].name));
   }
   const separate=forgeRig('sword');separate.move();separate.tap(0);separate.wait(18);separate.tap(1);
+  const soloist=forgeRig('sword');soloist.move();
+  for(let n=0;n<14;n++)soloist.tap(0);
+  assert.equal(soloist.forge.progress(),0,'repeated strikes by one player must not forge a section alone');
+  soloist.tap(1);
+  assert.equal(soloist.forge.progress(),1/3,'a real partner strike must finish the assisted section');
   const first=r.step({p1:{action:true,held:true},p2:{action:true,held:true}});
   assert.deepEqual({...first.combo},{kind:'sync',pulse:1});
   assert(first.work.progress.every((amount,i)=>amount>separate.forge.view().work.progress[i]),

@@ -25,6 +25,12 @@
     <symbol id="ic-space" viewBox="0 0 24 24"><path d="M3 10v6h18v-6"/></symbol>
     <symbol id="ic-enter" viewBox="0 0 24 24"><path d="M20 5v9H5m5-5-5 5 5 5"/></symbol>
     <symbol id="ic-play" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="m5 3 15 9-15 9Z"/></symbol>
+    <symbol id="ic-rail" viewBox="0 0 24 24"><path d="m3 5 3 10h12l3-10H3Zm4 14h.01m10 0h.01M3 22h18"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+    <symbol id="ic-anvil" viewBox="0 0 24 24"><path d="M2 6h20c-1 4-4 5-8 6v3l4 3v2H6v-2l4-3v-3C6 11 3 9 2 6Z"/></symbol>
+    <symbol id="ic-key" viewBox="0 0 24 24"><path d="M13 10 3 20v-4l8-8m2 2a5 5 0 1 1 7-7 5 5 0 0 1-7 7Zm-4 4 2 2 m-5 1 2 2"/></symbol>
+    <symbol id="ic-ward" viewBox="0 0 24 24"><path d="m12 2 2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6Zm0 7v6"/></symbol>
+    <symbol id="ic-clock" viewBox="0 0 24 24"><path d="M9 2h6m-3 6v5l3 2m3-10 2 2"/><circle cx="12" cy="13" r="8"/></symbol>
+    <symbol id="ic-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
   </defs></svg>
   <div class="cabinet">
     <header class="header-tools" aria-label="게임 설정">
@@ -55,7 +61,7 @@
           <div class="player-ctl p-one">
             <div class="player-profile">
               <img class="player-portrait" data-art="sword" alt="" draggable="false">
-              <div class="player-name"><span>1P</span><b>검</b></div>
+              <div class="player-name"><span>1P</span><b>검</b><small class="player-level" hidden></small></div>
             </div>
             <div class="player-keys" role="group" aria-label="1P 조작 키">
               <div class="key-direction">
@@ -71,7 +77,7 @@
           <div class="player-ctl p-two">
             <div class="player-profile">
               <img class="player-portrait" data-art="wand" alt="" draggable="false">
-              <div class="player-name"><span>2P</span><b>지팡이</b></div>
+              <div class="player-name"><span>2P</span><b>지팡이</b><small class="player-level" hidden></small></div>
             </div>
             <div class="player-keys" role="group" aria-label="2P 조작 키">
               <div class="key-direction">

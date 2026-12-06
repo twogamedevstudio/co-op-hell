@@ -110,6 +110,33 @@ function testFailureDialogue(){
   assert.equal(window.HellWitchDialogue.line(sample(lines[0],32).witchTalk),witchLines.fail[0]);
 }
 
+function testDialogueKeepsFacesClear(){
+  const make=()=>({
+    children:[],dataset:{},style:{},offsetWidth:306,offsetHeight:80,
+    append(...children){this.children.push(...children);},
+    setAttribute(){},removeAttribute(){},toggleAttribute(){},
+  });
+  const field={left:0,top:0,right:1280,bottom:720,width:1280,height:720};
+  const room={...make(),getBoundingClientRect:()=>field};
+  const canvas={closest:()=>room,getBoundingClientRect:()=>field};
+  Object.assign(context,{document:{createElement:make,createElementNS:make}});
+  Object.assign(window,{innerWidth:1280,innerHeight:720,Hell3D:{
+    playfieldBounds:()=>({left:0,top:0,right:1280,bottom:720}),hudFloor:()=>0,
+  }});
+  const dialogue=window.HellWitchDialogue.mount(room),bubble=room.children[1];
+  dialogue.draw({kind:'fail',step:1,serial:1});
+  const head={visible:true,x:620,y:224};
+  const faces=[{left:520,top:119,right:720,bottom:248},{left:754,top:175,right:843,bottom:280}];
+  window.HellWitchDialogue.anchor({canvas},head,faces);
+  const [x,y]=bubble.style.transform.match(/-?\d+(?:\.\d+)?/g).map(Number);
+  for(const f of faces)
+    assert.ok(x+bubble.offsetWidth<=f.left||x>=f.right||y+bubble.offsetHeight<=f.top||y>=f.bottom,
+      'Dialogue panel covered a face');
+  assert.ok(x>=0&&x+bubble.offsetWidth<=field.right&&y>=0&&y+bubble.offsetHeight<=field.bottom,
+    'Dialogue must remain readable in the playfield');
+}
+testDialogueKeepsFacesClear();
+
 function checkTalk(before,after,talks){
   const talk=after.witchTalk;
   if(!talk)return;

@@ -363,34 +363,72 @@ body[data-view="demo"] .surface:has(.demo-room) .player-hud {
   box-shadow: inset 0 1px #fff9, 0 0 9px var(--player-trim);
 }
 
-body[data-view="demo"] .surface:has(.spell-skip:not([hidden])) .player-keys {
-  visibility: hidden;
+body[data-view="demo"] .player-hud {
+  --unit-avatar:clamp(36px,min(5.35cqw,10cqh),102px);
+  --portrait-gap:clamp(8px,1.1cqw,21px);
 }
 
-body[data-view="demo"] .surface:has(.demo-card:not([hidden])) .key-direction {
-  display: none;
+body[data-view="demo"] .player-profile {
+  display:flex;align-items:center;gap:clamp(4px,.65cqw,9px);
+  width:auto;max-width:clamp(106px,16cqw,282px);aspect-ratio:auto;padding:3px clamp(6px,.8cqw,15px) 3px 3px;
+  border-color:color-mix(in srgb,var(--player-trim) 48%,#261e36);border-radius:8px;
+  background:linear-gradient(135deg,var(--player-shade),#171221 72%);
+  box-shadow:inset 0 1px #fff9,0 4px 14px #100c1aa6;
 }
 
-body[data-view="demo"] .surface:has(.demo-room:not(.cart-room)[data-campaign-phase="play"]) .player-hud {
-  --portrait-size: clamp(64px, min(8vw, 12dvh), 98px);
+body[data-view="demo"] .p-two .player-profile {
+  flex-direction:row-reverse;text-align:right;padding:3px 3px 3px clamp(6px,.8cqw,15px);
 }
 
-body[data-view="demo"] .surface:has(.demo-room:not(.cart-room)[data-campaign-phase="play"]) .player-name span {
-  top: 4px;
-  left: 4px;
-  max-width: calc(100% - 8px);
-  padding: 1px 4px;
-  font-size: clamp(9px, min(.85vw, 1.35dvh), 11px);
-  letter-spacing: -.03em;
+body[data-view="demo"] .player-portrait {
+  width:var(--unit-avatar);height:var(--unit-avatar);flex:none;transform:none;object-fit:cover;border-radius:5px;
+  border:1px solid color-mix(in srgb,var(--player-trim) 48%,transparent);
+  background:radial-gradient(ellipse at 45% 28%,var(--player-glow),var(--player-shade) 80%);
 }
 
-body[data-view="demo"] .surface:has(.demo-room:not(.cart-room)[data-campaign-phase="play"]) .p-two .player-name span {
-  right: 4px;
-  left: auto;
+body[data-view="demo"] .player-name {
+  display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr);gap:2px 4px;min-width:0;
 }
 
-body[data-view="demo"] .surface:has(.demo-room:not(.cart-room)[data-campaign-phase="play"]) .player-keys {
-  visibility: hidden;
+body[data-view="demo"] .player-name span {
+  position:static;padding:0;border:0;background:none;color:var(--player-trim);font:800 clamp(10px,.8cqw,16px)/1.4 var(--mono);
+}
+
+body[data-view="demo"] .player-name b {
+  grid-column:1/-1;grid-row:2;position:static;width:auto;height:auto;clip-path:none;
+  text-overflow:ellipsis;color:#fff2df;font-size:clamp(11px,1.18cqw,23px);line-height:1.15;
+}
+
+body[data-view="demo"] .p-two .player-name span { grid-column:2;grid-row:1; }
+body[data-view="demo"] .p-two .player-level { grid-column:1;grid-row:1; }
+
+.player-level {
+  width:max-content;justify-self:end;padding:0 3px;border:1px solid #f2cd7d70;border-radius:3px;background:#64502f5e;
+  color:#ffe2a1;font:850 clamp(10px,.8cqw,16px)/1.2 var(--mono);
+}
+
+body[data-view="demo"] .player-keys { display:none; }
+
+body[data-view="demo"] .player-name span::before {
+  content:"";display:inline-block;width:5px;height:5px;margin-right:4px;border-radius:50%;
+  background:#b4a2b1;
+}
+
+body[data-view="demo"] .player-ctl:is([data-task="ready"],[data-task="aboard"],:has(.key-held,.key-demo)) .player-profile {
+  border-color:var(--player-trim);
+  box-shadow:inset 0 1px #fff9,0 0 15px color-mix(in srgb,var(--player-trim) 35%,transparent);
+}
+
+body[data-view="demo"] .player-ctl:is([data-task="ready"],[data-task="aboard"],[data-task="live"],:has(.key-held,.key-demo)) .player-name span::before {
+  background:var(--player-trim);box-shadow:0 0 6px currentColor;
+}
+
+body[data-view="demo"] .player-ctl[data-soul] .player-profile {
+  border-style:dashed;border-color:#e4a9ed;background:linear-gradient(135deg,#54315b,#211329);
+}
+
+body[data-view="demo"] .surface:has(.demo-room[data-campaign-phase="upgrade"]) .player-profile:has(.player-level:not([hidden])) {
+  border-color:#e5b976;
 }
 
 .console { position: relative; }
@@ -435,7 +473,4 @@ body[data-view="run"] .console:has(.hr-field) .run-status {
     --portrait-size: clamp(62px, 17.8dvh, 92px);
   }
 
-  body[data-view="demo"] .surface:has(.demo-card:not([hidden])) .player-hud {
-    display: none;
-  }
 }

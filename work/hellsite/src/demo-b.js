@@ -280,7 +280,7 @@
     function give(i,amount,focus){
       const sum=progress[i]+amount*(i===0&&focus?1.5:1);
       progress[i]=Math.min(1,sum);
-      if(sum>1)progress[1-i]=Math.min(1,progress[1-i]+(sum-1));
+      if(sum>1)progress[1-i]=Math.min(strikes[1-i]?1:.80,progress[1-i]+(sum-1));
     }
 
     function swing(i,hit,impact,motion){
@@ -363,7 +363,8 @@
         }});
         if(state.complete>=needed){
           state.flash=Math.max(0,state.flash-dt);
-          return 'win';
+          if(!state.flash||boss)return 'win';
+          return;
         }
         if(state.flash){
           state.flash=Math.max(0,state.flash-dt);
@@ -421,7 +422,7 @@
         clock+=dt;
         if(progress.every(p=>p===1)){
           state.complete++;state.miss=0;state.flash=.52;
-          return state.complete===needed?'win':undefined;
+          return state.complete===needed&&boss?'win':undefined;
         }
         if(!ids.some((id,i)=>(id==='shield'||id==='torch')&&worked[i]))timer=Math.max(0,timer-dt);
         if(!timer){warp('식었어요 · 다시 돌려요');heat(false);}
@@ -431,7 +432,7 @@
 
   function buildPrison(mode, forms, random, needed, boss, audio) {
     const missions=[
-      {rule:'간수 망령 수색',tip:'2P가 간수를 밝혀요. 1P가 드러난 열쇠 간수를 잡으면 교대 순찰 없이 열쇠 획득!'},
+      {rule:'간수 망령 수색',tip:'2P가 열쇠 간수를 밝히고 1P가 포획해요. 교대 순찰 뒤에는 1P가 먼저 붙잡을 수도 있어요.'},
       {rule:'철창 이중 자물쇠'},
       {rule:'쇠사슬 열쇠 수송',tip:'고리를 걸고 두 제단까지 옮겨요. 둘의 이동 방향이 꼭 같으면 수송 가속!'}
     ];
@@ -458,7 +459,8 @@
     function begin(target) {
       Object.assign(state,{target,age:0,phase:['roam','dial','lariat'][target],notice:0,message:'',ghosts:[],
         pins:0,dial:0,notch:0,turning:false,primed:0,cushion:false,lock:null,rollLeft:0,bounce:null,taut:false,
-        soul:null,ghostTag:null,ghostStop:null,ghostRoll:null,splashed:null,carrier:null,lit:false,arc:null});
+        soul:null,ghostTag:null,ghostStop:null,ghostRoll:null,ghostClaim:null,ghostReject:null,
+        splashed:null,carrier:null,lit:false,arc:null,pinSeated:null});
       if(target===0){
         pendingTags=[null,null];rolls=[null,null];glint={ghostIndex:-1,pulse:0,cooldown:0};
         keeper=Math.floor(random()*5);
@@ -490,7 +492,9 @@
         (lit?.20:ids[1]==='torch'&&charge>=1?.12:0));
       return [pinBand[0]-extra,pinBand[1]+extra];
     }
-    const pinReady=(charge,lit)=>state.phase==='pin'&&band(charge,lit).every((v,i)=>i?state.age<=v*pinSweep:state.age>=v*pinSweep);
+    const pinNear=()=>atPads(state.actors,fixedPads,31);
+    const pinReady=(charge,lit)=>state.phase==='pin'&&pinNear().every(Boolean)&&
+      band(charge,lit).every((v,i)=>i?state.age<=v*pinSweep:state.age>=v*pinSweep);
     const ghostNearest=a=>state.ghosts.reduce((best,g)=>
       !best||Math.hypot(g.x-a.x,g.y-a.y)<Math.hypot(best.x-a.x,best.y-a.y)?g:best,null);
     const inBeam=g=>state.lit&&Math.hypot(g.x-state.actors[1].x,g.y-state.actors[1].y)<=165;
@@ -647,16 +651,18 @@
           to:illuminated?[k.x,k.y]:null}:null;
         const strength=bounds(1-distance/165,0,1);
         const keySense=ids[1]==='key'?{active:strength>0,strength,pulse:strength}:null;
-        const ghosts=state.ghosts.map(g=>({...g,stasis:Math.max(g.stasis,g.shock),shrouded:phase!=='reveal'&&!exposed(g),
-          key:g.id===keeper&&(phase==='reveal'||exposed(g))}));
+        const ghosts=state.ghosts.map(g=>({...g,stasis:Math.max(g.stasis,g.shock),claimed:g.id===state.ghostClaim,
+          shrouded:phase!=='reveal'&&!exposed(g),
+          key:g.id===keeper&&(phase==='reveal'||exposed(g)||g.id===state.ghostClaim)}));
         const nearby=state.actors.map(ghostNearest);
         const near=nearby.map((g,i)=>Math.hypot(g.x-state.actors[i].x,g.y-state.actors[i].y)<=reach(i));
         const open=phase==='roam'||phase==='choose', playing=!flash&&complete<needed&&!state.lost;
-        const toolRequests=near.map((close,i)=>playing&&(open||canHelpShuffle(i))&&(close||['torch','lantern','hammer','crystal'].includes(ids[i]))&&
+        const toolRequests=near.map((close,i)=>playing&&(i||state.ghostClaim===null)&&(open||canHelpShuffle(i))&&(close||['torch','lantern','hammer','crystal'].includes(ids[i]))&&
           !pendingTags[i]&&!rolls[i]?gesture(forms[i]):null);
         const prompts=near.map((close,player)=>!playing?null:toolRequests[player]?
           {player,key:actionKeys[player],label:player?'간수 수색':'간수 잡기',ready:true}:pendingTags[player]||rolls[player]?
-          {player,label:rolls[player]?'굴러가는 중':'간수를 붙잡는 중'}:open||canHelpShuffle(player)?
+          {player,label:rolls[player]?'굴러가는 중':'간수를 붙잡는 중'}:!player&&state.ghostClaim!==null?
+          {player,label:'포획 완료 · 2P가 봉인을 풀어요'}:open||canHelpShuffle(player)?
           {player,key:moveKeys[player],label:'간수에게 가까이'}:{player,label:phase==='reveal'?'열쇠 간수를 기억해요':'교대 순찰을 따라봐요'});
         return {mode:target,state,needed,mission,ghosts,revealGlint:{...glint},contexts:['ghost','scout'],pads:nearby.map(g=>[g.x,g.y]),near,prompts,
           prompt:prompts.find(p=>p?.ready)??prompts[0],toolRequests,lanternCone,keySense,crystalArc:state.arc&&[...state.arc.points,state.arc.pulse]};
@@ -703,17 +709,18 @@
             seatProgress:bounds(s.seat/seatGoal,0,1),stun:s.stun,
             bolt:s.bolt&&!s.bolt.spent&&s.bolt.slot===s.slot?{...s.bolt}:null}};
       }
-      const near=atPads(state.actors,fixedPads,31);
+      const near=pinNear();
       const [left,right]=forms.map(gesture);
-      const pinning=phase==='pin', ready=pinReady();
+      const pinning=phase==='pin', paused=pinning&&!near.every(Boolean), ready=pinReady();
       const requests=[phase==='dial'&&!state.rollLeft?left:null,
         right==='hold'||right==='charge'&&!ready?'hold':ready?right:null];
       const contexts=['dial','pin'];
-      const waiting=[pinning?'고정 완료':'다시 맞출 준비',pinning?'민트 칸 기다리기':'금빛 홈 대기'];
+      const waiting=[pinning?'자리에서 자물쇠 고정':'다시 맞출 준비',
+        paused?'두 자리에서 함께 시작':pinning?'민트 칸 기다리기':'금빛 홈 대기'];
       const cues=boardCues(state,needed,fixedPads,near,requests.map((intent,i)=>near[i]?intent:null),Number(pinning),
         ['자물쇠 돌리기','지금 핀 꽂기'],{destinations:['톱니 자리','핀 자리'],
           waiting:waiting.map((label,i)=>near[i]&&!requests[i]?label:null)});
-      const vault=pinning?{progress:bounds(state.age/pinSweep,0,1),band:band(),ready,illuminated:state.lit,taut:state.taut,
+      const vault=pinning?{progress:bounds(state.age/pinSweep,0,1),band:band(),ready,paused,illuminated:state.lit,taut:state.taut,
         cushion:state.cushion,lock:state.lock,charged:state.primed,pinSweep,doublePin:ids[1]==='crystal'}:null;
       return {mode:target,state,needed,mission:{...mission,tip:vaultTip()},vault,contexts,...cues};
     }
@@ -741,7 +748,7 @@
     }
 
     function vaultTick(dt,p1,p2){
-      const [blade,wand]=ids, close=atPads(state.actors,fixedPads,31);
+      const [blade,wand]=ids, close=pinNear();
       const channel=gesture(wand)==='hold';
       beam(wand==='lantern'&&close[1]&&!!p2.held);
       state.primed=close[1]?(channel?Number(!!p2.held):p2.toolCharge):0;
@@ -777,6 +784,8 @@
       }else if(state.phase==='jam'){
         if(state.age>=.22)state.phase='dial';
       }else{
+        if(!close.every(Boolean))return;
+        state.age+=dt;
         state.taut=blade==='rope'&&close[0];
         state.age-=dt*(1-(state.taut?.80:1)*(wand==='key'?.65:1));
         if(state.age>=pinSweep)missPin('핀을 놓쳤어요');
@@ -789,6 +798,7 @@
             if(state.taut||['clean','heavy','wedge'].includes(state.lock))audio.emit('coopCombo');
             state.primed=0;state.cushion=false;
             state.pins=wand==='crystal'?2:state.pins+1;
+            state.pinSeated=state.elapsed;
             if(state.pins===2)finish(1,[480,257]);
             else{state.phase='dial';nextPin();}
           }
@@ -823,11 +833,15 @@
       state.ghosts.forEach(g=>{g.reeledBy=null;});
       tagGhost(player,ghost);
       audio.emit('ghostTag');
-      if(ghost.id===keeper&&(phase==='choose'||exposed(ghost))){
-        if(exposed(ghost)){audio.emit('coopCombo');feedback('합동 수색 · 열쇠 획득!');}
-        finish(player,[ghost.x,ghost.y]);
+      if(ghost.id===keeper&&exposed(ghost)){
+        audio.emit('coopCombo');finish(player,[ghost.x,ghost.y]);
+      }else if(ghost.id===keeper&&phase==='choose'){
+        state.ghostClaim=ghost.id;
+        feedback('간수 포획 · 2P가 봉인을 풀어요');
+      }else{
+        state.ghostReject={id:ghost.id,at:state.elapsed};
+        Object.assign(state,{phase:'reveal',age:0});
       }
-      else Object.assign(state,{phase:'reveal',age:0});
     }
 
     function barrelContact(i,dt,action,nearest){
@@ -904,7 +918,7 @@
         }
         if(state.phase!==phase)return;
       }else{
-        const free=g=>!g.stasis&&!g.shock&&g.reeledBy===null;
+        const free=g=>!g.stasis&&!g.shock&&g.reeledBy===null&&g.id!==state.ghostClaim;
         for(const g of ghosts){
           if(g.reeledBy!==null){
             const a=state.actors[g.reeledBy],dx=a.x-g.x,dy=a.y-g.y;
@@ -928,6 +942,7 @@
       }
       const hits=state.actors.map((a,i)=>{
         const pending=pendingTags[i], input=inputs[i], id=ids[i];
+        if(!i&&state.ghostClaim!==null)return null;
         if(pending&&id==='shield'&&!input.held){
           ghosts[pending.id].stasis=0;state.ghostStop=null;pendingTags[i]=null;
           return null;
@@ -997,6 +1012,11 @@
       });
       state.ghostRoll=rolls[0]??rolls[1];
       if(hits[0])resolveGhost(0,hits[0],phase);
+      if(state.ghostClaim!==null&&exposed(ghosts[state.ghostClaim])){
+        const claimed=ghosts[state.ghostClaim];
+        state.ghostClaim=null;
+        audio.emit('coopCombo');finish(0,[claimed.x,claimed.y]);
+      }
     }
 
     return {
@@ -1028,7 +1048,7 @@
           state.timeLeft=Math.max(0,state.timeLeft-dt);
         }
         state.elapsed+=dt;
-        state.age+=dt;
+        if(state.phase!=='pin')state.age+=dt;
         state.notice=Math.max(0,state.notice-dt);
         const inputs=[p1,p2];
         const {target}=state;
@@ -1401,7 +1421,7 @@
         if (stage < 2) {
           window.HellDemoMineForge3D.draw(ctx, stage, {...view, forms, transform, upgrade, result});
         } else {
-          window.HellDemoPrison3D.draw(ctx,{...prisonRenderFrame(view),forms,transform,upgrade});
+          window.HellDemoPrison3D.draw(ctx,{...prisonRenderFrame(view),forms,transform,upgrade,result});
         }
       }
     };

@@ -49,8 +49,8 @@
   function brief(stage,form,i){
     const use=key(i,inputFor(form));
     if(stage===0)return (i?'←→ 선로':'W/S 속도 · SPACE 도약')+'　'+use+' · '+label(form,'cart');
-    if(stage===1)return (i?'←→':'A/D')+' 함께 회전　'+use+' · '+label(form,'forgeHit');
-    return use+' · '+nameOf(form)+'　'+(i?'간수 수색 · 핀 꽂기':'간수 잡기 · 홈 맞추기')+' · 함께 수송';
+    if(stage===1)return (i?'←→':'A/D')+' 같은 방향 · 흰 표식에서 놓기　'+use+' · '+label(form,'forgeHit');
+    return use+' · '+nameOf(form)+'　'+(i?'간수 표시 · 민트 핀 누르기':'간수 포획 · 금빛 홈 고정')+' · 함께 수송';
   }
 
   function wrap(stage,mode,forms,raw,audio,cartGestures=false) {

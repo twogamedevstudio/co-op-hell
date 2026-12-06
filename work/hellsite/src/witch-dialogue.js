@@ -42,13 +42,13 @@
     badge.innerHTML = `<svg viewBox="0 0 96 96" aria-hidden="true" focusable="false">
       <defs>
         <radialGradient id="${id}-sky" cx=".55" cy=".47" r=".68">
-          <stop stop-color="#754e93"/><stop offset="1" stop-color="#211532"/>
+          <stop stop-color="#625072"/><stop offset="1" stop-color="#202337"/>
         </radialGradient>
         <linearGradient id="${id}-hair" x1="0" y1="0" x2=".72" y2="1">
-          <stop stop-color="#f7eaff"/><stop offset=".54" stop-color="#b6a0d3"/><stop offset="1" stop-color="#684d88"/>
+          <stop stop-color="#fff0d5"/><stop offset=".54" stop-color="#dcc4b3"/><stop offset="1" stop-color="#906579"/>
         </linearGradient>
         <linearGradient id="${id}-hat" x1="0" y1="0" x2=".85" y2="1">
-          <stop stop-color="#785390"/><stop offset=".58" stop-color="#45305e"/><stop offset="1" stop-color="#281934"/>
+          <stop stop-color="#4e7a83"/><stop offset=".58" stop-color="#244b59"/><stop offset="1" stop-color="#192c3c"/>
         </linearGradient>
       </defs>
       <path fill="url(#${id}-sky)" d="M0 0h96v96H0z"/>
@@ -72,7 +72,7 @@
       <g class="witch-eyes">
         <path fill="#351d3c" d="m35 54 2 2q3-3 9-1-1 8-9 4Zm18 0q4-4 9 0l4-2-3 6q-7 3-10-4Z"/>
         <path fill="#fff0ed" d="M38 57q3-3 7-1-2 5-7 1Zm16-2q4-3 8 0-4 5-8 0Z"/>
-        <g class="witch-irises" fill="#ac4db8" stroke="#652767" stroke-width=".6">
+        <g class="witch-irises" fill="#468c82" stroke="#265756" stroke-width=".6">
           <ellipse cx="41.8" cy="56.9" rx="1.55" ry="2.05"/><ellipse cx="57.7" cy="55.5" rx="1.55" ry="2.05"/>
         </g>
         <path fill="#fff5e9" d="M41 56h1v1h-1zm16-1.5h1v1h-1z"/>
@@ -126,9 +126,8 @@
     status.setAttribute('aria-atomic', 'true');
     room.append(tail, bubble, status);
 
-    let shown, trackedHead;
+    let shown;
     function clear() {
-      trackedHead = undefined;
       if (bubble.hidden) return;
       shown = undefined;
       bubble.hidden = true;
@@ -154,55 +153,77 @@
       status.textContent = '마녀. ' + words;
     }
 
-    function place(canvas, bounds, projectedHead) {
-      const head = trackedHead ?? projectedHead;
-      trackedHead = undefined;
+    function place(ctx, bounds, head, faces) {
       if (bubble.hidden) return;
       bubble.toggleAttribute('data-anchored', Boolean(head?.visible));
       if (!head?.visible) {
         tip.removeAttribute('d');
         return;
       }
-      const rect = room.getBoundingClientRect(), field = canvas.getBoundingClientRect();
+      const rect = room.getBoundingClientRect(), field = ctx.canvas.getBoundingClientRect();
       const left = Math.max(8, field.left - rect.left);
       const top = Math.max(8, field.top - rect.top);
       const right = Math.min(rect.width - 8, field.right - rect.left, window.innerWidth - rect.left - 8);
       const bottom = Math.min(rect.height - 8, field.bottom - rect.top, window.innerHeight - rect.top - 8);
-      const x = clamp(field.left - rect.left + field.width * (head.x - bounds.left) / (bounds.right - bounds.left), left, right);
-      const y = clamp(field.top - rect.top + field.height * (head.y - bounds.top) / (bounds.bottom - bounds.top), top, bottom);
-      const width = bubble.offsetWidth, height = bubble.offsetHeight, gap = 25;
-      const freeLeft = x - left, freeRight = right - x;
-      const side = freeRight >= width + gap || freeRight >= freeLeft ? 1 : -1;
-      const beside = Math.max(freeLeft, freeRight) >= width + gap;
-      const above = y - top >= height + gap || y - top > bottom - y;
-      const bx = clamp(beside ? x + (side === 1 ? gap : -width - gap) : x - width / 2, left, right - width);
-      const by = clamp(beside ? y - height / 2 : y + (above ? -height - gap : gap), top, bottom - height);
+      const sx=field.width/(bounds.right-bounds.left), sy=field.height/(bounds.bottom-bounds.top);
+      const mapX=x=>field.left-rect.left+(x-bounds.left)*sx;
+      const mapY=y=>field.top-rect.top+(y-bounds.top)*sy;
+      const x=mapX(head.x), y=mapY(head.y);
+      const width=bubble.offsetWidth, height=bubble.offsetHeight, gap=12;
+      const blocks=faces.map(f=>({left:mapX(f.left)-gap,right:mapX(f.right)+gap,top:mapY(f.top)-gap,bottom:mapY(f.bottom)+gap}));
+      const speaker=blocks[0]??{left:x-25,right:x+25,top:y-25,bottom:y+25};
+      const candidates=[];
+      for(const bx of [speaker.right,speaker.left-width,left,right-width,clamp(x-width/2,left,right-width)]){
+        if(bx<left||bx+width>right)continue;
+        const floor=Math.max(top,mapY(window.Hell3D.hudFloor(ctx,bounds.left+(bx-mapX(bounds.left))/sx,
+          bounds.left+(bx+width-mapX(bounds.left))/sx))+5);
+        if(floor+height>bottom)continue;
+        for(const by of [clamp(y-height*.56,floor,bottom-height),speaker.top-height,speaker.bottom,floor,bottom-height]){
+          if(by<floor||by+height>bottom||
+            blocks.some(f=>bx<f.right&&bx+width>f.left&&by<f.bottom&&by+height>f.top))continue;
+          const ax=clamp(x,bx,bx+width),ay=clamp(y,by,by+height);
+          const adjacent=bx>=speaker.right||bx+width<=speaker.left;
+          candidates.push({bx,by,score:Math.hypot(x-ax,(y-ay)*1.6)+(adjacent?0:height)});
+        }
+      }
+      const position=candidates.reduce((best,p)=>!best||p.score<best.score?p:best,null);
+      if(!position){
+        bubble.removeAttribute('data-anchored');
+        tip.removeAttribute('d');
+        return;
+      }
+      const {bx,by}=position;
       bubble.style.transform = `translate(${bx}px,${by}px)`;
-      const ax = beside ? bx + (side === 1 ? 0 : width) : clamp(x, bx + 15, bx + width - 15);
-      const ay = beside ? clamp(y, by + 12, by + height - 12) : by + (above ? height : 0);
+      const beside=bx>=speaker.right||bx+width<=speaker.left;
+      const ax=beside?(bx>x?bx:bx+width):clamp(x,bx+15,bx+width-15);
+      const ay=beside?clamp(y,by+12,by+height-12):(by>y?by:by+height);
       const dx = x - ax, dy = y - ay, length = Math.hypot(dx, dy);
       if (length <= 5) {
         tip.removeAttribute('d');
         return;
       }
-      const px = x - dx * 8 / length, py = y - dy * 8 / length;
+      const marginX=dx>0?x-speaker.left:speaker.right-x;
+      const marginY=dy>0?y-speaker.top:speaker.bottom-y;
+      const stop=clamp(Math.min(marginX/Math.abs(dx||.01),marginY/Math.abs(dy||.01)),0,1);
+      const px=x-dx*stop,py=y-dy*stop;
       const tx = beside ? 0 : 7, ty = beside ? 7 : 0;
       tail.dataset.kind = bubble.dataset.kind;
       tip.setAttribute('d', `M${ax - tx} ${ay - ty}L${px} ${py}L${ax + tx} ${ay + ty}Z`);
     }
-    anchors.set(room, {place, track: head => { if (!bubble.hidden) trackedHead = head; }});
+    anchors.set(room, place);
     return {draw, clear};
   }
 
-  function track(ctx, head) {
-    anchors.get(ctx.canvas.closest('.demo-room'))?.track(head);
+  function faceBounds(scene, points) {
+    const view=points.map(point=>scene.project(point)).filter(point=>point.visible);
+    if(!view.length)return null;
+    return {left:Math.min(...view.map(p=>p.x)),right:Math.max(...view.map(p=>p.x)),
+      top:Math.min(...view.map(p=>p.y)),bottom:Math.max(...view.map(p=>p.y))};
   }
 
-  function anchor(ctx, head) {
-    const canvas = ctx.canvas;
-    const update = anchors.get(canvas.closest('.demo-room'));
-    update?.place(canvas, window.Hell3D.playfieldBounds(ctx), head);
+  function anchor(ctx, head, faces=[]) {
+    anchors.get(ctx.canvas.closest('.demo-room'))?.(ctx,window.Hell3D.playfieldBounds(ctx),head,faces.filter(Boolean));
   }
 
-  window.HellWitchDialogue = Object.freeze({line, mount, anchor, track, expression});
+  window.HellWitchDialogue = Object.freeze({line, mount, anchor, faceBounds, expression});
 })();
