@@ -18,7 +18,9 @@
     layer.className = 'cart-aim-hud';
     layer.hidden = true;
     layer.setAttribute('aria-hidden', 'true');
-    layer.innerHTML = '<div class="cart-aim-band"><i></i></div><span class="cart-aim-reticle">' +
+    layer.innerHTML = '<div class="cart-aim-slash"><svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">' +
+      '<path d="M13 21A49 49 0 0 0 13 79M87 21A49 49 0 0 1 87 79"/>' +
+      '<path class="cart-aim-slash-center" d="m47 53 6-6"/></svg></div><span class="cart-aim-reticle">' +
       '<svg viewBox="0 0 48 48" focusable="false">' +
       '<path class="cart-aim-shape" d="' + wandReticle + '"/>' +
       '<circle class="cart-aim-center" cx="24" cy="24" r="2.25"/>' +
@@ -26,7 +28,7 @@
       '<path class="cart-aim-miss" d="m20 20 8 8m0-8-8 8"/>' +
       '</svg></span>';
     stage.append(layer);
-    const slash=layer.querySelector('.cart-aim-band'), aim=layer.querySelector('.cart-aim-reticle');
+    const slash=layer.querySelector('.cart-aim-slash'), aim=layer.querySelector('.cart-aim-reticle');
     const aimPath=aim.querySelector('.cart-aim-shape');
     let form;
 
@@ -42,11 +44,10 @@
       }
       layer.hidden = false;
       const [blade, wand] = crossfire.aim;
-      const band = blade.band;
-      slash.style.left = percent(band.left);
-      slash.style.top = percent(band.top);
-      slash.style.width = percent(band.right - band.left);
-      slash.style.height = percent(band.bottom - band.top);
+      slash.style.left = percent(blade.x);
+      slash.style.top = percent(blade.y);
+      slash.style.width = percent(blade.radiusX * 2);
+      slash.style.aspectRatio = blade.aspect;
       slash.dataset.state = blade.state;
       aim.dataset.state = wand.state;
       aim.style.left = percent(wand.x);

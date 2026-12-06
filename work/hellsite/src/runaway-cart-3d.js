@@ -272,13 +272,15 @@
     const beat=lowMotion?0:Math.sin(time*(ghost?4.6:9.2)+progress*2.4);
     const [cx,cy,cz]=flung?axis(axis(center,scene.f,(1-target.knockback)*1.6),scene.up,.48*wave(target.knockback)):center;
     const tint=roleColors[target.role],bodyCenter=ghost?1.05:1.02;
+    const windup=!flung&&target.status!=='passing'?target.windup??0:0;
+    const lean=lowMotion?0:Math.sin(windup*Math.PI*.68)*.40;
     if(target.cart&&!target.blocked){
       const cartScale=clamp(scale*.67,.28,1.25);
       enemyCart(scene,{x:cx,y:clamp(cy-scale*bodyCenter-cartScale*.95,.16,.50),z:cz,yaw:turn,
         scale:cartScale,rolled:target.rolled,tint});
     }
-    scene.ink.group({x:cx,y:cy,z:cz,ry:turn+beat*(ghost?.10:.047),rx:(ghost?.09:-progress*.15)+(target.knockback??0)*.47,rz:beat*(ghost?.077:.049),sx:scale,sy:scale,sz:scale},()=>{
-      const paint={emissive:ghost?.44:.19,tint:ghost?[.025,.072,.10]:[.055,.046,.018]};
+    scene.ink.group({x:cx,y:cy+lean*scale*.38,z:cz,ry:turn+beat*(ghost?.10:.047),rx:(ghost?.09:-progress*.15)+lean+(target.knockback??0)*.47,rz:beat*(ghost?.077:.049),sx:scale,sy:scale,sz:scale},()=>{
+      const paint={emissive:(ghost?.44:.19)+windup*.22,tint:ghost?[.025,.072,.10]:[.055,.046,.018]};
       if(!drawAsset(scene,id,{y:-bodyCenter,paint,skin:true}))scene.ink.group({y:-bodyCenter},()=>fallbackCreature(scene,id));
     });
     if(flung||target.status==='passing')return;
@@ -287,6 +289,14 @@
     const arm=unit(difference(scene.eye,point),scene.f.map(n=>-n));
     const ring=clamp(scale*(target.shielded?.52:.218),.16,.80);
     const pulse=lowMotion?1:1+Math.sin(time*6.2)*.08;
+    if(windup>0){
+      const crown=axis(axis(center,scene.up,scale*.69),scene.f,-scale*.47);
+      for(let i=0;i<5;i++){
+        const lit=windup*5>i, offset=(i-2)*scale*.19;
+        tube(scene,cameraShape(scene,crown,offset-scale*.065,0),
+          cameraShape(scene,crown,offset+scale*.065,0),scale*.030,scale*.030,glow(lit?amber:cream,lit?1:.38),5);
+      }
+    }
     if(target.burning||target.doused||target.exposed){
       const color=target.exposed?gold:target.doused?water:ember;
       scene.ring(...axis(point,scene.up,-ring*.65),ring*1.45,.022*scale,glow(color),'xz',16);
@@ -916,11 +926,12 @@
       chevrons(scene,x,.195,z,tint,3);
     }
     if(view.speed>0&&!view.crossfire?.active){
-      const x=laneX(target),spacing=3.55,start=1.4-phase(view.distance,spacing);
-      const gaps=hazards.filter(item=>item.type==='pit'&&item.lanes.includes(target));
-      for(let i=1;i<4;i++){
+      const stopping=view.phase==='braking',guide=stopping?view.brake?.targetLane??target:target;
+      const x=laneX(guide),spacing=3.55,start=1.4-phase(view.distance,spacing);
+      const gaps=hazards.filter(item=>item.type==='pit'&&item.lanes.includes(guide));
+      for(let i=1;i<(stopping?9:4);i++){
         const z=start+i*spacing;
-        if(!pitAt(gaps,target,z))chevrons(scene,x,.189,z,'#72a9a3');
+        if(!pitAt(gaps,guide,z))chevrons(scene,x,.189,z,stopping?mint:'#72a9a3',stopping?2:1);
       }
     }
   }
@@ -955,7 +966,7 @@
     if(!view.jumpCue)return;
     const {ready,lane,edge:z,grapple}=view.jumpCue,x=laneX(lane);
     if(ready)scene.line([[x-1.06,.20,z],[x+1.06,.20,z]],.045,glow(gold));
-    scene.overlay(ctx=>gapBillboard(ctx,scene,[x,2.25,z],ready,grapple?(ready?'지금 밧줄 도약!':'밧줄 도약 준비'):'SPACE'));
+    scene.overlay(ctx=>gapBillboard(ctx,scene,[x,2.25,z],ready,grapple&&ready?'밧줄 · SPACE + ENTER':'SPACE + ENTER'));
   }
 
   function rockSignal(scene,x,y,z) {

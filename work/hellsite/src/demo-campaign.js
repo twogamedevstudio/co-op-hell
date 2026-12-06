@@ -22,8 +22,7 @@
   const routeNames=['광차','대장간','감옥','결계'];
   const actionKeys=['SPACE','ENTER'];
   const openingTime=1.2;
-  const briefReadTime=.36;
-  const trailingConfirmFrames=10;
+  const briefReadTime=.32, resultReadTime=.9;
   const baseForms = [prop('sword','검','1P','cut'),prop('wand','지팡이','2P','cast')];
   const failures=[
     [[0,'pickaxe'],[0,'rope'],[1,'lantern'],[1,'crystal']],
@@ -36,9 +35,10 @@
   const app = () => window.HellApp;
   const profileRows = () => [...document.querySelectorAll('.player-ctl')];
   const shownPortraits=new WeakMap();
-  let run, phase='idle', game, remaining=0, frameAge=0, briefFrames=0, ctx, route, opening=0, beatTime=0, lastBeat='';
+  let run, phase='idle', game, remaining=0, ctx, route, opening=0, beatTime=0, lastBeat='';
   let timer, progress, panel, debugButton, skipButton, spellStatus, spell, bossFrame, activePlayer, lastCues=[];
   let room, track, beat, beatLabel, beatMark, drawnResult, lastTransform;
+  let cardReadRemaining=0, cardPaintPending=false;
   let upgrade,cartHUD,cartGuide,cartAudio,aimHUD;
   let witchDialogue, lastWitchLine='', spellSerial=0, lastSfx=0;
 
@@ -150,7 +150,7 @@
   }
 
   function setPhase(next){
-    phase=next;frameAge=0;briefFrames=0;
+    phase=next;
     document.body.classList.toggle('in-room',['play','transform','upgrade'].includes(next));
     if(host().firstElementChild)host().firstElementChild.dataset.campaignPhase=next;
   }
@@ -231,6 +231,8 @@
 
   function card(heading,body,actions,{layout='result',tone='neutral',kicker='원정 기록'}={}){
     const brief=layout==='brief';
+    cardReadRemaining=layout==='result'?resultReadTime:briefReadTime;
+    cardPaintPending=true;
     panel.hidden=false;panel.replaceChildren();
     panel.dataset.tone=tone;
     panel.dataset.layout=layout;
@@ -258,7 +260,6 @@
   }
 
   function briefRoles(){
-    const state=game.view();
     const tools=window.HellFormTools;
     const forms=run.forms;
     const action=(i,label)=>[actionKeys[i],label,tools.key(i,tools.inputFor(forms[i])).slice(actionKeys[i].length).trim()];
@@ -267,31 +268,27 @@
       const label=tools.label(form,verb,fallback);
       return label.startsWith(name)?label.slice(name.length):label;
     };
-    const relay=[0,1];
+    const seats=[0,1], movementKeys=['WASD','방향키'];
     let movement,abilities;
     if(run.stage===0){
-      movement=[['W/S · A/D','속도 · 선로'],['방향키','1인칭 조준']];
-      abilities=state.actionLabels.map((label,i)=>i?label:label+' · 도약');
+      movement=['함께 조종 · 1인칭 조준','함께 조종 · 1인칭 조준'];
+      abilities=game.view().actionLabels.map(label=>label+' · 함께 도약');
     }else if(run.stage===1){
-      movement=[['A/D','함께 돌리기'],['← →','함께 돌리기']];
-      abilities=relay.map(i=>context(i,'forgeHit','동시 단조'));
+      movement=['내 색 타격 원으로','내 색 타격 원으로'];
+      abilities=[context(0,'forgeHit','타격')+' · 아래 화덕 부채질',context(1,'forgeHit','타격')+' · 위 물통 원거리 조작'];
     }else if(run.stage===2){
-      const labels=[['간수 제압','간수 수색'],['금빛 홈 정렬','민트 핀 해제'],['고리 걸기','고리 걸기']][state.mode];
-      const verbs=[['ghost','scout'],['dial','pin'],['soulGrip','soulGrip']][state.mode];
-      const move=state.mode===2?'함께 수송':'이동';
-      movement=[['WASD',move],['방향키',move]];
-      abilities=relay.map(i=>context(i,verbs[i],labels[i]));
-      if(state.mode===0)relay.reverse();
+      movement=['열쇠 과제 이동','열쇠 과제 이동'];
+      abilities=['붙든 망령 잡기 · 룬 · 사슬','망령 붙들기 · 룬 · 사슬'];
     }else{
-      movement=[['W/S','속도'],['← →','선로 전환']];
-      abilities=[context(0,'cart','돌파')+' · 도약',context(1,'cart','지원 사격')];
+      movement=['광차 · 단조 · 감옥','광차 · 단조 · 감옥'];
+      abilities=['정면 시련의 1P 표식','정면 시련의 2P 표식'];
     }
     const group=document.createElement('div');group.className='demo-roles';
-    for(const i of relay){
+    for(const i of seats){
       const row=document.createElement('div'),identity=part('b',(i+1)+'P');
       row.dataset.player=String(i+1);
       row.append(identity);
-      for(const [key,label,gesture] of [movement[i],action(i,abilities[i])]){
+      for(const [key,label,gesture] of [[movementKeys[i],movement[i]],action(i,abilities[i])]){
         const task=document.createElement('span');task.className='demo-task';
         const copy=part('span',label);
         if(gesture){
@@ -354,12 +351,13 @@
       setCues(['','']);
     }
     skipButton.onclick=()=>{
-      if(phase==='transform'&&spell.elapsed>.2){
-        const end=spell.victory?window.HellDemoTransform3D.timeline.duration-.5:window.HellWitchFailure.skipElapsed();
+      if(phase==='upgrade')updateUpgrade(upgrade.duration-upgrade.time);
+      else if(phase==='transform'){
+        const end=spell.victory?window.HellDemoTransform3D.timeline.duration:window.HellWitchFailure.duration();
         updateSpell(Math.max(0,end-spell.elapsed));
       }
     };
-    const objective=['탑승 · 해골 수문장 돌파','회전판 정렬 · 합동 강타','열쇠 3개 · '+(run.stage===2?game.view().mission.rule:''),'정면의 결계마다 2회 성공'][run.stage];
+    const objective=['같은 방향으로 조종 · 행동 키를 함께 눌러 도약','모루 둘레에 새로 뜨는 내 색 타격 원에서 단조','세 과제를 동시에 진행 · 열쇠 3개로 문 열기','광차 · 대장간 · 감옥 시련을 돌파'][run.stage];
     const kicker=(run.practice?'연습':'원정')+'  /  0'+(run.stage+1);
     card(chapterTitles[run.stage],objective,[button('시작',begin,{next:true})],{layout:'brief',kicker});
     if(run.practice) practiceForms();
@@ -415,10 +413,7 @@
     if(run.stage===3&&!snapshot)snapshot=game.view();
     const cue=phase==='transform'?spell.witchTalk:phase==='play'&&run.stage===3?snapshot.witchTalk:null;
     presentWitchLine(cue);
-    window.Hell3D.withPlayfield(ctx,()=>{
-      if(run.stage===3&&snapshot.phase==='countdown'&&result===undefined)window.HellDemoWitch3D.draw(ctx,{...snapshot,countdown:null});
-      else game.draw(ctx,result,spell,{upgrade});
-    },{wide:true});
+    window.Hell3D.withPlayfield(ctx,()=>game.draw(ctx,result,spell,{upgrade}),{wide:true});
     const value=Math.round(100*Math.min(1,Math.max(0,game.progress())));
     timer.textContent=Math.max(0,remaining).toFixed(1)+'초';
     timer.parentElement.classList.toggle('low',remaining<5);
@@ -484,7 +479,7 @@
         return;
       }
       upgrade=window.HellDemoUpgrade3D.create(run.forms);
-      setPhase('upgrade');panel.hidden=true;skipButton.hidden=true;setCues(['','']);
+      setPhase('upgrade');panel.hidden=true;skipButton.hidden=false;setCues(['','']);
       showBeat('win',chapterTitles[run.stage],'관문 돌파');
       paint();
       return;
@@ -496,7 +491,7 @@
       setPhase('defeat');
       const actions=[
         button('결계 재도전',()=>{route[run.stage]='';mount();begin();},{next:true}),
-        button('처음부터 다시',()=>start(0,false,null,null,run.losses),{secondary:true}),
+        button('처음부터 다시',()=>app().startCampaign(run.losses),{secondary:true}),
       ];
       if(run.practice)actions.push(button('관문 선택',()=>app()?.showMinigames(),{secondary:true}));
       card('결계 봉쇄','현재 형태와 강화를 유지합니다.',actions,{tone:'lose',kicker:'최종 관문  /  실패'});
@@ -510,10 +505,10 @@
       return;
     }
     const names=game.view().forms.map(form=>form.name+(form.level?' +'+form.level:'')).join(' · ');
-    card('결계 돌파!',names+(run.assisted?' · 디버그 사용':''),[
-      button('다시 플레이',()=>start(),{next:true}),
-      button('타이틀로',()=>app()?.title(),{secondary:true}),
-    ],{tone:'win',kicker:'원정 완료  /  04'});
+    app().closeGate(()=>card('결계 돌파!',names+(run.assisted?' · 디버그 사용':''),[
+      button('다시 플레이',()=>app().startCampaign(),{next:true}),
+      button('타이틀로',()=>app().returnToTitle(),{secondary:true}),
+    ],{tone:'win',kicker:'원정 완료  /  04'}));
   }
 
   function practiceActions(){
@@ -639,8 +634,6 @@
     if(phase==='transform'){updateSpell(elapsed);return;}
     if(phase==='upgrade'){updateUpgrade(elapsed);return;}
     if(opening){tickOpening(elapsed);return;}
-    frameAge+=elapsed;
-    if(phase==='brief')briefFrames++;
     if(phase==='play'){
       let outcome,snapshot;
       if(run.stage===0){
@@ -671,10 +664,16 @@
       }
       if(render||outcome)paint(undefined,snapshot);
       if(outcome)result(outcome);
-    }else if((input.p1.action||input.p2.action)&&
-      (phase==='brief'?briefFrames>trailingConfirmFrames&&frameAge>=briefReadTime:frameAge>=.18)){
-      const next=host().querySelector('[data-demo-next]:not([hidden]):not(:disabled)');
-      next?.click();
+    }else if(!panel.hidden){
+      if(cardPaintPending){
+        // The first frame can include time spent drawing the previous scene.
+        cardPaintPending=false;return;
+      }
+      const readable=cardReadRemaining<=0;
+      cardReadRemaining=Math.max(0,cardReadRemaining-elapsed);
+      if(readable&&(input.p1.action||input.p2.action)){
+        host().querySelector('[data-demo-next]:not([hidden]):not(:disabled)')?.click();
+      }
     }
   }
 
@@ -702,6 +701,7 @@
   window.HellDemoCampaign=Object.freeze({
     props,stages,start,update,advanceFrame,exit,suspend,redraw,eligibleForms,createSpell,createFailureSpell,seekSpell,
     get stage(){return run?.stage??0;},
+    get cardReadable(){return !!run&&!panel.hidden&&cardReadRemaining<=0;},
     get aiming(){return run?.stage===0&&phase==='play'&&!!game.view().crossfire?.active;},
     inspect(){
       if(!run)return null;

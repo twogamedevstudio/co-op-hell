@@ -209,7 +209,7 @@
     ctx.restore();
   }
 
-  function chamberHUD(ctx,{complete,needed,flash},prompts,accent){
+  function chamberHUD(ctx,{complete,needed,flash,keyholes},prompts,accent){
     const {left,right,bottom}=window.Hell3D.playfieldBounds(ctx);
     const cx=(left+right)/2, y=bottom-41;
     const width=Math.min(282,(right-left)*.33);
@@ -235,10 +235,16 @@
     ctx.fillStyle='#14141df2';ctx.fill();
     ctx.strokeStyle=accent+'99';ctx.lineWidth=1;ctx.stroke();
     ctx.textAlign='center';ctx.font='800 11px "Malgun Gothic", sans-serif';
-    ctx.fillStyle=accent;ctx.fillText(complete+' / '+needed,cx,y-4);
+    ctx.fillStyle=accent;ctx.fillText((keyholes?'열쇠  ':'')+complete+' / '+needed,cx,y-4);
     for(let i=0;i<needed;i++){
       const x=cx+(i-(needed-1)/2)*21;
-      ctx.beginPath();ctx.moveTo(x,y+6);ctx.lineTo(x+7,y+13);ctx.lineTo(x,y+20);ctx.lineTo(x-7,y+13);ctx.closePath();
+      ctx.beginPath();
+      if(keyholes){
+        ctx.arc(x,y+11,4.6,.69*Math.PI,2.31*Math.PI);
+        ctx.lineTo(x+3,y+20);ctx.lineTo(x-3,y+20);ctx.closePath();
+      }else{
+        ctx.moveTo(x,y+6);ctx.lineTo(x+7,y+13);ctx.lineTo(x,y+20);ctx.lineTo(x-7,y+13);ctx.closePath();
+      }
       ctx.fillStyle=i<complete?(flash&&i===complete-1?'#fff4c6':accent):'#33323d';ctx.fill();
       ctx.strokeStyle=i<complete?'#fff4c6':'#71657c';ctx.stroke();
     }

@@ -9,8 +9,8 @@
   const urgent=target=>target?.eta<.85;
   const metric=(x,y,shape)=>Math.hypot((x-shape.x)/shape.radiusX,(y-shape.y)/shape.radiusY);
   const eye=(x,y)=>({x,y,targetId:null,state:'idle',feedback:0});
-  const strip={left:.04,right:.96,minY:.53,maxY:.86,halfHeight:.064};
-  const cartSpeed=2.4, cartContact=.96, passDistance=3.4, warningRange=50, boltSpeed=7.1, boltFlight=25, chargeTime=1.05;
+  const cartSpeed=2.4, cartContact=.96, passDistance=3.4, warningRange=50, boltSpeed=7.1, boltFlight=25, chargeTime=1.35;
+  const attackLead=2.4, wandTolerance=1.56, cursorAspect=1.5;
   const aliases={anvil:'shield',cart:'barrel',tongs:'rope',chain:'rope'};
   const lightDuration=.82, lightThreshold=.36, hammerWindup=.16;
   // Screen offset of one rail at depth 1 for the cockpit camera in
@@ -21,12 +21,12 @@
     sword:{label:'베기'},
     wand:{label:'마법 발사'},
     pickaxe:{label:'곡괭이 내려치기',reach:1.6},
-    hammer:{label:'망치 충격파',reach:.8,lane:1.08,band:{halfHeight:.125},cooldown:.65},
-    rope:{label:'밧줄 올가미',reach:3,range:3,spread:1.32,lane:1.13,mark:'tether',band:{left:.015,right:.985,halfHeight:.088}},
-    shield:{label:'이지스 방패 밀기',reach:.7,lane:.78,band:{left:.025,right:.975,halfHeight:.096}},
-    barrel:{label:'통 굴려 들이받기',reach:2.4,lane:.49,band:{left:.064,right:.936,halfHeight:.064}},
+    hammer:{label:'망치 충격파',reach:.8,lane:1.08,cursor:.112,cooldown:.65},
+    rope:{label:'밧줄 올가미',reach:3,range:3,spread:1.32,lane:1.13,mark:'tether',cursor:.110},
+    shield:{label:'이지스 방패 밀기',reach:.7,lane:.78,cursor:.105},
+    barrel:{label:'통 굴려 들이받기',reach:2.4,lane:.49,cursor:.108},
     torch:{label:'불꽃 파동',range:-10,spread:1.48,speed:1.34,mark:'burn'},
-    bucket:{label:'물보라 파동',lane:.84,range:1,spread:1.53,speed:.78,mark:'douse',band:{halfHeight:.086}},
+    bucket:{label:'물보라 파동',lane:.84,range:1,spread:1.53,speed:.78,mark:'douse',cursor:.108},
     lantern:{label:'랜턴 탐조광',range:1,spread:2.3,mark:'expose',cooldown:1.12},
     crystal:{label:'결정 연쇄 굴절',range:2,spread:1.08,cooldown:.46},
     key:{label:'봉인 해제탄',range:3,lane:.28,spread:.8,speed:5},
@@ -109,16 +109,16 @@
     const aim=[eye(.50,.68),eye(.63,.39)], cooldown=[0,0];
     const windup=.075;
     const windupFor=form=>form==='hammer'?hammerWindup:windup;
-    const slashRange=form=>meleeRange+2.5+(profile(form).reach??0);
+    const slashRange=form=>meleeRange+7+(profile(form).reach??0);
     const wandRange=form=>25+(profile(form,1).range??0);
-    const strikeBand=form=>({...strip,...profile(form).band});
-    const slashMetric=(y,shape,form)=>{
-      const {left,right,halfHeight}=strikeBand(form);
-      return shape.x>=left&&shape.x<=right?Math.abs(y-shape.y)/halfHeight:Infinity;
+    const cursor=form=>{
+      const radiusX=profile(form).cursor??.102;
+      return {radiusX,radiusY:radiusX*aspect/cursorAspect,aspect:cursorAspect};
     };
-    const rangedMetric=(x,y,target,form)=>metric(x,y,target.core)/(1.15*(profile(form,1).spread??1));
+    const slashMetric=(x,y,shape,form)=>metric(shape.x,shape.y,{x,y,...cursor(form)});
+    const rangedMetric=(x,y,target,form)=>metric(x,y,target.core)/(wandTolerance*(profile(form,1).spread??1));
     const shots=[],strikes=[],bursts=[];
-    let time=0,serial=0,distance=start,speed=0,lane=1;
+    let time=0,serial=0,distance=start,speed=0,lane=1,aspect=16/9;
 
     function setForms(roster){
       [blade,wand]=[formId(roster[0]),formId(roster[1],1)];
@@ -161,7 +161,7 @@
       const twist=target.baseX<.5?1:-1;
       const x=target.x+(shielded?.070:-.026*Number(role===0))*twist;
       const y=target.y+(shielded?.018:role===0&&type!=='rock'?.050:0);
-      const tolerance=role===1?1.15*(profile(wand,1).spread??1):1;
+      const tolerance=role===1?wandTolerance*(profile(wand,1).spread??1):1;
       target.core={x,y,radiusX:target.radiusX,radiusY:target.radiusY,label};
       target.weak={...target.core,radiusX:target.radiusX*tolerance,radiusY:target.radiusY*tolerance};
       target.burning=target.burnUntil>time;
@@ -218,6 +218,8 @@
         const inRange=inReach(target,role,role?wand:blade);
         target.eta=(type==='bolt'&&!launched?chargeTime-target.charge:0)+Math.max(0,(ahead-cartContact)/closing);
         target.chargeProgress=type==='bolt'?clamp(target.charge/chargeTime):0;
+        target.windup=type==='bolt'||type==='rock'||target.blocked||
+          (target.lane!==null&&Math.abs(target.lane-lane)>=.53)?0:clamp(1-target.eta/attackLead);
         const toolReady=type!=='rock'||breaksRock(blade);
         target.vulnerable=toolReady&&inRange;
         target.armed=toolReady&&!target.pending&&(inRange||role===0&&ahead<=slashRange(blade)+(target.doused?2.4:0)+closing*windupFor(blade));
@@ -233,7 +235,7 @@
           (player===1?target.role===0&&(profile(wand,1).mark||rangedSpecial(target,wand)):
             (blade==='barrel'||blade==='bucket')&&target.type==='bolt'&&target.launched):target.role===player;
         if(!eligible)continue;
-        const score=player?rangedMetric(x,y,target,wand):slashMetric(y,target.weak,blade);
+        const score=player?rangedMetric(x,y,target,wand):slashMetric(x,y,target.weak,blade);
         if(score>=best||score>1)continue;
         nearest=target;best=score;
       }
@@ -246,6 +248,24 @@
     const closeReady=target=>!target.pending&&(target.role===0?target.armed:inReach(target,0,blade));
     const ready=(player,x,y)=>pick(player,x,y,player?rangedReady:closeReady)??pick(player,x,y,player?rangedReady:closeReady,true);
     const burstType=form=>form==='torch'?'flame':form==='bucket'?'water':form;
+
+    function swingTargets(primary,x,y){
+      if(!primary)return [];
+      const targetsHit=[primary];
+      const nearby=targets.filter(other=>other!==primary&&active(other)&&closeReady(other)&&
+        slashMetric(x,y,other.weak,blade)<=1);
+      if(blade==='hammer'){
+        const rock=primary.type!=='rock'&&nearby.find(other=>other.type==='rock');
+        if(rock)targetsHit.push(rock);
+        targetsHit.push(...nearby.filter(other=>other.role===0&&other.type!=='rock').slice(0,primary.type==='rock'?2:1));
+      }else if(['barrel','torch','bucket'].includes(blade)){
+        const second=nearby.find(other=>other.role===0&&(blade!=='barrel'||
+          other.ahead>=primary.ahead-2&&other.ahead-primary.ahead<=7&&Math.abs(other.weak.x-primary.weak.x)<=.23));
+        if(second)targetsHit.push(second);
+        if(blade!=='torch')targetsHit.push(...nearby.filter(other=>other.type==='bolt'&&other.launched));
+      }
+      return targetsHit.map(target=>target.id);
+    }
 
     function feedback(player,hit) {
       aim[player].state=hit?'hit':'miss';
@@ -299,19 +319,11 @@
       for(const strike of strikes){
         strike.age+=dt;
         if(strike.phase!=='windup'||strike.age<windupFor(strike.form))continue;
-        const target=targetById(strike.targetId);
-        if(target)target.pending--;
-        const {form,y}=strike,ram=form==='barrel',wave=form==='torch'||form==='bucket',hammer=form==='hammer';
-        const eligible=target=>active(target)&&inReach(target,0,form)&&slashMetric(y,target.weak,form)<=1;
-        const first=target&&target.role===0&&eligible(target)?target:null;
-        const second=first&&(ram||wave)?targets.find(other=>other!==first&&other.role===0&&(
-          wave?eligible(other):active(other)&&other.ahead>=first.ahead-2&&other.ahead-first.ahead<=7&&
-          Math.abs(other.weak.x-first.weak.x)<=.23&&slashMetric(y,other.weak,form)<=1)):null;
-        const bolts=ram||form==='bucket'?targets.filter(other=>other.type==='bolt'&&eligible(other)):[];
-        const hits=hammer?[
-          ...targets.filter(other=>other.type==='rock'&&eligible(other)).slice(0,1),
-          ...targets.filter(other=>other.role===0&&other.type!=='rock'&&eligible(other)).slice(0,2),
-        ]:[first,second,...bolts].filter(Boolean);
+        const target=targetById(strike.targetId),{form,y}=strike;
+        const hits=strike.targetIds.map(targetById).filter(other=>{
+          other.pending--;
+          return active(other);
+        });
         if(hits.length){
           strike.hit=true;strike.phase='strike';strike.x=hits[0].weak.x;strike.depth=hits[0].depth;
           for(const hit of hits)impact(hit,0,form);
@@ -319,7 +331,7 @@
           strike.phase='miss';feedback(0,false);
           emit('aimMiss',target,0,{x:strike.x,y:strike.y,depth:strike.depth});
         }
-        if(hammer)emit('formHammer',hits[0],0,{x:strike.x,y,depth:strike.depth,hits:hits.length});
+        if(form==='hammer')emit('formHammer',hits[0],0,{x:strike.x,y,depth:strike.depth,hits:hits.length});
       }
       for(const shot of shots){
         shot.age+=dt;
@@ -339,6 +351,7 @@
         }
         if(shot.phase!=='flight')continue;
         const target=targetById(shot.targetId);
+        if(target&&active(target))Object.assign(shot.to,geometry(target));
         shot.progress=clamp(shot.age/shot.duration);
         shot.x=mix(shot.from.x,shot.to.x,shot.progress);
         shot.y=mix(shot.from.y,shot.to.y,shot.progress);
@@ -348,17 +361,16 @@
         const {form,to}=shot, wave=form==='torch'||form==='bucket';
         const eligible=other=>active(other)&&inReach(other,1,form)&&rangedMetric(to.x,to.y,other,form)<=1.08;
         const splash=wave?targets.filter(eligible):[];
-        const first=target&&(target.role===1||form==='rope'||rangedSpecial(target,form))&&eligible(target)?target:null;
+        const first=target&&active(target)?target:null;
         const hits=form==='crystal'?prismChain(first,targets.filter(other=>active(other)&&inReach(other,1,form)&&rangedSpecial(other,form)),
           (a,b)=>Math.hypot((a.x-b.x)*16,(a.y-b.y)*16,a.ahead-b.ahead)):
-          wave?splash.filter(other=>form!=='bucket'||other.type!=='bolt')
-          .sort((a,b)=>Number(b===target)-Number(a===target)||rangedMetric(to.x,to.y,a,form)-rangedMetric(to.x,to.y,b,form))
+          wave?[...new Set([first,...splash])].filter(other=>other&&(form!=='bucket'||other.type!=='bolt'))
           .slice(0,2):first?[first]:[];
         if(form==='crystal'&&hits.length){
           shot.chain=hits.map(geometry);
           for(const bounce of hits.slice(1))emit('prismBounce',bounce,1,geometry(bounce));
         }
-        if(form==='bucket')hits.push(...splash.filter(other=>other.type==='bolt'));
+        if(form==='bucket')hits.push(...new Set([first,...splash].filter(other=>other?.type==='bolt')));
         shot.hit=hits.length>0;
         shot.phase=shot.hit?'impact':'miss';
         if(shot.hit)for(const hit of hits)impact(hit,1,form);
@@ -373,18 +385,20 @@
       }
     }
 
-    function shoot(player,speed) {
+    function shoot(player,speed,locked) {
       if(cooldown[player]>0)return;
-      const {x,y}=aim[player],target=ready(player,x,y),targetId=target?.id??null;
+      const {x,y}=aim[player],target=locked?.target??ready(player,x,y),targetId=target?.id??null;
       const form=player?wand:blade;
-      if(target&&form!=='lantern')target.pending++;
       cooldown[player]=profile(form).cooldown??(player?.23:.25);
       if(player===0){
         const depth=target?.depth??5.4;
-        strikes.push({id:++serial,x,y,depth,age:0,duration:.51,hit:false,phase:'windup',targetId,form:blade});
+        const targetIds=swingTargets(target,locked?.x??x,locked?.y??y);
+        for(const id of targetIds)targetById(id).pending++;
+        strikes.push({id:++serial,x,y,depth,age:0,duration:.51,hit:false,phase:'windup',targetId,targetIds,form:blade});
         emit('aimSwing',target,0,{x,y,depth,form:blade});
         if(blade==='barrel'){cooldown[0]=.85;emit('barrelRam',target,0,{x,y,depth});}
       }else{
+        if(target&&form!=='lantern')target.pending++;
         const depth=target?.depth??wandRange(wand);
         const from={x:.68,y:.89,depth:1.6};
         const duration=wand==='lantern'?lightDuration:
@@ -402,7 +416,7 @@
 
     function collisions() {
       for(const target of targets){
-        if(!active(target)||target.ahead>cartContact||target.type==='bolt'&&!target.launched)continue;
+        if(!active(target)||target.pending||target.ahead>cartContact||target.type==='bolt'&&!target.launched)continue;
         if(target.type==='rock'){
           target.status='hit';target.vulnerable=target.armed=false;target.fade=0;
           continue;
@@ -437,11 +451,13 @@
         const {x,y}=reticle, armed=ready(player,x,y);
         const target=armed??pick(player,x,y,()=>true);
         reticle.targetId=target?.id??null;
-        if(!reticle.feedback)reticle.state=armed?'ready':target?'acquired':'idle';
+        if(armed&&!cooldown[player])reticle.state='ready';
+        else if(!reticle.feedback||reticle.state==='ready')reticle.state=target?'acquired':'idle';
       }
     }
 
     function step(dt,travel,velocity,p1,p2,cartLane=1) {
+      const lock=aim.map(({state,targetId,x,y})=>state==='ready'?{target:targetById(targetId),x,y}:null);
       time+=dt;distance=travel;speed=velocity;lane=cartLane;
       updateTargets(dt,speed);
       advanceAttacks(dt);
@@ -449,11 +465,12 @@
         const reticle=aim[player];
         cooldown[player]=Math.max(0,cooldown[player]-dt);
         reticle.feedback=Math.max(0,reticle.feedback-dt);
-        const x=player?clamp(Number(input?.x)||0,-1,1):0,y=clamp(Number(input?.y)||0,-1,1);
+        const x=clamp(Number(input?.x)||0,-1,1),y=clamp(Number(input?.y)||0,-1,1);
         const step=dt/Math.max(1,Math.hypot(x,y));
-        if(player)reticle.x=clamp(reticle.x+x*step*.68,.045,.955);
-        reticle.y=clamp(reticle.y+y*step*(player?.72:.64),player?.072:strip.minY,player?.928:strip.maxY);
-        if(input?.action)shoot(player,speed);
+        reticle.x=clamp(reticle.x+x*step*.72,.045,.955);
+        reticle.y=clamp(reticle.y+y*step*.75,.072,.928);
+        const committed=lock[player]&&active(lock[player].target)&&!lock[player].target.pending?lock[player]:null;
+        if(input?.action)shoot(player,speed,committed);
       }
       collisions();
       updateAim();
@@ -461,17 +478,17 @@
 
     return {
       step,setForms,
+      setAspect(next){if(next!==aspect){aspect=next;updateAim();}},
       limit(travel){return goal.status==='defeated'?travel:Math.min(travel,goal.at-.91);},
       requests(){return aim.map(({x,y},i)=>ready(i,x,y)?'tap':null);},
       view(on){
-        const band=strikeBand(blade);
         const laneWarnings=[null,null,null];
         if(on)for(const target of targets){
           const {lane,eta,ahead,id,role}=target;
           if(lane!==null&&active(target)&&eta<(laneWarnings[lane]?.eta??Infinity))laneWarnings[lane]={lane,eta,ahead,id,role};
         }
-        return {active:on,aim:aim.map((reticle,i)=>i?{...reticle,spread:profile(wand,1).spread??1,reach:wandRange(wand)}:{...reticle,reach:slashRange(blade),
-          band:{left:band.left,right:band.right,top:reticle.y-band.halfHeight,bottom:reticle.y+band.halfHeight}}),
+        return {active:on,aim:aim.map((reticle,i)=>i?{...reticle,spread:profile(wand,1).spread??1,reach:wandRange(wand)}:
+          {...reticle,reach:slashRange(blade),...cursor(blade)}),
           laneWarnings,
           targets:targets.filter(target=>target.visible&&target.fade>0).map(target=>({...target})),
           shots:shots.map(shot=>({...shot})),strikes:strikes.map(strike=>({...strike})),bursts:bursts.map(burst=>({...burst})),

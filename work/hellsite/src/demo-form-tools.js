@@ -8,30 +8,20 @@
   const family=form=>aliases[idOf(form)]??idOf(form);
   const nameOf=form=>form.name??names[idOf(form)];
   const actions={
-    sword:{cart:'베기',forgeHit:'칼등으로 연타',ghost:'간수 망령 베기',soulGrip:'쇠사슬 고리 걸기',evade:'감시 광선 회피 추진'},
-    wand:{cart:'마력탄 발사',forgeHit:'마력탄 연타',ghost:'마력탄으로 간수 지목',soulGrip:'마력 사슬 걸기',slowBolt:'감시 광선 감속 파동'},
-    pickaxe:{cart:'걸어 내리치기',forgeHit:'모아 내리쳐 휨 펴기',
-      ghost:'충격파로 주위 간수 멈추기',dial:'한 톱니씩 30° 돌리기',soulGrip:'닻 걸어 경직 줄이기'},
-    rope:{cart:'올가미 던지기',forgeHit:'멀리서 채찍 연타 · 다음 회전 가속',
-      ghost:'먼 간수 걸어 당기기',dial:'22.5°씩 당기기',taut:'쇠사슬 팽팽하게 · 바늘 감속',soulGrip:'먼 고리 묶어 빠르게 수송'},
-    hammer:{cart:'망치 충격파',forgeHit:'금빛 박자 강타 · 2배',
-      ghost:'바닥 강타 · 열쇠 흔들기',dial:'60° 강타 · 핀 홈 넓히기',soulGrip:'고리 걸기 · 경직 회복',deflect:'감시 광선 쳐내기'},
-    torch:{cart:'불꽃 파동 쏘기',forgeHit:'불꽃 유지 · 재가열',
-      ghost:'열쇠 간수 비추기',scout:'불빛으로 열쇠 간수 찾기',pin:'불꽃으로 핀 가열',soulGrip:'불꽃 고리 · 광선 예고'},
-    lantern:{cart:'탐조광으로 약점 비추기',forgeHit:'빛 집중 · 짝 타격 1.5배',
-      ghost:'탐조광으로 열쇠 투시',scout:'탐조광으로 열쇠 투시',pin:'빛을 비춰 핀 꽂기',soulGrip:'탐조 고리 · 광선 예고'},
-    crystal:{cart:'굴절탄 튕기기',forgeHit:'공명 모아 두 번 방출',
-      ghost:'간수 둘 동시 공명',scout:'공명으로 간수 둘 수색',pin:'민트에서 방출 · 핀 둘 해제',soulGrip:'결정 고리 걸기',dash:'제단으로 공명 돌진'},
-    bucket:{cart:'물보라 쏘기',forgeHit:'한 번 뿌려 담금질',
-      ghost:'물 뿌려 젖은 발자국 남기기',scout:'물을 뿌려 간수 표시',pin:'물 뿌려 핀 꽂기',soulGrip:'물추 고리 · 감시 광선 늦추기'},
-    shield:{cart:'넓게 밀기',forgeHit:'계속 눌러 펴기 · 열 유지',
-      ghost:'간수 하나 붙들기',dial:'금빛 홈까지 밀어 고정',soulGrip:'철벽 고리 · 감시 광선 1회 방어'},
-    barrel:{cart:'굴러 들이받기',forgeHit:'굴러 들어가 두 번 들이받기',
-      ghost:'굴러 간수 들이받기',dial:'굴려서 한 칸 전진',soulGrip:'굴러 끼워 직선 가속'},
-    key:{cart:'봉인 해제탄 발사',forgeHit:'금빛 박자에 홈 잠그기',
-      ghost:'가까워지는 울림 따라 간수 잡기',pin:'느려진 바늘에 맞춰 핀 꽂기',soulGrip:'열쇠 고리 · 제단 즉시 해제'},
+    sword:{cart:'베기',forgeHit:'칼등으로 연타'},
+    wand:{cart:'마력탄 발사',forgeHit:'마력탄 연타'},
+    pickaxe:{cart:'걸어 내리치기',forgeHit:'힘을 모아 내리치기'},
+    rope:{cart:'올가미 던지기',forgeHit:'멀리서 채찍 연타'},
+    hammer:{cart:'망치 충격파',forgeHit:'금빛 박자에 더 강하게'},
+    torch:{cart:'불꽃 파동 쏘기',forgeHit:'불꽃을 유지해 단조'},
+    lantern:{cart:'탐조광으로 약점 비추기',forgeHit:'빛 집중 · 짝 타격 1.5배'},
+    crystal:{cart:'굴절탄 튕기기',forgeHit:'공명을 모아 방출'},
+    bucket:{cart:'물보라 쏘기',forgeHit:'한 번 뿌려 담금질'},
+    shield:{cart:'넓게 밀기',forgeHit:'계속 눌러 쇠 펴기'},
+    barrel:{cart:'굴러 들이받기',forgeHit:'몸통을 굴려 타격'},
+    key:{cart:'봉인 해제탄 발사',forgeHit:'금빛 박자에 더 강하게'},
   };
-  const common={dial:'금빛 홈까지 돌리기',pin:'민트 칸에서 핀 꽂기',scout:'간수를 흔들어 열쇠 찾기'};
+  const common={ghost:'붙든 간수 포획 · 짝과 룬 연결 · 사슬 버티기',scout:'금빛 간수 붙들기 · 짝과 룬 연결 · 사슬 버티기'};
   const keys=['SPACE','ENTER'];
   function label(form,verb,fallback){
     const action=actions[family(form)]?.[verb]??common[verb];
@@ -48,9 +38,10 @@
 
   function brief(stage,form,i){
     const use=key(i,inputFor(form));
-    if(stage===0)return (i?'←→ 선로':'W/S 속도 · SPACE 도약')+'　'+use+' · '+label(form,'cart');
-    if(stage===1)return (i?'←→':'A/D')+' 같은 방향 · 흰 표식에서 놓기　'+use+' · '+label(form,'forgeHit');
-    return use+' · '+nameOf(form)+'　'+(i?'간수 표시 · 민트 핀 누르기':'간수 포획 · 금빛 홈 고정')+' · 함께 수송';
+    if(stage===0)return (i?'방향키':'WASD')+' 같은 방향 함께 · SPACE+ENTER 도약　'+use+' · '+label(form,'cart');
+    if(stage===1)return (i?'방향키':'WASD')+' · 내 색 타격 원　'+use+' · '+label(form,'forgeHit')+
+      (i?' · 위 물통 냉각':' · 아래 화덕 부채질');
+    return use+' · '+label(form,i?'scout':'ghost');
   }
 
   function wrap(stage,mode,forms,raw,audio,cartGestures=false) {

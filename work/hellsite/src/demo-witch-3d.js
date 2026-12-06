@@ -449,7 +449,7 @@
     if(active){
       if(state.flash>0)add('통과!',[pose.x,pose.y+1.19,pose.z],gold,16);
       else if(state.reset>0)add('다시!',[pose.x,pose.y+1.19,pose.z],pink,16);
-      else if(gap?.warning&&data.jumpCue?.ready)add('SPACE!',[slot,floor+.92,tracks[state.targetLane]],gold,21);
+      else if(gap?.warning&&data.jumpCue?.ready)add('SPACE + ENTER',[slot,floor+.92,tracks[state.targetLane]],gold,18);
       const max=state.maxSpeed||10;
       meter(scene,pose.x,pose.y+.40,pose.z+.70,clamp((state.speed||0)/max),gold);
       for(let i=0;i<(state.maxHp||3);i++){
@@ -499,9 +499,9 @@
       spark(scene,side*2.87,floor+.72,4.82,.32,side===1?gold:mint);
     }
     const hole=(slot,count)=>[(slot-(count-1)/2)*.38,floor+1.30,3.75];
-    for(let i=0;i<data.needed;i++){
-      const [x,y,z]=hole(i,data.needed);
-      const earned=i<data.complete&&(i<data.complete-1||data.state.flash<=.08);
+    for(let i=0;i<3;i++){
+      const [x,y,z]=hole(i,3);
+      const earned=i<data.state.keys.length;
       scene.ring(x,y,z,.105,.025,glow(earned?gold:lilac),'xy',13);
       if(earned)scene.ball(x,y,z+.03,.061,.074,.035,glow(gold),0);
     }
@@ -535,9 +535,8 @@
   const hardware=[mine,forge,prison];
   function buildSector(scene,data,{active=false,incoming=false,elapsed=0,closing=0,motion=null,add=()=>{}}={}) {
     wedge(scene,data,active,incoming,elapsed);
-    const frame=data.stage===2&&closing>0?{...data,state:{...data.state,flash:Math.max(0,data.state.flash-closing*.90)}}:data;
     const poseMotion=data.stage===1&&closing>0?{tail:closing*.90}:motion;
-    const target=data.sealed?[0,floor+1.14,5.10]:hardware[data.stage](scene,frame,active,elapsed,add,poseMotion);
+    const target=data.sealed?[0,floor+1.14,5.10]:hardware[data.stage](scene,data,active,elapsed,add,poseMotion);
     if(data.sealed||closing>0)sealShutter(scene,data,data.sealed?1:closing);
     return target;
   }
@@ -571,12 +570,7 @@
       return {...pose,actionPhase:clamp(actionPhase),lowMotion:motion.lowMotion};
     }
     if(data.stage!==1||data.sealed)return pose;
-    const {state,work}=data,{wheels,boardScale,boardDepth}=window.HellDemoB.forgeLayout;
-    const crank=(data.crank??state.turn)[player];
-    const [tx,tz]=crank?[wheels[player][0]+(player?.69:-.69),wheels[player][1]]:work.hot;
-    const dx=work.simultaneous&&!crank&&state.phase==='strike'?(player?.31:-.31):0;
-    return window.HellDemoMineForge3D.forgePlayer(data,pose,player,
-      [(tx+dx)*boardScale,floor+1.20*boardScale,boardDepth+tz*boardScale],motion?.lowMotion,motion?.tail);
+    return window.HellDemoMineForge3D.forgePlayer(data,pose,player,motion?.lowMotion,motion?.tail);
   }
 
   function exitPose(data,index,time,mood) {
@@ -862,7 +856,29 @@
     card(ctx,x-width/2,y,width,39,tint,'#161222f5');
     text(ctx,`${player+1}P`,x-width/2+17,y+13,{size:12,tint});
     text(ctx,key,x+13,y+13,{size:14,weight:900,tint,width:width-47});
-    text(ctx,prompt.label,x,y+28,{size:12,width:width-16});
+    text(ctx,prompt.label,x,y+28,{size:12,tint:prompt.held?tint:cream,width:width-16});
+  }
+
+  function cartPrompts(target){
+    const idle={x:0,y:0,jump:false};
+    const dirs=target.cooperation?.directions??[idle,idle];
+    const jumpKeys=['SPACE','ENTER'];
+    if(target.jumpCue?.ready||target.jumpTarget){
+      const [a,b]=dirs, waiting=target.jumpCue?.ready&&a.jump!==b.jump;
+      return dirs.map(({jump},i)=>({key:jumpKeys[i],held:jump||!!target.jumpTarget,
+        label:waiting?jump?'짝 기다리는 중':'짝과 함께 눌러요':'함께 도약!'}));
+    }
+    const [a,b]=dirs, mismatch=a.x!==b.x||a.y!==b.y;
+    const moving=dirs.map(({x,y})=>!!(x||y));
+    const prompts=dirs.map(({x,y},i)=>{
+      const keys=i?['방향키','←','→','↑','↓']:['WASD','A','D','W','S'];
+      const direction=[x&&keys[x<0?1:2],y&&keys[y<0?3:4]].filter(Boolean).join(' + ');
+      const label=mismatch?(moving.every(Boolean)?'방향 맞추기':moving[i]?'짝 기다리는 중':'짝과 같은 방향'):
+        moving[i]?'함께 조작 중':`${i?1:2}P와 함께 조종`;
+      return {key:direction||keys[0],label,held:moving[i]};
+    });
+    if(!mismatch&&!target.jumpCue&&target.prompt)prompts[target.prompt.player]=target.prompt;
+    return prompts;
   }
 
   function overlay(ctx,scene,battle,ward,labels,angles,face) {
@@ -890,7 +906,8 @@
       ctx.fillStyle=tint;ctx.fillRect(330,ground+27,300*(1-clamp(visitTime/visitLimit)),2);
     }
 
-    for(const {value,point,tint,size} of labels){
+    for(const {value,point,tint,size,forgeCue} of labels){
+      if(forgeCue)continue;
       const projection=scene.project(point);
       if(projection.visible&&projection.x>left&&projection.x<right&&projection.y>109&&projection.y<strip-17)
         text(ctx,value,projection.x,projection.y,{size,tint});
@@ -908,25 +925,20 @@
       if(face?.visible&&Math.abs(point.x-face.x)<width/2+67&&Math.abs(point.y-face.y)<51)continue;
       plaque(ctx,point.x,point.y,sectors[i],false);
     }
-    if(phase==='countdown'&&battle.countdown)text(ctx,String(battle.countdown),480,326,{size:68,weight:900,tint});
     if(playing){
       if(stage===1){
         const x=forgeHUDSide(ctx),y=Math.max(22,window.Hell3D.hudFloor(ctx,x-107,x+107)+19);
-        window.HellDemoMineForge3D.forgeHUD(ctx,target,{x,y});
+        const forge=window.HellDemoMineForge3D;
+        forge.forgeLabels(ctx,scene,labels.filter(p=>p.forgeCue).map(p=>({...p,label:p.value,color:p.tint})),
+          {top:110,bottom:strip-25});
+        forge.forgeHUD(ctx,target,{x,y});
       }else if(stage===2){
         ctx.save();
         ctx.translate(76,0);
         window.HellDemoPrison3D.status(ctx,target,strip);
         ctx.restore();
       }
-      const prompts=stage===0?[
-        {key:'W / S',label:'가속 / 감속'},
-        {key:'← →',label:'선로 변경'}
-      ]:target.prompts.slice();
-      if(stage===0){
-        if(target.jumpCue?.ready)prompts[0]={key:'SPACE',label:'지금!'};
-        else if(!target.jumpCue&&target.prompt)prompts[target.prompt.player]=target.prompt;
-      }
+      const prompts=stage===0?cartPrompts(target):target.prompts;
       const system=window.HellDemoTransform3D;
       prompts.forEach((prompt,i)=>{
         if(system.showPlayer(spell,i,true))
@@ -977,7 +989,7 @@
       scene.ink.group({ry:angles[i]},()=>{
         const target=buildSector(scene,{...data,forms},{
           active,incoming,closing:closing?.stage===i?closing.progress:0,elapsed:lowMotion?0:elapsed,motion:mineMotion(battle,i,lowMotion),
-          add:(value,point,tint,size)=>labels.push({value,point:scene.ink.point(point),tint,size})
+          add:(value,point,tint,size,forgeCue)=>labels.push({value,point:scene.ink.point(point),tint,size,forgeCue})
         });
         if(active||closing?.stage===1&&i===1||lingering&&i===impact.stage){
           toolTarget=Array.isArray(target[0])?target.map(point=>scene.ink.point(point)):scene.ink.point(target);

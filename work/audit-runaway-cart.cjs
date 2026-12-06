@@ -18,6 +18,7 @@ const forms = [
 ];
 const dt = 1/60;
 const neutral = () => ({p1:{}, p2:{}});
+const together = (control) => ({p1:{...control}, p2:{...control}});
 const roleKey = ['p1','p2'];
 const blades=['pickaxe','rope','shield','barrel','hammer'], casters=['torch','bucket','lantern','crystal','key'];
 const twoTools=blades.flatMap(id=>casters.map(wand=>[{id},{id:wand}]));
@@ -49,22 +50,19 @@ const targetActive=target=>!['defeated','hit','passing'].includes(target.status)
 function steerAim(control,aim,target,index){
   const weak=target.weak??target;
   const dx=weak.x-aim.x,dy=weak.y-aim.y;
-  const width=weak.radiusX??target.radiusX,height=weak.radiusY??target.radiusY;
-  if(index===0){
-    if(Math.abs(dy)>.016)control.y=Math.sign(dy);
-    return Math.abs(dy)<.035;
-  }
+  const width=index?weak.radiusX:aim.radiusX,height=index?weak.radiusY:aim.radiusY;
   if(Math.abs(dx)>width*.16)control.x=Math.sign(dx);
   if(Math.abs(dy)>height*.16)control.y=Math.sign(dy);
   return Math.hypot(dx/width,dy/height)<.66;
 }
 
-function cockpitInput(view,input,frame,notice,down,lastAttack,reaction,skipDefense){
+function cockpitInput(view,input,frame,notice,down,lastAttack,reaction,skipDefense,attackDelay=[0,0]){
   const {aim,targets}=view.crossfire;
   const time=frame*dt;
   for(const target of targets){
     const cue=identity(target);
     if(targetActive(target)&&!notice.has(cue))notice.set(cue,time);
+    if(target.armed&&!notice.has('armed:'+cue))notice.set('armed:'+cue,time);
   }
   for(const [index,player] of roleKey.entries()){
     const candidates=targets.filter(target=>target.role===index&&targetActive(target)&&
@@ -74,7 +72,7 @@ function cockpitInput(view,input,frame,notice,down,lastAttack,reaction,skipDefen
     if(!target)continue;
     const control=input[player];
     const aligned=steerAim(control,aim[index],target,index);
-    if(aligned&&target.armed){
+    if(aligned&&target.armed&&time-notice.get('armed:'+identity(target))>=attackDelay[index]){
       if(frame-lastAttack[index]>=16){
         control.held=true;
         lastAttack[index]=frame;
@@ -84,7 +82,7 @@ function cockpitInput(view,input,frame,notice,down,lastAttack,reaction,skipDefen
   }
 }
 
-function manual(seed, {reaction=.28, ignoreRole=false, party=forms, probeMelee=false, skipDefense=false} = {}) {
+function manual(seed, {reaction=.28, ignoreRole=false, party=forms, probeMelee=false, skipDefense=false,attackDelay} = {}) {
   const game=create(party,seed), noticed=new Map(), warningAge=new Map(), course=new Map(), events=new Set();
   const guide=window.HellCartHUD.guide();
   const phases=[], gates=[], damage=[], down=[false,false],lastAimAttack=[-99,-99];
@@ -110,11 +108,7 @@ function manual(seed, {reaction=.28, ignoreRole=false, party=forms, probeMelee=f
     }
 
     if(before.crossfire?.active){
-      cockpitInput(before,input,frame,noticed,down,lastAimAttack,reaction,skipDefense);
-      if(skipDefense){
-        const bolt=before.crossfire.targets.find(target=>target.type==='bolt'&&target.launched&&targetActive(target));
-        if(bolt)input.p1.x=Math.sign(bolt.lane-before.targetLane);
-      }
+      cockpitInput(before,input,frame,noticed,down,lastAimAttack,reaction,skipDefense,attackDelay);
     }else if(driving.has(before.phase)){
       const ready=hazards.filter(hazard=>live(hazard)&&time-(noticed.get(identity(hazard))??Infinity)>=reaction)
         .sort((a,b)=>a.ahead-b.ahead);
@@ -134,11 +128,10 @@ function manual(seed, {reaction=.28, ignoreRole=false, party=forms, probeMelee=f
 
       const atBrake=braking && before.brake.distance<=16;
       const meleeApproach=creature?.role===0&&creature.ahead<=before.meleeRange+6;
-      input.p1.y=atBrake||meleeApproach?1:0;
+      input.p1.y=input.p2.y=atBrake||meleeApproach?1:0;
       if(lane!==before.targetLane&&frame-lastLanePress>=8){
         const left=lane<before.targetLane;
-        input.p1.x=left?-1:1;
-        input.p1[left?'left':'right']=true;
+        input.p1.x=input.p2.x=left?-1:1;
         lastLanePress=frame;
       }
       const onAttackLane=creature&&Math.abs(before.lane-creature.lane)<.28;
@@ -156,7 +149,7 @@ function manual(seed, {reaction=.28, ignoreRole=false, party=forms, probeMelee=f
         control.action=!!control.held&&!down[player];
         if(ignoreRole&&control.action)wrongHazard=creature;
       }
-      if(before.jumpCue?.ready&&!down[0])input.p1.action=input.p1.held=true;
+      if(before.jumpCue?.ready&&(!down[0]||!down[1]))input.p1.action=input.p1.held=input.p2.action=input.p2.held=true;
     }
 
     roleKey.forEach((player,index)=>{down[index]=!!input[player].held;});
@@ -245,6 +238,7 @@ function testTimeout() {
 
 function testBoarding() {
   const game=create(forms,271);
+  const countdown=game.view().timeLeft;
   game.tick(dt,{p1:{action:true},p2:{}},dt);
   assert.equal(game.view().actors[0].boarded,false,'a distant action bypassed the walk to the seat');
   for(let i=0;i<90&&!game.view().actors[0].boarded;i++){
@@ -255,6 +249,7 @@ function testBoarding() {
   assert.equal(ready.actors[1].boarded,false);
   assert.equal(ready.phase,'boarding');
   assert.equal(ready.distance,0);
+  assert.equal(ready.timeLeft,countdown,'waiting for the second rider must not spend the ride timer');
   enterRails(game);
   assert.ok(game.view().actors.every(actor=>actor.boarded));
 
@@ -272,9 +267,15 @@ function testSpeed() {
   const game=create(forms,169);
   enterRails(game);
   const stopped=game.view();
-  const accelerated=advanceTo(game,'W never reached full throttle',v=>v.speed>=v.maxSpeed,()=>({p1:{y:-1}}));
-  const slowed=advanceTo(game,'S did not slow the cart before the first hazard',v=>v.speed<accelerated.speed*.75,
-    ()=>({p1:{y:1}}));
+  const neutralCart=create(forms,169);
+  enterRails(neutralCart);
+  for(const directions of [{p1:{y:-1}},{p2:{y:1}},{p1:{y:-1},p2:{y:1}}]){
+    for(let i=0;i<18;i++){game.tick(dt,directions);neutralCart.tick(dt,neutral());}
+    assert.equal(game.view().speed,neutralCart.view().speed,'solo or mismatched speed input changed cruise speed');
+  }
+  const accelerated=advanceTo(game,'W + ↑ never reached full throttle',v=>v.speed>=v.maxSpeed,()=>together({y:-1}));
+  const slowed=advanceTo(game,'S + ↓ did not slow the cart before the first hazard',v=>v.speed<accelerated.speed*.75,
+    ()=>together({y:1}));
   assert.ok(accelerated.speed>stopped.speed);
   assert.equal(accelerated.speed/accelerated.maxSpeed,1,'normal full throttle must reach full wheel and motion feedback');
   assert.ok(slowed.speed<accelerated.speed);
@@ -295,7 +296,7 @@ function testExteriorBoost() {
       else if(live(pit))peak=Math.max(peak,before.speed);
       const action=jump&&!pressed&&!!before.jumpCue?.ready;
       pressed||=action;
-      game.tick(dt,{p1:{...throttle,action},p2:{}});
+      game.tick(dt,together({...throttle,action}));
       const after=game.view();
       if(!live(rock)&&live(pit))assert.ok(after.boost>0&&after.hp===hp,'dodging the rock must earn boost without damage');
       if(live(pit))continue;
@@ -323,7 +324,7 @@ function testCloseCrashes() {
   Object.assign(second,{at:first.at+4,lane:first.lane,lanes:[first.lane]});
   for(let frame=0;frame<220&&live(second);frame++){
     const before=game.view();
-    game.tick(dt,{p1:{y:-1,x:Math.sign(first.lane-before.targetLane)}},dt);
+    game.tick(dt,together({y:-1,x:Math.sign(first.lane-before.targetLane)}),dt);
   }
   const after=game.view(),hits=after.events.filter(event=>event.type==='hit');
   assert.deepEqual(Array.from(hits,event=>event.id),[first.id,second.id]);
@@ -341,7 +342,7 @@ function testOpening() {
       const view=game.view(),input=neutral();
       const last=view.events.at(-1)?.serial??0;
       if(!moved&&guide.current?.kind==='rock'){
-        input.p1.x=side;
+        input.p1.x=input.p2.x=side;
         moved=true;
       }
       if(frame%36===18)input.p1.action=input.p1.held=input.p2.action=input.p2.held=true;
@@ -364,7 +365,12 @@ function testOpening() {
 function testLaneHop() {
   const game=create(forms,701);
   enterRails(game);
-  game.tick(dt,{p1:{left:true,x:-1}},dt);
+  for(const input of [{p1:{x:-1}},{p2:{x:-1}},{p1:{x:1},p2:{x:-1}}]){
+    game.tick(dt,input,dt);
+    assert.equal(game.view().targetLane,1,'solo or opposite input must not change lanes');
+  }
+  game.tick(dt,{p1:{x:-1}},dt);
+  game.tick(dt,together({x:-1}),dt);
   assert.equal(game.view().targetLane,0);
   let tookOff=false,landed=false;
   for(let i=0;i<44;i++){
@@ -430,7 +436,7 @@ function testRockCollision() {
     while(game.view().distance<distance){
       const view=game.view();
       assert.equal(view.result,null,'the cart stopped before the rock collision could be checked');
-      game.tick(dt,{p1:{x:Math.sign(rock.lane-view.targetLane)}},dt);
+      game.tick(dt,together({x:Math.sign(rock.lane-view.targetLane)}),dt);
     }
     return game.view();
   };
@@ -460,7 +466,7 @@ function testEnemyCartCollision() {
       }
       const takeEnemyLane=outcome==='crash'||outcome==='defeat'||reentered;
       const x=takeEnemyLane&&!live(rock)?Math.sign(enemy.lane-before.targetLane):0;
-      result=game.tick(dt,{p1:{y,jump,action:jump||attack},p2:{x}});
+      result=game.tick(dt,{p1:{x,y,action:jump||attack},p2:{x,y,action:jump}});
       if(!frame){
         assert.ok(ahead>31&&ahead<61&&!warned,'fixture needs a visible cart before its warning');
         assert.ok(enemy.at<at,'the visible enemy cart must already be rolling before its warning');
@@ -493,7 +499,7 @@ function testRockCartSpacing(){
     const lane=next&&next.type!=='pit'&&next.ahead<=before.wandRange+5&&occupies(next,before.targetLane)
       ?[0,1,2].find(lane=>!occupies(next,lane)):before.targetLane;
     const jump=!!before.jumpCue?.ready;
-    game.tick(dt,{p1:{y:rockClearedAt===undefined?1:-1,jump,action:jump,x:Math.sign(lane-before.targetLane)}},dt);
+    game.tick(dt,together({y:rockClearedAt===undefined?1:-1,action:jump,x:Math.sign(lane-before.targetLane)}),dt);
     const after=game.view();
     if(!live(rock))rockClearedAt??=after.elapsed;
     if(!live(enemy)){
@@ -533,7 +539,7 @@ function testTrialCartHandoff(){
   }
   enemy.ahead=2.25*.65;
   enemy.at=state.distance+enemy.ahead;
-  const input={p1:{y:-1},p2:{}};
+  const input=together({y:-1});
   for(let step=0;step<Math.ceil(1/dt)-1;step++){
     assert.equal(game.tick(dt,input),undefined,'rejoining near the finish must not skip the mandatory cart');
     assert.equal(game.view().hp,hp,'a reintroduced cart must give one second to react at top speed');
@@ -547,19 +553,23 @@ function testTrialCartHandoff(){
   assert.equal(game.view().hp,hp-1,'the reintroduced cart must still collide if ignored');
 }
 
-function testSpaceJump() {
-  for(const [timing,throttle] of [['none',-1],['early',-1],['ready',-1],['ready',0],['ready',1],['edge',1]]){
+function testCoopJump() {
+  for(const [timing,throttle] of [['none',-1],['early',-1],['1P only',0],['2P only',0],['staggered',0],
+    ['ready',-1],['ready',0],['ready',1],['edge',1]]){
     const game=window.HellRunawayCart.createTrial(0,forms,()=>0,1);
     const pit=game.view().hazards.find(hazard=>hazard.type==='pit');
     const near=pit.at-2.07,far=pit.at+2.07;
-    const shouldJump=timing==='ready'||timing==='edge';
-    let pressed=false, swung=false,landed=false;
+    const shouldJump=['ready','edge','staggered'].includes(timing);
+    let pressed=false, readyFirst=false, swung=false,landed=false;
     while(game.view().distance<far+1){
       const before=game.view();
-      const press=!pressed&&(shouldJump?before.jumpCue?.ready&&(timing!=='edge'||near-before.distance<=before.speed*dt)
-        :timing==='early'&&pit.at-before.distance<12);
+      const press=!pressed&&(timing!=='none'&&timing!=='early'?before.jumpCue?.ready&&
+        (timing!=='staggered'||readyFirst)&&(timing!=='edge'||near-before.distance<=before.speed*dt):timing==='early'&&pit.at-before.distance<14);
       pressed||=press;
-      game.tick(dt,{p1:{y:throttle,action:press,held:pressed},p2:{}});
+      const first=timing==='staggered'&&!readyFirst&&before.jumpCue?.ready;
+      readyFirst||=!!first;
+      game.tick(dt,{p1:{y:throttle,action:timing!=='2P only'&&(timing==='staggered'?first:press),held:timing!=='2P only'&&(timing==='early'?press:pressed||readyFirst)},
+        p2:{y:throttle,action:timing!=='1P only'&&press,held:timing!=='1P only'&&(timing==='early'?press:pressed)}});
       const view=game.view();
       if(press&&shouldJump){
         assert.equal(view.combat[0]?.phase,'jump','lit Space was not interpreted as a jump');
@@ -569,12 +579,41 @@ function testSpaceJump() {
       if(shouldJump&&view.distance>=near&&view.distance<=far){
         assert.ok(view.jump>0&&view.hp===3,'the cart must stay airborne over both edges');
       }
-      if(!shouldJump&&before.distance<near&&view.distance>=near)assert.equal(view.hp,2,'an unjumped gap hits at its lip');
+      if(!shouldJump&&before.distance<near&&view.distance>=near)assert.equal(view.hp,2,`${timing}: an unjumped gap hits at its lip`);
       landed||=view.events.some(event=>event.type==='land'&&event.hazard==='pit');
     }
     assert.equal(swung,shouldJump,'a jump needs a fresh Space press at the gap');
     assert.equal(landed,shouldJump,'a timed jump lands beyond the rails');
     assert.equal(game.view().hp,shouldJump?3:2,'only the timed strike clears the broken track');
+  }
+}
+
+function testJumpGrace(){
+  for(const trial of [false,true])for(const [name,offset,early] of [
+    ['120 ms stagger',7,false],['220 ms stagger',13,false],['early hold',0,true],['separate taps',30,false],
+  ]){
+    const game=trial?window.HellRunawayCart.createTrial(0,forms,()=>0,1):create(forms,931);
+    if(!trial)enterRails(game);
+    const pit=game.view().hazards.find(hazard=>hazard.type==='pit');
+    const budget=Math.ceil((pit.at+12)/3/dt);
+    let cueFrame, earlyFrame, hp, jumped=false;
+    for(let frame=0;frame<budget&&live(pit);frame++){
+      const before=game.view();
+      if(before.jumpCue?.ready)cueFrame??=frame;
+      if(early&&before.jumpCue&&!before.jumpCue.ready&&before.jumpCue.edge<13)earlyFrame??=frame;
+      if(before.jumpCue?.edge<1)hp??=before.hp;
+      const input=neutral();
+      roleKey.forEach((player,i)=>{
+        const start=early?earlyFrame:cueFrame===undefined?undefined:cueFrame+i*offset;
+        input[player].held=start!==undefined&&frame>=start&&(early||frame<start+6);
+        input[player].action=frame===start;
+      });
+      game.tick(dt,input,dt);
+      jumped||=game.view().events.some(event=>event.type==='jump'&&event.id===pit.id);
+    }
+    assert.ok(cueFrame!==undefined&&hp!==undefined,`${name}: fixture must reach the lip`);
+    assert.equal(jumped,name!=='separate taps',`${trial?'trial':'campaign'} ${name}: joint jump`);
+    assert.equal(game.view().hp,hp-Number(!jumped),`${name}: gap damage`);
   }
 }
 
@@ -587,13 +626,13 @@ function testOffLaneGap(){
     const v=game.view();
     if(v.hazards.find(h=>h.id===fracture.id).warning&&v.targetLane===safeLane&&!v.jumpTarget){
       assert.equal(v.jumpCue,null,'a gap on another lane must not advertise Space');
-      game.tick(dt,{p1:{left:fracture.lane<safeLane,right:fracture.lane>safeLane}},dt);
+      game.tick(dt,together({x:Math.sign(fracture.lane-safeLane)}),dt);
       if(game.view().targetLane===fracture.lane){
         assert.equal(game.view().jumpCue?.id,fracture.id,'the gap advertises Space once its lane is targeted');
         return;
       }
     }
-    game.tick(dt,{p1:{action:!!v.jumpCue?.ready,x:Math.sign(safeLane-v.targetLane)}},dt);
+    game.tick(dt,together({action:!!v.jumpCue?.ready,x:Math.sign(safeLane-v.targetLane)}),dt);
   }
   throw Error('the cart did not reach the off-lane gap fixture');
 }
@@ -613,17 +652,17 @@ function testLateLaneSwitch(){
     }
     const edge=pit.ahead-2.07;
     if(!switched&&edge>0&&edge<=.6&&Math.abs(v.lane-fracture.lane)<.01){
-      game.tick(dt,{p1:{left:away<fracture.lane,right:away>fracture.lane}},dt);
+      game.tick(dt,together({x:Math.sign(away-fracture.lane)}),dt);
       switched=true;
       continue;
     }
     if(switched&&!jumped){
       assert.equal(v.jumpCue?.id,fracture.id,'Space must stay lit while the cart still overlaps the gap');
-      game.tick(dt,{p1:{action:!!v.jumpCue.ready},p2:{}},dt);
+      game.tick(dt,together({action:!!v.jumpCue.ready}),dt);
       jumped=game.view().combat[0]?.phase==='jump';
       continue;
     }
-    game.tick(dt,{p1:{x:Math.sign(fracture.lane-v.targetLane)}},dt);
+    game.tick(dt,together({x:Math.sign(fracture.lane-v.targetLane)}),dt);
   }
   throw Error('the cart did not reach the late-switch gap fixture');
 }
@@ -656,7 +695,7 @@ function testCockpitCombat(){
   tick();
   const initial=view().aim.map(({x,y})=>({x,y}));
   tick({x:1});
-  assert.equal(view().aim[0].x,initial[0].x);
+  assert.ok(view().aim[0].x>initial[0].x);
   assert.equal(view().aim[1].x,initial[1].x);
   tick({y:1});
   assert.ok(view().aim[0].y>initial[0].y);
@@ -671,34 +710,45 @@ function testCockpitCombat(){
   fire(0);
   wait();
   assert.ok(targetActive(target(goblin))&&event('aimMiss',undefined,0),'early Space should miss');
-  distance=target(goblin).at-12.5;
+  distance=target(goblin).at-16;
   tick();
   aimAt(0,goblin);
   assert.equal(target(goblin).armed,false);
-  assert.equal(fight.requests()[0],null,'Space must not be prompted before the band can strike');
+  assert.equal(fight.requests()[0],null,'Space must not be prompted outside sword reach');
   aimAt(1,goblin);
   fire(1);
   wait();
   assert.ok(targetActive(target(goblin))&&!event('aimImpact',goblin,1),'Enter must not defeat the sword enemy');
-  distance=target(goblin).at-3.8;
+  distance=target(goblin).at-8;
   tick();
-  const halfHeight=(view().aim[0].band.bottom-view().aim[0].band.top)/2;
-  const justOutside=target(goblin).weak.y+halfHeight*1.08;
-  for(let i=0;i<300&&Math.abs(view().aim[0].y-justOutside)>.001;i++){
-    fight.step(dt/10,distance,6.2,{y:Math.sign(justOutside-view().aim[0].y)},{});
+  const edgeSign=Math.sign(.5-target(goblin).weak.x);
+  const edgeMetric=()=>{
+    const aim=view().aim[0],weak=target(goblin).weak;
+    return (aim.x-weak.x)*edgeSign/aim.radiusX;
+  };
+  function aimEdge(edge){
+    for(let i=0;i<320;i++){
+      const {y,radiusX}=view().aim[0],weak=target(goblin).weak;
+      const dx=weak.x+radiusX*edge*edgeSign-view().aim[0].x,dy=weak.y-y;
+      if(Math.abs(dx)<.0016&&Math.abs(dy)<.002)return;
+      fight.step(dt/5,distance,6.2,{x:Math.abs(dx)>=.0016?Math.sign(dx):0,y:Math.abs(dy)>=.002?Math.sign(dy):0},{});
+    }
+    assert.fail('could not aim at the horizontal edge');
   }
-  assert.ok(Math.abs(view().aim[0].y-justOutside)<=.001,'aim did not reach the band boundary');
-  assert.notEqual(view().aim[0].state,'ready','the band must not light up outside its hit area');
+  aimEdge(1.04);
+  assert.ok(edgeMetric()>1&&edgeMetric()<1.08,'aim must be just outside the real horizontal edge');
+  assert.notEqual(view().aim[0].state,'ready','a cursor beside the target must not light up even on the same row');
   const beforeWrong=events.length;
   fire(0);
   wait(16);
   assert.ok(targetActive(target(goblin))&&events.slice(beforeWrong).some(v=>v.type==='aimMiss'&&v.player===0));
-  assert.ok(events.slice(beforeWrong).some(v=>v.type==='aimSwing'&&v.id===undefined),'Space locked a target outside the band');
-  aimAt(0,goblin);
+  assert.ok(events.slice(beforeWrong).some(v=>v.type==='aimSwing'&&v.id===undefined),'Space locked a target outside the cursor');
+  aimEdge(.97);
+  assert.equal(view().aim[0].state,'ready','the cursor must light just inside the edge');
   fire(0);
-  wait(12);
+  for(let frame=0;frame<8;frame++){distance+=dt*6.2;tick();}
   assert.equal(target(goblin).status,'defeated');
-  assert.ok(event('aimBreak',goblin,0).ahead<=6.35);
+  assert.ok(event('aimBreak',goblin,0).ahead<=view().aim[0].reach);
 
   const incoming=view().targets.find(item=>item.type==='goblin'&&item.id!==goblin&&targetActive(item));
   assert.ok(incoming,'the second cart must be visibly approaching');
@@ -773,16 +823,16 @@ function testTorchBurst() {
     for(let frame=0;frame<45;frame++)step(270,0);
     assert.equal(battle.requests()[1],wand==='torch'?null:'tap','the short flame must wait until the ghost is closer');
     const near=ghost().at-13;
-    for(let frame=0;frame<24;frame++)step(near,.12);
-    step(near,.12,true);
-    for(let frame=0;frame<28;frame++)step(near,.12);
+    for(let frame=0;frame<24;frame++)step(near,.135);
+    step(near,.135,true);
+    for(let frame=0;frame<28;frame++)step(near,.135);
     assert.equal(hits.includes(ghost().id),wand==='torch','only the wider burst should hit with this much lateral offset');
   }
 }
 
 function testCockpitBoostAndWarning() {
   const game=create(forms,151,{start:'climax'});
-  const initial=game.view(), notice=new Map(), ready=new Map();
+  const initial=game.view(), notice=new Map(), ready=new Map(), windup=new Map();
   const first=initial.crossfire.targets.find(target=>target.type==='goblin')?.id;
   assert.ok(first,'the first cart should already be marked when the cockpit opens');
   let baseSpeed=0,peak=0,defeated=false;
@@ -792,6 +842,7 @@ function testCockpitBoostAndWarning() {
     for(const target of targets){
       if(!notice.has(target.id))notice.set(target.id,before.elapsed);
       if(target.armed&&!ready.has(target.id))ready.set(target.id,before.elapsed);
+      if(target.windup>0&&!windup.has(target.id))windup.set(target.id,before.elapsed);
     }
     const target=targets.find(target=>target.id===first);
     if(target){
@@ -810,6 +861,7 @@ function testCockpitBoostAndWarning() {
     assert.ok(defeated&&peak>baseSpeed+.5,'a cockpit defeat must boost the automatic cruise');
     assert.ok(after.elapsed-notice.get(hit.id)>=1.8,'an approaching cart must be visible well before impact at boosted speed');
     assert.ok(after.elapsed-ready.get(hit.id)>=.55,'the attack window must be usable at boosted speed');
+    assert.ok(after.elapsed-windup.get(hit.id)>=1,'a colliding cart must visibly wind up before impact');
     assert.equal(after.hp,initial.hp-1);
     assert.equal(after.boost,0);
     assert.equal(after.boostCue?.kind,'loss');
@@ -818,7 +870,7 @@ function testCockpitBoostAndWarning() {
   assert.fail('never reached the boosted cockpit collision');
 }
 
-function testSeededStrips(){
+function testSeededCursors(){
   const crossfire=window.HellCartCrossfire, speed=6.2, step=1/20;
   let clears=0;
   for(let i=1;i<=200;i++)for(const blade of ['sword',...blades]){
@@ -833,12 +885,9 @@ function testSeededStrips(){
       if(type==='aimBreak'&&player===0)broken.add(target.id);
     }});
     for(let frame=0;frame<800;frame++){
-      const view=battle.view(true), [closeAim,rangedAim]=view.aim, {left,right}=closeAim.band;
+      const view=battle.view(true), [closeAim,rangedAim]=view.aim;
       for(const target of view.targets){
         if(target.type==='goblin'||target.type==='skeleton')seen.add(target.id);
-        if(target.type!=='rock'&&target.role===0&&target.vulnerable)
-          assert.ok(Math.min(target.weak.x-left,right-target.weak.x)>=.025,
-            `${blade}, seed ${seed}: ${target.id} lacks safe room inside the strip`);
       }
       if(view.finalCleared)break;
       const p1={},p2={};
@@ -868,26 +917,35 @@ function testCockpitDriving(){
   assert.equal(start.phase,'climax');
   assert.ok(start.crossfire.active&&start.actors.every(actor=>actor.boarded));
   const [blade,wand]=start.crossfire.aim;
-  game.tick(dt,{p1:{left:true,y:-1},p2:{x:1,y:1}},dt);
+  game.tick(dt,{p1:{x:-1,y:-1},p2:{x:1,y:1}},dt);
   const driven=game.view();
-  assert.equal(driven.targetLane,start.targetLane-1);
-  assert.ok(driven.crossfire.aim[0].y<blade.y&&driven.crossfire.aim[0].x===blade.x);
+  assert.equal(driven.targetLane,start.targetLane);
+  assert.ok(driven.crossfire.aim[0].y<blade.y&&driven.crossfire.aim[0].x<blade.x);
   assert.ok(driven.crossfire.aim[1].x>wand.x&&driven.crossfire.aim[1].y>wand.y);
   game.tick(dt,{p1:{x:1,y:1},p2:{}},dt);
   const neutralCruise=create(forms,151,{start:'climax'});
   for(let i=0;i<30;i++){
     neutralCruise.tick(dt,neutral(),dt);
     const before=game.view();
-    game.tick(dt,{p1:{movementHeld:false,throttle:-1},p2:{movementHeld:false,rail:-1,railUp:true}},dt);
-    assert.equal(game.view().targetLane,before.targetLane,'retired keyboard shortcuts must not steer the cart');
+    game.tick(dt,together({x:-1,y:-1}),dt);
+    assert.equal(game.view().targetLane,before.targetLane,'matching aim inputs must not steer the cart');
   }
   const cruise=game.view();
   assert.ok(cruise.speed>0&&cruise.distance>start.distance);
-  assert.ok(Math.abs(cruise.speed-neutralCruise.view().speed)<.1,'band movement and retired keyboard shortcuts must not change cruise');
-  const legacy=create(forms,151,{start:'climax'});
-  for(let i=0;i<30;i++)legacy.tick(dt,{p1:{throttle:1},p2:{rail:1}},dt);
-  const drivenByCaller=legacy.view();
-  assert.ok(drivenByCaller.speed>cruise.speed&&drivenByCaller.targetLane>start.targetLane,'legacy caller controls must still drive the cart');
+  assert.ok(Math.abs(cruise.speed-neutralCruise.view().speed)<.1,'aiming must not change cruise');
+}
+
+function testCockpitHandoff(){
+  const game=create(forms,151);
+  enterRails(game);
+  const {start}=window.HellCartCrossfire, {state,hp}=game.view();
+  const rock=state.hazards.find(hazard=>hazard.type==='rock');
+  for(const hazard of state.hazards)hazard.status='passed';
+  Object.assign(rock,{at:start+6,status:'ahead'});
+  Object.assign(state,{phase:'ambush',distance:start-.1,speed:state.startSpeed});
+  const cockpit=advanceTo(game,'the cart did not pass the old exterior rock',v=>v.distance>rock.at);
+  assert.ok(cockpit.crossfire.active);
+  assert.equal(cockpit.hp,hp,'the old exterior rock must not hit after it stops being drawn');
 }
 
 function advanceTo(game,label,done,input=neutral,limit=360){
@@ -935,7 +993,7 @@ function testCockpitRailTracking(){
   }
 }
 
-function testCockpitLaneDodge(){
+function testCockpitBoltDefense(){
   const firstBolt=view=>view.crossfire.targets.find(target=>target.type==='bolt');
   const waitForBolt=game=>{
     const notice=new Map(), down=[false,false], lastAttack=[-Infinity,-Infinity];
@@ -946,7 +1004,7 @@ function testCockpitLaneDodge(){
       return input;
     },1500);
   };
-  const stay=create(forms,151,{start:'climax'}), dodge=create(forms,151,{start:'climax'});
+  const stay=create(forms,151,{start:'climax'}), defend=create(forms,151,{start:'climax'});
   const warning=waitForBolt(stay), {id}=firstBolt(warning);
   const signaled=warning.crossfire.laneWarnings.find(threat=>threat?.id===id);
   assert.equal(signaled?.lane,warning.targetLane,'the HUD must warn which rail the bolt will hit');
@@ -955,22 +1013,14 @@ function testCockpitLaneDodge(){
   assert.ok(lastEvent(hit,'hit',id),'staying in the threatened lane must take a hit');
   assert.ok(hit.elapsed-warning.elapsed>=1.8,'the lane warning must leave time to react');
 
-  waitForBolt(dodge);
-  dodge.tick(dt,{p1:{right:true},p2:{}},dt);
-  const passed=advanceTo(dodge,'the dodged bolt never passed',outcome);
-  assert.equal(lastEvent(passed,'hit',id),undefined,'switching tracks must avoid the same bolt');
-  assert.ok(lastEvent(passed,'dodge',id));
-  assert.ok(passed.boost>0&&passed.boostCue?.kind==='dodge','a cockpit dodge must award the driving boost');
-  const sounds=[];
-  const evasion=lastEvent(passed,'dodge',id);
-  window.HellCartHUD.sound(passed,evasion.serial-1,sound=>sounds.push(sound));
-  assert.ok(sounds.length>0,'a cockpit dodge must play an audible cue');
-  const rolling=firstBolt(passed);
-  assert.ok(rolling,'a dodged bolt must remain visible as it passes');
-  dodge.tick(dt,neutral(),dt);
-  const receding=firstBolt(dodge.view());
-  assert.ok(receding.ahead<rolling.ahead&&Math.abs(receding.x-.5)>Math.abs(rolling.x-.5),
-    'a dodged bolt must continue past the cart toward the edge of the screen');
+  const before=waitForBolt(defend);
+  const blocked=advanceTo(defend,'a properly aimed shot never intercepted the bolt',v=>lastEvent(v,'intercept',id),v=>{
+    const p2={}, bolt=firstBolt(v);
+    p2.action=steerAim(p2,v.crossfire.aim[1],bolt,1)&&bolt.armed&&v.crossfire.aim[1].targetId===id;
+    return {p1:{},p2};
+  });
+  assert.equal(blocked.hp,before.hp,'an intercepted bolt must not hurt the cart');
+  assert.equal(blocked.targetLane,before.targetLane);
 }
 
 const lastEvent=(view,type,id)=>view.events.findLast(e=>e.type===type&&(id===undefined||e.id===id));
@@ -998,7 +1048,7 @@ function testRopeGrapple(){
   assert.equal(normal.view().jumpCue?.ready,false,'fixture must press before a normal leap is possible');
   assert.ok(rope.view().jumpCue?.ready,'rope must offer an earlier grapple window');
   const hp=rope.view().hp;
-  tap(rope,0);
+  rope.tick(dt,together({action:true}));
   assert.ok(lastEvent(rope.view(),'grapple'));
   const suspended=advanceTo(rope,'grapple did not lift the cart through the gap',v=>v.hazards.find(h=>h.type==='pit').ahead<0);
   assert.ok(suspended.jump>0);
@@ -1081,13 +1131,31 @@ function testHammerSmash(){
     'one slam should break the rock and exactly two enemies across lanes');
   assert.ok(lastEvent(smash,'rockBreak')&&smash.boost>2&&smash.hp===smash.maxHp);
 
-  const cockpit=cockpitFixture('hammer','wand',260);
+  const cockpit=cockpitFixture('hammer','wand',257);
+  for(let frame=0;frame<40;frame++){
+    const {aim:[aim],targets}=cockpit.view(), goblins=targets.filter(target=>target.type==='goblin').slice(0,2);
+    const [dx,dy]=['x','y'].map(axis=>(goblins[0].weak[axis]+goblins[1].weak[axis])/2-aim[axis]);
+    if(Math.abs(dx)<.01&&Math.abs(dy)<.01)break;
+    cockpit.tick({x:Math.abs(dx)>=.01?Math.sign(dx):0,y:Math.abs(dy)>=.01?Math.sign(dy):0});
+  }
   cockpit.tick({action:true});
   for(let step=0;step<18;step++)cockpit.tick();
   assert.equal(cockpit.events.filter(e=>e.type==='aimBreak').length,2);
-  assert.ok(cockpit.events.some(e=>e.type==='rockBreak'&&e.player===0));
+  assert.ok(!cockpit.events.some(e=>e.type==='rockBreak'),'the impact must not reach the far side of the screen');
   cockpit.tick({action:true});
   assert.equal(cockpit.events.filter(e=>e.type==='aimSwing').length,1,'hammer must still be recovering');
+  for(let frame=0;frame<90;frame++){
+    const {aim:[aim],targets}=cockpit.view(), rock=targets.find(target=>target.type==='rock');
+    const control={};
+    steerAim(control,aim,rock,0);
+    if(aim.targetId===rock.id&&aim.state==='ready'){
+      cockpit.tick({action:true});
+      break;
+    }
+    cockpit.tick(control);
+  }
+  for(let step=0;step<18;step++)cockpit.tick();
+  assert.ok(cockpit.events.some(e=>e.type==='rockBreak'&&e.player===0),'a hammer aimed at the rock must still shatter it');
 }
 
 function testLanternCone(){
@@ -1109,7 +1177,7 @@ function testLanternCone(){
   assert.ok(weakened.boost>2);
 
   const cockpit=cockpitFixture('sword','lantern',270), ghost=cockpit.aimAt('ghost');
-  assert.equal(cockpit.view().aim[0].reach,10.35,'sword reach must carry into the cockpit');
+  assert.equal(cockpit.view().aim[0].reach,14.85,'the sword must get its full 14.85 m cockpit reach');
   cockpit.tick({},{action:true});
   cockpit.tick();
   assert.ok(cockpit.view().targets.find(t=>t.id===ghost)?.exposed&&!cockpit.events.some(e=>e.type==='aimBreak'&&e.id===ghost));
@@ -1166,7 +1234,7 @@ function testSkeletonFollowUp(){
     tap(game,1);
     const open=advanceTo(game,'2P could not weaken the skeleton',v=>lastEvent(v,'shield',skeleton.id));
     assert.equal(open.hazards[0].role,0);
-    const input=()=>({p1:{},p2:{x:kind==='shatter'?1:0}});
+    const input=()=>together({x:kind==='shatter'?1:0});
     advanceTo(game,'the weakened skeleton did not enter reach',v=>v.hazards[0].inRange&&
       (kind==='tether'||v.lane>1.9),input);
     tap(game,0);
@@ -1235,18 +1303,17 @@ function testLiveForms(){
   }
   const next=game.view();
   assert.ok(next.crossfire.aim[0].reach>before.crossfire.aim[0].reach&&next.meleeRange>before.meleeRange);
-  assert.ok(next.crossfire.aim[0].band.bottom-next.crossfire.aim[0].band.top>
-    before.crossfire.aim[0].band.bottom-before.crossfire.aim[0].band.top);
   const {shapes}=window.HellCartHUD;
   const glyphs=['sword','wand',...blades,...casters].map(id=>shapes[id]);
   assert.ok(glyphs.every(glyph=>glyph?.includes('<path'))&&new Set(glyphs).size===12,'all playable forms need distinct SVG glyphs');
 }
 
+testJumpGrace();
 testCockpitRailTracking();
 testCockpitCombat();
 testTorchBurst();
 testCockpitBoostAndWarning();
-testCockpitLaneDodge();
+testCockpitBoltDefense();
 testPickaxeShatter();
 testRopeGrapple();
 testExteriorWavesAndRam();
@@ -1294,6 +1361,11 @@ assert.deepEqual([...modes],[0],'equipped bodies must not change the route rules
 const repeat=manual(931,{reaction:.37});
 assert.deepEqual(manual(931,{reaction:.37}).course,repeat.course);
 assert.equal(manual(931,{reaction:.37}).end.elapsed,repeat.end.elapsed);
+for(const seed of [151,271,511,931]){
+  const newcomer=manual(seed,{reaction:.38,attackDelay:[.30,.38]});
+  assert.equal(newcomer.result,'win',`a first-time pair must clear course ${seed}`);
+  assert.ok(newcomer.end.hp>=3,`course ${seed} must leave first-time players at least three hearts`);
+}
 
 const incorrect=manual(931,{ignoreRole:true});
 assert.ok(incorrect.sawWrongRole);
@@ -1313,12 +1385,13 @@ testEnemyCartCollision();
 testEnemyCartDodgeFeedback();
 testRockCartSpacing();
 testTrialCartHandoff();
-testSpaceJump();
+testCoopJump();
 testOffLaneGap();
 testLateLaneSwitch();
 testSoundCues();
 testShieldCrashGuard();
 testCockpitDriving();
+testCockpitHandoff();
 const meleeProbe=manual(931,{probeMelee:true});
 assert.ok(meleeProbe.witnessedMiss);
 assert.equal(meleeProbe.result,'win');
@@ -1446,10 +1519,10 @@ function testFacesStayOnBody(){
 }
 testFacesStayOnBody();
 
-const stripClears=testSeededStrips();
+const cursorClears=testSeededCursors();
 console.log(JSON.stringify({manualWins:wins,modes:[...modes].sort(),distinctCourses:courses.size,
   reactionSeconds:[.24,.64],minimumWarningSeconds:+minWarning.toFixed(2),winSeconds:[+minTime.toFixed(2),+maxTime.toFixed(2)],
   wrongRoleCrash:true,independentTimeout:true,physicalBoarding:true,physicalSpeed:true,
   laneHop:true,timedSpaceJump:true,meleeMiss:true,delayedWandImpact:true,separateSoundCues:true,cockpitCombat:true,
   cockpitDriving:true,exteriorBoost:true,cockpitBoostAndWarning:true,closeCrashes:true,torchBurst:true,objectRules:true,
-  stripClears,intercepts,missingDefenseHits:exposed.defensiveHits}));
+  cursorClears,intercepts,missingDefenseHits:exposed.defensiveHits}));

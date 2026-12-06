@@ -16,7 +16,7 @@
     {cruise:6.77,max:10.8,acceleration:5.15,steering:4.3,reach:19.5,melee:6.80},
   ];
   const trials = [
-    {rule:'광차 제동과 도약', description:'끊어진 선로 앞에서 SPACE 표지가 밝아질 때 도약하세요.'},
+    {rule:'광차 제동과 도약', description:'같은 방향으로 선로를 바꾸고, 표지가 밝아지면 SPACE와 ENTER를 함께 눌러 도약하세요.'},
     {rule:'유령 선로', description:'광차로 틈을 뛰어넘고, 2P가 유령을 물리치세요.'},
     {rule:'해골 수문장', description:'광차로 틈을 뛰어넘고, 방패와 해골을 차례로 무너뜨리세요.'},
   ];
@@ -27,7 +27,7 @@
   const resolved = hazard=>hazard.status==='broken'||hazard.status==='passing'||hazard.status==='passed'||hazard.status==='hit';
   const attackable = hazard=>Number.isInteger(hazard.role)&&!resolved(hazard);
   const key = ['SPACE','ENTER'];
-  const gapRadius=2.07,jumpLanding=.55;
+  const gapRadius=2.07,jumpLanding=.55,jumpGrace=.36;
   const riderSpeed=2.55, cartContact=1.35, rockContact=2.65;
   const boardingLabels=['D → 탑승','← 탑승'];
   const boltSpeed=6.8, boltLaunchRange=31;
@@ -40,14 +40,14 @@
   const seatZ = .13;
   const ease = t=>t*t*(3-2*t);
   const blank = Object.freeze({});
-  // Legacy driving axes are only for callers without a keyboard snapshot.
-  const legacyDrive = input=>!Object.hasOwn(input,'movementHeld');
+  const direction=(input,axisName)=>Math.sign(input[axisName]??(axisName==='x'?
+    Number(!!input.right)-Number(!!input.left):Number(!!input.down)-Number(!!input.up)));
+  const heldAction=input=>!!(input.held??(input.action||input.jump));
+  const agree=(a,b)=>a===b?a:0;
   const sample = input=>({
     x:clamp(axis(input,'x'),-1,1),y:clamp(axis(input,'y'),-1,1),
     action:!!input?.action,held:!!input?.held,
     left:!!input?.left,right:!!input?.right,up:!!input?.up,down:!!input?.down,
-    throttle:clamp(axis(input,'throttle'),-1,1),rail:clamp(axis(input,'rail'),-1,1),
-    railUp:!!input?.railUp,railDown:!!input?.railDown,
   });
 
   function seeded(seed) {
@@ -107,10 +107,10 @@
     const armedView=trial?null:window.HellCartCrossfire;
     const practice=!!armedView&&start==='climax';
     const lengths=armedView?{...classicLength,ambush:armedView.start,climax:armedView.end,finish:armedView.finish}:classicLength;
-    const duration=armedView?(practice?55:80):84;
+    const duration=armedView?(practice?60:92):84;
     const warningRange=trial?boltLaunchRange:39;
     const tune=configurations[mode],length=trial?(mode===2?62:55):lengths.finish;
-    const cockpitCruise=tune.cruise-.20;
+    const cockpitCruise=tune.cruise-.65;
     const melee=form=>tune.melee+1.5+(profile(form).reach??0);
     const reach=form=>tune.reach+(trial?1:0)+(profile(form,1).range??0)*.5;
     const laneHit=form=>profile(form).lane??.49;
@@ -126,12 +126,13 @@
       attackRange:reach(ids[1]),wandRange:reach(ids[1]),meleeRange:melee(ids[0]),hit:0,jump:0,turn:0,firstPerson:practice?1:0,
       boost:0,boostCue:null,shieldGuard:{ready:ids.includes('shield'),cooldown:0,pulse:0},comboCue:null,ram:0,
       throttle:0,acceleration:0,drive:0,braking:0,laneHop:0,hopProgress:0,hopTime:0,landing:0,
-      jumpAge:0,jumpTarget:null,targetLane:1,lane:1,target:1,laneWait:0,result:null,reason:null,trialJump:false,
+      jumpAge:0,jumpTarget:null,targetLane:1,lane:1,target:1,laneWait:0,result:null,reason:null,trialJump:false,cooperation:null,
       actors:trial||practice?base.map((_,i)=>({...slot(seatX(i),seatZ),boarded:true,boarding:1})):[slot(-1.64,1.16),slot(1.64,1.16)],
       attack:[0,0],pulse:[0,0],combat:[null,null],hazards:route(random,mode,trial,0,!!armedView),brake,events:[],controls:[sample(),sample()],
     };
     if(practice)for(const hazard of state.hazards)hazard.status='passed';
     let originalInput=null, originalElapsed=null, serial=0, courseDistance=state.distance;
+    const jumpInputs=base.map(()=>({held:false,spent:false,until:-Infinity}));
     const crossfire=armedView?.create(random,{meleeRange:tune.melee+1.5,blade:ids[0],wand:ids[1],emit:aimEvent,damage});
     if(practice)crossfire.step(0,state.distance,state.speed,blank,blank,state.lane);
 
@@ -490,9 +491,9 @@
       event('hit',hazard);
     }
 
-    function steer(dt,axis,previous,nextEdge) {
-      const intent=previous?-1:nextEdge?1:Math.sign(axis);
-      if(intent&&(previous||nextEdge||state.laneWait===0)){
+    function steer(dt,intent) {
+      if(!intent)state.laneWait=0;
+      else if(state.laneWait===0){
         const next=clamp(state.targetLane+intent,0,2);
         if(next!==state.targetLane){
           const fromLane=state.lane;
@@ -501,7 +502,7 @@
           state.hopProgress=0;
           event('switch',null,trial?1:0,{fromLane});
         }
-        state.laneWait=.31;
+        state.laneWait=.48;
       }
       const difference=state.targetLane-state.lane;
       state.turn=moveToward(state.turn,clamp(difference*1.2,-1,1),dt*6);
@@ -527,8 +528,7 @@
       return {id:pit.id,lane,edge,grapple,ready:!state.jumpTarget&&edge<=Math.max(state.speed,minimum)*time};
     }
 
-    function beginJump(input) {
-      if(!input.jump&&!input.action)return false;
+    function beginJump() {
       const cue=jumpCue();
       if(!cue?.ready)return false;
       const pit=state.hazards.find(hazard=>hazard.id===cue.id);
@@ -543,6 +543,26 @@
       event('jump',pit,0);
       if(cue.grapple)event('grapple',pit,0,{form:'rope'});
       return true;
+    }
+
+    function rideInput(p1,p2) {
+      const physical=originalInput??{p1,p2};
+      const directions=['p1','p2'].map((player,i)=>{
+        const input=physical[player]??blank;
+        const jump=jumpInputs[i],held=heldAction(input);
+        const tap=!held&&(input.jump||input.action&&!input.release);
+        if((held&&!jump.held)||tap){
+          jump.until=state.elapsed+jumpGrace;
+          jump.spent=false;
+        }
+        jump.held=held;
+        return {x:direction(input,'x'),y:direction(input,'y'),jump:!jump.spent&&(held||jump.until>=state.elapsed)};
+      });
+      const [a,b]=directions;
+      const jumping=a.jump&&b.jump&&beginJump();
+      if(jumping)for(const jump of jumpInputs)jump.spent=true;
+      state.cooperation={directions};
+      return {steering:agree(a.x,b.x),accelerate:-agree(a.y,b.y),jumping};
     }
 
     function advanceJump(dt) {
@@ -623,6 +643,7 @@
       state.flash=success?.55:0;
       if(state.complete>=needed)return 'win';
       const complete=state.complete;
+      for(const jump of jumpInputs)jump.until=-Infinity;
       Object.assign(state,{distance:0,length,speed:tune.cruise,hp:maxHp,hit:0,jump:0,jumpAge:0,jumpTarget:null,trialJump:false,boost:0,boostCue:null,
         laneHop:0,hopProgress:0,hopTime:0,landing:0,combat:[null,null],ram:0,comboCue:null,
         shieldGuard:{ready:ids.includes('shield'),cooldown:0,pulse:0},
@@ -649,8 +670,7 @@
     function driving(dt,{p1=blank,p2=blank}) {
       const beforeSpeed=state.speed;
       const cockpit=aiming();
-      if(!cockpit)beginJump(originalInput?.p1??p1);
-      const accelerate=cockpit?(legacyDrive(p1)?Math.sign(axis(p1,'throttle')):0):p1.up?1:p1.down?-1:-Math.sign(axis(p1,'y'));
+      const {steering,accelerate,jumping}=cockpit?{steering:0,accelerate:0,jumping:false}:rideInput(p1,p2);
       const settling=state.phase==='braking'&&brake.hold>=brake.required;
       const brakeSpeed=settling?clamp((length-state.distance)*.58,1.25,minimum):minimum;
       const bonus=state.phase==='braking'?0:Math.max(state.boost,state.ram>0?1.25:0);
@@ -661,11 +681,7 @@
       const motor=rolling?tune.cruise*ease(state.phaseTime/.62):target;
       state.speed=moveToward(state.speed,Math.min(target,motor),dt*(rolling?9.5:accelerate||bonus&&state.speed<target?tune.acceleration:1.95));
       const fromLane=state.lane;
-      const driver=trial?p2:p1;
-      const steerAxis=axis(driver,'x');
-      if(cockpit&&!steerAxis&&!driver.left&&!driver.right&&legacyDrive(p2))
-        steer(dt,axis(p2,'rail'),p2.railUp,p2.railDown);
-      else steer(dt,steerAxis,driver.left,driver.right);
+      if(!cockpit)steer(dt,steering);
       for(const hazard of state.hazards){
         if(hazard.type==='bolt'&&hazard.status==='ahead'&&hazard.ahead<=boltLaunchRange){
           if(!hazard.launched){
@@ -688,7 +704,7 @@
       updateHazards();
       if(!cockpit){
         advanceAttacks(dt);
-        beginAttack([p1,p2]);
+        if(!jumping)beginAttack([p1,p2]);
       }
       travel(dt,fromLane);
       advanceJump(dt);
@@ -704,7 +720,14 @@
         if(state.hp===0){finish('lose','crash');return;}
         if(state.phase==='rails'&&state.distance>=lengths.rails)phase('ambush');
         if(state.phase==='ambush'&&state.distance>=lengths.ambush){
-          if(crossfire)state.combat=[null,null];
+          if(crossfire){
+            state.combat=[null,null];
+            for(const hazard of state.hazards)if(!resolved(hazard))hazard.status='passed';
+            state.lane=state.targetLane;
+            state.turn=0;
+            state.cooperation=null;
+            for(const jump of jumpInputs)Object.assign(jump,{held:false,spent:false,until:-Infinity});
+          }
           phase('climax');
           crossfire?.step(0,state.distance,state.speed,blank,blank,state.lane);
         }
@@ -719,7 +742,7 @@
       state.braking=moveToward(state.braking,clamp(Math.max(-state.throttle,-state.acceleration/8),0,1),dt*5.2);
       state.actors.forEach((actor,i)=>{
         actor.action=state.attack[i];
-        actor.moving=!engaged&&(i===0?!!accelerate||!trial&&Math.abs(state.turn)>.11:trial&&Math.abs(state.turn)>.11);
+        actor.moving=!engaged&&(!!accelerate||Math.abs(state.turn)>.11);
       });
       updateHazards();
     }
@@ -779,7 +802,7 @@
         return;
       }
       if(trial&&state.reset>0){state.reset=Math.max(0,state.reset-dt);return;}
-      if(!trial)state.timeLeft=Math.max(0,state.timeLeft-wall);
+      if(!trial&&state.phase!=='boarding')state.timeLeft=Math.max(0,state.timeLeft-wall);
       if(state.phase==='boarding')boarding(dt,physical);
       else {
         const result=driving(dt,input);
@@ -793,14 +816,14 @@
     function cues() {
       if(state.phase==='boarding')return boardingCues().map(label=>label??'탑승 완료');
       if(state.result)return ['',''];
-      if(state.phase==='braking')return ['A/D · 정차선 / S 유지 · 정차','ENTER · '+actionLabels()[1]];
+      if(state.phase==='braking')return ['A/D + ←/→ · 정차선','S + ↓ 유지 · 정차'];
       const actions=actionLabels();
-      if(aiming())return ['W/S · 공격 높이 / A/D · 선로 / SPACE · '+actions[0],'방향키 · 조준 / ENTER · '+actions[1]];
+      if(aiming())return ['WASD · 조준 / SPACE · '+actions[0],'방향키 · 조준 / ENTER · '+actions[1]];
       const cue=jumpCue();
       const requested=targets();
       return [
-        cue?'SPACE · '+(cue.grapple?(cue.ready?'지금 밧줄 도약!':'밧줄 도약 준비'):cue.ready?'지금 도약!':'도약 준비'):requested[0]?'SPACE · '+actions[0]:trial?'W/S · 속도':'W/S · 속도 / A/D · 선로',
-        requested[1]?'ENTER · '+(requested[1].shielded?'방패 파괴':actions[1]):trial?'← → · 선로 전환':'ENTER · '+actions[1],
+        cue?.ready?'SPACE + ENTER · 함께 도약':requested[0]?'SPACE · '+actions[0]:'WASD · 같은 방향 함께',
+        cue?.ready?'SPACE + ENTER · 함께 도약':requested[1]?'ENTER · '+(requested[1].shielded?'방패 파괴':actions[1]):'방향키 · 같은 방향 함께',
       ];
     }
 
@@ -813,7 +836,7 @@
       const enemy=player===null?null:actionable[player];
       const cue=jumpCue();
       const actions=actionLabels();
-      const prompt=cue?{player:0,key:'SPACE',label:cue.grapple?(cue.ready?'지금 밧줄 도약!':'밧줄 도약 준비'):'도약',anchor:'cart',ready:cue.ready}
+      const prompt=cue?{player:0,key:'SPACE + ENTER',label:cue.grapple?'함께 밧줄 도약':'함께 도약',anchor:'cart',ready:cue.ready}
         :enemy?{player,key:key[player],label:enemy.shielded?'방패 파괴':actions[player],anchor:'target',ready:true}:null;
       const next=state.hazards.find(hazard=>!resolved(hazard)&&hazard.ahead>=-.12)??null;
       const firstDistance=practice?lengths.ambush:0;
@@ -827,9 +850,10 @@
 
     return {
       name:'미친 폭주 광차',rule:trials[mode].rule,verb:'같은 광차를 몰아 틈을 건너고, 힘을 합쳐 해골 수문장을 뚫으세요.',
-      get sword(){return 'W/S · 속도 / '+(trial?'':'A/D · 선로 / ')+'SPACE · '+actionLabels()[0]+' / 도약';},
-      get wand(){return (trial?'← → · 선로 / ':'')+'ENTER · '+actionLabels()[1];},
+      get sword(){return 'WASD · 2P와 같은 방향 / SPACE · '+actionLabels()[0]+' / 함께 도약';},
+      get wand(){return '방향키 · 1P와 같은 방향 / ENTER · '+actionLabels()[1]+' / 함께 도약';},
       duration,view,tick,cues,setForms,progress:()=>view().progress,
+      fitAim(aspect){crossfire?.setAspect(aspect);},
       finishAs(outcome){
         if(trial||outcome!=='win'&&outcome!=='lose')return;
         Object.assign(state,{result:outcome,reason:'debug',speed:0,jump:0,jumpAge:0,jumpTarget:null,turn:0,firstPerson:0,
@@ -870,21 +894,16 @@
       const to=outcome==='win'?target?.weak:{x:.88,y:i?.84:.59};
       if(to){
         const x=to.x-from.x,y=to.y-from.y;
-        input.x=i&&Math.abs(x)>.016?Math.sign(x):0;
+        input.x=Math.abs(x)>.016?Math.sign(x):0;
         input.y=Math.abs(y)>.016?Math.sign(y):0;
       }
-      const close=target&&(i?Math.hypot((target.weak.x-from.x)/target.weak.radiusX,(target.weak.y-from.y)/target.weak.radiusY)<.49
-        :Math.abs(target.weak.y-from.y)<(from.band.bottom-from.band.top)*.38);
+      const close=target&&Math.hypot((target.weak.x-from.x)/(i?target.weak.radiusX:from.radiusX),
+        (target.weak.y-from.y)/(i?target.weak.radiusY:from.radiusY))<.60;
       const ready=outcome==='win'&&!!(target?.armed&&close);
       const wrongId=threats.find(enemy=>enemy.vulnerable)?.id;
       const wrong=outcome==='lose'&&wrongId&&!view.toolRequests[i]&&!attempts.has(`${wrongId}-${i}`);
       if(wrong)attempts.add(`${wrongId}-${i}`);
       pressAction(view,i,input,ready,wrong,pressed);
-    }
-    const {laneWarnings}=combat, lane=view.targetLane;
-    if(outcome==='win'&&laneWarnings[lane]?.role===1&&laneWarnings[lane].eta<1){
-      const safe=lanes.find(other=>Math.abs(other-lane)===1&&(laneWarnings[other]?.eta??Infinity)>=1);
-      if(safe!==undefined)p1.x=Math.sign(safe-lane);
     }
     return {p1,p2};
   }
@@ -926,12 +945,13 @@
           .sort((a,b)=>Math.abs(a-view.targetLane)-Math.abs(b-view.targetLane))[0]??desired;
       }
     }
-    if(desired!==view.targetLane)p1.x=Math.sign(desired-view.targetLane);
+    if(desired!==view.targetLane)p1.x=p2.x=Math.sign(desired-view.targetLane);
+    p2.y=p1.y;
     for(const [i,input] of [p1,p2].entries()){
       pressAction(view,i,input,collect.includes(i),wrongAttack===i,pressed);
     }
-    if(outcome==='win'&&view.jumpCue?.ready&&!pressed[0]){
-      p1.jump=p1.action=p1.held=pressed[0]=true;
+    if(outcome==='win'&&view.jumpCue?.ready&&(!pressed[0]||!pressed[1])){
+      for(const [i,input] of [p1,p2].entries())input.action=input.held=pressed[i]=true;
     }
     return {p1,p2};
   }
@@ -958,6 +978,8 @@
         return raw.frame(controls,wall,()=>game.tick(dt,controls));
       },
       draw(ctx,result,transform,{upgrade}={}){
+        const {left,right,top,bottom}=window.Hell3D.playfieldBounds(ctx);
+        raw.fitAim((right-left)/(bottom-top));
         const current={...raw.view(),autopilot:autoplay};
         window.HellRunawayCart3D.draw(ctx,result?{...current,result}:current,transform,upgrade);
       },

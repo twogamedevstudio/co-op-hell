@@ -2,7 +2,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const svg = id => '<svg aria-hidden="true"><use href="#ic-' + id + '"/></svg>';
-  const menuBackground = document.querySelectorAll('.header-tools, #runStatus, #surface > :not(#popup)');
+  const menuBackground = document.querySelectorAll('.header-tools, #runStatus, #surface > :not(#popup,#campaignGate)');
   let mode = 'title', modal = '', returnFocus = null, onPopupBack, currentHUD;
   let audio = null, master = null, muted = false, passMode=false;
   try {passMode=localStorage.getItem('hell.test.pass')==='on';} catch {}
@@ -332,14 +332,37 @@
     window.HellIntro?.stop();window.HellDemoCampaign?.exit();closePopup();view('title');$('runView').replaceChildren();
     hud(window.HellRun.preview());
   }
+  function gate(direction,covered,done) {
+    if(window.HellGateIntro.active)return;
+    closePopup();clearInput();stopWitchLine();cartWheels(0);
+    menuBackground.forEach(item=>{item.inert=true;});
+    window.HellGateIntro.play($('campaignGate'),direction,covered,()=>{
+      menuBackground.forEach(item=>{item.inert=false;});
+      clearInput();done?.();
+    });
+    if(window.HellGateIntro.active)sound('door');
+  }
+  function startCampaign(losses) {
+    gate('open',()=>window.HellDemoCampaign.start(0,false,null,null,losses));
+  }
+  function closeGate(covered) {
+    gate('close',covered);
+  }
+  function returnToTitle() {
+    closeGate(title);
+  }
   function start(variant) {
     if(mode!=='title')return;
-    closePopup();activateAudio();sound('confirm');view('intro');
-    window.HellIntro.start(()=>{
-      if(mode!=='intro')return;
-      if(variant==='legacy'){view('run');window.HellRun.start();}
-      else{view('demo');window.HellDemoCampaign.start();}
-    });
+    activateAudio();sound('confirm');
+    gate('open',()=>{
+      view('intro');
+      window.HellIntro.start(()=>{
+        if(mode!=='intro')return;
+        if(variant==='legacy'){view('run');window.HellRun.start();}
+        else{view('demo');window.HellDemoCampaign.start();}
+      });
+      window.HellIntro.suspend(true);
+    },()=>window.HellIntro.suspend(false));
   }
   function pop(name,heading,body,buttons,back=closePopup) {
     stopWitchLine();
@@ -365,7 +388,9 @@
     $('popBody').replaceChildren();$('popFoot').replaceChildren();
     menuBackground.forEach(item=>{item.inert=false;});
     window.HellRun.suspend(false);window.HellDemoCampaign?.suspend(false);window.HellIntro?.suspend(false);window.HellMusic?.pause(document.hidden);
-    if(returnFocus?.isConnected&&returnFocus!==document.body)returnFocus.focus({preventScroll:true});returnFocus=null;
+    if(returnFocus?.isConnected&&returnFocus!==document.body&&!(playing()&&returnFocus.closest('.header-tools')))
+      returnFocus.focus({preventScroll:true});
+    returnFocus=null;
   }
   const okay = (fn=closePopup) => [{name:'돌아가기',fn}];
   function showMinigames(previousId) {
@@ -426,8 +451,9 @@
     sound('menu');pop('help','조작법',
       '<div class="help-player"><b>1P · 검</b><span><kbd>WASD</kbd> 이동 + <kbd>SPACE</kbd> 행동</span></div>'+
       '<div class="help-player wand"><b>2P · 지팡이</b><span><kbd>방향키</kbd> 이동 + <kbd>ENTER</kbd> 행동</span></div>'+
-      '<p><b>광차</b> · 1P: W/S로 속도 조절, A/D로 선로 변경, 끊어진 선로에서 SPACE 표지가 밝아지면 도약하세요. 금색 표식은 1P(SPACE), 민트색 표식은 2P(ENTER)가 맡고, 회전 결계의 광차 시련에서는 2P가 ←/→로 선로를 바꿉니다.</p>'+
-      '<p><b>광차 1인칭</b> · 1P: W/S로 베기 높이 조절, A/D로 선로 변경, 금빛 띠가 밝아지면 SPACE로 베기. 2P: 방향키로 조준, ENTER로 발사.</p>'+
+      '<p><b>광차</b> · 같은 방향을 함께 누르면 속도와 선로가 바뀝니다. 도약 표지가 밝아지면 SPACE와 ENTER를 함께 누르세요. 1인칭에서는 각자 조준점을 움직여 SPACE / ENTER로 공격합니다.</p>'+
+      '<p><b>대장간</b> · 모루 둘레에 새로 뜨는 내 색 타격 원으로 움직여 단조하세요. 1P는 아래 화덕에 바람을 넣고, 2P는 위 물통을 원거리에서 기울여 냉각합니다.</p>'+
+      '<p><b>감옥</b> · 세 열쇠 과제를 동시에 진행할 수 있어요. 망령은 2P가 붙들고 1P가 잡으세요. 열쇠 세 개를 모아 문을 엽니다.</p>'+
       '<p><kbd>1</kbd> 돋보기: 3초 멈춤·공략 보기. <kbd>2</kbd> 모래시계: 4초 감속. 왕좌에서는 금화 7개로 모래시계를 한 번 더 쓸 수 있어요.</p>',okay(back),back);
   }
   function bag() {
@@ -451,10 +477,10 @@
       ]);
       return;
     }
-    if(mode==='demo'){
+    if(mode==='demo'||mode==='intro'){
       pop('pause','일시정지','',[
         {name:'타이틀로',secondary:true,fn:()=>pop('abandon','원정을 끝낼까요?','<p>현재 원정의 진행이 종료됩니다.</p>',[
-          {name:'계속하기',fn:closePopup},{name:'타이틀로',secondary:true,fn:title},
+          {name:'계속하기',fn:closePopup},{name:'타이틀로',secondary:true,fn:returnToTitle},
         ])},
         {name:'계속하기',fn:closePopup},
       ]);
@@ -499,15 +525,24 @@
       e.preventDefault();
       if(!e.repeat){
         if(modal)onPopupBack();
+        else if(window.HellGateIntro.active)window.HellGateIntro.skip();
         else if(mode==='intro')window.HellIntro.skip();
         else pauseMenu();
       }
       return;
     }
-    if(modal||e.target.closest?.('select'))return;
+    if(modal)return;
+    if(window.HellGateIntro.active){
+      if(isActionKey(e.code)&&(e.repeat||!e.target.closest?.('#campaignGate button')))e.preventDefault();
+      return;
+    }
+    if(e.target.closest?.('select'))return;
     if(isActionKey(e.code)){
       const control=e.target.closest?.('button,a,summary,input,label');
-      if(control&&(!playing()||control.matches('#bagBtn,.header-tools button,.gate-intro button,.hr-rehearse,.minigame-result-actions button,.hr-example-tools button,.demo-card button:not([data-demo-next]),.demo-cutscene button,.spell-skip')))return;
+      if(mode==='demo'&&control?.closest('.demo-card')&&(!window.HellDemoCampaign.cardReadable||e.repeat)){
+        e.preventDefault();return;
+      }
+      if(control&&(!playing()||control.matches('#bagBtn,.gate-intro button,.hr-rehearse,.minigame-result-actions button,.hr-example-tools button,.demo-card button:not([data-demo-next]),.demo-cutscene button,.spell-skip')))return;
     }
     if(controls.has(e.code)){e.preventDefault();if(!e.repeat){activateAudio();press(e.code)}}
   });
@@ -516,16 +551,19 @@
   window.addEventListener('pointerdown',e=>{
     if(e.button!==0)return;activateAudio();
     if(modal){if(e.target===$('popup'))onPopupBack();return}
-    if(playing()||e.target.closest('button,a,summary,details,[data-intro-control]'))return;
+    if(window.HellGateIntro.active||playing()||e.target.closest('button,a,summary,details,[data-intro-control]'))return;
     if(mode==='intro'){e.preventDefault();sound('flip');window.HellIntro.advance();}
   });
-  window.addEventListener('blur',()=>{stopWitchLine();clearInput();if(playing()&&!modal)pauseMenu()});
+  window.addEventListener('blur',()=>{stopWitchLine();clearInput();if(playing()&&!modal&&!window.HellGateIntro.active)pauseMenu()});
   window.addEventListener('pagehide',stopWitchLine);
-  document.addEventListener('visibilitychange',()=>{clearInput();if(document.hidden){stopWitchLine();if(playing()&&!modal)pauseMenu();}window.HellMusic?.pause(document.hidden||!!modal)});
+  document.addEventListener('visibilitychange',()=>{clearInput();if(document.hidden){stopWitchLine();if(playing()&&!modal&&!window.HellGateIntro.active)pauseMenu();}window.HellMusic?.pause(document.hidden||!!modal)});
+  $('optionsBtn').closest('.header-tools').addEventListener('click',e=>{
+    if(playing()&&e.detail)e.target.closest('button')?.blur();
+  },true);
   document.addEventListener('play',event=>{if(event.target.tagName==='VIDEO')stopWitchLine();},true);
   $('surface').addEventListener('contextmenu',e=>e.preventDefault());
   $('startBtn').onclick=()=>start('b');$('bagBtn').onclick=bag;$('popClose').onclick=()=>onPopupBack();
-  $('soundBtn').onclick=toggleSound;$('optionsBtn').onclick=()=>{$('optionsBtn').focus({preventScroll:true});options();};optionButton();
+  $('soundBtn').onclick=toggleSound;$('optionsBtn').onclick=()=>options();optionButton();
   $('fullBtn').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{pop('screen','전체 화면','<p>이 브라우저에서는 F11 키로 전체 화면을 전환할 수 있습니다.</p>',okay())}};
   document.addEventListener('fullscreenchange',()=>{const t=document.fullscreenElement?'전체 화면 해제':'전체 화면';$('fullBtn').title=t;$('fullBtn').setAttribute('aria-label',t)});
   const coopBadge=document.createElement('p');
@@ -537,16 +575,21 @@
   let last=performance.now(),titleTime=0,lastTitleFrame=-100;
   function frame(now) {
     const elapsed=Math.max(0,(now-last)/1000),dt=Math.min(.05,elapsed);last=now;
-    if(mode==='title'&&!modal&&!document.hidden && now-lastTitleFrame>=40){
-      lastTitleFrame=now;titleTime+=.04;const canvas=$('titleModels');
-      if(Hell3D.fit(canvas,1150))Hell3D.poster(canvas,'title',titleTime);
+    try{
+      if(mode==='title'&&!modal&&!document.hidden && now-lastTitleFrame>=40){
+        lastTitleFrame=now;titleTime+=.04;const canvas=$('titleModels');
+        if(Hell3D.fit(canvas,1150))Hell3D.poster(canvas,'title',titleTime);
+      }
+      if(window.HellGateIntro.active){
+        if(!document.hidden)window.HellGateIntro.update(dt);
+      }else if(playing()&&!modal&&!document.hidden){
+        const input={p1:player(1),p2:player(2)};
+        if(mode==='demo')window.HellDemoCampaign.advanceFrame(Math.min(.25,elapsed),input);
+        else window.HellRun.update(dt,input);
+      }
+    }finally{
+      edges.clear();requestAnimationFrame(frame);
     }
-    if(playing()&&!modal&&!document.hidden){
-      const input={p1:player(1),p2:player(2)};
-      if(mode==='demo')window.HellDemoCampaign.advanceFrame(Math.min(.25,elapsed),input);
-      else window.HellRun.update(dt,input);
-    }
-    edges.clear();requestAnimationFrame(frame);
   }
   function mountPaintings(root) {
     root.querySelectorAll('img[data-art]').forEach(el=>{
@@ -556,6 +599,6 @@
     });
   }
   mountPaintings(document);
-  window.HellApp={hud,sound,witchLine,stopWitchLine,cartWheels,title,showMinigames,showBag:bag,showHelp:help,passMode:()=>passMode,refreshMusic:setMusic,clearInput};soundUI();title();requestAnimationFrame(frame);
+  window.HellApp={hud,sound,witchLine,stopWitchLine,cartWheels,title,startCampaign,closeGate,returnToTitle,showMinigames,showBag:bag,showHelp:help,passMode:()=>passMode,refreshMusic:setMusic,clearInput};soundUI();title();requestAnimationFrame(frame);
   window.HellArt.preload().then(()=>mountPaintings(document)).catch(e=>console.error('원화 로딩 오류',e));
 })();

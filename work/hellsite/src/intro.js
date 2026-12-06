@@ -59,19 +59,6 @@
     drawModel(0);
   }
 
-  function doorFrame(frame) {
-    const portal=el('canvas','ci-portal');
-    portal.setAttribute('aria-hidden','true');
-    frame.append(portal);
-    window.HellApp?.sound('door');
-    animateModel(portal,time=>{
-      if(time>=1.38) { portal.remove(); return false; }
-      const t=Math.max(0,Math.min(1,(time-.13)/1.06));
-      window.Hell3D.poster(portal,'portal',time,{open:t*t*(3-2*t)});
-      portal.style.opacity=String(Math.min(1,Math.max(0,(1.38-time)/.24)));
-    });
-  }
-
   function drift(frame, shot) {
     const drift = el('div','ci-atmos');
     const count = shot.id === 'reveal' ? 9 : 16;
@@ -259,7 +246,6 @@
     plate.append(picture(shot.art,'ci-film'));
     frame.append(plate);
     if (shot.id === 'cast') castSpell(frame,plate,scenery);
-    if (shot.id === 'throne') doorFrame(frame);
     drift(frame,shot);
   }
 

@@ -43,8 +43,24 @@
 .cart-brief{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:7px 16px;margin:12px 0;font:650 clamp(10px,1.6cqw,15px)/1.4 system-ui,sans-serif}
 .cart-brief>div{display:flex;align-items:center;gap:5px}
 .cart-brief .cart-glyph{width:18px;height:18px}
-.cart-brief b{margin-right:3px}
+.cart-brief b{flex:none;margin-right:3px;white-space:nowrap}
 .cart-lesson .cart-glyph{width:clamp(20px,3.1cqw,30px);height:clamp(20px,3.1cqw,30px)}
+.cart-link{
+  position:absolute;z-index:6;left:50%;bottom:12px;translate:-50% 0;pointer-events:none;
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:9px;
+  max-width:95%;width:max-content;padding:5px 8px;background:#111a20f5;border:1px solid #66746f;
+  border-radius:6px;color:#fff4db;font:700 clamp(10px,1.4cqw,14px)/1.4 system-ui,sans-serif;
+}
+.cart-link[hidden]{display:none}
+.cart-link>span{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.cart-link>span:last-child{justify-self:end}
+.cart-link kbd{padding:1px 5px;border:1px solid currentColor;border-bottom-width:2px;border-radius:4px;font:inherit}
+.cart-link .cart-p1:has([data-held="true"]) kbd{background:#ffcf91;color:#352616;border-color:#ffcf91}
+.cart-link .cart-p2:has([data-held="true"]) kbd{background:#99efd7;color:#15322f;border-color:#99efd7}
+.cart-link[data-mode="wait"]{border-color:#e3ab6a}
+.cart-link[data-mode="linked"]{border-color:#99efd7}
+.cart-link[data-mode="jump"]{border-color:#ffcf91}
+.cart-link[data-mode="danger"]{border-color:#ff8888;color:#ffd5cc}
 .cart-room .demo-card:has(.cart-brief){max-width:525px}
 .cart-tryout{margin:8px 0 14px;padding:10px 12px;border:1px solid #a98ac377;border-radius:9px;background:#342840}
 .cart-tryout>strong{display:block;margin-bottom:8px;color:#f4dfa8;font-size:16px}

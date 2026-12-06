@@ -161,6 +161,7 @@ body[data-view="title"] .surface::after,body[data-view="demo"] .surface::after{d
   color:#34213f;border:1px solid #ffdfaa;outline:0;
   background:linear-gradient(165deg,#ffe5b4,#edbe78);box-shadow:0 3px 12px #170b1da6;
 }
+#titleView #startBtn:focus-visible{outline:3px solid #fff1ce;outline-offset:4px}
 #titleView .weapon-tag strong{
   border:1px solid #b39086;border-radius:6px;background:#312337dc;box-shadow:none;
   font:700 clamp(13px,1.4vw,20px)/1.4 system-ui,sans-serif;

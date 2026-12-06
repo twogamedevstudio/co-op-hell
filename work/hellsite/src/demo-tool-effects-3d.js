@@ -44,6 +44,24 @@
     }
   }
 
+  function forgeHeat(scene,jobs,{scale,low}){
+    const d=scene.ink;
+    jobs.forEach(({point:origin,pulse},i)=>{
+      if(pulse<=0)return;
+      const age=low?.24:1-pulse;
+      const at=(x,y,z)=>point(origin,x*scale,y*scale,z*scale);
+      const tint=i?'#9fe8ff':'#ff9b4e';
+      d.ring(...at(0,i?-.31:0,i?.20:-.16),(.30+age*.88)*scale,.038*scale*pulse,glow(tint),'xz',20);
+      for(let j=0;j<(low?4:10);j++){
+        const a=j*2.4, span=.16+age*(.52+j%3*.15), x=Math.cos(a)*span, z=Math.sin(a)*span;
+        const h=.20+age*(.72+j%3*.21);
+        const r=(i?.07+age*.18:.066)*scale*pulse;
+        if(i)d.ball(...at(x,h,z),r*1.32,r,r,glow(j%2?'#d7f6ff':'#99c6da',.35+.42*pulse),0);
+        else d.tube(at(x*.70,h-.31,z*.70-.26),at(x,h,z-.26),r,0,glow(j%2?tint:'#fff0ac'),4);
+      }
+    });
+  }
+
   function shard(d,p,r,h,angle,tint){
     const sides=samples(3,(_,i)=>point(p,r*Math.cos(angle+i*tau/4),0,r*Math.sin(angle+i*tau/4)));
     d.mesh([point(p,0,h),...sides,point(p,0,-h*.60)],gemFaces,tint);
@@ -458,6 +476,6 @@
     }
   }
 
-  window.HellToolEffects3D = Object.freeze({draw,aegis,lanternCone,prismPath,keyhole,impactBurst});
+  window.HellToolEffects3D = Object.freeze({draw,aegis,lanternCone,prismPath,keyhole,impactBurst,forgeHeat});
   window.HellDemoUpgrade3D = Object.freeze({create:createUpgrade,advance:advanceUpgrade,drawHero:upgradeHero});
 })();

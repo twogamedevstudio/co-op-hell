@@ -199,14 +199,17 @@
     ctx.restore();
   }
 
-  function pathMarks(d,from,to,color,time,y) {
-    const dx=to[0]-from[0],dz=to[1]-from[1],length=Math.hypot(dx,dz);
-    if(length<.60)return;
-    const ux=dx/length,uz=dz/length;
-    for(let step=.32+(time*.80)%.34;step<length-.16;step+=.34){
-      const x=from[0]+ux*step,z=from[1]+uz*step;
-      d.line([[x-.12*ux-.11*uz,y,z-.12*uz+.11*ux],[x+.12*ux,y,z+.12*uz],
-        [x-.12*ux+.11*uz,y,z-.12*uz-.11*ux]],.023,glow(color,.78),4);
+  function pathMarks(d,path,color,time,point,scale) {
+    let step=.28+(time*.80)%.39;
+    for(let i=1;i<path.length;i++){
+      const [x,z]=path[i-1], dx=path[i][0]-x,dz=path[i][1]-z,length=Math.hypot(dx,dz);
+      while(step<length-(i===path.length-1?.14:0)){
+        const ux=dx/length,uz=dz/length, px=x+ux*step,pz=z+uz*step;
+        d.line([point(px-.12*ux-.11*uz,.12,pz-.12*uz+.11*ux),point(px+.12*ux,.12,pz+.12*uz),
+          point(px-.12*ux+.11*uz,.12,pz-.12*uz-.11*ux)],.023*scale,glow(color,.78),4);
+        step+=.39;
+      }
+      step-=length;
     }
   }
 
@@ -371,14 +374,15 @@
   function workbench(scene, transform) {
     const d=scene.ink;
     const {bench,plinth}=window.HellDemoB.forgeLayout;
-    d.box(bench.x,.53,bench.z,bench.width-.07,1.06,bench.depth-.09,'#6f4d5a');
-    d.box(bench.x,1.11,bench.z,bench.width,.19,bench.depth,'#ac725d');
-    for (const x of [-4.05,4.05]) d.box(x,.58,-2.35,.16,1.15,.14,brass);
+    for(const x of [-2.92,4.42]){
+      d.box(x,.53,bench.z,bench.width-.07,1.06,bench.depth-.09,'#6f4d5a');
+      d.box(x,1.11,bench.z,bench.width,.19,bench.depth,'#ac725d');
+    }
     const fixtures=[
       {id:'hammer',x:-5.35,y:.69,z:-1.45,size:.84,ry:-.43,rz:-.25},
       {id:'anvil',x:plinth.x,y:.41,z:plinth.z,size:.82,ry:.29,rz:0},
-      {id:'bellows',x:-2.64,y:1.22,z:-2.92,size:.86,ry:.41,rz:0},
-      {id:'torch',x:3.74,y:1.22,z:-2.92,size:.86,ry:.09,rz:0},
+      {id:'bellows',x:-2.92,y:1.22,z:bench.z,size:.86,ry:.41,rz:0},
+      {id:'torch',x:4.42,y:1.22,z:bench.z,size:.86,ry:.09,rz:0},
       {id:'bucket',x:5.08,y:.57,z:-1.49,size:.86,ry:-.32,rz:.05}
     ];
     for(const {x,y,z} of fixtures){
@@ -395,292 +399,199 @@
   }
 
   const reduced=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
-  const slot=(value,i)=>Array.isArray(value)?value[i]:value;
-  const formId=form=>typeof form==='string'?form:form?.id;
   const unit=value=>limit(Number(value)||0,0,1);
+  const forgeTint=[gold,mint], heatTint=['#ff945a','#9fe8ff'];
 
-  function strikeAction({state,work,tools,forms},i){
-    const allowed=state.phase==='strike'&&(work.simultaneous||work.striker===i);
-    const swings=work.swings??state.swings??state.swing;
-    const swing=Array.isArray(swings)?swings[i]:swings?.player===i?swings:null;
-    const tool=tools?.[i],id=formId(forms?.[i])??tool?.id;
-    return {id,swing,tool,
-      filling:allowed&&id==='bucket'&&!swing&&!!slot(work.filled,i),
-      charging:allowed&&!swing&&(!!slot(work.armed,i)||work.simultaneous&&!!tool?.engaged),
-      charge:unit(slot(work.charge,i)??tool?.progress)};
+  function strikeAction({state,work,tools},i){
+    const tool=tools?.[i], swing=state.swings[i];
+    return {swing,tool,charging:!swing&&!!tool?.engaged,charge:unit(work.charge[i])};
   }
 
-  function swingImpact(swing,tail,swingTime){
-    return swing?.impact?unit(1-(swing.age+tail-swingTime)/.35):0;
+  function swingImpact(swing,tail){
+    return swing?unit(1-(swing.age+tail-window.HellDemoB.forgeLayout.swingTime)/.35):0;
   }
 
-  function forgePose(pose,swing,i,low=reduced(),tail=0,{crank=0,target,charging=false,filling=false}={}){
+  function forgePose(pose,swing,i,low=reduced(),tail=0,{charging=false}={}){
     const {swingTime}=window.HellDemoB.forgeLayout;
-    const facing=pose.facing??(target&&[target[0]-pose.x,target[2]-pose.z]);
-    if(swing?.player===i){
+    if(swing?.player===i&&!pose.moving){
       const age=swing.age+tail;
       if(age<swingTime+.35){
-        const actionPhase=age<swingTime?.55*age/swingTime:.55+.45*(age-swingTime)/.35;
-        return {...pose,facing,motion:'strike',actionPhase,lowMotion:low,mood:'action'};
+        const actionPhase=.51+.49*unit((age-swingTime)/.35);
+        return {...pose,motion:swing.motion,actionPhase,lowMotion:low,mood:'action'};
       }
     }
-    if(crank||pose.motion==='crank')return {...pose,facing,crank,motion:'crank',moving:0,lowMotion:low,mood:'action'};
-    if(charging||filling)return {...pose,facing,motion:filling?'fill':'charge',lowMotion:low,mood:'action'};
-    return {...pose,facing:pose.facing??(pose.moving?undefined:facing),lowMotion:low};
+    if(charging&&!pose.moving)return {...pose,motion:pose.motion==='guard'?'guard':'charge',lowMotion:low,mood:'action'};
+    return {...pose,lowMotion:low};
   }
 
-  function forgePlayer(data,pose,i,target,low,tail=0){
-    const {state,work}=data,{swing,tool,charging,filling}=strikeAction(data,i);
-    const crank=(data.crank??state.turn)[i];
-    const firing=work.simultaneous&&state.phase==='strike'&&!swing&&!charging&&!filling&&
-      (tool?.fired>0||pose.action>0||pose.motion==='strike');
-    return forgePose(firing?{...pose,motion:'strike',action:Math.max(pose.action||0,tool?.fired??0),
-      mood:'action',facing:target&&[target[0]-pose.x,target[2]-pose.z]}:pose,
-      swing?{...swing,player:i}:null,i,low,tail,{crank,target,charging,filling});
+  function forgePlayer(data,pose,i,low,tail=0){
+    const {swing,charging}=strikeAction(data,i);
+    return forgePose(pose,swing,i,low,tail,{charging});
   }
-
-  const assistTools={reheat:'torch',quench:'bucket',brace:'anvil',stabilize:'tongs'};
-  const assistColors={reheat:'#ff985c',quench:'#acf4ff',brace:'#ffd59c',stabilize:'#e0c8ff'};
 
   function forgeDetail(scene,data,active,add,{scale=1,floor=0,depth=0,guides=true,ending=false,tail=0,chamber=false}={}) {
-    const {state,work,near}=data, {wheels,divider,edge,centerRadius,plateRadius,swingTime}=window.HellDemoB.forgeLayout;
-    const {angle,phase,turn,elapsed}=state, {striker,station,goal,hot,shape,plateAngle,simultaneous}=work;
+    const {state,work}=data, {centerRadius,plateRadius}=window.HellDemoB.forgeLayout;
+    const {elapsed}=state, {marks,shape,jobs}=work;
     const d=scene.ink, low=reduced();
     const point=(x,y,z)=>[x*scale,floor+y*scale,depth+z*scale];
-    const block=(x,y,z,w,h,b,color,ry=0)=>d.box(...point(x,y,z),w*scale,h*scale,b*scale,color,0,ry);
-    const disk=(x,y,z,a,b,h,color)=>d.tube(point(x,y,z),point(x,y+h,z),a*scale,b*scale,color,36);
-    const ring=(x,y,z,r,w,color)=>d.ring(...point(x,y,z),r*scale,w*scale,color,'xz',32);
+    const block=(x,y,z,w,h,b,color)=>d.box(...point(x,y,z),w*scale,h*scale,b*scale,color);
+    const disk=(x,y,z,a,b,h,color)=>d.tube(point(x,y,z),point(x,y+h,z),a*scale,b*scale,color,24);
+    const ring=(x,y,z,r,w,color)=>d.ring(...point(x,y,z),r*scale,w*scale,color,'xz',24);
     const polar=(a,r,h)=>point(Math.cos(a)*r,h,Math.sin(a)*r);
-    const turning=phase==='turn', finished=shape.drawn===1, clean=ending&&finished, crank=data.crank??turn;
-    const swings=[0,1].map(i=>strikeAction(data,i).swing);
-    const impacts=swings.map(swing=>swingImpact(swing,tail,swingTime));
-    const impact=Math.max(...impacts.map((v,i)=>swings[i]?.hit?v:0));
-    const squash=low?0:impact*.034, shake=low?0:squash*1.9*Math.sin(impact*23);
-    const a=ending?-.20:plateAngle;
-    const [c,s]=[Math.cos(a),Math.sin(a)];
-    const aim=point(hot[0],1.20,hot[1]);
-    const dual=simultaneous&&phase==='strike';
-    const targets=dual?[point(hot[0]-.31,1.21,hot[1]),point(hot[0]+.31,1.21,hot[1])]:[aim,aim];
-    const visibleHot=active&&guides&&!ending&&!state.flash;
+    const finished=shape.drawn===1, playing=active&&guides&&!ending;
+    const targets=marks.map(a=>polar(a,.59,1.17));
+    const serviceTargets=jobs.map(job=>point(...job.target));
+    const impacts=state.swings.map(swing=>swingImpact(swing,tail));
+    const impact=Math.max(...impacts.map((v,i)=>state.swings[i]?.hit&&!state.swings[i].job?v:0));
 
     if(chamber){
+      block(0,.015,.10,11.36,.07,6.96,'#202633');
+      for(let row=0;row<6;row++)for(let col=0;col<9;col++)
+        block((col-4)*1.25,.045,(row-2.5)*1.16,1.22,.04,1.13,
+          ['#384354','#41485b','#4a4552','#343e4a'][(row*3+col)%4]);
       for(const side of [-1,1]){
-        block(side*3.19,.015,.18,4.98,.07,6.82,'#202633');
-        for(let row=0;row<5;row++)for(let col=0;col<3;col++){
-          const z=-2.46+row*1.32,x=side*(1.54+col*1.59);
-          const stone=['#384354','#41485b','#4a4552','#343e4a'][(row*3+col)%4];
-          block(x,.045,z,1.55,.04,1.27,stone);
-        }
-        for(const x of [side*.69,side*5.64])block(x,.082,.18,.065,.045,6.82,'#b47949');
-        for(const z of [-3.25,3.60]){
-          block(side*3.16,.078,z,4.96,.057,.13,'#8d644b');
-          for(let j=0;j<7;j++)block(side*(1.04+j*.70),.116,z,.12,.037,.035,'#dec396');
-        }
         const x=side*5.94;
         block(x,.07,.45,.53,.08,5.93,'#312329');
         block(x,.12,.45,.25,.024,5.76,glow('#ff773c',.53));
         for(let j=0;j<13;j++)block(x,.18,-2.25+j*.45,.55,.10,.09,'#4a3a43');
-        block(side*5.02,.092,2.51,.82,.056,.73,'#262a35');
-        for(let j=0;j<6;j++)block(side*5.02,.130,2.22+j*.12,.73,.044,.049,'#8a7465');
       }
     }
-    for(const sign of [-1,1]){
-      const z=sign*(edge+centerRadius)*.5;
-      block(0,.12,z,2*divider,.24,edge-centerRadius+.18,iron);
-      for(const x of [-divider,divider])block(x,.25,z,.052,.046,edge-centerRadius+.18,brass);
-    }
-    disk(0,.01,0,centerRadius,centerRadius,.15,'#574253');
-    disk(0,.16,0,1.48,1.14,.57,iron);
-    disk(0,.73,0,1.22,plateRadius,.23,chamber?'#737f93':'#796b80');
-    disk(0,.96,0,plateRadius,plateRadius,.13,chamber?'#252e3d':'#4e5265');
-    ring(0,1.09,0,plateRadius-.03,.046,brass);
-    for(let i=0;i<12;i++){
-      const theta=a+i*Math.PI/6, r=1.49;
-      block(Math.cos(theta)*r,1.097,Math.sin(theta)*r,.15,.024,.035,i%3?'#84788a':brass,-theta);
-    }
+    disk(0,.05,0,centerRadius,centerRadius,.12,'#574253');
+    disk(0,.17,0,.84,.59,.56,iron);
+    disk(0,.73,0,.67,plateRadius,.25,'#657286');
+    disk(0,.98,0,plateRadius,plateRadius,.10,'#374054');
+    ring(0,1.08,0,plateRadius-.04,.036,brass);
 
-    const warp=shape.warp*(clean?.23:1)+(ending&&!finished?.40:0);
     const rows=[[-1.20,.35,-1.46,.14],[-.96,.47,-1.20,.15],[-.70,.47,-.74,.15],
       [-.55,.47,-.72,.55],[-.43,.47,-.57,.55],[-.32,.47,-.54,.25],
       [.59,.47,.67,.23],[1.15,.45,1.16,.16],[1.37,.08,1.47,.015]];
-    const blade=rows.map(([rawX,rawW,edgeX,edgeW],i)=>{
+    const blade=rows.map(([rawX,rawW,edgeX,edgeW])=>{
       const u=mix(rawX,edgeX,shape.drawn), width=mix(rawW,edgeW,shape.drawn);
-      const bend=warp*(.44*Math.sin(u*2.7)+.13*Math.sin(i*2.7));
-      const bevel=(v,h)=>point(u*c-v*s+shake,1.14+h-squash+warp*(.014+.047*Math.sin(u*4)),u*s+v*c);
-      return [bevel(bend-width,0),bevel(bend,.075),bevel(bend+width,0)];
+      const bend=ending&&!finished?.17*Math.sin(u*4):0;
+      const bevel=(v,h)=>point(u,1.12+h-(low?0:impact*.024),v+bend);
+      return [bevel(-width,0),bevel(0,.075),bevel(width,0)];
     });
-    const metal=clean?cream:ending?'#b7787c':steel;
+    const metal=finished?cream:ending?'#b7787c':jobs[1].active?'#ff8763':steel;
     for(let i=1;i<blade.length;i++){
       const [l,m,r]=blade[i-1], [l2,m2,r2]=blade[i];
       const guard=i===4&&shape.drawn>.68;
-      const heated=chamber&&visibleHot&&Math.hypot((m[0]+m2[0])*.5-aim[0],(m[2]+m2[2])*.5-aim[2])<.69;
-      const heat=heated?(turning?1:work.meter):0;
-      d.mesh([l,l2,m2,m],[[0,1,2,3]],guard?brass:heat>.17?glow('#ffb05d',.36+.53*heat):glow(metal,.20+impact*.43));
-      d.mesh([m,m2,r2,r],[[0,1,2,3]],guard?brass:heat>.17?glow('#df6235',.48*heat):ending&&!finished?'#744f61':'#6e7e99');
+      d.mesh([l,l2,m2,m],[[0,1,2,3]],guard?brass:glow(metal,.41+impact*.47));
+      d.mesh([m,m2,r2,r],[[0,1,2,3]],guard?brass:jobs[1].active?glow('#d64a34',.78):'#6e7e99');
       d.line([l,l2],.020*scale,metal);
     }
 
-    wheels.forEach(([x,z],i)=>{
-      const color=i?mint:gold, side=i?1:-1;
-      ring(x,chamber?.080:.045,z,.55,.045,glow(color,work.wheelsNear[i]?.83:.39));
-      const ax=x+side*.69;
-      block(ax,.44,z,.27,.86,.49,chamber?'#3b4859':iron);
-      ring(ax,.92,z,chamber?.36:.30,.072,glow(color,crank[i]?.91:.41));
-      const theta=angle+(crank[i]&&!low?crank[i]*elapsed*5:0);
-      for(let j=0;j<3;j++){
-        const a=theta+j*Math.PI/3;
-        const from=point(ax-Math.cos(a)*.26,.92-Math.sin(a)*.26,z+.025);
-        const to=point(ax+Math.cos(a)*.26,.92+Math.sin(a)*.26,z+.025);
-        d.line([from,to],.026*scale,glow(crank[i]?color:brass,.67),5);
+    jobs.forEach((job,i)=>{
+      const [x,y,z]=job.target, tint=heatTint[i];
+      const pulse=unit(job.pulse-tail), alert=playing&&job.active;
+      const glowLevel=alert?.96:pulse>.16?.65:.36;
+      if(i){
+        block(x,.31,z,1.24,.61,.77,'#445467');
+        block(x,.66,z,1.43,.14,.93,brass);
+        prop(scene,'bucket',x,floor+.68*scale,depth+z*scale,.99*scale,
+          {rz:low?0:-pulse*1.03,ry:-.2});
+        d.ring(...point(x,y+.40,z),.31*scale,.027*scale,glow(tint,glowLevel),'xz',18);
+      }else{
+        block(x,.32,z,1.57,.59,.98,'#48404b');
+        block(x,.40,z+.49,1.17,.35,.075,glow(alert?'#58333d':'#ff7140',alert?.58:.90));
+        for(const dx of [-.43,-.21,0,.21,.43])block(x+dx,.40,z+.54,.047,.39,.094,iron);
+        block(x,.66,z,1.62,.12,.99,'#8e5a52');
+        for(let k=0;k<3;k++){
+          const h=(alert?.13:.30)+pulse*.53+(low?0:.07*Math.sin(elapsed*11+k*2));
+          const fx=x+(k-1)*.30, q=z+.43;
+          d.mesh([point(fx-.135,.55,q),point(fx+.135,.55,q),point(fx+.035,.60+h,q)],
+            [[0,1,2]],glow(k%2?'#ffe59c':'#ff8b43',glowLevel+pulse));
+        }
       }
-      if(chamber&&active&&guides&&turning){
-        const conflict=turn.every(Boolean)&&turn[0]!==turn[1];
-        const dir=work.direction||1, hint=conflict?rose:work.brake?cream:color;
-        const p=point(ax,1.45,z);
-        if(work.brake){
-          for(const s of [-1,1])block(ax+s*.105,1.46,z,.085,.27,.07,glow(hint,1));
-        }else{
-          d.line([[p[0]-.24*dir,p[1],p[2]],[p[0]+.24*dir,p[1],p[2]]],.027,glow(hint,1),5);
-          d.line([[p[0]+.10*dir,p[1]+.11,p[2]], [p[0]+.24*dir,p[1],p[2]], [p[0]+.10*dir,p[1]-.11,p[2]]],.027,glow(hint,1),5);
-        }
-        if(!work.wheelsNear[i]){
-          const a=state.actors[i];
-          pathMarks(d,[a.x,a.y],[x,z],color,low?0:elapsed,.115);
-        }
-      }else if(active&&guides&&turning)add((i+1)+'P 손잡이',point(ax,.97,.49),color,14);
+      if(alert)ring(job.pad[0],.10,job.pad[1],job.reach,.048,glow(tint,1));
+      if(playing&&!state.flash&&(alert||chamber&&pulse>.16))
+        add(`${i+1}P · ${alert?job.alert:job.resolved}`,point(x,i?1.90:1.58,z),tint,15,'heat');
     });
-    if(active&&guides&&!ending){
-      const padY=chamber?.098:.055;
-      if(simultaneous&&turning){
-        d.line(Array.from({length:11},(_,j)=>polar(goal+work.tolerance*(j/5-1),plateRadius-.075,1.14)),
-          .082*scale,glow(cream,work.alignment?1:.78),6);
-        const mark=polar(goal,plateRadius-.19,1.13);
-        scene.ball(...mark,.095*scale,.072*scale,.095*scale,glow(gold,1),0);
-        if(!chamber&&!state.flash)add('동시 단조 표식',polar(goal,plateRadius+.55,.22),cream,15);
-        for(const i of [0,1]){
-          const tint=i?mint:gold;
-          const [x,z]=work.stations?.[i]??[(i?1:-1)*Math.abs(station[0]),station[1]];
-          ring(x,padY,z,slot(work.reach,i),.034,glow(tint,.32));
+    if(playing&&!state.flash){
+      work.stations.forEach(([x,z],i)=>{
+        const tint=forgeTint[i], a=state.actors[i];
+        const done=work.progress[i]===1, range=work.reach[i], close=Math.hypot(a.x-x,a.y-z)<=range;
+        ring(x,.101,z,range,.055,glow(tint,done?.37:close?1:.81));
+        const lines=work.modes[i]==='beat'&&work.beatReady?'#fff6c7':tint;
+        d.line([point(x,.092,z),polar(marks[i],plateRadius,.12)],.036*scale,glow(lines,done?.36:.85),4);
+        d.ring(...targets[i],.14*scale,.037*scale,glow(lines,done?.35:1),'xz',14);
+        if(!data.near[i]){
+          const path=window.HellDemoB.forgePath([a.x,a.y],data.pads[i]);
+          pathMarks(d,path,tint,low?0:elapsed,point,scale);
         }
-      }else for(const i of dual?[0,1]:[striker]){
-        const tint=i?mint:gold;
-        const [x,z]=dual?(work.stations?.[i]??(Array.isArray(station[0])?station[i]:[(i?1:-1)*Math.abs(station[0]),station[1]])):station;
-        const reach=slot(work.reach,i),markAngle=dual?Math.atan2(z,x):goal;
-        ring(x,padY,z,reach,.052,glow(tint,turning?.48:near[i]?1:.80));
-        if(chamber){
-          const a=state.actors[i];
-          if(!near[i])pathMarks(d,[a.x,a.y],[x,z],tint,low?0:elapsed,.12);
-          for(let k=0;k<5;k++){
-            const fill=unit(work.progress[i]*5-k);
-            block(x+(k-2)*.19,.12,z+.68,.16,.045,.104,
-              fill?glow(tint,.45+.55*fill):'#24242f');
-          }
-        }
-        d.line([point(x,.08,z),polar(markAngle,plateRadius+.05,.13)],.038*scale,glow(tint,turning?.48:.82));
-        d.line(Array.from({length:11},(_,j)=>polar(markAngle+work.tolerance*(j/5-1),plateRadius-.075,1.14)),
-          .078*scale,glow(tint,work.alignment?1:.72),6);
-        const mark=polar(markAngle,plateRadius-.19,1.13);
-        scene.ball(...mark,.091*scale,.070*scale,.091*scale,glow(tint,1),0);
-        if(!chamber&&!state.flash)add((i+1)+'P '+(turning?'표식':'타격'),point(x,.17,z+.64),tint,15);
-      }
-    }
-    const beatForm=active&&guides&&!ending&&[0,1].some(i=>['hammer','key'].includes(strikeAction(data,i).id));
-    if(beatForm&&Number.isFinite(work.beat)){
-      const ready=!!work.beatReady,beat=unit(work.beat),r=plateRadius+.085;
-      const p=low?0:Math.pow(1-beat,2);
-      ring(0,1.125,0,r+.13*p,.026+.025*p+(ready?.017:0),glow(ready?'#ffebae':'#d5a352',ready?1:.54+.32*p));
-      d.line(Array.from({length:13},(_,i)=>polar(-Math.PI*.5+beat*Math.PI*2-i*.054,r,1.145)),
-        .055*scale,glow(ready?cream:gold),5);
-    }
-    if(visibleHot){
-      const heat=turning?1:.34+.66*work.meter;
-      const flame=low?1:.89+.11*Math.sin(elapsed*11);
-      ring(hot[0],1.23,hot[1],.22,.063,glow('#ff8c53',heat));
-      scene.ball(...aim,.19*scale,.13*scale*flame,.18*scale,glow('#ffb256',heat),1);
-      if(chamber&&!turning)d.line(Array.from({length:19},(_,i)=>polar(-Math.PI*.5+i/18*Math.PI*2*work.meter,plateRadius-.13,1.12)),
-        .029,glow(work.meter<.25?'#ff6260':'#ff9c54',.89),4);
+        if(!done||data.pads[i]===work.stations[i])
+          add(`${i+1}P ${done?'지원':'타격'}`,point(x,.16,z),tint,14,'strike');
+      });
     }
     const effects=window.HellToolEffects3D;
-    if(active||data.cleared)impacts.forEach((impact,i)=>{
+    if((active||data.cleared)&&!ending)impacts.forEach((impact,i)=>{
       if(!impact)return;
-      const swing=swings[i],actor=state.actors[i], origin=swing.hit?targets[i]:point(actor.x,.26,actor.y);
-      effects.impactBurst(d,origin,impact,{scale,low,heavy:chamber&&swing.hit,tint:swing.hit?(dual&&i?mint:gold):'#ff8e83'});
+      const swing=state.swings[i],actor=state.actors[i];
+      if(swing.job)return;
+      const origin=swing.hit?targets[i]:point(actor.x,.23,actor.y);
+      effects.impactBurst(d,origin,impact,{scale,low,heavy:chamber&&swing.hit,tint:swing.hit?forgeTint[i]:rose});
     });
-    const combo=limit((Number(data.combo?.pulse)||0)-tail*2.8,0,1);
-    if((active||ending||data.cleared)&&combo>0){
-      const age=1-combo, radius=plateRadius+.07+(low?0:.54*age);
-      const tint=assistColors[data.combo.kind]??cream;
-      effects.impactBurst(d,point(0,1.18,0),combo,{scale,low,tint:gold,accent:mint,heavy:true});
-      for(let i=0;i<2;i++){
-        const a=angle+i*Math.PI,color=i?gold:mint;
-        d.line(Array.from({length:15},(_,j)=>polar(a+j*Math.PI/14,radius,1.17+i*.023)),
-          (.026+.044*combo)*scale,glow(color,.52+.44*combo),5);
-      }
-      d.ring(...aim,(.19+.39*age)*scale,.035*combo*scale,glow(tint),'xz',12);
-      for(let i=0;i<4;i++){
-        const a=i*Math.PI/2+angle,p=polar(a,radius,1.22);
-        d.line([p,[p[0],p[1]+(.13+.30*combo)*scale,p[2]]],.035*combo*scale,glow(tint),4);
-      }
+    if(active||data.cleared){
+      const combo=unit(data.combo.pulse-tail*2.8);
+      effects.impactBurst(d,point(0,1.24,0),combo,{scale,low,tint:gold,accent:mint,heavy:true});
+      effects.forgeHeat(scene,serviceTargets.map((p,i)=>({point:p,pulse:unit(jobs[i].pulse-tail)})),{scale,low});
     }
-    return targets;
+    return targets.map((p,i)=>state.swings[i]?.job||data.contexts?.[i]===jobs[i].id?serviceTargets[i]:p);
   }
 
   function forgeHUD(ctx,{state,work,combo},{x=480,y=77}={}) {
-    const {striker,brake,meter,simultaneous,progress}=work, {phase,turn,flash,miss,spin,precision}=state;
-    const turning=phase==='turn', conflict=turn[0]&&turn[1]&&turn[0]!==turn[1];
-    const title=flash?(combo?.pulse>0?'합동 단조 성공':'단조 성공'):miss?'다시 맞추기':
-      !turning?(simultaneous?'동시 단조':`${striker+1}P 타격`):conflict?'방향 불일치':
-        brake?'지금 놓기':precision?'표식 이탈':spin?'회전 중':'정렬 준비';
-    const tint=conflict||miss?rose:flash||simultaneous?cream:striker?mint:gold;
-    const bars=flash?[]:turning?turn.map((active,i)=>[0,Number(!!active),i?mint:gold]):
-      simultaneous?[...[gold,mint].map((color,i)=>[0,unit(progress[i]),color]),[0,unit(meter),meter<.25?rose:cream]]:
-        [[0,unit(meter),meter<.25?rose:tint]];
-    statusPill(ctx,title,x,y,tint,bars);
+    const [stoke,quench]=work.jobs;
+    const weak=stoke.overdue||quench.overdue;
+    const title=state.flash?'단조 성공':weak?'열 관리 지연 · 타격 약화':quench.active&&stoke.active?'2P 과열 · 1P 불씨 약함':
+      quench.active?'2P · 위 물통으로 냉각':stoke.active?'1P · 아래 화덕에 바람':
+      combo.pulse>0?'합동 강타!':'내 색 원에서 타격';
+    statusPill(ctx,title,x,y,weak?rose:quench.active?heatTint[1]:stoke.active?heatTint[0]:cream,
+      work.progress.map((p,i)=>[0,p,forgeTint[i]]));
+  }
+
+  function forgeLabels(ctx,scene,labels,{top=25,bottom=500}={}){
+    const {left,right}=window.Hell3D.playfieldBounds(ctx), placed=[];
+    ctx.save();
+    for(const {label,point,color,size} of labels){
+      const {x,y,visible}=scene.project(...point);
+      if(!visible)continue;
+      ctx.font='800 '+size+'px "Malgun Gothic", "Noto Sans KR", sans-serif';
+      const w=ctx.measureText(label).width+24,h=size+13;
+      const edge=limit(x,left+w/2+5,right-w/2-5);
+      const rows=[0,-36,36,-72,72].map(dy=>limit(y+dy,top,bottom));
+      const height=rows.find(cy=>placed.every(p=>Math.abs(p.x-edge)>(p.w+w)/2+5||Math.abs(p.y-cy)>(p.h+h)/2+5));
+      if(height===undefined)continue;
+      placed.push({x:edge,y:height,w,h,label,color,size,strong:true});
+    }
+    ctx.restore();
+    tags(ctx,placed);
   }
 
   function forgeEffects(scene,data,forms,actors,targets,time,tail=0,{scale=1,lowMotion,chamber=false}={}){
-    const {state,work}=data;
-    const effects=window.HellToolEffects3D;
-    if(!effects||!targets)return;
-    const fx=[null,null], aim=targets.slice();
-    if(state.phase==='strike')for(const i of work.simultaneous?[0,1]:[work.striker]){
-      const {id,swing,tool,charging,charge,filling:filled}=strikeAction({...data,forms},i);
-      const impact=swing?swing.hit?swingImpact(swing,tail,window.HellDemoB.forgeLayout.swingTime):0:
-        work.simultaneous?unit((tool?.fired??actors[i].action??0)-tail/.35):0;
-      const filling=actors[i].motion==='fill'||filled;
-      if(filling){
-        const a=actors[i];
-        aim[i]=[a.x,a.y+a.size*.24,a.z+.25*scale];
-      }
-      fx[i]={...tool,id,engaged:charging||filling||!swing?.impact&&swing?.hit,progress:filling?1:charge,fired:impact};
-    }
-    const assist=data.assist, pulse=limit((Number(assist?.pulse)||0)-tail*2.8,0,1);
-    if(!work.simultaneous&&pulse>0&&actors[assist.player]){
-      const id=assistTools[assist.kind]??assist.formId;
-      fx[assist.player]={id,fired:pulse,progress:pulse};
-      aim[assist.player]=targets[assist.player];
-    }
-    effects.draw(scene,fx,actors,aim,time,{scale,lowMotion,chamber});
+    const fx=actors.map((_,i)=>{
+      const {swing,tool,charging,charge}=strikeAction(data,i);
+      const fired=swing?(swing.hit?swingImpact(swing,tail):0):
+        tool?.input==='hold'&&charging?.34:0;
+      return {...tool,id:swing?.job==='stoke'?'bellows':tool?.id,engaged:charging,progress:charge,fired};
+    });
+    window.HellToolEffects3D.draw(scene,fx,actors,targets,time,{scale,lowMotion,chamber:chamber&&fx.some(t=>t.input==='charge')});
   }
 
   function forge(scene,data,forms,transform,upgrade,result) {
     const {state}=data;
     const time=state.elapsed, labels=[];
     const anchors=workbench(scene,transform);
-    const add=(label,point,color,size)=>labels.push({...marker(scene,point,label,color,true),size});
+    const add=(label,point,color,size)=>labels.push({label,point,color,size});
     const toolTarget=forgeDetail(scene,data,true,add,{chamber:true,guides:!transform&&!upgrade&&!result,
       ending:!!(result||upgrade||transform),tail:upgrade?.time??(transform||result?1:0)});
     if(result||transform)add(data.work.shape.drawn===1?'완성된 검':'뒤틀린 미완성 칼날',[0,1.27,-1.98],
       data.work.shape.drawn===1?gold:rose,18);
-    const playing=!transform&&!upgrade&&!result, low=reduced(),{wheels}=window.HellDemoB.forgeLayout;
-    const crank=data.crank??state.turn;
+    const playing=!transform&&!upgrade&&!result, low=reduced();
     const actors=(data.actors??state.actors).map((actor,i)=>{
       const pose={...actor,x:actor.x,y:.086,z:actor.y,size:2.24,time,
         action:Math.max(actor.action||0,data.tools?.[i]?.fired??0),ry:i===0?.15:-.18};
       if(playing)scene.ring(actor.x,.104,actor.y,.37,.025,glow(i?mint:gold,.86),'xz',20);
       if(!playing)return forgePose(pose,null,i,low);
-      const target=crank[i]?[wheels[i][0]+(i?.69:-.69),.92,wheels[i][1]]:toolTarget[i];
-      return forgePlayer(data,pose,i,target,low);
+      return forgePlayer(data,pose,i,low);
     });
     heroes(scene,forms,actors,transform,upgrade);
     return {labels,actors,anchors,toolTarget,witch:{x:0,y:1.55,z:-4.90,size:2.70}};
@@ -693,10 +604,10 @@
     const tall=stage===1?limit(-window.Hell3D.playfieldBounds(ctx).top/67.5,0,1):0;
     const camera=stage===0?
       {eye:[-.90,7.84+impact,14.15],target:[0,1.01,0],fov:37.3}:
-      {eye:[0,12.25+impact,18.4],target:[0,.38+.24*tall,.42-1.40*tall],fov:28.7};
+      {eye:[0,13.35+impact,19.2],target:[0,.38+.19*tall,.25-.62*tall],fov:29.7};
     scene.begin(stage===0?'rail-side':'forge',camera,time);
     if(stage===0)scene.lightCampaign?.('mine',[-4.25,1.05,rails[state.target]]);
-    else scene.lightCampaign?.('forge',[work.hot[0],1.24,work.hot[1]],.70+.65*unit(data.combo?.pulse));
+    else scene.lightCampaign?.('forge',[0,1.23,0],.65+.43*Number(work.jobs[1].active)+.56*unit(data.combo.pulse));
     const layout = stage===0?mine(scene,state,mode,forms,mission,prompt,transform):forge(scene,data,forms,transform,upgrade,result);
     if(transform) window.HellDemoTransform3D?.draw(scene,transform,layout);
     else if(stage===1&&!result)forgeEffects(scene,data,forms,layout.actors,layout.toolTarget,time,upgrade?.time,{chamber:true});
@@ -707,12 +618,14 @@
       const quiet=reduced(), intensity=quiet?1:.93+.07*Math.sin(time*6);
       chamberGlow(ctx,scene,[
         [[-6,1.56,-5.42],2.55,'#ff7e31',.77*intensity],[[6,1.56,-5.42],2.55,'#ff9a3f',.78*intensity],
-        [[work.hot[0],1.23,work.hot[1]],.81,'#ff8943',result ? .15 : .35+.30*work.meter],
+        [[0,1.23,0],.81,'#ff8943',result ? .15 : .32+.34*Number(work.jobs[1].active)],
         [[0,1.19,0],1.82,'#ffcb79',.71*state.flash+.26*unit(data.combo?.pulse)]
       ]);
       if(transform||upgrade)return;
-      if(result){tags(ctx,layout.labels);return;}
-      forgeHUD(ctx,data,{y:window.Hell3D.playfieldBounds(ctx).top+53});
+      const {top,bottom}=window.Hell3D.playfieldBounds(ctx);
+      forgeLabels(ctx,scene,layout.labels,{top:Math.max(25,top+86),bottom:bottom-77});
+      if(result)return;
+      forgeHUD(ctx,data,{y:top+53});
       chamberHUD(ctx,{complete:state.complete,needed,flash:state.flash},prompts,gold);
       return;
     }
@@ -723,5 +636,5 @@
     turnTag(ctx,scene,layout.turnPoint,prompt);
   }
 
-  window.HellDemoMineForge3D=Object.freeze({draw,statusPill,actionBadges,pathMarks,forgeDetail,forgeHUD,forgePose,forgePlayer,forgeEffects});
+  window.HellDemoMineForge3D=Object.freeze({draw,statusPill,actionBadges,forgeDetail,forgeHUD,forgeLabels,forgePose,forgePlayer,forgeEffects});
 })();

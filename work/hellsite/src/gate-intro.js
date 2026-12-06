@@ -53,5 +53,64 @@
     }
     field.append(section);
   }
-  window.HellGateIntro={mount};
+  const motion=1.06, lead=.13, reveal=.24;
+  let ceremony=null;
+
+  function draw(c,t){
+    const {screen,canvas,direction}=c;
+    const opening=direction==='open';
+    const p=Math.min(1,Math.max(0,(t-(opening?lead:0))/motion));
+    const eased=p*p*(3-2*p), open=opening?eased:1-eased;
+    const opacity=opening?1:1-Math.min(1,Math.max(0,(t-motion)/reveal));
+    screen.style.opacity=String(opacity);
+    screen.style.setProperty('--gate-fill',Math.max(0,1-open*1.15));
+    if(window.Hell3D.fit(canvas,1120))window.Hell3D.poster(canvas,'portal',0,{open});
+  }
+
+  function cover(c){
+    const covered=c.covered;
+    c.covered=null;
+    try{covered?.();}
+    catch(error){finish(c);throw error;}
+  }
+
+  function finish(c){
+    ceremony=null;
+    c.screen.hidden=true;
+    c.done();
+  }
+
+  function skip(){
+    if(!ceremony)return;
+    const c=ceremony;
+    cover(c);
+    finish(c);
+  }
+
+  function play(screen,direction,covered,done){
+    if(ceremony)return;
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      try{covered();}finally{done();}
+      return;
+    }
+    const canvas=screen.querySelector('canvas'), button=screen.querySelector('button');
+    ceremony={screen,canvas,direction,covered,done,time:0,lastPaint:0};
+    if(direction==='open')cover(ceremony);
+    screen.hidden=false;
+    draw(ceremony,0);
+    button.onclick=skip;
+    screen.focus({preventScroll:true});
+  }
+
+  function update(dt){
+    const c=ceremony;
+    c.time+=dt;
+    if(c.time>=(c.direction==='open'?lead+motion:motion+reveal)){skip();return;}
+    if(c.direction==='close'&&c.time>=motion)cover(c);
+    if(c.time-c.lastPaint>=1/30){
+      c.lastPaint=c.time;draw(c,c.time);
+    }
+  }
+
+  window.HellGateIntro={mount,play,update,skip,get active(){return !!ceremony;}};
 })();

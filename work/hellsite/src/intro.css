@@ -54,7 +54,6 @@
 .ci-shell[data-art="witch-taunt"] .ci-film { transform-origin:50% 42%; animation:ci-portrait-wide 4s ease-out both; }
 .ci-atmos { position:absolute; inset:0; z-index:3; pointer-events:none; overflow:hidden; }
 .ci-atmos i { position:absolute; left:var(--x); top:var(--y); width:3px; height:1.6px; background:var(--ci-gold); box-shadow:0 0 3px #b173e2; border-radius:60%; animation:ci-drift 2.9s var(--delay) linear infinite; }
-.ci-portal { position:absolute; inset:0; z-index:4; display:block; width:100%; height:100%; pointer-events:none; }
 .ci-shell[data-art="cast"] .ci-frame[data-spell] .ci-plate { animation:ci-jolt .38s ease-out both; }
 .ci-spell { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 .ci-duo { position:relative; width:min(100%,220cqh); height:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:minmax(0,1fr); }
