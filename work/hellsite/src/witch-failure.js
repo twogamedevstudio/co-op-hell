@@ -43,7 +43,16 @@
     if(wall>=firstLine&&step>=0){
       const duration=timing.lines[step+1]-timing.lines[step];
       const age=wall-timing.lines[step];
-      witchTalk={kind:'fail',step,serial:serial+'/'+step,age,duration,progress:age/duration};
+      const progress=age/duration;
+      witchTalk={kind:'fail',step,serial:serial+'/'+step,age,duration,progress};
+      if(step===1){
+        const p=Math.min(1,progress/.86),phase=1.3*p+4.7*p*p;
+        const turn=Math.max(0,Math.min(1,(phase%1-.28)/.44));
+        witchTalk.gaze={
+          scan:(Math.floor(phase)%2?1:-1)*(1-2*turn*turn*(3-2*turn)),
+          lock:Math.max(0,Math.min(1,(progress-.84)/.10))
+        };
+      }
     }
     return {witchTalk,spellTime,done};
   }

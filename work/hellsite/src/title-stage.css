@@ -27,6 +27,32 @@
 
 #titleView .title-actions {
   bottom: clamp(9px, 3.3cqh, 26px);
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+}
+
+#titleView .title-coop {
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid #bd947881;
+  border-radius: 7px;
+  background: linear-gradient(115deg, #38253bed, #1d172be8);
+  box-shadow: inset 0 1px #fff0cf1f, 0 3px 12px #120b22a6;
+  color: #ebdcc9;
+  text-align: center;
+  font: 650 clamp(10px, 1.18cqw, 14px)/1.55 var(--ui);
+  white-space: nowrap;
+}
+
+.title-coop b { color: #ffe2ac; }
+.title-coop-dot { color: #cba28f; }
+.title-coop kbd { color: #ffd392; font: 800 .95em var(--ui); }
+.title-coop kbd:last-child { color: #aaf5df; }
+
+@container (max-width: 470px) {
+  .title-coop b { display: block; }
+  .title-coop-dot { display: none; }
 }
 
 #titleView #startBtn {
@@ -36,10 +62,10 @@
   padding-inline: 1.4em;
   font-size: clamp(18px, 2.2cqw, 26px);
   color: #2a1a36;
-  background: linear-gradient(#fff0c4, #e5b77d);
+  background: linear-gradient(172deg, #fff3ce, #e8b373);
   border: 1px solid #fff0ce;
   border-radius: 9px;
-  box-shadow: 0 3px #704763, 0 7px 18px #100a20b0;
+  box-shadow: inset 0 1px #fff7df, 0 3px #8b574c, 0 8px 24px #100a20d6;
   text-shadow: none;
 }
 
@@ -53,7 +79,7 @@
 }
 
 #titleView .weapon-tag {
-  bottom: 12.4%;
+  bottom: max(15%, 37px);
   text-align: center;
 }
 
@@ -121,14 +147,14 @@
   }
 
   #titleView .weapon-tag {
-    bottom: 57px;
+    bottom: 89px;
   }
 }
 
 /* In a short landscape window, tags align with the objects and stay clear of the controls. */
 @container (min-aspect-ratio: 4 / 3) and (max-height: 440px) {
   #titleView .weapon-tag {
-    bottom: 10%;
+    bottom: max(10%, 37px);
   }
 
   #titleView .tag-sword {
@@ -192,8 +218,8 @@ body[data-view="demo"] .surface:has(.demo-room) .player-hud {
   isolation: isolate;
   border: 1px solid var(--player-trim);
   border-radius: clamp(10px, 1.1vw, 16px);
-  background: radial-gradient(ellipse at 53% 38%, var(--player-glow), var(--player-shade) 76%);
-  box-shadow: inset 0 0 0 3px #f8e6df18, 0 5px 18px #120c20a0;
+  background: radial-gradient(ellipse at 57% 30%, var(--player-glow), var(--player-shade) 72%);
+  box-shadow: inset 0 0 0 3px #f8e6df22, inset 0 -15px 34px #140f2370, 0 5px 18px #120c20ae;
 }
 
 .player-portrait {
@@ -201,7 +227,7 @@ body[data-view="demo"] .surface:has(.demo-room) .player-hud {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  filter: drop-shadow(0 3px 4px #160c2888);
+  filter: saturate(1.12) drop-shadow(0 5px 5px #160c28bc);
   transform: scale(1.06);
 }
 
@@ -343,6 +369,28 @@ body[data-view="demo"] .surface:has(.spell-skip:not([hidden])) .player-keys {
 
 body[data-view="demo"] .surface:has(.demo-card:not([hidden])) .key-direction {
   display: none;
+}
+
+body[data-view="demo"] .surface:has(.demo-room:not(.cart-room)[data-campaign-phase="play"]) .player-hud {
+  --portrait-size: clamp(64px, min(8vw, 12dvh), 98px);
+}
+
+body[data-view="demo"] .surface:has(.demo-room:not(.cart-room)[data-campaign-phase="play"]) .player-name span {
+  top: 4px;
+  left: 4px;
+  max-width: calc(100% - 8px);
+  padding: 1px 4px;
+  font-size: clamp(9px, min(.85vw, 1.35dvh), 11px);
+  letter-spacing: -.03em;
+}
+
+body[data-view="demo"] .surface:has(.demo-room:not(.cart-room)[data-campaign-phase="play"]) .p-two .player-name span {
+  right: 4px;
+  left: auto;
+}
+
+body[data-view="demo"] .surface:has(.demo-room:not(.cart-room)[data-campaign-phase="play"]) .player-keys {
+  visibility: hidden;
 }
 
 .console { position: relative; }

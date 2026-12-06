@@ -1,10 +1,10 @@
 # 협동 게임 지옥 공동 작업
 
-믹스독과 Codex는 비공개 저장소 `tcd159/co-op-hell`을 함께 사용한다. 완성된 변경의 기준은 GitHub의 `main`이다. 사용자가 작업 브랜치나 PR을 지정하면 그곳에서 이어간다.
+믹스독과 Codex는 저장소 `twogamedevstudio/co-op-hell`을 함께 사용한다. 완성된 변경의 기준은 GitHub의 `main`이다. 사용자가 작업 브랜치나 PR을 지정하면 그곳에서 이어간다.
 
 ## 작업을 시작할 때
 
-- 새 환경에서는 `git clone https://github.com/tcd159/co-op-hell.git`으로 작업 사본을 만든다. 기존 사본에서는 `git remote -v`로 대상을 확인한다.
+- 새 환경에서는 `git clone https://github.com/twogamedevstudio/co-op-hell.git`으로 작업 사본을 만든다. 기존 사본에서는 `git remote -v`로 대상을 확인한다.
 - `git status -sb`와 `git fetch origin`으로 로컬 수정과 원격 변경을 확인한다. 깨끗한 `main`은 `git merge --ff-only origin/main`으로 최신화한다.
 - `git log -5 --oneline origin/main`에서 직전 작업을 읽는다. 같은 기능을 개발 중이라면 그 작업의 원격 브랜치와 열린 PR도 확인한다. 빌드와 파일 위치는 [AI 인수인계](AI_HANDOFF.md)에 있다.
 

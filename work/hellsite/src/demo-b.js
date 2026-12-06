@@ -7,6 +7,17 @@
   const requirements = [3, 3, 3];
   const bounds = (value, lower, upper) => Math.max(lower, Math.min(upper, value));
   const strength = form => bounds(Number(form.level) || 0, 0, 3);
+  const family = form => window.HellFormTools.family(form);
+  const gesture = form => window.HellFormTools.inputFor(form);
+  function soundFeed(){
+    let serial=0;
+    const quiet=Object.freeze([]);
+    return {events:quiet,begin(){this.events=quiet;},emit(sound){
+      if(this.events===quiet)this.events=[];
+      this.events.push({serial:++serial,sound});
+    },
+      tool(form){const id=family(form);this.emit('form'+id[0].toUpperCase()+id.slice(1));}};
+  }
 
   function laneMove(input) {
     return input.up || input.left ? -1 : input.down || input.right ? 1 : 0;
@@ -164,7 +175,7 @@
     divider:.59, edge:3.08, boardScale:.43, boardDepth:5.60, swingTime:.26,
     bench:{x:0,z:-2.92,width:8.52,depth:1.26}, plinth:{x:-4.52,z:-2.29,width:.91,depth:.82}
   });
-  const actor = ([x,y])=>({x,y,moving:false,action:0});
+  const actor = ([x,y],i)=>({x,y,moving:false,action:0,motion:'idle',facing:[i?-1:1,0]});
   const atPads = (actors,pads,radius)=>pads.map(([x,y],i)=>Math.hypot(actors[i].x-x,actors[i].y-y)<=radius);
 
   function walk(actor,input,step,dt,xBounds,yBounds) {
@@ -172,6 +183,8 @@
     actor.x=bounds(actor.x+x*scale,...xBounds);
     actor.y=bounds(actor.y+y*scale,...yBounds);
     actor.moving=!!(x||y);
+    actor.motion=actor.moving?'walk':'idle';
+    if(actor.moving)actor.facing=[x,y];
     actor.action=input.action?1:Math.max(input.held?.62:0,actor.action-dt*4);
   }
 
@@ -188,68 +201,49 @@
   }
 
   const pointAt=(angle,r)=>[Math.cos(angle)*r,Math.sin(angle)*r];
-  const resetWork=()=>({age:0,pressed:false,filled:false});
-  const chargeTime={pickaxe:.30,shield:.26,torch:.23};
 
-  function workRequest(id,work){
-    if(id==='rope')return 'release';
-    if(id==='shield')return 'hold';
-    if(id==='pickaxe'||id==='torch')return work.age>=chargeTime[id]?'letGo':'hold';
-    return 'tap';
-  }
-
-  function workAction(id,work,input,dt){
-    if(id==='bucket'){
-      if(!input.action)return false;
-      work.filled=!work.filled;
-      return !work.filled;
-    }
-    if(input.action)work.pressed=true;
-    if(work.pressed&&input.held)work.age+=dt;
-    const done=id==='shield'?work.age>=chargeTime[id]:
-      id==='pickaxe'||id==='torch'||id==='rope'?input.release&&work.pressed&&work.age>=(chargeTime[id]??0):!!input.action;
-    if(!input.held)Object.assign(work,resetWork());
-    return done;
-  }
-
-  function buildForge(mode, forms, random, needed, boss) {
-    const mission={rule:'펄펄 대장간',description:'손잡이를 잡고 어느 쪽으로 돌릴지 정해요. 뜨거운 곳이 색 표식에 들어오면 둘 다 방향키를 놓아요. 그 색 플레이어가 달려가서 쳐요.'};
+  function buildForge(mode, forms, random, needed, boss, audio) {
+    const mission={rule:'펄펄 대장간',description:'손잡이에서 같은 방향으로 돌리고 표식에 멈춰요. 각자 타격 자리에서 박자를 맞추면 합동 강타!'};
     const {wheels,centerRadius,plateRadius,divider,edge,swingTime,bench,plinth}=forgeLayout;
-    const state={complete:0,elapsed:0,flash:0,miss:0,errors:0,turn:[0,0],spin:0,precision:false,actors:wheels.map(actor),swing:null};
-    const levels=forms.map(strength), ids=forms.map(form=>form.id);
-    const first=Number(random()<.5), brakeRate=3.5, tolerance=.36, brakeCue=.31;
+    const state={complete:0,elapsed:0,flash:0,miss:0,errors:0,turn:[0,0],spin:0,precision:false,actors:wheels.map(actor),swings:[null,null],swing:null};
+    let levels=forms.map(strength), ids=forms.map(family);
+    const modeFor=id=>({rope:'mash',hammer:'beat',key:'beat',barrel:'roll',bucket:'pour'}[id]??(gesture(id)==='tap'?'mash':gesture(id)));
+    const fresh=()=>({pressed:false,charge:0,lastBeat:-1,hitAt:-Infinity});
+    const first=Number(random()<.5),brakeRate=3.5,tolerance=.36,brakeCue=.31,beatTime=.78;
     const offsets=[0,Math.PI*.89,-Math.PI*.17];
-    let goal, striker, station, section, timer, tool, passedMark;
+    let goal,stations,section,timer,heatLimit,tools,progress,strikes,clock,passedMark;
+    let dents=0,whipNext=false,geared=false,combo={kind:null,pulse:0};
     const wrapAngle=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
     const hotAngle=()=>state.angle+offsets[section];
     const angleGap=()=>wrapAngle(goal-hotAngle());
     const stopGap=()=>wrapAngle(angleGap()-state.spin*Math.abs(state.spin)/(2*brakeRate));
-    const hotWindow=()=>5.4+levels[striker]*.20;
     const onWheels=()=>atPads(state.actors,wheels,.56);
-    const reach=()=>.53+levels[striker]*.038+({rope:.28,pickaxe:.11,shield:-.07,barrel:.22}[ids[striker]]??0);
-    const ready=()=>Math.hypot(state.actors[striker].x-station[0],state.actors[striker].y-station[1])<=reach();
+    const reach=i=>.53+levels[i]*.038+({rope:1.62,pickaxe:.14,shield:-.12,barrel:.67,wand:.19,key:.10}[ids[i]]??0);
+    const ready=i=>Math.hypot(state.actors[i].x-stations[i][0],state.actors[i].y-stations[i][1])<=reach(i);
+    const beat=()=>clock/beatTime%1, beatReady=()=>beat()<.30;
     const solid=(x,z)=>!boss&&[bench,plinth].some(b=>Math.abs(x-b.x)<b.width/2+.18&&Math.abs(z-b.z)<b.depth/2+.18);
 
     function heat(next){
       if(next){
-        striker=(first+state.complete)%2;
-        const front=random()<.5?1:-1;
-        goal=front*(striker===0?Math.PI-.73:.73);
+        geared=whipNext;
+        whipNext=false;
         section=state.complete;
-        const orientation=random()<.5?1:-1;
-        if(!section)state.angle=orientation*Math.PI/2;
+        goal=(random()<.5?1:-1)*Math.PI/2;
+        if(!section)state.angle=first?0:Math.PI;
         else if(Math.abs(angleGap())<.82)goal=-goal;
       }else goal=-goal;
-      station=pointAt(goal,2.49);
-      Object.assign(state,{phase:'turn',turn:[0,0],spin:0,precision:false,swing:null});
+      stations=[[-1.58,Math.sign(goal)*1.56],[1.58,Math.sign(goal)*1.56]];
+      Object.assign(state,{phase:'turn',turn:[0,0],spin:0,precision:false,swings:[null,null],swing:null});
       passedMark=false;
-      timer=0;
-      tool=resetWork();
+      heatLimit=5.4+.20*(levels[0]+levels[1])/2;
+      timer=clock=0;
+      progress=[0,0];strikes=[0,0];tools=[fresh(),fresh()];
     }
     heat(true);
 
     function warp(notice){
       state.errors++;
+      dents++;
       state.miss=1.55;
       state.notice=notice;
     }
@@ -257,8 +251,8 @@
     function view(){
       const turning=state.phase==='turn', wheelsNear=onWheels(), alignment=Math.abs(angleGap())<=tolerance;
       const brake=Math.abs(stopGap())<=brakeCue;
-      const pads=wheels.map((wheel,i)=>!turning&&i===striker?station:wheel);
-      const near=wheelsNear.map((on,i)=>!turning&&i===striker?ready():on);
+      const pads=turning?wheels:stations, near=turning?wheelsNear:stations.map((_,i)=>ready(i));
+      const striker=state.swing?.player??(first+section)%2;
       const contexts=[null,null], toolRequests=[null,null];
       const prompts=near.map((on,i)=>{
         if(state.complete>=needed||state.flash)return null;
@@ -266,31 +260,107 @@
           if(!on)return {player:i,key:moveKeys[i],label:'내 손잡이로'};
           const dirs=i?'←/→':'A/D';
           return brake?{player:i,key:dirs+' 놓기',label:'둘이 같이 멈추기'}:
-            {player:i,key:actionKeys[i]+' 꾹 + '+dirs,label:'같은 방향으로 돌리기'};
+            {player:i,key:dirs,label:'같은 방향으로 돌리기'};
         }
-        if(i!==striker)return {player:i,label:(striker+1)+'P 타격 차례'};
-        if(state.swing&&!state.swing.impact)return {player:i,label:'내리치는 중'};
-        if(!on)return {player:i,key:moveKeys[i],label:'빛나는 타격 자리로'};
-        const id=ids[i];
-        contexts[i]=id==='bucket'&&!tool.filled?'forgeFill':'forgeHit';
-        if(id==='bucket'&&tool.filled&&tool.pressed)return {player:i,key:'ENTER 놓고 다시',label:'물 망치 내리치기'};
-        toolRequests[i]=id==='rope'&&tool.pressed?'letGo':workRequest(id,tool);
-        return {player:i,key:actionKeys[i],label:'달궈진 곳 치기',ready:true};
+        if(!on)return {player:i,key:moveKeys[i],label:i?'오른쪽 타격 자리로':'왼쪽 타격 자리로'};
+        contexts[i]='forgeHit';
+        toolRequests[i]=gesture(forms[i]);
+        return {player:i,key:actionKeys[i],label:'함께 단조하기',ready:true};
       });
       return {mode,state,needed,mission,pads,near,contexts,toolRequests,prompts,prompt:prompts[striker],
-        work:{striker,direction:Math.sign(stopGap()),goal,station,wheelsNear,reach:reach(),alignment,brake,tolerance,
-          hot:pointAt(hotAngle(),plateRadius*[.80,.70,.49][section]),plateAngle:state.angle,meter:timer/hotWindow(),
-          charge:tool.pressed?tool.age/(chargeTime[ids[striker]]??.25):0,armed:tool.pressed,filled:tool.filled,
-          shape:{drawn:state.complete/needed,warp:1-Math.exp(-state.errors*.29)}}};
+        crank:state.turn.slice(),combo:{...combo},
+        work:{striker,direction:Math.sign(stopGap()),goal,station:stations[striker],stations,wheelsNear,reach:[reach(0),reach(1)],alignment,brake,tolerance,
+          simultaneous:true,progress:progress.slice(),total:(progress[0]+progress[1])/2,beat:beat(),beatReady:beatReady(),
+          modes:ids.map(modeFor),strikes:strikes.slice(),needed,hotLeft:timer,
+          hot:pointAt(hotAngle(),plateRadius*[.80,.70,.49][section]),plateAngle:state.angle,meter:timer/heatLimit,heatLeft:timer,
+          charge:tools.map(t=>t.charge),armed:tools.map(t=>t.pressed),filled:[false,false],
+          shape:{drawn:state.complete/needed,warp:1-Math.exp(-dents*.29)}}};
+    }
+
+    function give(i,amount,focus){
+      const sum=progress[i]+amount*(i===0&&focus?1.5:1);
+      progress[i]=Math.min(1,sum);
+      if(sum>1)progress[1-i]=Math.min(1,progress[1-i]+(sum-1));
+    }
+
+    function swing(i,hit,impact,motion){
+      state.swing=state.swings[i]={player:i,family:ids[i],motion,hit,impact,age:impact?swingTime:0};
+      const a=state.actors[i];
+      a.motion=motion;a.facing=[-a.x,-a.y];
+      audio.tool(forms[i]);
+    }
+
+    function forge(i,input,dt,focus){
+      const tool=tools[i],id=ids[i],kind=modeFor(id),a=state.actors[i],pending=state.swings[i];
+      if(pending&&!pending.impact){
+        tool.pressed=!!input.held;
+        if(pending.age<swingTime)return;
+        pending.impact=true;
+        if(pending.hit){give(i,.5,focus);strikes[i]++;audio.emit('forgeClang');}
+        else{warp('헛쳤어요 · 쇠가 휘었어요');audio.emit('forgeMiss');}
+        return pending.hit;
+      }
+      if(!ready(i)){
+        tool.charge=0;tool.pressed=false;
+        if(input.action)swing(i,false,false,'strike');
+        return;
+      }
+      const carried=input.held&&!tool.pressed&&!input.action;
+      const tap=input.toolAction||carried;
+      if(carried&&kind==='beat'&&!beatReady())return;
+      const wasHeld=tool.pressed;
+      tool.pressed=!!input.held;
+      tool.charge=input.toolCharge;
+      if(kind==='hold'){
+        if(!input.held)return;
+        a.motion=id==='shield'?'guard':'charge';a.facing=[-a.x,-a.y];
+        if(!wasHeld){strikes[i]++;audio.tool(forms[i]);if(id==='lantern')audio.emit('lanternBeam');}
+        give(i,dt/1.05,focus);
+        if(id==='shield')dents=Math.max(0,dents-dt/1.05);
+        if(id==='torch')timer=Math.min(heatLimit,timer+dt*.7);
+        return true;
+      }
+      if(kind==='charge'){
+        if(tool.pressed){a.motion='charge';a.facing=[-a.x,-a.y];}
+        if(!input.toolAction)return;
+      }else if(!tap)return;
+      let amount=.5,motion='strike';
+      if(kind==='beat'){
+        if(beatReady()){
+          const cycle=Math.floor(clock/beatTime);
+          if(tool.lastBeat===cycle)return;
+          tool.lastBeat=cycle;audio.emit('rhythmHit');
+        }else if(id==='key'){
+          swing(i,false,true,motion);warp('박자가 빗나갔어요 · 금빛 고리를 기다려요');audio.emit('forgeMiss');return;
+        }else amount=.25;
+      }else if(kind==='pour'){
+        motion='pour';dents=0;audio.emit('quenchSteam');
+      }else if(kind==='roll'){
+        swing(i,true,false,'roll');return;
+      }else if(kind==='mash'){
+        amount=.20;
+        if(id==='rope'){motion='whip';whipNext=true;}
+      }else if(id==='pickaxe'){dents=Math.max(0,dents-1);audio.emit('rockBreak');}
+      swing(i,true,true,motion);strikes[i]++;give(i,amount,focus);audio.emit('forgeClang');
+      return true;
     }
 
     return {
       rule:mission.rule,verb:mission.description,duration:60,progress:()=>state.complete/needed,view,
+      setForms(next,changed){
+        ids=next.map(family);levels=next.map(strength);
+        changed.forEach((change,i)=>{if(change)tools[i]=fresh();});
+      },
       tick(dt,{p1=empty,p2=empty}={}) {
         state.elapsed+=dt;
+        combo.pulse=Math.max(0,combo.pulse-2*dt);
         state.miss=Math.max(0,state.miss-dt);
-        if(state.swing)state.swing.age+=dt;
-        if(state.swing?.impact&&state.swing.age>swingTime+.35)state.swing=null;
+        state.swings.forEach((s,i)=>{if(s){
+          s.age+=dt;
+          if(s.impact&&s.age>swingTime+.35){
+            state.swings[i]=null;if(state.swing===s)state.swing=state.swings[1-i];
+          }
+        }});
         if(state.complete>=needed){
           state.flash=Math.max(0,state.flash-dt);
           return 'win';
@@ -301,24 +371,27 @@
           return;
         }
         const inputs=[p1,p2], near=onWheels(), turning=state.phase==='turn';
-        const pending=state.swing&&!state.swing.impact;
+        if(turning)state.turn=inputs.map((p,i)=>near[i]&&!p.y&&Math.abs(p.x??0)>.5?Math.sign(p.x):0);
         inputs.forEach((input,i)=>{
-          const gripping=turning&&near[i]&&input.held;
-          const rolling=pending&&state.swing.hit&&i===striker&&ids[i]==='barrel';
-          const move=gripping||pending&&i===striker?
-            {...input,x:rolling?-Math.cos(goal):0,y:rolling?-Math.sin(goal):0}:input;
-          const a=state.actors[i];
+          const gripping=turning&&state.turn[i]!==0;
+          const s=state.swings[i], pending=s&&!s.impact, rolling=pending&&s.hit&&s.motion==='roll',station=stations[i];
+          const a=state.actors[i], dx=station[0]-a.x,dy=station[1]-a.y,d=Math.hypot(dx,dy);
+          const move=gripping||pending?
+            {...input,x:rolling&&d?dx/d:0,y:rolling&&d?dy/d:0}:input;
           const x=a.x,z=a.y;
-          walk(a,move,dt*(4.65+levels[i]*.18),dt,i?[divider,4.55]:[-4.55,-divider],[-edge,edge]);
+          walk(a,move,rolling?Math.min(d,dt*6):dt*(4.65+levels[i]*.18),dt,i?[divider,4.55]:[-4.55,-divider],[-edge,edge]);
           if(solid(a.x,z))a.x=x;
           if(solid(a.x,a.y))a.y=z;
           const radius=Math.hypot(a.x,a.y);
           if(radius<centerRadius){a.x*=centerRadius/radius;a.y*=centerRadius/radius;}
+          if(gripping||pending){
+            a.facing=[-a.x,-a.y];
+            a.motion=gripping?(Math.abs(input.x??0)>.5?'crank':'idle'):s.motion;
+          }
         });
         if(turning){
-          state.turn=inputs.map((input,i)=>near[i]&&input.held&&Math.abs(input.x??0)>.5?Math.sign(input.x):0);
           const [left,right]=state.turn;
-          const drive=left===right?left:0, wanted=drive*(state.precision?.46:1.04);
+          const drive=left===right?left:0, wanted=drive*(state.precision?.46:geared?1.26:1.04);
           const rate=!drive||state.spin*drive<0?brakeRate:1.95;
           const next=state.spin+bounds(wanted-state.spin,-rate*dt,rate*dt);
           const before=angleGap();
@@ -332,46 +405,38 @@
             return;
           }
           state.phase='strike';
-          timer=hotWindow();
+          timer=heatLimit;
           return;
         }
-        timer=Math.max(0,timer-dt);
-        if(pending&&state.swing.age>=swingTime){
-          const swing=state.swing;
-          swing.impact=true;
-          swing.hit&&=timer>0;
-          window.HellApp?.sound?.(swing.hit?'forgeClang':'forgeMiss');
-          if(swing.hit){
-            state.complete++;
-            state.miss=0;
-            state.flash=.52;
-            return state.complete===needed?'win':undefined;
-          }
-          if(timer)warp('헛쳤어요 · 쇠가 휘었어요');
+        const focus=ids[1]==='lantern'&&ready(1)&&p2.held;
+        const worked=inputs.map((p,i)=>forge(i,p,dt,focus));
+        const channels=ids.map(id=>gesture(id)==='hold');
+        worked.forEach((hit,i)=>{if(hit&&!channels[i])tools[i].hitAt=state.elapsed;});
+        if(worked.some(Boolean)&&tools.every((t,i)=>channels[i]?worked[i]:state.elapsed-t.hitAt<=.15)){
+          const bonus=channels.every(Boolean)?dt*.40:.10;
+          for(let i=0;i<2;i++){give(i,bonus,false);tools[i].hitAt=-Infinity;}
+          if(!combo.pulse)audio.emit('coopCombo');
+          combo={kind:'sync',pulse:1};
         }
-        if(!timer){
-          warp('식었어요 · 다시 돌려요');
-          heat(false);
-        }else if(!pending){
-          const input=inputs[striker], close=ready();
-          if(!close)tool=resetWork();
-          const action=input.action||input.held&&!tool.pressed, id=ids[striker];
-          if(close&&id==='bucket')tool.pressed=!!input.held;
-          if(close?workAction(id,tool,{...input,action},dt):input.action)
-            state.swing={player:striker,age:0,hit:close,impact:false};
+        clock+=dt;
+        if(progress.every(p=>p===1)){
+          state.complete++;state.miss=0;state.flash=.52;
+          return state.complete===needed?'win':undefined;
         }
+        if(!ids.some((id,i)=>(id==='shield'||id==='torch')&&worked[i]))timer=Math.max(0,timer-dt);
+        if(!timer){warp('식었어요 · 다시 돌려요');heat(false);}
       }
     };
   }
 
-  function buildPrison(mode, forms, random, needed, boss) {
+  function buildPrison(mode, forms, random, needed, boss, audio) {
     const missions=[
-      {rule:'도깨비 야바위',tip:'유령을 쳐서 열쇠를 보고, 바뀐 자리를 따라가요.'},
-      {rule:'맞물림 금고'},
-      {rule:'영혼 올가미',tip:'핵 양쪽 고리를 잡고, 주황색 탄 길을 피해 빛나는 홈으로 같이 움직여요.'}
+      {rule:'간수 망령 수색',tip:'2P가 간수를 밝혀요. 1P가 드러난 열쇠 간수를 잡으면 교대 순찰 없이 열쇠 획득!'},
+      {rule:'철창 이중 자물쇠'},
+      {rule:'쇠사슬 열쇠 수송',tip:'고리를 걸고 두 제단까지 옮겨요. 둘의 이동 방향이 꼭 같으면 수송 가속!'}
     ];
     const duration=60, tau=2*Math.PI, fixedPads=[[310,357],[650,357]];
-    const pinSweep=1.4, pinBand=[.42,.78];
+    const pinSweep=1.05, pinBand=[.30,.83];
     const order=[0,1,2].filter(id=>!boss||id!==mode);
     for(let i=order.length-1;i>0;i--){
       const j=Math.floor(random()*(i+1));
@@ -380,13 +445,11 @@
     if(boss)order.unshift(mode);
     const state={complete:0,elapsed:0,timeLeft:duration,flash:0,notice:0,keyFrom:null,lost:false,
       actors:[actor([222,370]),actor([738,370])]};
-    const levels=forms.map(strength), [blade,wand]=forms.map(form=>form.id);
-    const reach=[65+levels[0]*3+({pickaxe:14,rope:39,shield:-9,barrel:17}[blade]??0),
-      86+levels[1]*3+({torch:8,bucket:14}[wand]??0)];
-    const detent=blade==='rope'?Math.PI/8:blade==='pickaxe'||blade==='barrel'?Math.PI/6:0;
-    const torch=wand==='torch', bucket=wand==='bucket', flameTime=.22;
-    const shieldTime=.28, rollSpeed=355, bumpRadius=24;
-    let keeper, swap;
+    let levels=forms.map(strength), ids=forms.map(family);
+    const reach=i=>(i?86:65)+levels[i]*3+({pickaxe:18,rope:55,shield:-9,barrel:24,torch:8,bucket:14,key:10}[ids[i]]??0);
+    const detent=()=>({rope:Math.PI/8,pickaxe:Math.PI/6,barrel:Math.PI/6,hammer:Math.PI/3}[ids[0]]??0);
+    const shieldTime=.38, rollSpeed=355, bumpRadius=24;
+    let keeper, swap, pendingTags, rolls, glint;
 
     function nextPin() {
       state.notch=(state.dial+1.40+random()*1.32)%tau;
@@ -394,98 +457,170 @@
 
     function begin(target) {
       Object.assign(state,{target,age:0,phase:['roam','dial','lariat'][target],notice:0,message:'',ghosts:[],
-        pins:0,dial:0,notch:0,turning:false,primed:0,soul:null,ghostTag:null,ghostStop:null,ghostRoll:null,carrier:null});
+        pins:0,dial:0,notch:0,turning:false,primed:0,cushion:false,lock:null,rollLeft:0,bounce:null,taut:false,
+        soul:null,ghostTag:null,ghostStop:null,ghostRoll:null,splashed:null,carrier:null,lit:false,arc:null});
       if(target===0){
+        pendingTags=[null,null];rolls=[null,null];glint={ghostIndex:-1,pulse:0,cooldown:0};
         keeper=Math.floor(random()*5);
         state.ghosts=Array.from({length:5},(_,id)=>{
           const angle=(id+.35+random()*.32)*tau/5;
-          return {id,x:200+id*140,y:246+random()*126,vx:Math.cos(angle)*94,vy:Math.sin(angle)*65};
+          return {id,x:200+id*140,y:246+random()*126,vx:Math.cos(angle)*94,vy:Math.sin(angle)*65,
+            wet:0,wetTrail:[],stasis:0,shock:0,rattle:0,scouted:0,resonance:0,reeledBy:null};
         });
       }
       if(target===1)nextPin();
       if(target===2){
         const x=random()<.5?350:610,y=random()<.5?250:362;
         state.soul={core:[480,306],sockets:[[x,y],[960-x,612-y]],slot:0,seat:0,grips:[false,false],
-          efforts:[[0,0],[0,0]],moving:false,work:[resetWork(),resetWork()],bolt:null,stun:0};
+          efforts:[[0,0],[0,0]],moving:false,synced:false,bolt:null,stun:0,
+          guardCooldown:0,guardPulse:0,dashCooldown:0,evadeCooldown:0,evadePulse:0,evade:null,
+          slowCooldown:0,boltSlowPulse:0,runDir:null,momentum:0};
       }
     }
     begin(order[0]);
 
-    const aligned=()=>Math.abs(Math.atan2(Math.sin(state.dial-state.notch),Math.cos(state.dial-state.notch)))<=.30;
-    const pinReady=()=>state.phase==='pin'&&state.age>=pinBand[0]*pinSweep&&state.age<=pinBand[1]*pinSweep;
+    const notchGap=()=>Math.atan2(Math.sin(state.notch-state.dial),Math.cos(state.notch-state.dial));
+    const aligned=()=>Math.abs(notchGap())<=.30;
+    function beam(active){
+      if(active&&!state.lit){audio.tool(forms[1]);audio.emit('lanternBeam');}
+      state.lit=active;
+    }
+    function band(charge=state.primed,lit=state.lit){
+      const extra=(pinBand[1]-pinBand[0])*.5*((state.lock==='heavy'?.30:state.lock==='wedge'?.20:state.lock==='clean'?.16:0)+
+        (lit?.20:ids[1]==='torch'&&charge>=1?.12:0));
+      return [pinBand[0]-extra,pinBand[1]+extra];
+    }
+    const pinReady=(charge,lit)=>state.phase==='pin'&&band(charge,lit).every((v,i)=>i?state.age<=v*pinSweep:state.age>=v*pinSweep);
     const ghostNearest=a=>state.ghosts.reduce((best,g)=>
       !best||Math.hypot(g.x-a.x,g.y-a.y)<Math.hypot(best.x-a.x,best.y-a.y)?g:best,null);
+    const inBeam=g=>state.lit&&Math.hypot(g.x-state.actors[1].x,g.y-state.actors[1].y)<=165;
+    const exposed=g=>g.scouted>0||inBeam(g)||g.id===keeper&&glint.pulse>0;
 
-    function vaultTip(contexts){
+    function vaultTip(){
       const {label,key}=window.HellFormTools;
-      const left=label(forms[0],contexts[0],'금빛 홈에 맞춰 놓기');
-      const leftKey=key(0,blade==='sword'?'hold':'tap');
-      const right=label(forms[1],contexts[1],'민트 칸에서 핀 꽂기');
-      const rightKey=key(1,torch?(state.primed<1?'hold':'letGo'):'tap');
-      return '1P '+leftKey+' · '+left+' / 2P '+rightKey+' · '+right;
+      return forms.map((f,i)=>(i+1)+'P '+key(i,gesture(f))+' · '+label(f,i?'pin':'dial')).join('　');
     }
 
     const lid=(s)=>s.sockets[Math.min(s.slot,1)];
-    const holdLink=id=>!['pickaxe','rope','barrel','torch','bucket'].includes(id);
     const soulPads=([x,y])=>[[x-105,y],[x+105,y]];
-    const soulReach=(i)=>30+levels[i]*2+({rope:21,pickaxe:9,barrel:14,shield:-3}[forms[i].id]??0);
+    const soulReach=(i)=>32+levels[i]*2+({rope:28,pickaxe:9,barrel:20,shield:-2}[ids[i]]??0);
     const soulNear=(pads)=>pads.map(([x,y],i)=>Math.hypot(state.actors[i].x-x,state.actors[i].y-y)<=soulReach(i));
     const matching=(a,b)=>Math.sign(a)===Math.sign(b)?Math.sign(a):0;
+    const latched=id=>ids.some((form,i)=>form===id&&state.soul.grips[i]);
+    const warningBonus=()=>ids.includes('lantern')?.55:ids.includes('torch')?.38:0;
+    const soulEffects=s=>({earlyWarn:warningBonus()>0,boltSlow:latched('bucket')||s.boltSlowPulse>0,
+      guardPulse:s.guardPulse,dashCooldown:s.dashCooldown,evadePulse:s.evadePulse,
+      boltSlowPulse:s.boltSlowPulse});
+    const approaching=(s,b)=>b&&!b.spent&&!b.deflected&&!b.warning&&b.direction*(s.core[0]-b.x)>=0;
 
-    function soulBolt(dt,s,linked){
-      s.stun=Math.max(0,s.stun-dt);
+    function soulBolt(dt,s,linked,slam){
+      s.stun=Math.max(0,s.stun-dt*(latched('hammer')?1.6:1));
+      s.guardCooldown=Math.max(0,s.guardCooldown-dt);
+      s.guardPulse=Math.max(0,s.guardPulse-dt*2);
+      s.evadeCooldown=Math.max(0,s.evadeCooldown-dt);
+      s.evadePulse=Math.max(0,s.evadePulse-dt*2.4);
+      s.slowCooldown=Math.max(0,s.slowCooldown-dt);
+      s.boltSlowPulse=Math.max(0,s.boltSlowPulse-dt);
       const socket=lid(s);
       if(linked&&s.bolt?.slot!==s.slot){
         const direction=socket[0]>s.core[0]?-1:1;
-        s.bolt={slot:s.slot,y:socket[1],x:direction<0?807:153,direction,radius:24,warning:.78,spent:false};
+        s.bolt={slot:s.slot,y:socket[1],x:direction<0?807:153,direction,radius:24,warning:.78,bonus:0,spent:false,deflected:false};
+        audio.emit('boltWarn');
       }
       const bolt=s.bolt;
       if(!bolt||bolt.spent)return;
       if(bolt.warning>0){
+        const bonus=warningBonus();
+        if(bonus>bolt.bonus){bolt.warning+=bonus-bolt.bonus;bolt.bonus=bonus;}
         bolt.warning=Math.max(0,bolt.warning-dt);
         return;
       }
+      if(slam&&approaching(s,bolt)){
+        bolt.deflected=true;bolt.direction*=-1;
+        audio.tool(forms[0]);feedback('망치로 감시 광선을 쳐냈어요!');
+      }
       const from=bolt.x;
-      bolt.x=bounds(from+bolt.direction*510*dt,153,807);
+      const slowFactor=(latched('bucket')?.75:1)*(s.boltSlowPulse>0?.65:1);
+      bolt.x=bounds(from+bolt.direction*510*slowFactor*dt,153,807);
       const minX=Math.min(from,bolt.x)-17, maxX=Math.max(from,bolt.x)+17;
-      if([s.core,...state.actors.map(a=>[a.x,a.y])].some(([x,y])=>x>=minX&&x<=maxX&&Math.abs(y-bolt.y)<=bolt.radius)){
-        s.stun=2.1;
+      if(!bolt.deflected&&[s.core,...state.actors.map(a=>[a.x,a.y])].some(([x,y])=>x>=minX&&x<=maxX&&Math.abs(y-bolt.y)<=bolt.radius)){
         bolt.spent=true;
-        feedback('영혼탄에 맞았어요 · 줄은 그대로!',s.stun);
+        if(latched('shield')&&!s.guardCooldown){
+          s.guardCooldown=3;s.guardPulse=1;
+          feedback('방패가 감시 광선을 막았어요!');
+          audio.emit('shieldBlock');return;
+        }
+        s.stun=latched('pickaxe')?1.2:2.1;
+        feedback('감시 광선에 걸렸어요 · 쇠사슬은 그대로!',s.stun);
         window.HellApp?.sound?.('hit');
       }else if(bolt.x===(bolt.direction<0?153:807))bolt.spent=true;
+    }
+
+    function shiftCore(s,dx,dy){
+      const x=bounds(s.core[0]+dx,290,670)-s.core[0],y=bounds(s.core[1]+dy,244,368)-s.core[1];
+      s.core[0]+=x;s.core[1]+=y;s.moving||=!!(x||y);
+      for(const a of state.actors){
+        a.x=bounds(a.x+x,153,807);a.y=bounds(a.y+y,218,392);a.moving||=s.moving;
+      }
     }
 
     function soulTick(dt,inputs){
       const s=state.soul, pads=soulPads(s.core);
       const near=soulNear(pads), before=s.grips.slice();
-      s.moving=false;
+      s.moving=false;s.synced=false;
       inputs.forEach((input,i)=>{
-        const a=state.actors[i], id=forms[i].id, work=s.work[i];
-        const maintain=holdLink(id);
-        if(s.grips[i]&&maintain&&!input.held)s.grips[i]=false;
-        else if(!s.grips[i]&&near[i]){
-          const grab=input.held&&(input.action||!(input.x||input.y));
-          if(id==='shield'&&grab)work.pressed=true;
-          s.grips[i]=maintain&&id!=='shield'?!!grab:workAction(id,work,input,dt);
-          if(s.grips[i])Object.assign(work,resetWork());
-        }else if(!s.grips[i])Object.assign(work,resetWork());
+        const a=state.actors[i], id=ids[i];
+        if(!s.grips[i]&&near[i]&&input.toolAction){
+          s.grips[i]=true;
+          audio.tool(forms[i]);audio.emit('soulLatch');
+        }
         const rolling=id==='barrel'&&s.grips[i]&&Math.hypot(a.x-pads[i][0],a.y-pads[i][1])>12;
         const move=rolling?{...input,x:Math.sign(pads[i][0]-a.x),y:Math.sign(pads[i][1]-a.y)}:
           s.grips[i]?{...input,x:0,y:0}:input;
         walk(a,move,dt*(rolling?300:224+levels[i]*10),dt,[153,807],[218,392]);
+        if(rolling)a.motion='roll';
       });
       const linked=s.grips.every(Boolean);
       s.efforts=inputs.map(({x=0,y=0},i)=>s.grips[i]&&before[i]?[Math.sign(x),Math.sign(y)]:[0,0]);
-      soulBolt(dt,s,linked);
+      s.dashCooldown=Math.max(0,s.dashCooldown-dt);
+      soulBolt(dt,s,linked,ids[0]==='hammer'&&before[0]&&inputs[0].action);
       if(!linked||s.stun){
-        s.seat=0;
+        s.seat=0;s.momentum=0;s.runDir=null;
+        return;
+      }
+      if(ids[1]==='wand'&&before[1]&&inputs[1].action&&!s.slowCooldown&&approaching(s,s.bolt)){
+        s.boltSlowPulse=1.1;s.slowCooldown=2.2;
+        audio.tool(forms[1]);feedback('마력 파동 · 감시 광선 감속!',.75);
+      }
+      if(ids[0]==='sword'&&before[0]&&inputs[0].action&&!s.evadeCooldown){
+        const b=s.bolt&&!s.bolt.spent&&!s.bolt.deflected?s.bolt:null;
+        const dirY=inputs[0].y?Math.sign(inputs[0].y):b?(s.core[1]>=b.y?1:-1):(lid(s)[1]>=s.core[1]?1:-1);
+        const dirX=inputs[0].x?Math.sign(inputs[0].x):0;
+        const len=Math.hypot(dirX,dirY)||1;
+        s.evade={vx:(dirX/len)*216,vy:(dirY/len)*216,left:.14};
+        s.evadeCooldown=2.0;s.evadePulse=1;
+        audio.tool(forms[0]);feedback('검 회피 추진!',.62);
+      }
+      if(s.evade){
+        const stepDt=Math.min(dt,s.evade.left);
+        shiftCore(s,s.evade.vx*stepDt,s.evade.vy*stepDt);
+        s.evade.left-=stepDt;
+        if(s.evade.left<=0)s.evade=null;
         return;
       }
       const target=lid(s);
+      if(ids[1]==='crystal'&&before[1]&&inputs[1].toolAction&&!s.dashCooldown){
+        const dx=target[0]-s.core[0],dy=target[1]-s.core[1],d=Math.hypot(dx,dy);
+        if(d>16){
+          const scale=Math.min(32/d,1);
+          shiftCore(s,dx*scale,dy*scale);s.dashCooldown=2.4;
+          audio.tool(forms[1]);audio.emit('prismBounce');
+        }
+      }
+      const seatGoal=latched('key')?.04:.24;
       if(Math.hypot(s.core[0]-target[0],s.core[1]-target[1])<=16){
         s.seat+=dt;
-        if(s.seat>=.24){
+        if(s.seat>=seatGoal){
           s.slot++;
           s.seat=0;
           window.HellApp?.sound?.('note'+s.slot);
@@ -495,68 +630,92 @@
       }
       const [p1,p2]=s.efforts;
       const dx=matching(p1[0],p2[0]),dy=matching(p1[1],p2[1]);
-      const step=dt*(129+3*(levels[0]+levels[1]))/(dx&&dy?Math.SQRT2:1);
-      const x=bounds(s.core[0]+dx*step,290,670)-s.core[0], y=bounds(s.core[1]+dy*step,244,368)-s.core[1];
-      s.core[0]+=x;s.core[1]+=y;
-      s.moving=!!(x||y);
-      for(const a of state.actors){
-        a.x=bounds(a.x+x,153,807);a.y=bounds(a.y+y,218,392);a.moving||=s.moving;
-      }
+      s.synced=!!(dx||dy)&&p1[0]===p2[0]&&p1[1]===p2[1];
+      const straight=ids.includes('barrel')&&(!!dx!==!!dy)?dx+2*dy:null;
+      s.momentum=straight!==null&&straight===s.runDir?Math.min(.30,s.momentum+dt*.55):0;
+      s.runDir=straight;
+      const step=dt*(132+3*(levels[0]+levels[1]))*(s.synced?1.4:1)*(ids.includes('rope')?1.14:1)*(1+s.momentum)/(dx&&dy?Math.SQRT2:1);
+      shiftCore(s,dx*step,dy*step);
     }
 
     function view() {
       const {target,phase,flash,complete}=state, mission=missions[target];
       if(target===0){
-        const ghosts=state.ghosts.map(({id,x,y})=>({id,x,y,key:phase==='reveal'&&id===keeper}));
+        const a=state.actors[1],k=state.ghosts[keeper],distance=Math.hypot(k.x-a.x,k.y-a.y);
+        const illuminated=inBeam(k);
+        const lanternCone=ids[1]==='lantern'?{x:a.x,y:a.y,radius:165,range:165,active:state.lit,pulse:Number(state.lit),
+          to:illuminated?[k.x,k.y]:null}:null;
+        const strength=bounds(1-distance/165,0,1);
+        const keySense=ids[1]==='key'?{active:strength>0,strength,pulse:strength}:null;
+        const ghosts=state.ghosts.map(g=>({...g,stasis:Math.max(g.stasis,g.shock),shrouded:phase!=='reveal'&&!exposed(g),
+          key:g.id===keeper&&(phase==='reveal'||exposed(g))}));
         const nearby=state.actors.map(ghostNearest);
-        const near=nearby.map((g,i)=>Math.hypot(g.x-state.actors[i].x,g.y-state.actors[i].y)<=reach[i]);
+        const near=nearby.map((g,i)=>Math.hypot(g.x-state.actors[i].x,g.y-state.actors[i].y)<=reach(i));
         const open=phase==='roam'||phase==='choose', playing=!flash&&complete<needed&&!state.lost;
-        const acting=i=>!!state.ghostStop||i===0&&!!state.ghostRoll;
-        const toolRequests=near.map((close,i)=>playing&&open&&close&&!acting(i)?(i===0&&blade==='rope'?'release':'tap'):null);
-        const prompts=near.map((close,player)=>!playing?null:!open?
-          {player,label:phase==='reveal'?'열쇠를 기억해요':'유령을 따라봐요'}:
-          acting(player)?{player,label:state.ghostStop?'유령을 붙잡는 중':'굴러가는 중'}:
-          {player,key:close?actionKeys[player]:moveKeys[player],label:close?'유령 치기':'유령에게 가까이',ready:close});
-        return {mode:target,state,needed,mission,ghosts,contexts:['ghost','ghost'],pads:nearby.map(g=>[g.x,g.y]),near,prompts,
-          prompt:prompts.find(p=>p?.ready)??prompts[0],toolRequests};
+        const toolRequests=near.map((close,i)=>playing&&(open||canHelpShuffle(i))&&(close||['torch','lantern','hammer','crystal'].includes(ids[i]))&&
+          !pendingTags[i]&&!rolls[i]?gesture(forms[i]):null);
+        const prompts=near.map((close,player)=>!playing?null:toolRequests[player]?
+          {player,key:actionKeys[player],label:player?'간수 수색':'간수 잡기',ready:true}:pendingTags[player]||rolls[player]?
+          {player,label:rolls[player]?'굴러가는 중':'간수를 붙잡는 중'}:open||canHelpShuffle(player)?
+          {player,key:moveKeys[player],label:'간수에게 가까이'}:{player,label:phase==='reveal'?'열쇠 간수를 기억해요':'교대 순찰을 따라봐요'});
+        return {mode:target,state,needed,mission,ghosts,revealGlint:{...glint},contexts:['ghost','scout'],pads:nearby.map(g=>[g.x,g.y]),near,prompts,
+          prompt:prompts.find(p=>p?.ready)??prompts[0],toolRequests,lanternCone,keySense,crystalArc:state.arc&&[...state.arc.points,state.arc.pulse]};
       }
       if(target===2){
         const s=state.soul,pads=soulPads(s.core),near=soulNear(pads),socket=lid(s);
         const both=s.grips.every(Boolean);
         const playing=!flash&&complete<needed&&!state.lost;
         const requests=[null,null],contexts=[null,null];
+        const seatGoal=latched('key')?.04:.24;
         const prompts=near.map((on,player)=>{
           if(!playing)return null;
-          const id=forms[player].id, hold=holdLink(id), tool=s.work[player];
+          const id=ids[player];
           if(s.grips[player]){
-            const holdKey=hold?actionKeys[player]+' 꾹':null;
-            return {player,key:both?[holdKey,moveKeys[player]].filter(Boolean).join(' + '):holdKey,
-              label:both?'같이 홈으로!':hold?'짝이 잡을 때까지 유지':'잡았어요 · 짝 기다리기'};
+            if(id==='hammer'&&approaching(s,s.bolt)){
+              contexts[player]='deflect';requests[player]='tap';
+              return {player,key:actionKeys[player],label:'감시 광선 쳐내기',ready:true};
+            }
+            if(id==='wand'&&approaching(s,s.bolt)&&!s.slowCooldown){
+              contexts[player]='slowBolt';requests[player]='tap';
+              return {player,key:actionKeys[player],label:'감시 광선 감속',ready:true};
+            }
+            if(id==='sword'&&both&&!s.evadeCooldown&&!s.stun&&!s.seat&&s.bolt&&!s.bolt.spent&&!s.bolt.deflected){
+              contexts[player]='evade';requests[player]='tap';
+              return {player,key:actionKeys[player],label:'회피 추진',ready:true};
+            }
+            if(id==='crystal'&&both&&!s.dashCooldown&&!s.stun&&!s.seat){
+              contexts[player]='dash';requests[player]=gesture(forms[player]);
+              return {player,key:actionKeys[player],label:'공명 돌진',ready:true};
+            }
+            return {player,key:both?moveKeys[player]:null,
+              label:both?s.synced?'호흡 일치 · 수송 가속!':'같은 방향으로 제단까지!':'결속 완료 · 짝 기다리기'};
           }
-          if(!on)return {player,key:moveKeys[player],label:'내 색 고리로'};
-          requests[player]=hold?'hold':workRequest(id,tool);
-          contexts[player]=id==='bucket'&&!tool.filled?'soulFill':'soulGrip';
-          return {player,key:actionKeys[player],label:'올가미 잡기',ready:true};
+          if(!on)return {player,key:moveKeys[player],label:'내 색 쇠사슬 고리로'};
+          requests[player]=gesture(forms[player]);
+          contexts[player]='soulGrip';
+          return {player,key:actionKeys[player],label:'쇠사슬 고리 걸기',ready:true};
         });
-        return {mode:target,state,needed,mission,contexts,pads,near,prompts,toolRequests:requests,
+        const player=ids.indexOf('shield');
+        return {mode:target,state,needed,mission,contexts,pads,near,prompts,toolRequests:requests,soulEffects:soulEffects(s),
+          shieldGuard:{player,ready:player!==-1&&!s.guardCooldown,pulse:s.guardPulse},
           prompt:prompts.find(p=>p?.ready)??prompts[0],soul:{core:s.core,socket,grips:s.grips,slot:s.slot,
-            sockets:s.sockets,efforts:s.efforts,moving:s.moving,seating:s.seat>0,stun:s.stun,
+            sockets:s.sockets,efforts:s.efforts,moving:s.moving,synced:s.synced,seating:s.seat>0,
+            seatProgress:bounds(s.seat/seatGoal,0,1),stun:s.stun,
             bolt:s.bolt&&!s.bolt.spent&&s.bolt.slot===s.slot?{...s.bolt}:null}};
       }
       const near=atPads(state.actors,fixedPads,31);
+      const [left,right]=forms.map(gesture);
       const pinning=phase==='pin', ready=pinReady();
-      const requests=[phase==='dial'?(detent||blade==='shield'?'tap':'hold'):null,
-        torch?ready&&state.primed>=1?'letGo':'hold':bucket?!state.primed||ready?'tap':null:ready?'tap':null];
-      const contexts=[blade==='shield'&&state.turning?'wedge':'dial',
-        (torch||bucket)&&(!ready||state.primed<1)?'prime':'pin'];
+      const requests=[phase==='dial'&&!state.rollLeft?left:null,
+        right==='hold'||right==='charge'&&!ready?'hold':ready?right:null];
+      const contexts=['dial','pin'];
       const waiting=[pinning?'고정 완료':'다시 맞출 준비',pinning?'민트 칸 기다리기':'금빛 홈 대기'];
       const cues=boardCues(state,needed,fixedPads,near,requests.map((intent,i)=>near[i]?intent:null),Number(pinning),
-        ['손잡이 돌리기','지금 핀 꽂기'],{destinations:['손잡이 자리','핀 자리'],
+        ['자물쇠 돌리기','지금 핀 꽂기'],{destinations:['톱니 자리','핀 자리'],
           waiting:waiting.map((label,i)=>near[i]&&!requests[i]?label:null)});
-      if(!flash&&complete<needed&&near[0]&&!detent&&blade!=='shield'&&phase==='dial'&&aligned()&&state.turning)
-        Object.assign(cues.prompts[0],{key:'SPACE 놓기',hold:false,label:'여기서 멈추기'});
-      const vault=pinning?{progress:bounds(state.age/pinSweep,0,1),band:pinBand,ready}:null;
-      return {mode:target,state,needed,mission:{...mission,tip:vaultTip(contexts)},vault,contexts,...cues};
+      const vault=pinning?{progress:bounds(state.age/pinSweep,0,1),band:band(),ready,illuminated:state.lit,taut:state.taut,
+        cushion:state.cushion,lock:state.lock,charged:state.primed,pinSweep,doublePin:ids[1]==='crystal'}:null;
+      return {mode:target,state,needed,mission:{...mission,tip:vaultTip()},vault,contexts,...cues};
     }
 
     function feedback(message,duration=.86){
@@ -565,8 +724,76 @@
     }
 
     function missPin(message){
+      if(ids[1]==='bucket'&&state.cushion){
+        state.cushion=false;
+        if(state.age>=pinSweep)state.age=0;
+        audio.emit('quenchSteam');feedback('물이 충격을 흡수했어요 · 다시 꽂아요');
+        return;
+      }
       Object.assign(state,{phase:'jam',age:0,dial:(state.notch-.71+tau)%tau,turning:false});
+      state.primed=0;
       feedback(message);
+    }
+
+    function lockDial(kind){
+      Object.assign(state,{phase:'pin',age:0,turning:false,notice:0,lock:kind,taut:ids[0]==='rope',cushion:ids[1]==='bucket'});
+      audio.emit('dialTick');
+    }
+
+    function vaultTick(dt,p1,p2){
+      const [blade,wand]=ids, close=atPads(state.actors,fixedPads,31);
+      const channel=gesture(wand)==='hold';
+      beam(wand==='lantern'&&close[1]&&!!p2.held);
+      state.primed=close[1]?(channel?Number(!!p2.held):p2.toolCharge):0;
+      if(state.phase==='bounce'){
+        const t=Math.min(1,state.age/.12);
+        state.dial=(state.bounce-Math.PI/6*t+tau)%tau;
+        if(t===1)lockDial('catch');
+      }else if(state.phase==='dial'){
+        const gap=notchGap(), notch=detent(), turn=close[0]&&p1.toolAction;
+        if(turn&&!state.turning){audio.tool(forms[0]);audio.emit('dialTick');}
+        if(gesture(blade)==='hold'){
+          state.turning=turn;
+          if(turn){
+            state.dial=(state.dial+dt*3.6)%tau;
+            if(aligned())lockDial(blade==='shield'?'wedge':'plain');
+          }
+          return;
+        }
+        if(blade==='barrel'||state.rollLeft){
+          if(turn&&!state.rollLeft)state.rollLeft=notch;
+          if(!state.rollLeft)return;
+          const step=Math.min(state.rollLeft,dt*(3.6+state.rollLeft*7));
+          state.rollLeft-=step;state.dial=(state.dial+step)%tau;
+          if(!state.rollLeft&&aligned())lockDial('roll');
+        }else if(turn){
+          state.dial=(state.dial+(notch||Math.PI/4))%tau;
+          if(blade==='pickaxe'&&gap>=0&&gap<notch&&notch-gap>.16){
+            state.bounce=state.dial;state.phase='bounce';state.age=0;
+            feedback('지나쳤어요 · 한 톱니 되감기',.3);
+          }else if(Math.abs(notchGap())<=(blade==='hammer'?notch/2:blade==='pickaxe'?.16:notch?.30:Math.PI/8))
+            lockDial(blade==='hammer'?'heavy':blade==='pickaxe'?'clean':notch?'pull':'plain');
+        }
+      }else if(state.phase==='jam'){
+        if(state.age>=.22)state.phase='dial';
+      }else{
+        state.taut=blade==='rope'&&close[0];
+        state.age-=dt*(1-(state.taut?.80:1)*(wand==='key'?.65:1));
+        if(state.age>=pinSweep)missPin('핀을 놓쳤어요');
+        else if(close[1]&&p2.toolAction&&(!channel||pinReady())){
+          audio.tool(forms[1]);
+          if(!pinReady())missPin(state.age<band()[0]*pinSweep?'아직 일러요':'핀을 놓쳤어요');
+          else{
+            audio.emit('pinLock');
+            if(wand==='bucket')audio.emit('quenchSteam');
+            if(state.taut||['clean','heavy','wedge'].includes(state.lock))audio.emit('coopCombo');
+            state.primed=0;state.cushion=false;
+            state.pins=wand==='crystal'?2:state.pins+1;
+            if(state.pins===2)finish(1,[480,257]);
+            else{state.phase='dial';nextPin();}
+          }
+        }
+      }
     }
 
     function finish(i,from) {
@@ -579,7 +806,7 @@
     function startSwap(first) {
       const a=first?keeper:Math.floor(random()*5), b=(a+1+Math.floor(random()*4))%5;
       const p=state.ghosts[a], q=state.ghosts[b];
-      swap={p,q,px:p.x,py:p.y,qx:q.x,qy:q.y};
+      swap={pair:[p,q],from:[[p.x,p.y],[q.x,q.y]],travel:[0,0]};
     }
 
     function tagGhost(player,ghost){
@@ -587,26 +814,37 @@
       state.ghostTag={id:ghost.id,player,at:state.elapsed,from:[x,y]};
     }
 
+    function scout(ghost){
+      ghost.scouted=1.8;ghost.rattle=1;
+    }
+
     function resolveGhost(player,ghost,phase){
-      state.ghostRoll=null;
+      state.ghostRoll=null;state.ghostStop=null;rolls.fill(null);pendingTags.fill(null);
+      state.ghosts.forEach(g=>{g.reeledBy=null;});
       tagGhost(player,ghost);
-      if(phase==='choose'&&ghost.id===keeper)finish(player,[ghost.x,ghost.y]);
+      audio.emit('ghostTag');
+      if(ghost.id===keeper&&(phase==='choose'||exposed(ghost))){
+        if(exposed(ghost)){audio.emit('coopCombo');feedback('합동 수색 · 열쇠 획득!');}
+        finish(player,[ghost.x,ghost.y]);
+      }
       else Object.assign(state,{phase:'reveal',age:0});
     }
 
-    function barrelContact(dt,action,nearest){
-      const mover=state.actors[0];
-      if(action&&!state.ghostRoll){
+    function barrelContact(i,dt,action,nearest){
+      const mover=state.actors[i];
+      if(action&&!rolls[i]){
         const dx=nearest.x-mover.x, dy=nearest.y-mover.y, distance=Math.hypot(dx,dy);
+        if(distance>reach(i))return null;
+        audio.tool(forms[i]);
         if(distance<=bumpRadius)return nearest;
-        if(distance<=reach[0])state.ghostRoll={dx:dx/distance,dy:dy/distance,left:reach[0],from:[mover.x,mover.y]};
+        rolls[i]={player:i,dx:dx/distance,dy:dy/distance,left:reach(i),from:[mover.x,mover.y]};
       }
-      const roll=state.ghostRoll;
+      const roll=rolls[i];
       if(!roll)return null;
       const step=Math.min(roll.left,rollSpeed*dt);
       const x=bounds(mover.x+roll.dx*step,153,807),y=bounds(mover.y+roll.dy*step,218,392);
       const length=Math.hypot(x-mover.x,y-mover.y);
-      if(!length){state.ghostRoll=null;return null;}
+      if(!length){rolls[i]=null;return null;}
       const ux=(x-mover.x)/length,uy=(y-mover.y)/length;
       let hit=null, travel=length;
       for(const ghost of state.ghosts){
@@ -617,71 +855,164 @@
         if(along+radius>=0&&contact<=travel){hit=ghost;travel=contact;}
       }
       mover.x+=ux*travel;mover.y+=uy*travel;mover.moving=true;mover.action=.74;
+      mover.motion='roll';mover.facing=[ux,uy];
       roll.left-=step;
-      if(hit||roll.left<=0)state.ghostRoll=null;
+      if(hit||roll.left<=0)rolls[i]=null;
       return hit;
     }
 
+    const canHelpShuffle=i=>state.phase==='shuffle'&&(i===1||['torch','bucket','lantern','crystal','hammer'].includes(ids[i]));
+    const ghostLane=x=>1+bounds(Math.round((x-200)/140),0,4);
+    function wetFootprint(g){
+      if(!g.wet)return;
+      const last=g.wetTrail.at(-1);
+      if(last&&Math.hypot(g.x-last[0],g.y-last[1])<bumpRadius)return;
+      g.wetTrail=[...g.wetTrail,[g.x,g.y]];
+      if(last&&g.id===state.splashed&&ghostLane(last[0])!==ghostLane(g.x))
+        feedback('물자국 · '+ghostLane(last[0])+'번 자리 → '+ghostLane(g.x)+'번 자리',.68);
+    }
     function ghostTick(dt,inputs) {
       const {phase,ghosts}=state;
+      beam(ids[1]==='lantern'&&!!inputs[1].held);
+      if(state.arc){state.arc.pulse-=dt*2;if(state.arc.pulse<=0)state.arc=null;}
+      glint.pulse=Math.max(0,glint.pulse-dt);
+      glint.cooldown=Math.max(0,glint.cooldown-dt);
+      for(const g of ghosts){
+        g.wet=Math.max(0,g.wet-dt);g.stasis=Math.max(0,g.stasis-dt);g.shock=Math.max(0,g.shock-dt);
+        g.rattle=Math.max(0,g.rattle-dt);g.scouted=Math.max(0,g.scouted-dt);g.resonance=Math.max(0,g.resonance-dt*2);
+        if(!g.wet&&g.wetTrail.length)g.wetTrail=[];
+      }
       if(phase==='reveal'){
-        if(state.age>=.68){
+        if(state.age>=1.02){
           Object.assign(state,{phase:'shuffle',age:0,swaps:0,ghostTag:null});
           startSwap(true);
         }
         return;
       }
       if(phase==='shuffle'){
-        const {p,q,px,py,qx,qy}=swap, t=bounds(state.age/.36,0,1), bow=27*Math.sin(Math.PI*t);
-        p.x=px+(qx-px)*t;p.y=py+(qy-py)*t-bow;
-        q.x=qx+(px-qx)*t;q.y=qy+(py-qy)*t+bow;
-        if(t===1){
+        const {pair,from,travel}=swap;
+        pair.forEach((g,i)=>{
+          const t=travel[i]=Math.min(1,travel[i]+dt/.46*(g.wet?.55:1));
+          const [x,y]=from[i],[tx,ty]=from[1-i];
+          g.x=x+(tx-x)*t;g.y=y+(ty-y)*t+(i?1:-1)*27*Math.sin(Math.PI*t);
+          wetFootprint(g);
+        });
+        if(travel.every(t=>t===1)){
           state.age=0;
           if(++state.swaps===3)state.phase='choose';
           else startSwap(false);
         }
-        return;
-      }
-      const slow=phase==='choose'?.38:1;
-      const stop=state.ghostStop;
-      for(const g of ghosts){
-        if(g.id===stop?.id)continue;
-        g.x+=g.vx*dt*slow;g.y+=g.vy*dt*slow;
-        if(g.x<177||g.x>783){g.vx*=-1;g.x=bounds(g.x,177,783);}
-        if(g.y<241||g.y>383){g.vy*=-1;g.y=bounds(g.y,241,383);}
-      }
-      for(let i=0;i<ghosts.length;i++)for(let j=i+1;j<ghosts.length;j++){
-        const a=ghosts[i],b=ghosts[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
-        if(d>=43)continue;
-        const push=(43-d)*.5, ux=d?dx/d:1, uy=d?dy/d:0;
-        if(a.id!==stop?.id){a.x=bounds(a.x-push*ux,177,783);a.y=bounds(a.y-push*uy,241,383);}
-        if(b.id!==stop?.id){b.x=bounds(b.x+push*ux,177,783);b.y=bounds(b.y+push*uy,241,383);}
-      }
-      if(stop){
-        if(state.elapsed-stop.at>=shieldTime){
-          state.ghostStop=null;
-          resolveGhost(0,ghosts[stop.id],phase);
+        if(state.phase!==phase)return;
+      }else{
+        const free=g=>!g.stasis&&!g.shock&&g.reeledBy===null;
+        for(const g of ghosts){
+          if(g.reeledBy!==null){
+            const a=state.actors[g.reeledBy],dx=a.x-g.x,dy=a.y-g.y;
+            const step=Math.min(1,dt*255/(Math.hypot(dx,dy)||1));
+            g.x+=dx*step;g.y+=dy*step;
+          }else if(free(g)){
+            const step=dt*(phase==='choose'?.38:1)*(g.wet?.55:1);
+            g.x+=g.vx*step;g.y+=g.vy*step;
+            if(g.x<177||g.x>783){g.vx*=-1;g.x=bounds(g.x,177,783);}
+            if(g.y<241||g.y>383){g.vy*=-1;g.y=bounds(g.y,241,383);}
+          }
         }
-        return;
+        for(let i=0;i<ghosts.length;i++)for(let j=i+1;j<ghosts.length;j++){
+          const a=ghosts[i],b=ghosts[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
+          if(d>=43)continue;
+          const push=(43-d)*.5, ux=d?dx/d:1, uy=d?dy/d:0;
+          if(free(a)){a.x=bounds(a.x-push*ux,177,783);a.y=bounds(a.y-push*uy,241,383);}
+          if(free(b)){b.x=bounds(b.x+push*ux,177,783);b.y=bounds(b.y+push*uy,241,383);}
+        }
+        ghosts.forEach(wetFootprint);
       }
       const hits=state.actors.map((a,i)=>{
+        const pending=pendingTags[i], input=inputs[i], id=ids[i];
+        if(pending&&id==='shield'&&!input.held){
+          ghosts[pending.id].stasis=0;state.ghostStop=null;pendingTags[i]=null;
+          return null;
+        }
+        if(pending)return state.elapsed>=pending.until?ghosts[pending.id]:null;
+        if(phase==='shuffle'&&!canHelpShuffle(i))return null;
         const g=ghostNearest(a);
-        if(i===0&&blade==='barrel')return barrelContact(dt,inputs[0].action,g);
-        return (i===0&&blade==='rope'?inputs[i].release:inputs[i].action)&&Math.hypot(g.x-a.x,g.y-a.y)<=reach[i]?g:null;
+        if(rolls[i]||id==='barrel'){
+          const hit=barrelContact(i,dt,input.toolAction,g);
+          if(!i)return hit;
+          if(hit){scout(hit);tagGhost(i,hit);}
+          return null;
+        }
+        if(!input.toolAction)return null;
+        if(id==='lantern'&&i)return null;
+        if(id==='crystal'){
+          const dist=g=>Math.hypot(g.x-a.x,g.y-a.y);
+          const pair=ghosts.slice().sort((l,r)=>dist(l)-dist(r)).slice(0,2);
+          for(const target of pair)target.resonance=1;
+          state.arc={points:[[a.x,a.y],...pair.map(g=>[g.x,g.y])],pulse:1};
+          audio.tool(forms[i]);audio.emit('prismBounce');
+          if(i){pair.forEach(scout);return null;}
+          return phase==='shuffle'?null:pair.find(g=>g.id===keeper)??pair[0];
+        }
+        if(id==='hammer'){
+          const k=ghosts[keeper];
+          if(Math.hypot(k.x-a.x,k.y-a.y)<=215){
+            k.rattle=1;
+            if(i)scout(k);
+            feedback('망치 충격파 · 열쇠 간수가 덜컹거려요!',.75);
+          }
+          audio.tool(forms[i]);
+        }
+        const close=Math.hypot(g.x-a.x,g.y-a.y)<=reach(i);
+        if(id==='torch'){
+          if(glint.cooldown<=0){glint={ghostIndex:keeper,pulse:.85,cooldown:2.4};audio.tool(forms[i]);}
+          if(i||phase==='choose'&&g.id!==keeper)return null;
+        }
+        if(!close)return null;
+        if(id!=='hammer'&&id!=='lantern'&&id!=='torch')audio.tool(forms[i]);
+        if((id==='lantern'||id==='hammer')&&phase==='choose'&&g.id!==keeper)return null;
+        tagGhost(i,g);
+        if(id==='bucket'){
+          state.splashed=g.id;
+          for(const target of ghosts)if(Math.hypot(target.x-g.x,target.y-g.y)<112){
+            target.wet=3.4;target.wetTrail=[[target.x,target.y]];
+            if(i)scout(target);
+          }
+        }
+        if(i){scout(g);return null;}
+        if(phase==='shuffle')return null;
+        if(id==='shield'||id==='rope'||id==='pickaxe'){
+          const duration=id==='shield'?shieldTime:id==='rope'?.42:.34;
+          pendingTags[i]={id:g.id,until:state.elapsed+duration};
+          if(id==='shield'){
+            g.stasis=duration;
+            state.ghostStop={id:g.id,at:state.elapsed,player:i};
+          }
+          if(id==='rope')g.reeledBy=i;
+          if(id==='pickaxe'){
+            for(const target of ghosts)if(Math.hypot(target.x-a.x,target.y-a.y)<=165)target.shock=duration;
+            audio.emit('rockBreak');
+          }
+          return null;
+        }
+        return g;
       });
-      const scorer=phase==='choose'?hits.findIndex(g=>g?.id===keeper):-1;
-      const player=scorer>=0?scorer:hits.findIndex(Boolean);
-      if(player<0)return;
-      if(player===0&&blade==='shield'){
-        state.ghostStop={id:hits[0].id,at:state.elapsed};
-        tagGhost(0,hits[0]);
-      }else{
-        resolveGhost(player,hits[player],phase);
-      }
+      state.ghostRoll=rolls[0]??rolls[1];
+      if(hits[0])resolveGhost(0,hits[0],phase);
     }
 
     return {
-      rule:'열쇠 세 개',verb:'유령, 금고, 영혼 올가미에서 열쇠를 하나씩 찾아요.',duration,progress:()=>state.complete/needed,view,
+      rule:'열쇠 세 개',verb:'간수 수색, 철창 자물쇠, 쇠사슬 수송으로 열쇠 3개를 모아 탈출해요.',duration,progress:()=>state.complete/needed,view,
+      setForms(next,changed){
+        ids=next.map(family);levels=next.map(strength);
+        if(changed[0])state.turning=false;
+        if(changed[1]){state.primed=0;state.cushion=false;state.lit=false;}
+        if(state.target===0)changed.forEach((change,i)=>{
+          if(!change)return;
+          pendingTags[i]=rolls[i]=null;
+          for(const g of state.ghosts)if(g.reeledBy===i)g.reeledBy=null;
+          if(state.ghostStop?.player===i)state.ghostStop=null;
+          state.ghostRoll=rolls[0]??rolls[1];
+        });
+      },
       tick(dt,{p1=empty,p2=empty}={}) {
         if(state.complete>=needed){
           if(!boss&&state.flash){
@@ -700,7 +1031,7 @@
         state.age+=dt;
         state.notice=Math.max(0,state.notice-dt);
         const inputs=[p1,p2];
-        const {target,phase}=state;
+        const {target}=state;
         if(state.flash){
           state.flash=Math.max(0,state.flash-dt);
           if(!state.flash)begin(order[state.complete]);
@@ -708,7 +1039,7 @@
           soulTick(dt,inputs);
         }else{
           inputs.forEach((input,i)=>{
-            if(i===0&&state.ghostRoll)return;
+            if(target===0&&rolls[i])return;
             const mover=state.actors[i], step=(224+levels[i]*10)*dt;
             const area=target===0?[153,807]:i?[530,807]:[153,430];
             const home=bounds(mover.x,...area)-mover.x;
@@ -716,33 +1047,7 @@
             else walk(mover,input,step,dt,area,[218,392]);
           });
           if(target===0)ghostTick(dt,inputs);
-          else{
-            const close=atPads(state.actors,fixedPads,31);
-            const charge=state.primed;
-            if(torch)state.primed=close[1]&&p2.held?Math.min(1,charge+dt/flameTime):0;
-            if(bucket&&close[1]&&p2.action&&!charge)state.primed=1;
-            const pin=close[1]&&(torch?p2.release&&charge>=1:bucket?p2.action&&charge>=1:p2.action);
-            if(phase==='dial'){
-              const turning=close[0]&&(blade==='shield'?(p1.action?!state.turning:state.turning):!detent&&!!p1.held);
-              if(turning)state.dial=(state.dial+dt*(blade==='shield'?1.32:2.04))%tau;
-              if(detent&&close[0]&&p1.action)state.dial=(state.dial+detent)%tau;
-              if(close[0]&&!turning&&(detent?p1.action:state.turning)&&aligned())
-                Object.assign(state,{phase:'pin',age:0,notice:0});
-              state.turning=turning;
-            }else if(phase==='jam'){
-              if(state.age>=.38)state.phase='dial';
-            }else if(state.age>=pinSweep){
-              missPin('핀을 놓쳤어요');
-            }else if(pin){
-              if(bucket)state.primed=0;
-              if(!pinReady())missPin(state.age<pinBand[0]*pinSweep?'아직 일러요':'핀을 놓쳤어요');
-              else if(++state.pins===2)finish(1,[480,257]);
-              else {
-                state.phase='dial';
-                nextPin();
-              }
-            }
-          }
+          else vaultTick(dt,p1,p2);
         }
         if(state.complete>=needed)return boss?'win':undefined;
         if(!boss&&!state.timeLeft){state.lost=true;return 'lose';}
@@ -750,11 +1055,30 @@
     };
   }
 
-  const buildMineTrial = (mode,forms,random,needed)=>window.HellRunawayCart?.createTrial
-    ? window.HellRunawayCart.createTrial(mode,forms,random,needed)
-    : buildMine(mode,forms,random,needed);
+  function prisonRenderFrame(frame){
+    return {...frame,crystalArc:frame.state.arc};
+  }
+
+  function buildMineTrial(mode,forms,random,needed,boss,audio){
+    if(!window.HellRunawayCart?.createTrial)return buildMine(mode,forms,random,needed);
+    const raw=window.HellRunawayCart.createTrial(mode,forms,random,needed);
+    const state=raw.view().state;
+    let last=0;
+    return {...raw,tick(dt,input){
+      const outcome=raw.tick(dt,input);
+      if(state.events.at(-1)?.serial>last)for(const event of state.events){
+        if(event.serial<=last)continue;
+        last=event.serial;
+        if(event.type==='swing'||event.type==='shot')audio.tool(forms[event.player]);
+        else if(event.type==='grapple')audio.emit('formRope');
+        else if(['rockBreak','shieldBlock','coopCombo','quenchSteam','prismBounce','lanternBeam','rhythmHit'].includes(event.type))audio.emit(event.type);
+      }
+      return outcome;
+    }};
+  }
   const builders = [buildMineTrial,buildForge,buildPrison].map((build,stage)=>
-    (mode,forms,...args)=>window.HellFormTools.wrap(stage,mode,forms,build(mode,forms,...args)));
+    (mode,forms,random,needed,boss,audio=soundFeed())=>window.HellFormTools.wrap(stage,mode,forms,
+      build(mode,forms,random,needed,boss,audio),audio,stage===0));
 
   function seeded(seed) {
     let word = (Number(seed) >>> 0) || 0x83a17;
@@ -768,9 +1092,10 @@
 
   function bossBattle(forms, seed, recipes) {
     const random=seeded(seed), costumeRandom=seeded((Number(seed)>>>0)^0x64afd21b);
-    const boardForms=weapons.map((weapon,i)=>({...weapon,level:forms[i].level??0}));
+    const spotlightRandom=seeded((Number(seed)>>>0)^0xa9d840c7);
+    const audio=soundFeed();
     const duration=90, turnDuration=1.34, finaleDuration=1.45, impactDuration=.28;
-    const countDuration=3, closeDuration=.90, turnWarning=1.82, curseWarning=1.76;
+    const countDuration=1.2, closeDuration=.90, turnWarning=1.82, curseWarning=1.76;
     const needed = 2, totalNeeded = builders.length * needed;
     const tasks = [
       ['mine-run','mine-wards','mine-skeletons'],
@@ -783,14 +1108,14 @@
     let turn=null, spell=null, impact=null, closing=null, spellCount=0, endTime=0;
     let countdownLeft=countDuration, talk=null, talkSerial=0;
     let lastSpellAt = 0, nextSpellAt = 27;
-    let visitTime = 0, visitUnits = 0, waiting = [false,false];
+    let visitTime = 0, visitUnits = 0;
     const sectors = builders.map((_,index)=>{
       const recorded = recipes?.[index];
       const chosen=Math.floor(random()*tasks[index].length);
       const mode = Number.isInteger(recorded)&&recorded>=0&&recorded<tasks[index].length
         ? recorded
         : chosen;
-      const challenge = builders[index](mode,boardForms,random,needed,true);
+      const challenge = builders[index](mode,forms.slice(),random,needed,true,audio);
       const state = challenge.view().state;
       return {index,mode,challenge,state,visits:Number(index===stage),actors:actorTargets(index,state),sealed:false};
     });
@@ -798,15 +1123,13 @@
 
     const isCleared = sector => sector.state.complete >= needed;
     const totalDone = () => sectors.reduce((sum,sector)=>sum+sector.state.complete,0);
-    const hasInput = input => !!(input?.held || input?.action || input?.jump || input?.movementHeld || input?.x || input?.y ||
-      input?.left || input?.right || input?.up || input?.down);
 
     function actorTargets(index,state) {
-      if(index===2)return state.actors.map(({x,y,moving,action})=>({
-        x:bounds((x-153)/654,0,1),y:bounds((y-218)/187,0,1),moving,action
+      if(index===2)return state.actors.map(({x,y,moving,action,motion,facing})=>({
+        x:bounds((x-153)/654,0,1),y:bounds((y-218)/187,0,1),moving,action,motion,facing
       }));
-      if(index===1)return state.actors.map(({x,y,moving,action})=>({
-        x:.50+x*forgeLayout.boardScale/6.8,y:(forgeLayout.boardDepth+y*forgeLayout.boardScale-4.66)/2.05,moving,action
+      if(index===1)return state.actors.map(({x,y,moving,action,motion,facing})=>({
+        x:.50+x*forgeLayout.boardScale/6.8,y:(forgeLayout.boardDepth+y*forgeLayout.boardScale-4.66)/2.05,moving,action,motion,facing
       }));
       const lane=bounds(Number(state.lane)||0,0,2);
       return [{x:.37+.09*(lane-1),y:.83},{x:.63+.09*(lane-1),y:.83}];
@@ -864,11 +1187,11 @@
       phase='turn';
     }
 
-    function enterActive(input){
+    function enterActive(){
       phase='active';
       visitTime=0;
       visitUnits=sectors[stage].state.complete;
-      waiting=players.map(key=>hasInput(input[key]));
+      sectors[stage].challenge.releaseInputs();
     }
 
     function startClosing(){
@@ -883,7 +1206,9 @@
 
     function startSpell(){
       command();
-      spell=window.HellDemoCampaign.createSpell(stage,forms,costumeRandom);
+      spell=window.HellDemoCampaign.createSpell(stage,forms,costumeRandom,null,spotlightRandom);
+      talk.form=spell.result;
+      talk.player=spell.player;
       const chargeStart=Math.max(0,(window.HellDemoTransform3D.timeline.cast??1.04)-.32);
       window.HellDemoCampaign.seekSpell(spell,chargeStart);
       spell.actors=sectors[stage].actors.map(actor=>({...actor}));
@@ -910,6 +1235,7 @@
       spell.actors=sectors[stage].actors.map(actor=>({...actor}));
       if(before<bind&&next>=bind){
         forms[spell.player]={...spell.result,level:forms[spell.player].level??0};
+        for(const sector of sectors)sector.challenge.setForms(forms);
       }
       if(next>=spellDuration)spell=null;
     }
@@ -917,12 +1243,12 @@
     function view(result) {
       const terminal=result==='win'||result==='lose'||phase==='won'||phase==='lost';
       return {
-        forms:forms.slice(),elapsed,timeLeft,stage,active:stage,totalDone:totalDone(),totalNeeded,
+        forms:forms.slice(),sfxEvents:audio.events,elapsed,timeLeft,stage,active:stage,totalDone:totalDone(),totalNeeded,
         phase:result==='win'?'won':result==='lose'?'lost':phase,
         rotation:rotation+(turn?turn.direction*turn.progress:0),turn:turn&&{...turn},
-        spell:terminal?null:spell&&{...spell},witchTalk:terminal?null:viewTalk(),visitTime,visitLimit:visitLimit(),waiting:waiting.slice(),
+        spell:terminal?null:spell&&{...spell},witchTalk:terminal?null:viewTalk(),visitTime,visitLimit:visitLimit(),waiting:[false,false],
         holdingSeal:phase==='active'&&isCleared(sectors[stage]),
-        countdown:phase==='countdown'?Math.max(1,Math.ceil(countdownLeft-1e-8)):null,
+        countdown:phase==='countdown'?Math.max(1,Math.ceil(3*countdownLeft/countDuration-1e-8)):null,
         countdownProgress:phase==='countdown'?1-countdownLeft/countDuration:0,
         closing:closing&&{...closing},
         impact:impact&&elapsed-impact.at<impactDuration?{...impact,fade:1-(elapsed-impact.at)/impactDuration}:null,
@@ -942,21 +1268,20 @@
 
     return {
       name:'마녀의 회전 결계',
-      verb:'정면의 판마다 두 번 성공하세요.',
+      verb:'정면의 판마다 두 번 성공하세요. 판이 돌아도 바로 움직이고, 변신하면 새 도구로 이어가요.',
       duration,
-      sword:'WASD · 이동 / SPACE · 도구 사용',
-      wand:'방향키 · 이동 / ENTER · 도구 사용',
+      get sword(){return sectors[stage].challenge.briefRoles[0];},
+      get wand(){return sectors[stage].challenge.briefRoles[1];},
       cues(){
-        if(phase==='turn'||phase==='countdown')return ['키 놓기','키 놓기'];
         if(phase!=='active')return ['',''];
         const {challenge}=sectors[stage];
         const hint=stage===0?challenge.view().jumpCue:null;
-        return challenge.cues().map((cue,i)=>waiting[i]?'키 놓기':
-          i===0&&hint&&!hint.ready?'W / S · 속도 조절':cue);
+        return challenge.cues().map((cue,i)=>i===0&&hint&&!hint.ready?'W / S · 속도 조절':cue);
       },
       progress:()=>totalDone()/totalNeeded,
       view,
       tick(dt,input={},wallElapsed=dt){
+        audio.begin();
         if(phase==='won')return 'win';
         if(phase==='lost')return 'lose';
         const wall=Math.max(0,wallElapsed);
@@ -981,8 +1306,8 @@
           return;
         }
         if(phase==='countdown'){
-          countdownLeft=Math.max(0,countdownLeft-Math.min(wall,.5));
-          if(countdownLeft<=0)enterActive(input);
+          countdownLeft=Math.max(0,countdownLeft-wall);
+          if(countdownLeft<=0)enterActive();
           return;
         }
         if(phase==='closing'){
@@ -996,11 +1321,7 @@
           return;
         }
 
-        const sector=sectors[stage], accepted={};
-        for(const [i,key] of players.entries()){
-          if(waiting[i])waiting[i]=hasInput(input[key]);
-          else accepted[key]=input[key];
-        }
+        const sector=sectors[stage];
         const earned=isCleared(sector);
         const step=Math.max(0,earned?dt:Math.min(dt,timeLeft));
         if(!earned){
@@ -1012,8 +1333,8 @@
         // The challenges accept the old form's inputs through the binding tick.
         const completed=sector.state.complete;
         if(earned&&sector.index!==1)sector.state.elapsed+=step;
-        else sector.challenge.tick(step,accepted);
-        placeActors(sector,step,accepted);
+        else sector.challenge.tick(step,input);
+        placeActors(sector,step,input);
         if(sector.state.complete>completed){
           const {tools}=sector.challenge.view();
           impact={stage,at:elapsed,tools,actors:sector.actors.map(actor=>({...actor}))};
@@ -1049,30 +1370,38 @@
         else if(dueForTurn||canTurn&&sector.state.complete>visitUnits)announceTurn();
       },
       draw(ctx, result) {
-        return window.HellDemoWitch3D.draw(ctx,view(result));
+        const battle=view(result);
+        battle.sectors[2]=prisonRenderFrame(battle.sectors[2]);
+        return window.HellDemoWitch3D.draw(ctx,battle);
       }
     };
   }
 
   function create(stage, incoming, seed, playedModes, cartPractice) {
-    const forms = weapons.map((weapon,i)=>({...weapon,...incoming?.[i]}));
-    if(stage===0)return window.HellRunawayCart.create(forms,seed,cartPractice);
+    const forms = weapons.map((weapon,i)=>{
+      const item=incoming?.[i]??weapon,form=typeof item==='string'?{id:item}:{id:weapon.id,...item};
+      return {...form,name:window.HellFormTools.nameOf(form)};
+    });
+    if(stage===0){
+      const cart=window.HellRunawayCart.create(forms,seed,cartPractice);
+      cart.useCartGestures();
+      return cart;
+    }
     const random = seeded(seed);
     if (stage===3) return bossBattle(forms,seed,playedModes);
     const mode = 0;
     const challenge = builders[stage](mode,forms,random,requirements[stage],false);
-    const initialCues=challenge.cues();
-    const [sword,wand]=challenge.briefRoles.map((role,i)=>role||initialCues[i]);
     return {
       ...challenge,
       name: rooms[stage] + ' · ' + challenge.rule,
-      sword,wand,
+      get briefRoles(){return challenge.briefRoles;},
+      get sword(){return challenge.briefRoles[0];},get wand(){return challenge.briefRoles[1];},
       draw(ctx, result, transform, {upgrade}={}) {
         const view = challenge.view();
         if (stage < 2) {
           window.HellDemoMineForge3D.draw(ctx, stage, {...view, forms, transform, upgrade, result});
         } else {
-          window.HellDemoPrison3D.draw(ctx,{...view,forms,transform,upgrade});
+          window.HellDemoPrison3D.draw(ctx,{...prisonRenderFrame(view),forms,transform,upgrade});
         }
       }
     };

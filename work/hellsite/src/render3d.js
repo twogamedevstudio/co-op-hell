@@ -147,12 +147,12 @@
     prison:{
       tint:[.85,.94,1.18],lift:[.024,.025,.070],sky:'#1b1a31',mist:'#515d85',
       lights:[[-4.09,1.98,-3.97,7.0,'#bd8fff',1.08],[4.09,1.98,-3.97,7.5,'#ffbe86',.93],
-        [0,4.2,-4.55,10.5,'#9bb9ff',1.16]],
+        [0,4.2,-4.55,10.5,'#9bb9ff',1.16]],focus:[5.2,'#ffd69d',1.64],
     },
     witch:{
       tint:[.93,.86,1.20],lift:[.036,.018,.075],sky:'#251632',mist:'#60477c',
       lights:[[0,2.23,-5.02,8.6,'#cda5ff',1.56],[-3.68,.90,-3.88,7.8,'#b784fa',1.19],
-        [3.68,.90,-3.88,7.8,'#ffce8e',1.09],[.30,3.45,2.4,8.7,'#af8ff8',.83]],
+        [3.68,.90,-3.88,7.8,'#ffce8e',1.09]],focus:[8.7,'#af8ff8',1.18],
     },
   };
   function campaignLighting(room,focus,gain){
@@ -189,7 +189,8 @@
         vec3 direction=toLight*inversesqrt(max(d2,.001));
         float diffuse=.16+.84*max(0.,dot(normal,direction));
         float shine=pow(max(0.,dot(normal,normalize(direction+view))),12.+metal*20.);
-        light+=hue.rgb*falloff*((base*.82+.035)*diffuse+.14*shine*(.29+metal*.71));
+        float edgeLight=pow(1.-max(0.,dot(normal,view)),2.4)*diffuse;
+        light+=hue.rgb*falloff*((base*.82+.035)*diffuse+.29*shine*(.24+metal*.76)+.10*edgeLight);
       }
       return light;
     }
@@ -215,8 +216,8 @@
       float ao=.89+.11*smoothstep(.05,1.8,vWorld.y);
       vec3 C=base*material*(vec3(.47,.47,.57)*ao+diff*occlusion*vec3(.68,.59,.48)+back*vec3(.16,.10,.16));
       vec3 refl=reflect(-V,N);float softbox=smoothstep(.32,.87,refl.y+.39*refl.x);float stripe=pow(max(0.,1.-abs(dot(refl,normalize(vec3(.37,.6,.71)))-.33)*3.7),3.);
-      C+=metal*(softbox*.14+stripe*.14)*mix(vec3(.89,.92,1.),base,.42);
-      C+=rim*mix(vec3(.05,.034,.052),vec3(.21,.14,.085),metal)+gloss*(.12+.52*metal)*sqrt(base)*occlusion;
+      C+=metal*(softbox*.19+stripe*.17)*mix(vec3(.89,.92,1.),base,.42);
+      C+=rim*mix(vec3(.079,.061,.12),vec3(.26,.175,.109),metal)+gloss*(.12+.58*metal)*sqrt(base)*occlusion;
       if(uCampaignEnabled>.5){
         float gray=clamp(dot(C,vec3(.25,.54,.21)),0.,1.);
         C=C*mix(uGradeTint,vec3(1.),.49*gray)+uGradeLift*(1.-gray);
@@ -225,7 +226,8 @@
         float fire=exp(-.20*distance(vWorld.xz,vec2(-6.,-5.8)))+exp(-.20*distance(vWorld.xz,vec2(6.,-5.8)));
         C+=base*vec3(.18,.063,.018)*fire*(1.-metal*.35);
       }
-      C=mix(C,base*1.14,min(vTint.a,1.));C+=(grain-.5)*.017;
+      float emission=clamp(vTint.a,0.,1.);
+      C=mix(C,base*(1.12+.20*emission),emission);C+=(grain-.5)*.017;
       C=mix(C,uMist,smoothstep(22.,75.,vDepth)*.78);
       if(uSpotGain>0.){
         vec3 d=vWorld-uSpot.xyz;
@@ -554,8 +556,12 @@
           if(a[2]<near&&b[2]<near&&d[2]<near)continue;
           const lightAt=k=>{
             let nx=data[k+3],ny=data[k+4],nz=data[k+5];
-            if((this.eye[0]-data[k])*nx+(this.eye[1]-data[k+1])*ny+(this.eye[2]-data[k+2])*nz<0){nx=-nx;ny=-ny;nz=-nz;}
-            const light=.67+.44*Math.max(0,-nx*.41+ny*.73+nz*.54)+.18*data[i+9];
+            const vx=this.eye[0]-data[k],vy=this.eye[1]-data[k+1],vz=this.eye[2]-data[k+2];
+            const facing=vx*nx+vy*ny+vz*nz;
+            if(facing<0){nx=-nx;ny=-ny;nz=-nz;}
+            const edge=1-Math.min(1,Math.abs(facing)/(Math.hypot(vx,vy,vz)||1));
+            const lit=.63+.49*Math.max(0,-nx*.41+ny*.73+nz*.54)+edge*edge*.16;
+            const emission=data[k+9],light=lit+(1.12+.20*emission-lit)*emission;
             if(!this.spot)return light;
             const {x,y,z,r,gain}=this.spot,dy=data[k+1]-y;
             const inside=Math.max(0,1-Math.hypot(data[k]-x-.12*dy,data[k+2]-z+.16*dy)/r);
@@ -652,6 +658,21 @@
     const x=active?.extraX??0,y=active?.extraY??0;
     return {left:-x,right:playfieldWidth+x,top:-y,bottom:playfieldHeight+y};
   }
+  // DOM bars keep their pixel size while the canvas scales, so on small
+  // screens they cover more of the logical playfield.
+  function hudFloor(ctx,left,right){
+    const bounds=playfieldBounds(ctx),field=ctx.canvas.getBoundingClientRect();
+    if(!field.width||!field.height)return bounds.top;
+    const sx=(bounds.right-bounds.left)/field.width,sy=(bounds.bottom-bounds.top)/field.height;
+    let floor=bounds.top;
+    for(const el of document.querySelectorAll('.demo-room-header > *, .header-tools > *')){
+      const r=el.getBoundingClientRect();
+      if(!r.width||!r.height||r.bottom<=field.top||r.top>=field.bottom)continue;
+      const l=bounds.left+(r.left-field.left)*sx,rt=bounds.left+(r.right-field.left)*sx;
+      if(rt>left&&l<right)floor=Math.max(floor,bounds.top+(r.bottom-field.top)*sy);
+    }
+    return floor;
+  }
   function present(ctx,canvas){
     const {left,right,top,bottom}=playfieldBounds(ctx);
     ctx.drawImage(canvas,left,top,right-left,bottom-top);
@@ -682,5 +703,5 @@
     try{return draw();}
     finally{ctx.restore();activePlayfield=previous;}
   }
-  window.Hell3D={stage,buffer,withPlayfield,playfieldBounds,present,view:canvas=>new Scene(canvas)};
+  window.Hell3D={stage,buffer,withPlayfield,playfieldBounds,hudFloor,present,view:canvas=>new Scene(canvas)};
 })();

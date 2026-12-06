@@ -15,8 +15,8 @@ const {props} = world.HellDemoCampaign;
 const gameKeys = ['p1','p2'];
 const starter = [{id:'sword',role:'1P'},{id:'wand',role:'2P'}];
 const forms = props.flat();
-const allowed=[['pickaxe','rope','shield','barrel'],['torch','bucket']];
-const available = starter.map((native,i)=>[native,...forms.filter(form=>allowed[i].includes(form.id))]);
+const allowed=[['pickaxe','rope','hammer','shield','barrel'],['lantern','crystal','torch','bucket','key']];
+const available=starter.map((native,i)=>[native,...allowed[i].map(id=>forms.find(f=>f.id===id))]);
 const dt = 1/60;
 
 function direction(input, x=0, y=0) {
@@ -40,14 +40,14 @@ function forgeIntents(view) {
   for(let i=0;i<2;i++){
     if(state.flash||state.complete>=view.needed)continue;
     if(state.phase==='turn'){
-      if(near[i]){direction(inputs[i],work.brake?0:work.direction);inputs[i].held=true;}
+      if(near[i])direction(inputs[i],work.brake?0:work.direction);
       else moveToPad(inputs[i],state.actors[i],pads[i],.10);
-    }else if(i===work.striker){
+    }else{
       if(!near[i])moveToPad(inputs[i],state.actors[i],pads[i],.10);
-      else {
+      else if(work.progress[i]<1){
         const request=tools[i].request;
         inputs[i].held=request==='hold';
-        inputs[i].tap=request==='tap'||request==='release';
+        inputs[i].tap=request==='tap'&&(work.modes[i]!=='beat'||work.beatReady);
       }
     }
   }
@@ -79,7 +79,7 @@ for(const [index,left] of available[0].entries())for(const right of available[1]
     const controls=[false,false];
     const fires=[false,false];
     let result, oldProgress=0;
-    const catcher=sample%2, prison={opener:catcher,catcher};
+    const prison={solo:sample===0};
     let frame=0;
     for(;frame<game.duration/dt&&!result;frame++){
       const view=game.view();
@@ -114,13 +114,15 @@ function holdFor(game,seconds,inputs){
 function testForgeCooperation(){
   for(const seed of seeds){
     const forge=world.HellDemoB.create(1,starter,seed), start=forge.view().work;
-    const turn={x:start.direction,held:true,action:true}, other={...turn,x:-turn.x};
+    const turn={x:start.direction}, other={x:-turn.x};
     for(const input of [{p1:turn},{p2:turn},{p1:turn,p2:other}]){
       holdFor(forge,1,input);
       assert.deepEqual(forge.view().work.hot,start.hot,'one grip or opposite grips must not rotate the plate');
     }
-    assert(Math.abs(start.hot[0])<.1,'the glowing section should start on the unreachable midline');
+    assert(!start.alignment,'a fresh plate must need a cooperative turn');
     assert(forge.view().prompts.every(p=>!p.ready),'an unaligned section cannot be struck from a wheel');
+    forge.tick(dt,{p1:turn,p2:turn});
+    assert.notEqual(forge.view().work.plateAngle,start.plateAngle,'matching directions alone must rotate the forge');
     let passedMark=false;
     for(let step=0;step<240;step++){
       forge.tick(dt,{p1:turn,p2:turn});
@@ -133,8 +135,9 @@ function testForgeCooperation(){
       forge.tick(dt,forgeInputs(forge.view(),held));
     const aligned=forge.view();
     assert.equal(aligned.state.phase,'strike','two matching grips must bring the section within reach');
-    assert(Math.abs(aligned.work.hot[0])>.59,'the heated section must physically move into a wing');
-    assert(!aligned.prompts[start.striker].ready,'the striker must leave the wheel and approach the strike mark');
+    assert(Math.abs(aligned.work.hot[0])<.59,'both wings must be able to strike the same heated segment');
+    assert(aligned.pads[0][0]<0&&aligned.pads[1][0]===-aligned.pads[0][0]&&aligned.pads[1][1]===aligned.pads[0][1]);
+    assert(aligned.prompts.every(p=>!p.ready),'both starter tools must approach their own strike pads');
   }
 }
 
@@ -153,8 +156,7 @@ function testForgeBrakeReaction(){
           releaseAt=null;
         }
         if(!directionChosen){
-          const [x,y]=view.work.hot, [tx,ty]=view.work.station;
-          const delta=Math.atan2(ty,tx)-Math.atan2(y,x);
+          const [x,y]=view.work.hot,delta=view.work.goal-Math.atan2(y,x);
           directionChosen=Math.sign(Math.sin(delta))||1;
         }
         if(releaseAt===null&&view.prompts.every(p=>p.key.endsWith('놓기')))
@@ -180,6 +182,7 @@ function testForgeBrakeReaction(){
 function testForgeBlockedZones(){
   const forge=world.HellDemoB.create(1,starter,0x83a17);
   const inward={p1:{x:1},p2:{x:-1}};
+  holdFor(forge,.16,{p1:{y:1},p2:{y:1}});
   holdFor(forge,1,inward);
   forge.view().state.actors.forEach(({x,y},i)=>{
     assert(Math.hypot(x,y)>1.80&&Math.abs(x)<2,'player '+(i+1)+' must walk up to but not into the anvil');
@@ -194,6 +197,7 @@ function testForgeBlockedZones(){
   holdFor(props,1.5,{p1:{y:-1},p2:{y:-1}});
   assert(props.view().state.actors.every(a=>a.y>-2.25&&a.y<-1.97),'both players must reach, but not enter, the back workbench');
   const plinth=world.HellDemoB.create(1,starter,0x83a17);
+  holdFor(plinth,.16,{p1:{y:1}});
   holdFor(plinth,1,{p1:{x:-1}});
   holdFor(plinth,1.5,{p1:{y:-1}});
   const left=plinth.view().state.actors[0];
@@ -203,10 +207,13 @@ function testForgeBlockedZones(){
 function testForgeArriveHolding(){
   for(const [seat,pool] of available.entries())for(const form of pool){
     const pair=starter.map((base,i)=>i===seat?form:base);
-    const forge=[1,...seeds].map(seed=>world.HellDemoB.create(1,pair,seed)).find(game=>game.view().work.striker===seat);
-    assert(forge,'the test needs an opening turn for '+form.id);
+    const forge=world.HellDemoB.create(1,pair,seeds[0]);
     const held=[false,false], key=gameKeys[seat];
-    for(let n=0;n<420&&forge.view().state.phase==='turn';n++)forge.tick(dt,forgeInputs(forge.view(),held));
+    for(let n=0;n<420&&forge.view().state.phase==='turn';n++){
+      const v=forge.view(),desired=forgeIntents(v);
+      desired[key].held=true;
+      forge.tick(dt,forgeInputs(v,held,desired));
+    }
     assert(forge.view().state.phase==='strike'&&held[seat],'the striker must start walking with the key still held');
     for(let n=0;n<120&&!forge.view().near[seat];n++){
       const view=forge.view(),input={held:true};
@@ -214,22 +221,13 @@ function testForgeArriveHolding(){
       forge.tick(dt,{[key]:input});
     }
     assert(forge.view().near[seat],form.id+' never reached the ring');
-    for(let n=0;n<120&&!forge.progress();n++){
+    for(let n=0;n<120&&!forge.view().work.progress[seat];n++){
       const view=forge.view(), request=view.tools[seat].request;
-      if(form.id==='bucket'&&view.work.filled&&held[seat]){
-        assert.match(view.prompts[seat].key,/놓고 다시/);
-        forge.tick(dt);
-        held[seat]=false;
-      }else if(form.id==='bucket'&&view.work.filled&&!held[seat]){
-        forge.tick(dt,{[key]:{held:true,action:true}});
-        held[seat]=true;
-      }else{
-        const hold=request!=='letGo'&&held[seat];
-        forge.tick(dt,{[key]:{held:hold}});
-        held[seat]=hold;
-      }
+      const hold=request!=='letGo'&&held[seat];
+      forge.tick(dt,{[key]:{held:hold}});
+      held[seat]=hold;
     }
-    assert.equal(forge.progress(),1/3,form.id+' must strike after arriving with the rotation key held');
+    assert(forge.view().work.progress[seat]>0,form.id+' must contribute after arriving with the rotation key held');
   }
 }
 
@@ -238,12 +236,9 @@ function testForgeShape(){
   const shape=()=>forge.view().work.shape;
   const step=()=>forge.tick(dt,forgeInputs(forge.view(),held));
   for(let n=0;n<420&&forge.view().state.phase==='turn';n++)step();
-  const striker=forge.view().work.striker, key=gameKeys[striker], partner=gameKeys[1-striker];
   const before=shape();
-  forge.tick(dt,{[partner]:{action:true}});
-  assert.equal(forge.view().state.swing,null,'the wrong player may not strike a marked segment');
-  forge.tick(dt,{[key]:{action:true}});
-  assert(!forge.view().state.swing.impact,'even a missed swing must wind up before impact');
+  forge.tick(dt,{p1:{action:true},p2:{action:true}});
+  assert(forge.view().state.swings.every(s=>s&&!s.impact),'each missed swing must wind up independently');
   holdFor(forge,.32,{});
   assert(shape().warp>before.warp&&shape().drawn===before.drawn,'a miss must visibly warp the stock without drawing the blade');
   const afterMiss=shape();
@@ -251,7 +246,6 @@ function testForgeShape(){
   holdFor(forge,5.6,{});
   assert.equal(forge.view().work.plateAngle,angle,'reheating must not rotate the plate');
   assert(shape().warp>afterMiss.warp&&shape().drawn===before.drawn,'cooling must add distortion without erasing progress');
-  const strikers=new Set();
   let result;
   for(let n=0;n<60/dt&&!result;n++){
     const view=forge.view(), before=shape(), flash=view.state.flash;
@@ -259,14 +253,145 @@ function testForgeShape(){
     if(shape().drawn>before.drawn){
       assert(forge.view().state.swing.impact&&forge.view().state.swing.hit,'a hit must land before the blade takes shape');
       assert.equal(shape().warp,before.warp,'a good strike must not add warp');
-      strikers.add(view.work.striker);
     }
     if(flash&&!forge.view().state.flash)
       assert.equal(forge.view().work.plateAngle,view.work.plateAngle,'heating the next segment must preserve plate orientation');
   }
   assert.equal(result,'win','the forge must be winnable even after a miss and cooldown');
   assert.equal(shape().drawn,1,'three strikes must draw a finished sword');
-  assert.equal(strikers.size,2,'both players must land a strike');
+}
+
+function forgeRig(left,right='wand'){
+  const forge=world.HellDemoB.create(1,[left,right],seeds[0]),held=[false,false],sounds=[];
+  let serial=0;
+  function step(input){
+    forge.tick(dt,input);
+    const view=forge.view();
+    for(const e of view.sfxEvents){assert(e.serial>serial);serial=e.serial;sounds.push(e.sound);}
+    return view;
+  }
+  function until(test,drive,max=420){
+    for(let n=0;n<max;n++){
+      const v=forge.view();
+      if(test(v))return v;
+      step(drive(v));
+    }
+    assert.fail(left+'/'+right+' never reached the requested forge cue');
+  }
+  const solve=v=>forgeInputs(v,held);
+  until(v=>v.state.phase==='strike',solve);
+  function move(distances=[.35,.35]){
+    const inRange=(v,i)=>Math.hypot(v.state.actors[i].x-v.pads[i][0],v.state.actors[i].y-v.pads[i][1])<=distances[i];
+    return until(v=>gameKeys.every((_,i)=>inRange(v,i)),v=>Object.fromEntries(gameKeys.map((k,i)=>{
+      const p={};if(!inRange(v,i))moveToPad(p,v.state.actors[i],v.pads[i],.08);return [k,p];
+    })));
+  }
+  function wait(n,input={}){
+    for(let i=0;i<n;i++)step(input);
+    return forge.view();
+  }
+  function tap(...seats){
+    step(Object.fromEntries(seats.map(i=>[gameKeys[i],{held:true,action:true}])));
+    return step({});
+  }
+  function miss(i){
+    tap(i);
+    return until(v=>v.state.swings[i]?.impact,()=>({}));
+  }
+  return {forge,step,solve,until,move,wait,tap,miss,sounds};
+}
+
+function testSimultaneousMash(){
+  const r=forgeRig('sword'),v=r.move();
+  assert(v.work.simultaneous&&v.prompts.every(p=>p.ready));
+  for(const [i,role] of r.forge.briefRoles.entries()){
+    assert(role.includes(v.tools[i].name)&&r.forge.cues()[i].includes(v.tools[i].name));
+  }
+  const separate=forgeRig('sword');separate.move();separate.tap(0);separate.wait(18);separate.tap(1);
+  const first=r.step({p1:{action:true,held:true},p2:{action:true,held:true}});
+  assert.deepEqual({...first.combo},{kind:'sync',pulse:1});
+  assert(first.work.progress.every((amount,i)=>amount>separate.forge.view().work.progress[i]),
+    'striking in unison must fill both shares faster than the same strikes apart');
+  assert(r.sounds.includes('coopCombo'));
+  r.step({});
+  for(let i=0;i<4;i++)r.tap(0);
+  const beforeHelp=r.forge.view().work.progress;
+  assert.equal(beforeHelp[0],1);
+  const help=r.tap(0).work;
+  assert.equal(help.progress[0],1);assert(help.progress[1]>beforeHelp[1]);
+  assert.equal(r.forge.progress(),0,'one full share cannot finish the segment');
+  for(let i=0;i<5&&!r.forge.progress();i++)r.tap(1);
+  assert.equal(r.forge.progress(),1/3);assert.equal(r.forge.view().work.total,1);
+}
+
+function testFormStrikes(){
+  const both={p1:{held:true},p2:{held:true}};
+  const charge=forgeRig('pickaxe','crystal');
+  charge.miss(0);charge.move();
+  charge.wait(12,both);assert.equal(charge.step({}).work.total,0,'short chops and resonance must both fizzle');
+  charge.wait(15,both);
+  const chop=charge.step({}).work;
+  assert(chop.progress.every(p=>p>=.5),'a quarter-second release must work for both charged forms');assert.equal(chop.shape.warp,0);
+  charge.wait(15,both);assert.equal(charge.step({}).state.complete,1);
+  assert(charge.sounds.includes('rockBreak')&&charge.sounds.includes('formCrystal'));
+
+  const rhythm=forgeRig('hammer','key');rhythm.move();
+  rhythm.until(v=>!v.work.beatReady,()=>({}));
+  const weak=rhythm.tap(0,1).work;
+  assert.deepEqual([...weak.progress],[.25,0]);assert(weak.shape.warp>0,'a mistimed lock must dent the plate');
+  rhythm.until(v=>v.work.beatReady,()=>({}));
+  const gold=rhythm.tap(0,1).work.progress;
+  assert(gold[0]>=weak.progress[0]+.5&&gold[1]>=.5,'gold doubles a hammer slam and locks the key share');
+  rhythm.until(v=>!v.work.beatReady,()=>({}));rhythm.until(v=>v.work.beatReady,()=>({}));
+  assert.equal(rhythm.tap(0,1).state.complete,1);
+  for(const sound of ['rhythmHit','formHammer','formKey'])assert(rhythm.sounds.includes(sound));
+
+  const roll=forgeRig('cart','bucket');roll.miss(1);roll.miss(1);
+  const mid=roll.move([1.13,.35]),a=mid.state.actors[0],start=[a.x,a.y];
+  assert(mid.near.every(Boolean));
+  const quench=roll.tap(0,1).work;
+  assert.equal(quench.progress[0],0,'a roll cannot count before impact');
+  assert.equal(quench.shape.warp,0);assert.equal(quench.progress[1],.5,'one splash must quench and score');assert(roll.sounds.includes('quenchSteam'));
+  roll.wait(6);assert(Math.hypot(a.x-start[0],a.y-start[1])>.35&&a.motion==='roll','the roll must close the gap without steering');
+  assert.equal(roll.until(v=>v.work.progress[0]>0,()=>({})).work.progress[0],.5);
+  roll.tap(0,1);
+  roll.until(v=>v.state.complete===1,()=>({}));
+
+  const whip=forgeRig('chain'),plain=forgeRig('sword');
+  assert(!plain.move([1.75,Infinity]).near[0]&&whip.move([1.75,Infinity]).near[0]);
+  assert.equal(whip.tap(0).work.progress[0],.2,'a distant whip must score on a mash, without charging');
+  for(const r of [whip,plain]){
+    r.until(v=>v.state.complete===1,r.solve);
+    r.until(v=>!v.state.flash&&v.work.wheelsNear.every(Boolean),r.solve);
+    r.wait(60,{p1:{x:1,held:true},p2:{x:1,held:true}});
+    assert.deepEqual([...r.forge.view().crank],[1,1]);
+  }
+  assert(whip.forge.view().state.spin>plain.forge.view().state.spin,'a whip must gear up the next turn');
+
+  const torch=forgeRig('sword','torch');torch.move();
+  const cooling=torch.wait(30).work.hotLeft,heated=torch.wait(12,{p2:both.p2}).work;
+  assert(heated.hotLeft>cooling&&heated.progress[1]>0);
+  const sustained=torch.wait(8,{p2:both.p2}).work;
+  assert(sustained.hotLeft>heated.hotLeft&&sustained.progress[1]>heated.progress[1],'keeping the flame lit must reheat and forge without more presses');
+
+  const shield=forgeRig('anvil');shield.miss(0);shield.move();
+  const hot=shield.until(v=>v.work.hotLeft<.11,()=>({})).work.hotLeft;
+  const pressing=shield.wait(30,{p1:both.p1}).work;
+  assert(pressing.progress[0]>.45&&pressing.progress[0]<.5,'shield pressure must fill the gauge continuously');
+  const flat=shield.wait(34,{p1:both.p1}).work;
+  assert.equal(flat.hotLeft,hot);assert.equal(flat.shape.warp,0);assert.equal(flat.progress[0],1);
+
+  const beam=forgeRig('sword','lantern');beam.move();
+  const solo=beam.tap(0).work.progress[0];
+  const focused=beam.step({p1:{action:true,held:true},p2:both.p2}).work;
+  assert(focused.progress[0]-solo>solo*1.5,'a beam and strike together must earn focus and a sync bonus');
+  assert(focused.progress[1]>0&&beam.sounds.includes('lanternBeam'));
+  assert.equal(beam.wait(63,{p2:both.p2}).work.progress[1],1);
+  const channels=forgeRig('shield','torch');channels.move();
+  const alone=channels.wait(12,{p1:both.p1}).work.progress[0];
+  const joined=channels.wait(12,both);
+  assert.equal(joined.combo.kind,'sync');
+  assert(joined.work.progress[0]-alone>alone,'overlapping channels must sustain the shared bonus');
 }
 
 testForgeCooperation();
@@ -274,11 +399,13 @@ const brakeReactionSeconds=testForgeBrakeReaction();
 testForgeBlockedZones();
 testForgeArriveHolding();
 testForgeShape();
+testFormStrikes();
+testSimultaneousMash();
 for(const stage of stages){
   assert.deepEqual([...modes[stage]].sort(),stage===1?[0]:[0,1,2],'room rule coverage '+stage);
   available.forEach((pool,i)=>pool.forEach(form=>assert(covered.has(stage+':'+i+':'+form.id),'Missing form activation: '+form.id)));
 }
-available.flat().forEach(form=>assert(ghostWinners.has(form.id),form.id+' must catch the key ghost'));
+available[0].forEach(form=>assert(ghostWinners.has(form.id),form.id+' must catch the key ghost'));
 for(const stage of stages){
   const native=world.HellDemoB.create(stage,starter,0x83a17);
   const position=(run,i)=>{
@@ -293,5 +420,5 @@ for(const stage of stages){
 
 }
 console.log(JSON.stringify({cleared,formUses:covered.size,roomModes:stages.map(stage=>[...modes[stage]].sort()),
-  forgeCooperation:true,brakeReactionSeconds,forgeBlockedZones:true,forgeArriveHolding:true,forgeShape:true,longestSeconds:longest}));
+  pairs:available[0].length*available[1].length,simultaneousForge:true,brakeReactionSeconds,forgeBlockedZones:true,forgeArriveHolding:true,forgeShape:true,longestSeconds:longest}));
 }

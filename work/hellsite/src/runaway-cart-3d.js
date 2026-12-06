@@ -3,6 +3,7 @@
 
   const step=3.36, cameraFar=76;
   const bone='#dddaf4', cream='#ffe9c8', gold='#ffd18a', amber='#ff9b69', mint='#81f4df', lilac='#c993fa';
+  const water='#54dfff', ember='#ff7345', aegis='#ffe087';
   const alloy='#bd927a', iron='#625c74', deep='#261b35';
   const damageTint='#ff9c99';
   const railAsset='runaway_rail', brokenAsset='runaway_broken_rail', wheelAsset='runaway_wheel';
@@ -161,18 +162,42 @@
     tube(scene,root,axis(center,direction,radius*.71),radius*.14,radius*.45,glow(cream),6);
   }
 
+  function waterArc(scene,center,direction,radius,pace,lowMotion) {
+    const right=unit(cross(direction,scene.up),scene.r);
+    const curve=Array.from({length:9},(_,i)=>{
+      const t=i/4-1;
+      return axis(axis(axis(center,right,t*radius*2.6),scene.up,(1-t*t)*radius),direction,radius*(1-t*t*.85));
+    });
+    scene.ink.line(curve,radius*.29,glow(water,.81),6);
+    scene.ink.line(curve.map(point=>axis(point,scene.up,radius*.12)),radius*.10,glow('#c5f7ff'),5);
+    for(let i=0;i<curve.length;i+=lowMotion?3:1){
+      const drop=axis(axis(curve[i],scene.up,-radius*(.4+pace)*(.38+i%3*.35)),direction,-radius*(i%2+.4));
+      scene.ball(...drop,radius*.15,radius*.29,radius*.15,glow(water),0);
+    }
+  }
+
   function crossfireBurst(scene,center,radius,pace,type,lowMotion) {
     const left=1-clamp(pace);
     if(left<.015)return;
+    if(type==='key'){keyhole(scene,center,radius,pace,left,lowMotion);return;}
     const hostile=['damage','danger','miss','nearMiss','near-miss'].includes(type);
-    const tint=hostile?'#c890ff':type==='flame'?'#ff8848':type==='strike'?gold:mint;
-    const expansion=radius*(.54+pace*2.48);
+    const combo=['ignition','quenchSteam','tether','shatter','critical'].includes(type);
+    const tint=hostile?'#c890ff':({flame:ember,ignition:'#ffbe54',water,quenchSteam:'#cbf2ff',shield:aegis,
+      barrel:'#d19a68',rope:'#ebc28c',tether:'#ffca8e',pickaxe:'#bcb3de',shatter:'#cec2ff',sword:gold,strike:gold,
+      hammer:amber,lantern:gold,critical:'#fff09a',crystal:lilac}[type]??mint);
+    const expansion=radius*(.54+pace*(combo?3.20:2.48));
     screenRing(scene,center,expansion,expansion,.031*radius*left,glow(tint,.92),pace*.80,16);
     screenRing(scene,axis(center,scene.f,-radius*.13),expansion*.63,expansion*.63,.018*radius*left,glow(cream,.86),.28,12);
-    for(let i=0;i<(lowMotion?4:8);i++){
+    if(type==='water'||type==='quenchSteam'||type==='hammer')scene.ring(...center,expansion*.84,.032*left,glow(tint),'xz',18);
+    for(let i=0;i<(lowMotion?4:combo?12:8);i++){
       const angle=i*Math.PI*.78+pace*.23;
       const q=cameraShape(scene,axis(center,scene.f,radius*.31*pace*(i%2)),Math.cos(angle)*expansion,Math.sin(angle)*expansion);
-      spark(scene,...q,radius*(.27+i%3*.063)*left,i%2?tint:cream);
+      const size=radius*(.27+i%3*.063)*left;
+      if(type==='water'||type==='quenchSteam')scene.ball(...axis(q,scene.up,pace*radius),size*.6,size,size*.6,glow(tint),0);
+      else if(!lowMotion&&!hostile)
+        tube(scene,cameraShape(scene,q,-Math.cos(angle)*size*1.6,-Math.sin(angle)*size*1.6),q,
+          .010*left,size*.28,glow(i%2?tint:cream),4);
+      else spark(scene,...q,size,i%2?tint:cream);
     }
   }
 
@@ -184,12 +209,13 @@
     const center=unproject(ctx,scene,x,y,depth);
     const vertical=unproject(ctx,scene,x,y+(target.radiusY??.054),depth);
     const halfHeight=lengthOf(difference(center,vertical));
+    const flung=target.status==='defeated'&&target.knockback>.12;
     if(target.cart&&target.crash>.03){
       const scale=clamp(halfHeight,.36,1.1);
       crashDebris(scene,center[0],center[2]-.30,target.crash,lowMotion,false,{cart:true,y:Math.max(.16,center[1]-1),scale});
       if(target.status==='hit')return;
     }
-    if(target.status==='hit'||target.status==='miss'||target.status==='defeated'||target.status==='intercepted'){
+    if(!flung&&(target.status==='hit'||target.status==='miss'||target.status==='defeated'||target.status==='intercepted')){
       if(bursts.some(burst=>burst.targetId===target.id||Math.hypot(burst.x-weak.x,burst.y-weak.y)<.034))return;
       const pace=clamp(target.impactProgress??(target.fade===undefined?(target.impactAge??0)/.38:1-target.fade));
       const result=target.status==='intercepted'||target.role===1&&type!=='bolt'?'intercept':type==='bolt'?'damage':'strike';
@@ -203,9 +229,16 @@
         spectralMuzzle(scene,center,clamp(halfHeight*.72,.15,.54),target.chargeProgress,time,lowMotion);
         return;
       }
-      const prior=unproject(ctx,scene,lerp(target.baseX??x,x,.87),lerp(target.baseY??y,y,.87),depth+.52);
+      const prior=unproject(ctx,scene,target.trailX??x,lerp(target.baseY??y,y,.87),depth+.52);
       const direction=unit(difference(center,prior),scene.f.map(n=>-n));
       projectile(scene,center,direction,clamp(halfHeight*.72,.10,.52),true,lowMotion,time);
+      return;
+    }
+    if(type==='rock'){
+      const scale=clamp(halfHeight*.8,.35,.90);
+      scene.ink.group({x:center[0],y:center[1]-scale*.48,z:center[2],sx:scale,sy:scale,sz:scale},()=>{
+        hazardModel(scene,{kind:'rock'},false);
+      });
       return;
     }
     const id=crossfireAssets[type];
@@ -214,22 +247,28 @@
     const ghost=type==='ghost', scale=clamp(halfHeight*lerp(.98,1.25,progress),.28,2.42);
     const turn=yawOf(difference(scene.eye,center));
     const beat=lowMotion?0:Math.sin(time*(ghost?4.6:9.2)+progress*2.4);
-    const [cx,cy,cz]=center;
+    const [cx,cy,cz]=flung?axis(axis(center,scene.f,(1-target.knockback)*1.6),scene.up,.48*wave(target.knockback)):center;
     const tint=roleColors[target.role],bodyCenter=ghost?1.05:1.02;
     if(target.cart&&!target.blocked){
       const cartScale=clamp(scale*.67,.28,1.25);
       enemyCart(scene,{x:cx,y:clamp(cy-scale*bodyCenter-cartScale*.95,.16,.50),z:cz,yaw:turn,
         scale:cartScale,rolled:target.rolled,tint});
     }
-    scene.ink.group({x:cx,y:cy,z:cz,ry:turn+beat*(ghost?.10:.047),rx:ghost?.09:-progress*.15,rz:beat*(ghost?.077:.049),sx:scale,sy:scale,sz:scale},()=>{
+    scene.ink.group({x:cx,y:cy,z:cz,ry:turn+beat*(ghost?.10:.047),rx:(ghost?.09:-progress*.15)+(target.knockback??0)*.47,rz:beat*(ghost?.077:.049),sx:scale,sy:scale,sz:scale},()=>{
       const paint={emissive:.29,tint:target.role===0?[.09,.043,.014]:[.025,.085,.079]};
       if(!drawAsset(scene,id,{y:-bodyCenter,paint}))scene.ink.group({y:-bodyCenter},()=>fallbackCreature(scene,id));
     });
+    if(flung||target.status==='passing')return;
     const weakDepth=tunnelDepth(ctx,scene,weak.x,weak.y,Math.max(.93,depth-scale*(target.shielded?.70:.51)));
     const point=unproject(ctx,scene,weak.x,weak.y,weakDepth);
     const arm=unit(difference(scene.eye,point),scene.f.map(n=>-n));
     const ring=clamp(scale*(target.shielded?.52:.218),.16,.80);
     const pulse=lowMotion?1:1+Math.sin(time*6.2)*.08;
+    if(target.burning||target.doused||target.exposed){
+      const color=target.exposed?gold:target.doused?water:ember;
+      scene.ring(...axis(point,scene.up,-ring*.65),ring*1.45,.022*scale,glow(color),'xz',16);
+      for(let i=0;i<3;i++)spark(scene,...cameraShape(scene,point,(i-1)*ring*.92,ring*(.85+beat*.42)),ring*.37,color);
+    }
     if(target.shielded){
       const [gx,gy,gz]=axis(point,scene.f,ring*.19);
       if(!drawAsset(scene,'runaway_monster_shield',{x:gx,y:gy,z:gz,scale:scale*.91,ry:yawOf(arm),rx:pitchOf(arm)*.55})){
@@ -263,6 +302,14 @@
   }
 
   const handSizes=new WeakMap();
+  const gestures={
+    sword:[.19,.06,.12,.64],wand:[.035,-.045,.17,.08],
+    pickaxe:[.045,-.29,.13,.24],rope:[.39,-.08,.11,.82],
+    hammer:[.085,-.44,.29,.34],
+    shield:[.055,-.12,.33,.12],barrel:[.11,.20,.28,.72],
+    torch:[.26,-.09,.20,.52],bucket:[.14,-.21,.21,.50],
+    lantern:[.16,-.29,.26,.24],crystal:[.22,-.12,.25,.78],key:[.045,-.15,.34,1.06],
+  };
   function modelInHand(scene,form,grip,direction,time,role,mood) {
     const id=typeof form==='string'?form:form?.id;
     const asset=window.HellDemoMeshes?.[id];
@@ -298,18 +345,21 @@
     return [0,1].map(role=>{
       const aim=state.aim?.[role]??{x:role===0?.38:.62,y:.49};
       const recent=role===0?state.strikes?.at(-1):state.shots?.at(-1);
+      const form=recent?.form??window.HellCartCrossfire.formId(forms[role],role);
+      const [sweep,lift,drive,twist]=gestures[form];
       const elapsed=recent?.age??1;
       const side=role===0?-1:1;
       const winding=role===0&&recent?.phase==='windup';
-      const thrust=winding?-.55:clamp(1-elapsed/(role===0?.43:.20));
-      const swipe=role===0&&recent&&!winding?wave(clamp((elapsed-.073)/.32))*(lowMotion?.62:1):0;
+      const motion=recent?wave(clamp(elapsed/(recent.phase==='beam'?recent.duration:role===0?.43:.39)))*(lowMotion?.62:1):0;
+      const stroke=winding?-.50:motion;
+      const guard=form==='shield'?(state.shieldGuard?.pulse??0):0;
       const recoil=lowMotion?0:Math.sin(time*3.0+role*1.4)*.004;
-      const gripX=clamp((role===0?.166:.834)+(aim.x-.50)*.071-side*thrust*.056,.075,.925);
-      const gripY=.885+(aim.y-.50)*.052+recoil+thrust*.026;
-      const base=unproject(ctx,scene,gripX,gripY,.73+thrust*.13);
+      const gripX=clamp((role===0?.166:.834)+(aim.x-.50)*.071-side*(sweep*stroke+guard*.16),.075,.925);
+      const gripY=.885+(aim.y-.50)*.052+recoil+lift*(winding?.62:motion*.57)-guard*.10;
+      const base=unproject(ctx,scene,gripX,gripY,.73+stroke*drive+guard*.18);
       const wrist=unproject(ctx,scene,clamp(gripX+side*.065),1.01,.64);
-      const aimX=clamp(aim.x+(role===0?side*(.24*(1-thrust)-.16*swipe):side*.07),.035,.965);
-      const aimY=clamp(aim.y-(role===0?.12:.043)*(1-thrust)+swipe*.11,.055,.79);
+      const aimX=clamp(aim.x+side*((role===0?.22:.07)-stroke*twist),.035,.965);
+      const aimY=clamp(aim.y-(role===0?.12:.043)+(form==='hammer'?stroke*.65:form==='pickaxe'?stroke*.32:form==='bucket'?motion*.22:lift*stroke),.055,.83);
       const sight=unproject(ctx,scene,aimX,aimY,1.55);
       const direction=unit(difference(sight,base),scene.up);
       let tip;
@@ -321,18 +371,120 @@
     });
   }
 
-  function toolContact(scene,form,from,to,power){
-    if(form==='rope'){
-      tube(scene,from,to,.022*power,.034*power,glow('#e6b977'),6);
-      scene.ring(...to,.17+.11*power,.025*power,glow(gold),'xy',13);
-    }else if(form==='pickaxe'){
-      tube(scene,blend(from,to,.75),to,.039*power,.012,glow(cream),5);
-      spark(scene,...to,.28*power,gold);
-    }else{
-      const roll=form==='barrel';
-      scene.ring(...to,(roll?.28:.48)+.14*power,.044*power,glow(roll?amber:'#dce9fb'),roll?'xz':'xy',18);
-      if(roll)tube(scene,from,to,.042*power,.075*power,glow(amber,.68),6);
+  function searchlight(scene,from,to,pace,radius,lowMotion) {
+    const forward=unit(difference(to,from),scene.f),right=unit(cross(forward,scene.up),scene.r),up=cross(right,forward);
+    const reach=.18+.82*smooth(clamp(pace*4.5)),end=blend(from,to,reach);
+    const intensity=1-.82*smooth(clamp((pace-.72)/.28)),rim=radius*reach;
+    const sides=lowMotion?10:18;
+    const arc=Array.from({length:sides+1},(_,i)=>{
+      const a=i*2*Math.PI/sides;
+      return axis(axis(end,right,Math.cos(a)*rim),up,Math.sin(a)*rim*.63);
+    });
+    scene.ink.line(arc,.033*intensity,glow(gold,.82),5);
+    for(let i=0;i<sides;i+=2)tube(scene,from,arc[i],.011,.036*intensity,glow(i%4?gold:amber,.56),4);
+    scene.ink.line(arc.map(point=>blend(from,point,.58)),.019*intensity,glow(cream,.72),4);
+    scene.ball(...from,.13,.13,.13,glow(cream),0);
+  }
+
+  function prismTrace(scene,points,strength) {
+    const colors=[lilac,mint,'#ff8cf2'];
+    for(let i=1;i<points.length;i++){
+      const from=points[i-1],to=points[i],tint=colors[i-1];
+      tube(scene,from,to,.060*strength,.041*strength,glow(tint,.90),6);
+      tube(scene,axis(from,scene.up,.043),axis(to,scene.up,.025),.018*strength,.012*strength,glow(cream),4);
+      for(const flip of [-1,1]){
+        const q=axis(to,scene.r,flip*.19*strength);
+        scene.ink.line([axis(q,scene.up,-.11),to,axis(q,scene.up,.11)],.024*strength,glow(tint),4);
+      }
     }
+  }
+
+  function keyhole(scene,center,radius,pace,power,lowMotion) {
+    const spin=lowMotion?0:pace*2*Math.PI;
+    const ring=radius*(.85+pace*.92),pivot=axis(center,scene.f,-.10);
+    const point=(x,y)=>axis(cameraShape(scene,pivot,x*radius*Math.cos(spin),y*radius),scene.f,x*radius*Math.sin(spin));
+    const head=Array.from({length:15},(_,i)=>{
+      const a=(-.32+i/14*1.64)*Math.PI;
+      return point(Math.cos(a)*.36,.28+Math.sin(a)*.36);
+    });
+    const outline=[...head,point(-.30,-.57),point(.30,-.57),head[0]];
+    scene.ink.line(outline,.046*power,glow(cream),5);
+    screenRing(scene,center,ring,ring,.034*power,glow(gold),0,18);
+    for(let i=0;i<4;i++){
+      const a=i*Math.PI/2+pace;
+      spark(scene,...cameraShape(scene,center,Math.cos(a)*ring,Math.sin(a)*ring),.16*power,gold);
+    }
+  }
+
+  function objectStrike(scene,form,from,to,pace,power,lowMotion){
+    const r=.32+pace*.66, forward=unit(difference(to,from),scene.f);
+    if(form==='rope'){
+      const lash=Array.from({length:13},(_,i)=>{
+        const t=i/12;
+        return axis(axis(blend(from,to,t),scene.up,wave(t)*r),scene.r,wave(t)*Math.sin(t*7-pace*9)*r);
+      });
+      scene.ink.line(lash,.033*power,glow('#e6b977'),6);
+      screenRing(scene,to,r*.65,r*.45,.025*power,glow(gold),pace*1.4,15);
+    }else if(form==='hammer'){
+      const overhead=axis(blend(from,to,.35),scene.up,.80);
+      scene.ink.line([axis(from,scene.up,.49),overhead,to],.071*power,glow(cream),6);
+      const ground=[to[0],Math.max(.18,to[1]-.78),to[2]];
+      const expansion=.70+pace*3.5;
+      scene.ring(...ground,expansion,.079*power,glow(amber),'xz',24);
+      scene.ring(...axis(ground,scene.up,.08),expansion*.73,.043*power,glow(gold),'xz',20);
+      for(let i=0;i<(lowMotion?4:9);i++){
+        const a=i*Math.PI*.77;
+        spark(scene,ground[0]+Math.cos(a)*expansion,ground[1]+.13+pace*.35,ground[2]+Math.sin(a)*expansion,.23*power,gold);
+      }
+    }else if(form==='pickaxe'){
+      const path=[axis(from,scene.up,.55),axis(blend(from,to,.63),scene.up,.68),to];
+      scene.ink.line(path,.041*power,glow(cream),6);
+      for(let i=0;i<(lowMotion?3:7);i++){
+        const a=i*2.4,chip=axis(axis(to,scene.r,Math.cos(a)*r),scene.up,r*(.15+i%3*.29));
+        scene.ball(...axis(chip,scene.f,Math.sin(a)*r),.08*power,.12*power,.065*power,rockColors[i%rockColors.length],0);
+      }
+    }else if(form==='shield'){
+      screenRing(scene,to,r*1.6,r,.049*power,glow(aegis),0,18);
+      screenRing(scene,axis(to,forward,-r*.3),r*1.22,r*.77,.027*power,glow(cream),0,14);
+    }else if(form==='barrel'){
+      const center=blend(from,to,.33+pace*.67);
+      const asset=window.HellDemoMeshes?.barrel;
+      if(asset&&pace<.8){
+        const [x,y,z]=center, size=.27+pace*.19;
+        scene.ink.group({x,y,z,sx:size,sy:size,sz:size,rx:pace*10,rz:Math.PI*.46},()=>{
+          scene.ink.asset(asset,{shade:.82});
+        });
+      }
+      for(let i=0;i<3;i++)screenRing(scene,axis(center,scene.r,(i-1)*.19),r*.43,r*.60,.031*power,glow(amber),pace*8,12);
+      scene.ring(...to,r,.030*power,glow(gold),'xz',16);
+      for(let i=0;i<(lowMotion?3:6);i++){
+        const dust=axis(axis(center,forward,-i*.16),scene.r,(i%2?1:-1)*r*(.17+i*.12));
+        scene.ball(...dust,r*.31*power,r*.18*power,r*.23*power,'#b38f79',0);
+      }
+    }else if(form==='torch')flameBurst(scene,to,forward,r*.30,pace,lowMotion);
+    else if(form==='bucket')waterArc(scene,to,forward,r*.35,pace,lowMotion);
+    else if(form==='lantern')searchlight(scene,from,to,pace,r,lowMotion);
+    else if(form==='crystal')prismTrace(scene,[axis(to,forward,-Math.min(1.6,lengthOf(difference(to,from)))),to],power);
+    else if(form==='key'){
+      tube(scene,axis(to,forward,-Math.min(2.2,lengthOf(difference(to,from)))),to,.018*power,.067*power,glow(gold),6);
+      keyhole(scene,to,.16+pace*.15,pace,power,lowMotion);
+    }
+    else if(form==='wand')screenRing(scene,to,r,r,.024*power,glow(mint),pace,14);
+    else bladeSweep(scene,to,r,pace,power);
+  }
+
+  function guardDome(scene,center,pulse,lowMotion){
+    if(pulse<=.02)return;
+    const radius=.95+(1-pulse)*1.95;
+    for(let n=0;n<(lowMotion?3:5);n++){
+      const a=n*Math.PI*.25;
+      const arc=Array.from({length:17},(_,i)=>{
+        const t=i*Math.PI/16;
+        return [center[0]+Math.cos(t)*Math.cos(a)*radius,center[1]+Math.sin(t)*radius*.66,center[2]+Math.cos(t)*Math.sin(a)*radius];
+      });
+      scene.ink.line(arc,.026*pulse,glow(aegis,.55+pulse*.4),5);
+    }
+    scene.ring(...center,radius,.046*pulse,glow(aegis),'xz',24);
   }
 
   function drawCrossfire(ctx,scene,state,forms,time,lowMotion,showWeapons) {
@@ -348,20 +500,31 @@
       const depth=tunnelDepth(ctx,scene,x,y,shot.depth??lerp(1.43,Math.max(2,finish),pace));
       const point=unproject(ctx,scene,x,y,depth);
       const start=gear?.[1].tip??unproject(ctx,scene,from.x,from.y,1.13);
-      if(pace<.985){
+      if(shot.phase==='beam'){
+        const endDepth=tunnelDepth(ctx,scene,to.x,to.y,finish);
+        searchlight(scene,start,unproject(ctx,scene,to.x,to.y,endDepth),pace,endDepth*.21,lowMotion);
+      }else if(shot.chain){
+        const points=shot.chain.map(p=>unproject(ctx,scene,p.x,p.y,tunnelDepth(ctx,scene,p.x,p.y,p.depth)));
+        prismTrace(scene,[start,...points],1-clamp((shot.age-shot.duration)/.24));
+      }else if(pace<.985){
         const direction=unit(difference(point,start),scene.f);
         const perspective=clamp(depth/1.42,.28,1);
         if(shot.form==='torch'){
           const end=unproject(ctx,scene,to.x,to.y,tunnelDepth(ctx,scene,to.x,to.y,finish));
           flameBurst(scene,point,unit(difference(end,start),scene.f),(.14+pace*.15)*perspective,pace,lowMotion);
+        }else if(shot.form==='bucket'){
+          waterArc(scene,point,direction,(.11+pace*.24)*perspective,pace,lowMotion);
+          if(pace<.36)tube(scene,start,point,.012,.048*perspective,glow(water,.75),6);
+        }else if(shot.form!=='wand'){
+          objectStrike(scene,shot.form,start,point,pace,1-pace*.55,lowMotion);
         }else{
-          if(shot.form==='bucket')scene.ball(...point,.17*perspective,.105*perspective,.14*perspective,glow('#82ddf4'),1);
-          else projectile(scene,point,direction,(.09+pace*.06)*perspective,false,lowMotion,time);
+          projectile(scene,point,direction,(.09+pace*.06)*perspective,false,lowMotion,time);
           if(pace<.32)tube(scene,start,point,.010*perspective,.035*perspective,glow(mint,.72),5);
         }
       }else if(!bursts.some(burst=>burst.targetId===shot.targetId||Math.hypot(burst.x-x,burst.y-y)<.028)){
         const life=clamp(shot.impactProgress??((shot.impactAge??shot.age-shot.duration)/.24));
-        crossfireBurst(scene,point,shot.hit?.31:.16,life,shot.hit?'intercept':'nearMiss',lowMotion);
+        const style=shot.form==='bucket'?'water':shot.form==='torch'?'flame':shot.hit?shot.form:'nearMiss';
+        crossfireBurst(scene,point,shot.hit?.31:.16,life,style,lowMotion);
       }
     }
     for(const strike of state.strikes??[]){
@@ -376,7 +539,7 @@
         const t=1-pace;
         if(strike.form&&strike.form!=='sword'){
           const from=gear?.[0].tip??unproject(ctx,scene,.42,.89,1.43);
-          toolContact(scene,strike.form,from,point,t);
+          objectStrike(scene,strike.form,from,point,pace,t,lowMotion);
         }else{
           const from=cameraShape(scene,point,-width,-width*.59);
           const through=cameraShape(scene,point,0,width*.10);
@@ -388,8 +551,8 @@
           crossfireBurst(scene,point,.35*foreground,pace,'strike',lowMotion);
         }
       }else if(gear&&strike.phase!=='windup'&&pace<.61){
-        const edge=gear[0].tip;
-        tube(scene,cameraShape(scene,edge,-.18,.07),cameraShape(scene,edge,.18,-.037),.009,.019*(1-pace),glow(gold,.78),5);
+        const start=gear[0].tip, end=axis(axis(start,scene.f,.49),scene.r,.24);
+        objectStrike(scene,strike.form,start,end,pace,1-pace,lowMotion);
       }
     }
     for(const burst of bursts){
@@ -397,9 +560,8 @@
       const depth=burst.depth??crossfireDepth(burst);
       const aimDepth=tunnelDepth(ctx,scene,x,y,Math.max(.93,depth));
       const point=unproject(ctx,scene,x,y,aimDepth);
-      const style=burst.hit&&burst.role===0?'strike':type;
       const radius=(burst.radius??.37)*clamp(aimDepth/1.25,.31,1);
-      crossfireBurst(scene,point,radius,burst.progress??(burst.age??0)/Math.max(.05,burst.duration??.32),style,lowMotion);
+      crossfireBurst(scene,point,radius,burst.progress??(burst.age??0)/Math.max(.05,burst.duration??.32),type,lowMotion);
     }
   }
 
@@ -654,9 +816,20 @@
   }
 
   function forwardIcon(scene,x,y,z,size,tint,type) {
-    const points=type==='blade'?[[0,.80],[.14,.22],[.14,-.35],[.36,-.35],[.36,-.50],[-.36,-.50],[-.36,-.35],[-.14,-.35],[-.14,.22],[0,.80]]
-      :type==='wand'?[[-.56,-.61],[.23,.22],[.05,.42],[.35,.70],[.63,.43],[.36,.12],[.23,.22]]
-      :[[-.65,-.28],[0,.45],[.65,-.28]];
+    const points=({
+      sword:[[0,.8],[.16,.22],[.16,-.35],[.43,-.35],[-.43,-.35],[-.16,-.35],[-.16,.22],[0,.8]],
+      wand:[[-.56,-.61],[.23,.22],[.05,.42],[.35,.70],[.63,.43],[.36,.12],[.23,.22]],
+      pickaxe:[[-.56,-.56],[.18,.36],[-.42,.5],[-.1,.77],[.38,.58],[.65,.02]],
+      hammer:[[-.51,-.62],[.14,.17],[-.48,.43],[-.22,.72],[.69,.36],[.45,.05],[.14,.17]],
+      rope:[[-.65,-.49],[-.15,-.44],[.42,-.14],[.64,.21],[.31,.56],[-.17,.59],[-.46,.32],[-.31,.04],[.2,-.19]],
+      shield:[[0,.67],[.58,.4],[.46,-.19],[0,-.67],[-.46,-.19],[-.58,.4],[0,.67]],
+      barrel:[[-.44,.55],[.44,.55],[.63,0],[.44,-.55],[-.44,-.55],[-.63,0],[-.44,.55],[.44,.55],[.3,-.55]],
+      torch:[[0,-.66],[.06,-.03],[.35,.19],[.17,.67],[-.29,.34],[-.41,.06],[.06,-.03]],
+      bucket:[[-.61,.27],[.61,.27],[.39,-.55],[-.39,-.55],[-.61,.27],[-.23,.65],[.32,.63],[.61,.27]],
+      lantern:[[-.53,-.54],[-.45,.38],[-.18,.43],[-.18,.69],[.18,.69],[.18,.43],[.45,.38],[.53,-.54],[-.53,-.54]],
+      crystal:[[0,.78],[.55,.22],[.47,-.24],[0,-.74],[-.47,-.24],[-.55,.22],[0,.78],[.22,.05],[0,-.74],[-.22,.05],[0,.78]],
+      key:[[-.45,-.66],[-.45,-.34],[.03,.12],[-.14,.37],[.04,.65],[.36,.65],[.56,.37],[.39,.09],[.14,.08],[-.08,-.16],[-.08,-.42],[-.3,-.42],[-.45,-.66]],
+    })[type]??[[-.65,-.28],[0,.45],[.65,-.28]];
     scene.ink.line(points.map(([a,b])=>[x+a*size,y+b*size,z]),size*.054,glow(tint,.92),5);
   }
 
@@ -669,10 +842,8 @@
 
   function signals(scene,hazards,target,view,lowMotion,dim) {
     if(dim)return;
-    const windows=hazards.filter(item=>!['broken','passing','passed','hit'].includes(item.status)&&item.ahead>-.55&&item.ahead<34);
-    for(const item of windows){
-      const warning=item.warning||item.ahead<29;
-      if(!warning)continue;
+    for(const item of hazards){
+      if(!item.warning||['broken','passing','passed','hit'].includes(item.status))continue;
       const z=Math.max(.70,item.ahead-2.82);
       const danger=item.type==='pit'?gold:item.role===1?mint:item.role===0?gold:amber;
       const opacity=.56+.32*(lowMotion?1:.5+.5*Math.sin((view.elapsed??0)*5+item.ahead*.17));
@@ -690,6 +861,15 @@
         if(item.type==='pit'&&positions.length===3&&lane!==target)chevrons(scene,x,.187,z-.84,'#a698c4');
       }
     }
+    if(view.crossfire?.active)for(const warning of view.crossfire.laneWarnings){
+      if(!warning)continue;
+      const x=laneX(warning.lane),z=Math.max(1.50,warning.ahead-2.82);
+      const tint=window.HellCartCrossfire.urgent(warning)?damageTint:amber;
+      for(const side of [-1,1]){
+        scene.box(x+side*1.12,.25,z+.61,.10,.12,2.55,glow(tint));
+      }
+      chevrons(scene,x,.195,z,tint,3);
+    }
     if(view.speed>0){
       const x=laneX(target),spacing=3.55,start=1.4-phase(view.distance,spacing);
       for(let i=1;i<5;i++){
@@ -699,11 +879,13 @@
     }
   }
 
-  function gapBillboard(ctx,scene,anchor,ready) {
+  function gapBillboard(ctx,scene,anchor,ready,label='SPACE') {
     const {x,y,depth,visible}=scene.project(anchor);
     if(!visible)return;
-    const size=clamp(405/depth,13,26),width=size*4.7,height=size*1.65;
+    const size=clamp(405/depth,13,26),height=size*1.65;
     ctx.save();
+    ctx.font=`900 ${size}px system-ui,sans-serif`;
+    const width=Math.max(size*4.7,ctx.measureText(label).width+size);
     ctx.beginPath();
     ctx.roundRect(x-width/2,y-height/2,width,height,7);
     ctx.fillStyle=ready?'#462a22':'#241b35';
@@ -717,22 +899,31 @@
     ctx.lineTo(x+size*.28,y+height*.64);
     ctx.stroke();
     ctx.fillStyle=ready?'#fff5d4':'#f4e4ff';
-    ctx.font=`900 ${size}px system-ui,sans-serif`;
     ctx.textAlign='center';
     ctx.textBaseline='middle';
-    ctx.fillText('SPACE',x,y);
+    ctx.fillText(label,x,y);
     ctx.restore();
   }
 
   function drawJumpCues(scene,view) {
     if(!view.jumpCue)return;
-    const {ready,lane,edge:z}=view.jumpCue,x=laneX(lane);
+    const {ready,lane,edge:z,grapple}=view.jumpCue,x=laneX(lane);
     if(ready)scene.line([[x-1.06,.20,z],[x+1.06,.20,z]],.045,glow(gold));
-    scene.overlay(ctx=>gapBillboard(ctx,scene,[x,2.25,z],ready));
+    scene.overlay(ctx=>gapBillboard(ctx,scene,[x,2.25,z],ready,grapple?(ready?'지금 밧줄 도약!':'밧줄 도약 준비'):'SPACE'));
   }
 
-  function jumpSwing(scene,cart,combat) {
+  function jumpSwing(scene,cart,combat,view,lowMotion) {
     const t=clamp(combat.age/combat.duration);
+    if(combat.form!=='sword'){
+      const pit=view.hazards.find(h=>h.id===combat.targetId);
+      const start=[cart.x,cart.y+1.11,cart.z+.31];
+      if(combat.form==='rope'&&pit){
+        const travel=clamp((view.distance-combat.fromAt)/(pit.at-combat.fromAt+2.62));
+        const anchor=[laneX(combat.targetLane)+.37,2.56,Math.max(.12,pit.ahead+3.2)];
+        objectStrike(scene,'rope',start,anchor,travel,1-travel*.72,lowMotion);
+      }else scene.ring(cart.x,cart.y+.27,cart.z+.7,.35+t*.75,.025*(1-t),glow(gold),'xz',18);
+      return;
+    }
     const start=-1.65+t*3.3;
     const center=[cart.x,cart.y+.17,.78];
     const tip=[cart.x+Math.sin(start)*1.47,cart.y+.10,.78+Math.cos(start)*.76];
@@ -813,12 +1004,18 @@
     if(ahead<exteriorPast||ahead>exteriorFar)return;
     const shatter=item.status==='broken',impact=clamp(item.hit??0);
     if(shatter&&impact<.03)return;
+    if(kind==='bolt'){
+      const center=[laneX(item.lane),1.18,ahead];
+      if(shatter)crossfireBurst(scene,center,.33,1-impact,item.frozen?'key':'intercept',lowMotion);
+      else if(item.launched)projectile(scene,center,[0,0,-1],.24,true,lowMotion,time);
+      return;
+    }
     const ward=kind==='ward', skeleton=kind==='skeleton', creature=kind in names;
     const scaleFactor=kind==='rock'?1.16:kind==='debris'?.65:skeleton?1.24:ward?1.0:1.09;
     const spread=creature?[item.lane]:item.lanes??[item.lane];
     const tint=role===1?mint:role===0?gold:amber;
     for(const lane of spread){
-      const x=laneX(lane),wobble=lowMotion?0:Math.sin(time*(ward?3.1:5.3)+ahead*.30);
+      const x=laneX(lane),wobble=lowMotion?0:Math.sin(time*(ward?3.1:5.3)+ahead*.30)*(item.doused||item.exposed?.4:1);
       const riding=item.cart&&item.status!=='engaged';
       const base=(ward?.37+.16*wobble:creature?.052+Math.max(0,wobble)*.095:.08)+(riding?.68:0);
       if(item.crash>.03){
@@ -830,6 +1027,13 @@
           crashDebris(scene,x,ahead,impact,lowMotion,dim);
           continue;
         }
+        if(item.knockback>.12&&creature){
+          const flight=1-item.knockback, z=ahead+flight*2.8, y=base+.66*wave(flight);
+          if(riding)enemyCart(scene,{x,y:y-.5,z,yaw:Math.PI,scale:.71,rolled:item.rolled+flight*2.1,tint,dim});
+          scene.ink.group({x,y,z,ry:Math.PI,rx:flight*2.5},()=>{
+            hazardModel(scene,{kind,scale:scaleFactor},dim);
+          });
+        }
         for(let j=0;j<6;j++){
           const a=j*Math.PI/3, radius=.15+(1-impact)*1.18;
           const xx=x+Math.cos(a)*radius,zz=ahead+Math.sin(a)*radius;
@@ -838,20 +1042,26 @@
         continue;
       }
       if(riding)enemyCart(scene,{x,z:ahead,yaw:Math.PI,scale:.71,rolled:item.rolled,tint,dim});
-      scene.ink.group({x,y:base,z:ahead,ry:Math.PI+(creature?wobble*.09:.72),rz:impact*.21},()=>{
+      scene.ink.group({x,y:base,z:ahead,ry:Math.PI+(creature?wobble*.09:.72),rx:(item.knockback??0)*.47,rz:impact*.21},()=>{
         hazardModel(scene,{kind,scale:scaleFactor},dim,ahead>41);
       });
       if(skeleton&&item.shielded){
         guardPlate(scene,x+.57,base+1.08,ahead-.40,.99,mint,dim);
         if(!dim)scene.ring(x+.57,base+1.08,ahead-.483,.511,.029,glow(mint,.69),'xy',18);
       }
+      if(!dim&&item.exposed)screenRing(scene,[x,base+1.18,ahead-.45],.59,.66,.029,glow(gold),0,16);
       if(!dim&&creature&&item.status!=='passing'){
         const maskY=base+scaleFactor*2.12+.28;
         const pulse=lowMotion?1:1+.08*Math.sin(time*4.3+ahead*.32);
         scene.ring(x,.176,ahead,.78*pulse,.025,glow(tint,item.armed?.92:.69),'xz',18);
         tube(scene,[x,maskY,ahead-.30],[x,maskY,ahead-.39],.40,.40,deep,16);
         scene.ring(x,maskY,ahead-.42,.38*pulse,.031,glow(tint,.90),'xy',16);
-        forwardIcon(scene,x,maskY,ahead-.45,.41,tint,role===1?'wand':'blade');
+        forwardIcon(scene,x,maskY,ahead-.45,.41,tint,view.formIds?.[role]??(role===1?'wand':'sword'));
+        if(item.burning||item.doused){
+          const color=item.doused?water:ember;
+          scene.ring(x,base+.25,ahead,.86,.032,glow(color),'xz',18);
+          for(let j=-1;j<=1;j++)spark(scene,x+j*.42,base+1.4+wobble*.2,ahead-.37,.17,color);
+        }
       }
     }
   }
@@ -910,8 +1120,7 @@
 
   function drawRole(scene,form,pose,first) {
     window.HellDemoModels3D.hero(scene,form,pose);
-    if(pose.player!==1||!pose.boarded||first<.13)return;
-    // The spellguard mounted at the wand's right follows the actual cart.
+    if(form.id!=='wand'||pose.player!==1||!pose.boarded||first<.13)return;
     const gate=clamp((first-.13)/.68),solid=.30+gate*.70;
     const radius=pose.size*(.23+.021*gate),origin=[pose.x-.15*gate,pose.y+.37,pose.z-.09];
     const rim=glow(mint,.43+gate*.44);
@@ -931,29 +1140,30 @@
       const climbing=smooth(clamp(slot.boarding??0));
       const combat=view.combat?.[i];
       const reach=combat?clamp(combat.age/Math.max(.10,combat.duration)):0;
-      let gesture=0;
-      if(combat&&i===0){
-        if(combat.phase==='windup')gesture=-.39-.37*reach;
-        else gesture=.77*(1-reach*.88);
-      }
+      const form=combat?.form??view.formIds?.[i]??templates[i].id;
+      const [sweep,lift,drive,twist]=gestures[form];
+      const stroke=(combat?.phase==='windup'?-.60:combat?wave(reach):actions[i]??0)*(lowMotion?.52:1);
+      const counter=form==='shield'?(view.shieldGuard?.pulse??0):0;
       return {
-        x:seat?cart.x+x*(1+.92*first):x,y:seat?cart.y+lerp(.65,.55,first):.191+climbing*.49+(slot.hop??0)*.15,
-        z:seat?cart.z+lerp(z,1.12,first):z,size:seat?lerp(1.43,.91,first):lerp(1.55,1.43,climbing),
+        x:seat?cart.x+x*(1+.92*first)+sweep*stroke:x,y:seat?cart.y+lerp(.65,.55,first)-lift*stroke:.191+climbing*.49+(slot.hop??0)*.15,
+        z:seat?cart.z+lerp(z,1.12,first)+drive*stroke:z,size:seat?lerp(1.43,.91,first):lerp(1.55,1.43,climbing),
         player:i,time,boarded:seat,action:slot.action||actions[i]||0,moving:slot.moving,
-        ry:seat&&i===0?gesture*.32:0,
-        rz:seat?cart.roll*(1-first)+(i===0?-.32:.28)*first+gesture*(lowMotion?.26:lerp(.75,.35,first)):0,
-        mood:actions[i]>.09?'action':view.result??'idle'
+        rx:seat?stroke*(form==='barrel'?1.85:form==='hammer'?1.35:form==='bucket'?.75:.12+drive)+counter*.17:0,
+        ry:seat?stroke*twist:0,
+        rz:seat?cart.roll*(1-first)+(i===0?-.32:.28)*first+stroke*sweep:0,
+        mood:actions[i]>.09||counter>.05?'action':view.result??'idle'
       };
     });
   }
 
-  function boardingGuides(scene,poses,cart,time,lowMotion) {
+  function boardingGuides(scene,poses,cart,time,lowMotion,labels) {
     for(const pose of poses){
       if(pose.boarded)continue;
       const side=pose.player===0?1:-1,x=cart.x+side*1.22,z=-.13;
       const tint=roleColors[pose.player],pulse=lowMotion?1:.8+.2*Math.sin(time*4+pose.player);
       scene.ring(x,.189,z,.31,.022,glow(tint,.53*pulse),'xz',16);
       scene.ring(x,.191,z,.229,.012,glow(tint,.51),'xz',12);
+      scene.overlay(ctx=>gapBillboard(ctx,scene,[cart.x+side*1.52,1.26,z],true,labels[pose.player]));
       const dx=x-pose.x,dz=z-pose.z,dist=Math.hypot(dx,dz);
       if(dist<.40)continue;
       const yaw=Math.atan2(dx,dz);
@@ -970,8 +1180,9 @@
     const phaseTime=view.phaseTime??0,ended=view.phase==='won'||view.phase==='lost';
     const park=ended||transform||view.freeMovement?1:view.result?smooth(clamp(phaseTime/.96)):0;
     const bounce=lowMotion?0:.090*Math.sin((view.distance??0)*5.7)*(view.speed??0)*.09;
-    const load=view.phase==='boarding'?smooth(clamp(phaseTime/1.10)):1;
-    const turn=view.crossfire?.active?0:clamp(view.turn??0,-1,1);
+    const load=view.phase==='boarding'?smooth(clamp(phaseTime/.42)):1;
+    const turn=clamp(view.turn??0,-1,1);
+    const rush=lowMotion?0:clamp((view.speed??0)/(view.maxSpeed??10.5))*(1-park);
     // The raised parked camera must stay inside the gallery arches on the outer lanes.
     const reach=lerp(4,2.5,park);
     const pose=[
@@ -980,9 +1191,9 @@
       lerp(lerp(-6.41,-6.91,load),-8.05,park)
     ];
     const target=[cart.x*.72,1.16,lerp(3.83,2.32,park)];
-    const interior=[cart.x,1.72+cart.y+bounce*.49,-.41];
+    const interior=[cart.x,1.72+cart.y*.56+bounce*.49,-.41];
     const ahead=[cart.x-turn*.49,1.48+cart.y*.21,17.5];
-    return {eye:blend(pose,interior,first),target:blend(target,ahead,first),fov:lerp(lerp(47.4,49.6,park),68.6,first)};
+    return {eye:blend(pose,interior,first),target:blend(target,ahead,first),fov:lerp(lerp(47.4,49.6,park),68.6,first)+rush*2.4};
   }
 
   function bladeSweep(scene,center,radius,pace,power,target=false) {
@@ -1001,25 +1212,28 @@
     scene.ink.line(edge,.027*power,glow(cream,.91),5);
   }
 
-  function swordEffect(scene,pose,combat,attack,hazards,view,first,lowMotion) {
+  function meleeEffect(scene,pose,combat,attack,hazards,view,first,lowMotion) {
+    const form=combat?.form??view.formIds?.[0]??'sword';
+    const origin=[pose.x,pose.y+.52,pose.z+.28], edge=[pose.x+.52,pose.y+.46,pose.z+.67];
     if(!combat){
-      if(attack>.10)bladeSweep(scene,[pose.x+.38,pose.y+.45,pose.z+.18],.57,1-attack,attack);
+      if(attack>.10)objectStrike(scene,form,origin,edge,1-attack,attack,lowMotion);
       return;
     }
     const swing=clamp(combat.age/Math.max(.12,combat.duration)),power=1-swing*.91;
     if(combat.phase==='windup'){
       const tip=[pose.x+.32,pose.y+.63,pose.z+.29];
-      spark(scene,...tip,.10+swing*.13,gold);
-      if(!lowMotion)scene.ring(...tip,.10+swing*.13,.014,glow(amber,.61),'xy',12);
+      if(form==='pickaxe')objectStrike(scene,form,axis(origin,scene.up,.38),tip,swing,.45,lowMotion);
+      else spark(scene,...tip,.10+swing*.13,form==='bucket'?water:gold);
       return;
     }
     const width=lerp(.90,.62,first)*(lowMotion?.82:1);
-    bladeSweep(scene,[pose.x+lerp(.25,.59,first),pose.y+.46,pose.z+.30],width,swing,power);
+    if(form==='sword')bladeSweep(scene,edge,width,swing,power);
+    else objectStrike(scene,form,origin,edge,swing,power,lowMotion);
     const enemy=hazards.find(item=>item.id===combat.targetId);
     const distance=Number(enemy?.ahead??combat.ahead);
-    if(!combat.connected||!Number.isFinite(distance)||distance<-.70||distance>(view.meleeRange??7.0)+.45)return;
+    if(!combat.connected||!Number.isFinite(distance)||distance<-.70||distance>(view.meleeRange??7.0)+3.0)return;
     const shared=[laneX(enemy?.lane??combat.targetLane??view.lane),.91,distance];
-    if(combat.form&&combat.form!=='sword')toolContact(scene,combat.form,[pose.x,pose.y+.55,pose.z+.30],shared,power);
+    if(form!=='sword')objectStrike(scene,form,origin,shared,swing,power,lowMotion);
     else bladeSweep(scene,shared,1.04,swing,power,true);
     for(let i=0;i<(lowMotion?3:7);i++){
       const a=i*Math.PI*.88, r=.29+swing*.81;
@@ -1027,15 +1241,24 @@
     }
   }
 
-  function wandEffect(scene,pose,combat,attack,lowMotion) {
+  function rangedEffect(scene,pose,combat,attack,form,lowMotion,distance) {
+    const source=[pose.x-.12,pose.y+.47,pose.z+.40];
     if(!combat){
-      if(attack>.11)scene.ring(pose.x-.25,pose.y+.48,pose.z+.19,.20+attack*.17,.028*attack,glow(mint),'xy',14);
+      if(attack>.11)objectStrike(scene,form,source,axis(source,scene.f,.47),1-attack,attack,lowMotion);
       return;
     }
     const flight=clamp(combat.travel??0), z=Number(combat.ahead),
       lane=laneX(combat.lane??combat.targetLane??combat.fromLane??1);
+    if(combat.phase==='beam'){
+      const reach=combat.toAt-combat.fromAt, end=[laneX(combat.fromLane),1.28,reach];
+      searchlight(scene,source,end,flight,reach*.29,lowMotion);
+      return;
+    }
     if(!Number.isFinite(z)||z<-1||z>44)return;
     const linger=clamp((combat.impactAge??0)/.24);
+    if(combat.chain){
+      prismTrace(scene,[source,...combat.chain.map(point=>[laneX(point.lane),1.02,point.at-distance])],1-linger);
+    }
     const height=lerp(pose.y+.49,1.02,smooth(flight))+.24*wave(flight);
     if(combat.phase==='flight'){
       const x=lerp(pose.x,lane,smooth(clamp(flight*3.2)));
@@ -1045,8 +1268,8 @@
           .22+flight*.16,flight,lowMotion);
         return;
       }
-      if(combat.form==='bucket'){
-        scene.ball(x,height+.32*wave(flight),z,.22,.145,.19,glow('#82ddf4'),1);
+      if(combat.form!=='wand'){
+        objectStrike(scene,combat.form,source,origin,flight,1-flight*.55,lowMotion);
         return;
       }
       const length=.28+flight*1.65, tail=[x-.04,height-.08,z-length];
@@ -1063,8 +1286,8 @@
       return;
     }
     if(combat.phase!=='impact'||linger>=.999)return;
-    if(combat.form==='torch'){
-      crossfireBurst(scene,[lane,height,z],.42,linger,'flame',lowMotion);
+    if(combat.form!=='wand'){
+      crossfireBurst(scene,[lane,height,z],.42,linger,combat.form==='torch'?'flame':combat.form==='bucket'?'water':combat.form,lowMotion);
       return;
     }
     const radius=.27+linger*.87;
@@ -1080,16 +1303,18 @@
     const velocity=view.speed??0,speed=clamp(velocity/Math.max(1,view.maxSpeed??11));
     const earned=view.phase!=='braking'&&!view.result&&view.throttle>=0?(view.boost??0):0;
     const boost=clamp(Math.max(view.drive??0,view.throttle??0,(view.acceleration??0)/4,earned*.67));
-    if(lowMotion||speed<.28||boost<.13)return;
+    if(lowMotion||speed<.35||view.result)return;
     const distance=view.distance??0;
-    const count=Math.ceil(5+boost*11);
+    const streak=clamp(speed*.58+boost*.42),count=Math.ceil(4+streak*12);
     for(let i=0;i<count;i++){
-      const side=i%2?1:-1, z=phase(i*3.71-distance*1.28,36)-5, x=side*(3.57+(i%5)*.38);
-      const size=.44+boost*speed*(1.66+i%3*.29);
-      const y=.34+(i%4)*.58;
-      scene.line([x,y,z],[x,y+.032,z-size],.009+boost*.010,glow(earned>.1?gold:side===1?gold:lilac,.27+boost*.51));
+      const side=i%2?1:-1, z=phase(i*3.71-distance*1.8,32)-5;
+      const x=lerp(0,cart.x,first*.82)+side*(3.29+(i%5)*.37);
+      const size=.22+streak*speed*(2.04+i%3*.44), y=.25+(i%4)*.64;
+      const exit=clamp((z+5)/3)*clamp((27-z)/5);
+      if(exit>0)scene.line([x,y,z],[x+side*.045,y+.034,z-size],.007+streak*.012,
+        glow(earned>.1?gold:side===1?cream:lilac,(.16+streak*.55)*exit));
     }
-    if(first>.91)return;
+    if(first>.91||boost<.13)return;
     for(const side of [-1,1]){
       const x=cart.x+side*.77,y=cart.y+.40;
       tube(scene,[x,y,-1.28],[x+side*.22,y-.11,-1.78-boost*1.33],.085*boost,.003,glow(amber,.63),7);
@@ -1103,6 +1328,7 @@
     const time=view.elapsed??0,distance=view.distance??0, landing=clamp(view.landing??0);
     const speed=clamp(velocity/(view.maxSpeed??10.5));
     const brake=clamp(Math.max(view.braking??0,-(view.throttle??0),-(view.acceleration??0)/4.5));
+    const grind=clamp(Math.max(Math.abs(view.turn??0)*.85,brake,landing));
     const contact=cart.y<.28||landing>.11;
     for(const side of [-1,1]){
       const x=cart.x+side*.89;
@@ -1117,11 +1343,13 @@
         const stride=lowMotion?2:Math.ceil(2+speed*3+brake*2);
         for(let i=0;i<stride;i++){
           const t=phase(distance*.56+axle*.11+side*.15+i/stride,1);
-          const spread=.06+t*(.15+brake*.65);
-          const xx=x+side*spread,zz=z-t*(.56+speed*1.34+brake*.67);
-          const y=.170+t*(.29+brake*.37);
-          if(i%2&&(!lowMotion||brake>.3))scene.ball(xx,y,zz,.084+t*.22,.054+t*.14,.089+t*.22,brake>.16?'#736072':'#5a4e69',0);
-          else spark(scene,xx,y,zz,(.040+speed*.074+landing*.094)*(1-t),i%3?gold:amber);
+          const spread=.06+t*(.15+grind*.65);
+          const xx=x+side*spread,zz=z-t*(.56+speed*1.34+grind*.67);
+          const y=.170+t*(.29+grind*.37);
+          const hot=glow(i%3?gold:amber,.42+(1-t)*.56);
+          if(lowMotion)spark(scene,xx,y,zz,(.04+speed*.074)*(1-t),gold);
+          else tube(scene,[xx+side*.14,y+.09,zz-(.18+speed*.28+grind*.47)*(1-t)],[xx,y,zz],
+            0,(.018+speed*.014+grind*.021)*(1-t),hot,4);
         }
         if(landing>.04){
           const radius=.24+(1-landing)*.62;
@@ -1172,7 +1400,7 @@
       roll:clamp(tilt+crash*.125+.19*recoil-.25*rebound,-.32,.32),yaw:(view.turn??0)*.13,
       wheelAngle:distance/.313,braking,reveal:dim?.57:1,hit,lowMotion};
     const {canvas,scene}=window.Hell3D.stage();
-    scene.begin('rail-side',cameraFor(view,trackPose,first,transform,lowMotion||cockpit),time);
+    scene.begin('rail-side',cameraFor(view,trackPose,first,transform,lowMotion),time);
     scene.lightCampaign?.('mine',[cart.x,2.5,first>0?4.1:-.55],dim?.42:1.40);
     const hazards=(view.hazards??[]).filter(item=>item.ahead>-10&&item.ahead<cameraFar&&(!cockpit||!(item.type in names)));
     const pits=hazards.filter(item=>item.type==='pit'&&item.lanes?.length);
@@ -1183,6 +1411,7 @@
     if(!result&&!transform)signals(scene,hazards,view.targetLane??1,view,lowMotion,dim);
     for(const item of hazards)danger(scene,item,view,lowMotion,dim);
     drawCart(scene,cart);
+    if(!transform&&!view.result)guardDome(scene,[cart.x,cart.y+1.08,cart.z+.56],view.shieldGuard?.pulse??0,lowMotion);
     if(!cockpit&&!view.result&&!transform)drawJumpCues(scene,view);
     if(!transform){
       speedEffects(scene,cart,view,first,lowMotion);
@@ -1193,19 +1422,26 @@
     const forms=transform?.forms??view.forms??templates;
     const poses=poseActors(view,cart,first,lowMotion);
     const spell=window.HellDemoTransform3D;
-    if(view.phase==='boarding')boardingGuides(scene,poses,cart,time,lowMotion);
+    if(view.phase==='boarding')boardingGuides(scene,poses,cart,time,lowMotion,view.boardingCues);
     if(!showWeapons)for(const [i,pose] of poses.entries()){
       if(upgrade)window.HellDemoUpgrade3D.drawHero(scene,upgrade,pose);
       else if(spell.showPlayer(transform,i))drawRole(scene,forms[i],pose,first);
     }
     if(cockpit){
-      drawCrossfire(ctx,scene,encounter,forms,time,lowMotion,showWeapons);
+      drawCrossfire(ctx,scene,{...encounter,shieldGuard:view.shieldGuard},forms,time,lowMotion,showWeapons);
       if(showWeapons&&hit>.03)cockpitImpact(ctx,scene,hit,lowMotion);
     }else if(!transform&&!upgrade){
       const swing=view.combat?.[0];
-      if(swing?.phase==='jump')jumpSwing(scene,cart,swing);
-      else swordEffect(scene,poses[0],swing,view.attack?.[0]??0,hazards,view,first,lowMotion);
-      wandEffect(scene,poses[1],view.combat?.[1],view.attack?.[1]??0,lowMotion);
+      if(swing?.phase==='jump')jumpSwing(scene,cart,swing,view,lowMotion);
+      else meleeEffect(scene,poses[0],swing,view.attack?.[0]??0,hazards,view,first,lowMotion);
+      rangedEffect(scene,poses[1],view.combat?.[1],view.attack?.[1]??0,view.formIds?.[1]??'wand',lowMotion,distance);
+      const cue=view.comboCue;
+      if(cue){
+        const event=view.events.findLast(e=>e.combo===cue.kind);
+        const target=event&&hazards.find(h=>h.id===event.id);
+        const pace=1-clamp((cue.until-time)/1.35);
+        if(target&&pace<.52)crossfireBurst(scene,[laneX(target.lane),1.24,target.ahead],.72,pace/.52,cue.kind,lowMotion);
+      }
     }
     if(!upgrade)outcomeFX(scene,cart,view,lowMotion);
     if(transform)spell.draw(scene,transform,{actors:poses,anchors,witch:{x:-.18,y:1.29,z:6.85,size:2.86}});

@@ -18,19 +18,28 @@
   ]);
   const stages = ['미친 폭주 광차','대장간','지하 감옥','마녀의 회전 결계'];
   const baseForms = [prop('sword','검','1P','cut'),prop('wand','지팡이','2P','cast')];
-  const failures=[[0,'pickaxe','rope'],[1,'torch','bucket'],[0,'shield','barrel']];
+  const failures=[
+    [[0,'pickaxe'],[0,'rope'],[1,'lantern'],[1,'crystal']],
+    [[1,'torch'],[1,'bucket'],[0,'hammer']],
+    [[0,'shield'],[0,'barrel'],[1,'key']],
+  ];
+  const practiceOptions=baseForms.map((base,i)=>[base,...failures.flat().filter(([seat])=>seat===i)
+    .map(([,id])=>props.flat().find(item=>item.id===id))]);
   const host = () => document.getElementById('runView');
   const app = () => window.HellApp;
   const profileRows = () => [...document.querySelectorAll('.player-ctl')];
   const shownPortraits=new WeakMap();
-  let run, phase='idle', game, remaining=0, frameAge=0, ctx, cleanupScene;
+  let run, phase='idle', game, remaining=0, frameAge=0, ctx;
   let timer, progress, panel, debugButton, skipButton, spellStatus, spell, bossFrame, activePlayer, lastCues=[];
   let upgrade,cartHUD,cartGuide,cartAudio,aimHUD;
-  let witchDialogue, lastWitchLine='', failureSerial=0;
+  let witchDialogue, lastWitchLine='', spellSerial=0, lastSfx=0;
 
   function eligibleForms(stage,player,forms){
+    const rule=stage===0&&window.HellCartCrossfire?window.HellCartCrossfire.formId:window.HellFormTools.family;
+    const current=rule(forms[player],player);
     return props[stage].filter(item=>
-      item.id!=='bellows'&&(item.role==='공용'||item.role===(player+1)+'P')&&!forms.some(form=>form.id===item.id));
+      item.id!=='bellows'&&(item.role==='공용'||item.role===(player+1)+'P')&&!forms.some(form=>form.id===item.id)&&
+      rule(item,player)!==current);
   }
 
   function spotlightOrder(ids,winner,reducedMotion,random){
@@ -52,7 +61,7 @@
     return picks;
   }
 
-  function createSpell(stage,currentForms,random=Math.random,preset=null){
+  function createSpell(stage,currentForms,random=Math.random,preset=null,spotlightRandom=random){
     let player=preset?.player??Math.floor(random()*2);
     const forms=currentForms.map(form=>({...form}));
     let eligible=eligibleForms(stage,player,forms);
@@ -65,15 +74,16 @@
     const reducedMotion=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     return {
       player,forms,props:props[stage],result,eligibleIds,reducedMotion,
-      order:spotlightOrder(eligibleIds,result.id,reducedMotion,random),focusId:null,time:0
+      order:spotlightOrder(eligibleIds,result.id,reducedMotion,spotlightRandom),focusId:null,time:0
     };
   }
 
   function createFailureSpell(stage,forms,loss,random=Math.random){
-    const [player,...pair]=failures[stage];
-    const scheduled=loss%2;
-    const id=forms[player].id===pair[scheduled]?pair[1-scheduled]:pair[scheduled];
-    return createSpell(stage,forms,random,{player,result:props[stage].find(item=>item.id===id)});
+    const schedule=failures[stage],start=loss%schedule.length;
+    for(const [player,id] of [...schedule.slice(start),...schedule.slice(0,start)]){
+      const result=eligibleForms(stage,player,forms).find(item=>item.id===id);
+      if(result)return createSpell(stage,forms,random,{player,result});
+    }
   }
 
   function seekSpell(effect,time){
@@ -135,11 +145,11 @@
   }
 
   function clearScene(){
-    cleanupScene?.();cleanupScene=null;spell=null;bossFrame=null;activePlayer=null;
+    spell=null;bossFrame=null;activePlayer=null;
     witchDialogue?.clear();witchDialogue=null;lastWitchLine='';
     app()?.stopWitchLine?.();
     cartHUD?.clear();aimHUD?.clear();app()?.cartWheels?.(0);
-    cartHUD=null;cartGuide=null;cartAudio=null;aimHUD=null;upgrade=null;
+    cartHUD=null;cartGuide=null;cartAudio=null;aimHUD=null;upgrade=null;lastSfx=0;
     delete host().dataset.demoPaused;
   }
 
@@ -219,7 +229,8 @@
     }
     skipButton.onclick=()=>{
       if(phase==='transform'&&spell.elapsed>.2){
-        updateSpell(Math.max(0,window.HellWitchFailure.skipElapsed()-spell.elapsed));
+        const end=spell.victory?window.HellDemoTransform3D.timeline.duration-.5:window.HellWitchFailure.skipElapsed();
+        updateSpell(Math.max(0,end-spell.elapsed));
       }
     };
     const heading=game.name||stages[run.stage];
@@ -244,8 +255,7 @@
     for(const [i,current] of run.forms.entries()){
       const select=document.createElement('select'),label=document.createElement('label');
       label.textContent=(i+1)+'P 형태';
-      const allowed=failures.filter(([player])=>player===i).flatMap(([,a,b])=>[a,b]);
-      const forms=[baseForms[i],...props.flat().filter(item=>allowed.includes(item.id))];
+      const forms=practiceOptions[i].some(f=>f.id===current.id)?practiceOptions[i]:[...practiceOptions[i],current];
       for(const form of forms) select.add(new Option(form.name,form.id,false,form.id===current.id));
       select.onchange=()=>{
         run.forms[i]={...forms.find(form=>form.id===select.value),level:0};
@@ -293,7 +303,7 @@
     if(phase==='play'){
       setCues(game.cues());
       const view=snapshot??game.view(),front=run.stage===3?view.sectors[view.stage]:view;
-      if(run.stage===3&&view.phase!=='active'||(run.stage===2||front.stage===2)&&front.mode===0)activePlayer=null;
+      if(run.stage===3&&view.phase!=='active'||front.work?.simultaneous||(run.stage===2||front.stage===2)&&front.mode===0)activePlayer=null;
       else if(front.prompt?.player!==undefined&&front.prompt.key&&(!front.work||front.prompt.ready)){
         const next=front.prompt.player;
         if(activePlayer!==null&&next!==activePlayer)app()?.sound(next===0?'relaySword':'relayWand');
@@ -333,24 +343,29 @@
     }
     setPhase('summary');
     paint(outcome);
+    if(!win){
+      run.forms=game.view().forms;
+      setPhase('defeat');
+      const actions=[
+        button('결계 재도전',()=>{mount();begin();},{next:true}),
+        button('처음부터 다시',()=>start(0,false,null,null,run.losses),{secondary:true}),
+      ];
+      if(run.practice)actions.push(button('관문 선택',()=>app()?.showMinigames(),{secondary:true}));
+      card('결계가 다시 닫혔어요','지금 모습과 강화로 다시 도전할 수 있어요.',actions);
+      return;
+    }
     if(run.practice){
-      card(win?'연습 성공':'연습 종료',game.name,[
+      card('연습 성공',game.name,[
         button('다시 연습',mount,{next:true}),
         button('관문 선택',()=>app()?.showMinigames(),{secondary:true}),
       ]);
       return;
     }
-    if(win){
-      const names=game.view().forms.map(form=>form.name+(form.level?' +'+form.level:'')).join(' · ');
-      card('결계 돌파!',names+(run.assisted?' · 디버그 사용':''),[
-        button('다시 플레이',()=>start(),{next:true}),
-        button('타이틀로',()=>app()?.title(),{secondary:true}),
-      ]);
-    }else{
-      setPhase('defeat');
-      const {losses}=run;
-      cleanupScene=window.HellDemoScenes.defeat(host(),()=>start(0,false,null,null,losses));
-    }
+    const names=game.view().forms.map(form=>form.name+(form.level?' +'+form.level:'')).join(' · ');
+    card('결계 돌파!',names+(run.assisted?' · 디버그 사용':''),[
+      button('다시 플레이',()=>start(),{next:true}),
+      button('타이틀로',()=>app()?.title(),{secondary:true}),
+    ]);
   }
 
   function practiceActions(){
@@ -369,26 +384,14 @@
     }
     paint();
     if(!done)return;
-    setPhase('summary');
-    if(run.stage===0){
-      const names=run.forms.map(f=>f.name+' +'+f.level).join('　·　');
-      card('광차 도착',names,run.practice?practiceActions():[button('다음 관문',advance,{next:true})]);
-    }else if(run.practice){
-      card('연습 성공',run.stage===1?'검 완성 · 두 도구 강화 +1':game.name,[
-        button('다시 연습',mount,{next:true}),
-        button('관문 선택',()=>app()?.showMinigames(),{secondary:true}),
-      ]);
-    }else{
-      const levels=run.forms.map(form=>form.name+' +'+form.level).join(' · ');
-      card(run.stage===2?'감옥 탈출!':'검 완성!', run.stage===2?levels:'두 도구 강화 +1', [
-        button(run.stage===2?'마녀에게 도전':'다음 관문',advance,{next:true}),
-      ]);
-    }
+    upgrade=null;
+    beginSpell(true);
   }
 
-  function beginSpell(){
-    spell=createFailureSpell(run.stage,run.forms,run.losses[run.stage]++);
-    spell.serial=++failureSerial;
+  function beginSpell(victory=false){
+    spell=victory?createSpell(run.stage,run.forms):createFailureSpell(run.stage,run.forms,run.losses[run.stage]++);
+    spell.victory=victory;
+    spell.serial=++spellSerial;
     spell.elapsed=0;
     spell.witchTalk=null;
     setPhase('transform');app()?.clearInput();setCues(['','']);
@@ -402,16 +405,18 @@
     const {cast,impact,bind,duration}=window.HellDemoTransform3D.timeline;
     const previous=spell.time;
     spell.elapsed+=dt;
-    const sample=window.HellWitchFailure.sample(spell.elapsed,spell.serial);
-    spell.witchTalk=sample.witchTalk;
-    const t=seekSpell(spell,sample.spellTime).time;
+    const sample=spell.victory?null:window.HellWitchFailure.sample(spell.elapsed,spell.serial);
+    const t=seekSpell(spell,sample?sample.spellTime:spell.elapsed).time;
+    const line=spell.victory?t<cast?{kind:'curse',step:0,serial:spell.serial,age:t,duration:cast,progress:t/cast}:
+      t<bind?{kind:'curse',step:1,serial:spell.serial,age:t-cast,duration:bind-cast,progress:(t-cast)/(bind-cast)}:null:sample.witchTalk;
+    spell.witchTalk=line&&{...line,form:spell.result,player:spell.player};
     if(previous<cast&&t>=cast)app()?.sound('spell');
     if(previous<impact&&t>=impact){
       app()?.sound('hit');updateProfiles(run.forms,spell.player);
       spellStatus.textContent='';
     }
     if(previous<bind&&t>=bind){
-      run.forms[spell.player]={...spell.result,level:0};
+      run.forms[spell.player]={...spell.result,level:spell.victory?run.forms[spell.player].level:0};
       updateProfiles(run.forms);app()?.sound('note2');
       spellStatus.textContent=(spell.player+1)+'P → '+spell.result.name;
     }
@@ -420,7 +425,7 @@
     app()?.clearInput();
     if(run.practice){
       setPhase('summary');skipButton.hidden=true;
-      card('변신 완료',(run.stage===1?'뒤틀린 미완성 칼날 · ':'')+(spell.player+1)+'P · '+spell.result.name,run.scenario?practiceActions():[
+      card(spell.victory?'강화와 변신 완료!':'변신 완료',(!spell.victory&&run.stage===1?'뒤틀린 미완성 칼날 · ':'')+(spell.player+1)+'P · '+spell.result.name,run.scenario?practiceActions():[
         button('이 형태로 다시 연습',mount,{next:true}),
         button('관문 선택',()=>app()?.showMinigames(),{secondary:true}),
       ]);
@@ -458,7 +463,9 @@
     if(prior&&battle.totalDone>prior.done&&battle.stage!==1)app()?.sound('coin');
     const mine=battle.sectors[0];
     if(battle.stage===0&&battle.phase==='active'){
-      cartAudio=window.HellCartHUD.sound(mine,cartAudio,app()?.sound);
+      cartAudio=window.HellCartHUD.sound(mine,cartAudio,sound=>{
+        if(!sound.startsWith('form')&&!battle.sfxEvents.some(event=>event.sound===sound))app()?.sound?.(sound);
+      });
       app()?.cartWheels?.(.78*mine.speed/mine.maxSpeed);
     }else{
       cartAudio=mine.events?.at(-1)?.serial??0;
@@ -492,9 +499,15 @@
         const step=run.stage===2?dt:Math.min(dt,remaining);
         const previous=game.progress();
         outcome=game.tick(step,input);
-        remaining=run.stage===2?game.view().state.timeLeft:Math.max(0,remaining-step);
+        snapshot=game.view();
+        remaining=run.stage===2?snapshot.state.timeLeft:Math.max(0,remaining-step);
         if(!outcome&&run.stage===2&&game.progress()>previous)app()?.sound('door');
         if(run.stage!==2&&!outcome&&remaining<=0)outcome='lose';
+      }
+      for(const event of snapshot.sfxEvents??[]){
+        if(event.serial<=lastSfx)continue;
+        lastSfx=event.serial;
+        app()?.sound?.(event.sound);
       }
       if(render||outcome)paint(undefined,snapshot);
       if(outcome)result(outcome);
@@ -519,7 +532,6 @@
     if(!run)return;
     if(paused){app()?.cartWheels?.(0);app()?.stopWitchLine?.();}
     host().toggleAttribute('data-demo-paused',paused);
-    cleanupScene?.suspend?.(paused);
   }
 
   window.HellDemoCampaign=Object.freeze({

@@ -1,35 +1,73 @@
 (() => {
   'use strict';
 
+  const names={sword:'검',wand:'지팡이',pickaxe:'곡괭이',rope:'밧줄',torch:'횃불',bucket:'양동이',shield:'방패',barrel:'나무통',
+    hammer:'망치',anvil:'모루',cart:'광차',lantern:'랜턴',crystal:'광석 결정',key:'감옥 열쇠',tongs:'집게',chain:'쇠사슬'};
+  const aliases={anvil:'shield',cart:'barrel',tongs:'rope',chain:'rope'};
+  const idOf=form=>typeof form==='string'?form:form.id;
+  const family=form=>aliases[idOf(form)]??idOf(form);
+  const nameOf=form=>form.name??names[idOf(form)];
   const actions={
-    pickaxe:{cart:'곡괭이 걸기',forgeHit:'곡괭이 걸어 내리치기',
-      ghost:'유령 걸기',dial:'한 톱니 돌리기',soulGrip:'곡괭이로 걸어 잠그기'},
-    rope:{cart:'밧줄 던지기',forgeHit:'밧줄 채찍질',
-      ghost:'밧줄 던지기',dial:'줄 당겨 돌리기',soulGrip:'밧줄 던져 묶기'},
-    torch:{cart:'불꽃 쏘기',forgeHit:'불꽃 망치',
-      ghost:'불꽃으로 유령 비추기',prime:'불꽃 모으기',pin:'불꽃으로 핀 꽂기',
-      soulGrip:'불꽃 고리 만들기'},
-    bucket:{cart:'물 튀기기',forgeFill:'물 채우기',forgeHit:'물 망치 내리치기',
-      ghost:'유령에 물 뿌리기',prime:'물 채우기',pin:'물추 기울이기',
-      soulFill:'물 채우기',soulGrip:'물추로 고리 잠그기'},
-    shield:{cart:'방패로 밀기',forgeHit:'방패로 눌러 치기',
-      ghost:'방패로 멈추기',dial:'방패로 천천히 돌리기',wedge:'방패로 고정',soulGrip:'방패로 고리 누르기'},
-    barrel:{cart:'굴러 들이받기',forgeHit:'굴러서 내리치기',
-      ghost:'굴러 밀기',dial:'통 굴려 돌리기',soulGrip:'굴러서 고리 끼우기'},
+    sword:{cart:'베기',forgeHit:'칼등으로 연타',ghost:'간수 망령 베기',soulGrip:'쇠사슬 고리 걸기',evade:'감시 광선 회피 추진'},
+    wand:{cart:'마력탄 발사',forgeHit:'마력탄 연타',ghost:'마력탄으로 간수 지목',soulGrip:'마력 사슬 걸기',slowBolt:'감시 광선 감속 파동'},
+    pickaxe:{cart:'걸어 내리치기',forgeHit:'모아 내리쳐 휨 펴기',
+      ghost:'충격파로 주위 간수 멈추기',dial:'한 톱니씩 30° 돌리기',soulGrip:'닻 걸어 경직 줄이기'},
+    rope:{cart:'올가미 던지기',forgeHit:'멀리서 채찍 연타 · 다음 회전 가속',
+      ghost:'먼 간수 걸어 당기기',dial:'22.5°씩 당기기',taut:'쇠사슬 팽팽하게 · 바늘 감속',soulGrip:'먼 고리 묶어 빠르게 수송'},
+    hammer:{cart:'망치 충격파',forgeHit:'금빛 박자 강타 · 2배',
+      ghost:'바닥 강타 · 열쇠 흔들기',dial:'60° 강타 · 핀 홈 넓히기',soulGrip:'고리 걸기 · 경직 회복',deflect:'감시 광선 쳐내기'},
+    torch:{cart:'불꽃 파동 쏘기',forgeHit:'불꽃 유지 · 재가열',
+      ghost:'열쇠 간수 비추기',scout:'불빛으로 열쇠 간수 찾기',pin:'불꽃으로 핀 가열',soulGrip:'불꽃 고리 · 광선 예고'},
+    lantern:{cart:'탐조광으로 약점 비추기',forgeHit:'빛 집중 · 짝 타격 1.5배',
+      ghost:'탐조광으로 열쇠 투시',scout:'탐조광으로 열쇠 투시',pin:'빛을 비춰 핀 꽂기',soulGrip:'탐조 고리 · 광선 예고'},
+    crystal:{cart:'굴절탄 튕기기',forgeHit:'공명 모아 두 번 방출',
+      ghost:'간수 둘 동시 공명',scout:'공명으로 간수 둘 수색',pin:'민트에서 방출 · 핀 둘 해제',soulGrip:'결정 고리 걸기',dash:'제단으로 공명 돌진'},
+    bucket:{cart:'물보라 쏘기',forgeHit:'한 번 뿌려 담금질',
+      ghost:'물 뿌려 젖은 발자국 남기기',scout:'물을 뿌려 간수 표시',pin:'물 뿌려 핀 꽂기',soulGrip:'물추 고리 · 감시 광선 늦추기'},
+    shield:{cart:'넓게 밀기',forgeHit:'계속 눌러 펴기 · 열 유지',
+      ghost:'간수 하나 붙들기',dial:'금빛 홈까지 밀어 고정',soulGrip:'철벽 고리 · 감시 광선 1회 방어'},
+    barrel:{cart:'굴러 들이받기',forgeHit:'굴러 들어가 두 번 들이받기',
+      ghost:'굴러 간수 들이받기',dial:'굴려서 한 칸 전진',soulGrip:'굴러 끼워 직선 가속'},
+    key:{cart:'봉인 해제탄 발사',forgeHit:'금빛 박자에 홈 잠그기',
+      ghost:'가까워지는 울림 따라 간수 잡기',pin:'느려진 바늘에 맞춰 핀 꽂기',soulGrip:'열쇠 고리 · 제단 즉시 해제'},
   };
+  const common={dial:'금빛 홈까지 돌리기',pin:'민트 칸에서 핀 꽂기',scout:'간수를 흔들어 열쇠 찾기'};
   const keys=['SPACE','ENTER'];
-  const label=(form,verb,fallback)=>actions[form.id]?.[verb]??fallback;
-  const key=(i,request)=>keys[i]+(request==='hold'?' 꾹':request==='release'?' 눌렀다 떼기':request==='letGo'?' 놓기':'');
+  function label(form,verb,fallback){
+    const action=actions[family(form)]?.[verb]??common[verb];
+    return action?nameOf(form)+' · '+action:fallback;
+  }
+  const chargeTime=.25;
+  function inputFor(form){
+    const id=family(form);
+    return id==='pickaxe'||id==='crystal'?'charge':['shield','lantern','torch'].includes(id)?'hold':'tap';
+  }
+  const charged=m=>m.age+Number.EPSILON>=chargeTime;
+  const key=(i,request)=>keys[i]+({hold:' 꾹',letGo:' 놓기',charge:' 0.25초 모아 놓기'}[request]??'');
   const cue=p=>p?(p.key?p.key+' · ':'')+p.label:'';
 
-  function wrap(stage,mode,forms,raw) {
+  function brief(stage,form,i){
+    const use=key(i,inputFor(form));
+    if(stage===0)return (i?'←→ 선로':'W/S 속도 · SPACE 도약')+'　'+use+' · '+label(form,'cart');
+    if(stage===1)return (i?'←→':'A/D')+' 함께 회전　'+use+' · '+label(form,'forgeHit');
+    return use+' · '+nameOf(form)+'　'+(i?'간수 수색 · 핀 꽂기':'간수 잡기 · 홈 맞추기')+' · 함께 수송';
+  }
+
+  function wrap(stage,mode,forms,raw,audio,cartGestures=false) {
     const motors=forms.map(()=>({held:false,age:0,fired:0}));
+    function requestFor(view,i){
+      const request=view.toolRequests?.[i];
+      if(!request)return null;
+      const gesture=cartGestures?inputFor(forms[i]):request;
+      return gesture==='charge'?charged(motors[i])?'letGo':'hold':gesture;
+    }
     function tools(view){
       return forms.map((form,i)=>{
-        const request=view.toolRequests?.[i]??null, motor=motors[i];
-        return {id:form.id,name:form.name,owner:i,request,key:key(i,request),
-          label:label(form,view.contexts?.[i]??(stage===0?'cart':null),view.prompts?.[i]?.label),
-          engaged:!!request&&motor.held,progress:Math.min(1,motor.age/.25),fired:motor.fired};
+        const request=requestFor(view,i), motor=motors[i];
+        const context=view.contexts?.[i]??(stage===0?'cart':null);
+        return {id:form.id,name:nameOf(form),family:family(form),owner:i,context,input:inputFor(form),request,key:key(i,request),
+          label:label(form,context,view.prompts?.[i]?.label),
+          engaged:!!request&&motor.held,progress:Math.min(1,motor.age/chargeTime),fired:motor.fired};
       });
     }
     function promptFor(p,items){
@@ -37,49 +75,41 @@
       const tool=items[p.player];
       return tool.request?{...p,key:tool.key,hold:false,label:tool.label??p.label}:p;
     }
-    function brief(form,i){
-      if(stage===1){
-        const turn=keys[i]+' 꾹 + '+(i?'←/→':'A/D')+' · 손잡이 돌리기';
-        const strike={pickaxe:'꾹 눌러 걸고 놓기',rope:'눌렀다 떼어 채찍질',shield:'꾹 눌러 밀기',
-          barrel:'눌러 굴려 치기',torch:'꾹 눌러 불꽃 모아 놓기',bucket:'한 번 채우고 다시 부어 치기'};
-        return turn+' / '+keys[i]+' · '+(strike[form.id]??'타격');
-      }
-      if(stage===2&&form.id==='torch')
-        return key(i,'tap')+' · '+label(form,'ghost')+' / '+keys[i]+' 꾹 눌렀다 놓기 · '+label(form,'pin')+' / '+label(form,'soulGrip');
-      const verbs=stage===0?['cart']:i?['ghost','pin']:['ghost','dial'];
-      const names=verbs.map(v=>label(form,v,null)).filter(Boolean);
-      if(names.length){
-        const soul={pickaxe:'꾹 눌러 걸고 놓기',rope:'눌렀다 떼어 묶기',shield:'꾹 눌러 고리 유지',
-          barrel:'눌러 굴러 끼우기',bucket:'한 번 채우고 다시 눌러 고정'};
-        return keys[i]+' · '+names.join(' / ')+(stage===2?' / 올가미: '+soul[form.id]:'');
-      }
-      if(stage===2)return keys[i]+' · 유령/금고 도구 / 올가미: 꾹 누른 채 함께 이동';
-      return (i?'방향키':'WASD')+' · 이동 / '+keys[i]+' · 도구 사용';
-    }
     function view(){
       const v=raw.view(), items=tools(v);
-      return {...v,tools:items,prompt:v.jumpCue?v.prompt:promptFor(v.prompt,items),
+      return {...v,tools:items,...(v.toolRequests&&{toolRequests:items.map(t=>t.request)}),
+        ...(audio&&{sfxEvents:audio.events}),prompt:v.jumpCue?v.prompt:promptFor(v.prompt,items),
         ...(v.prompts&&{prompts:v.prompts.map(p=>promptFor(p,items))})};
     }
-    return {...raw,relayOrder:mode===0?[1,0]:[0,1],briefRoles:forms.map(brief),view,
+    return {...raw,relayOrder:mode===0?[1,0]:[0,1],get briefRoles(){return forms.map((f,i)=>brief(stage,f,i));},view,
+      useCartGestures(){cartGestures=true;},
+      releaseInputs(){for(const m of motors){m.held=false;m.age=0;}},
+      setForms(next){
+        const changed=forms.map((form,i)=>form.id!==next[i].id);
+        changed.forEach((change,i)=>{if(change)motors[i]={held:false,age:0,fired:0};});
+        forms.splice(0,2,...next);
+        raw.setForms?.(forms,changed);
+      },
       cues(){
         const v=view();
         return v.prompts?v.prompts.map(cue):raw.cues().map((text,i)=>
           v.tools[i].request&&!(i===0&&v.jumpCue)&&label(forms[i],'cart',null)?cue(v.tools[i]):text);
       },
       tick(dt,input={}){
+        audio?.begin();
         const v=raw.view();
         const [p1,p2]=['p1','p2'].map((name,i)=>{
           const p=input[name]??{}, m=motors[i], held=!!p.held, release=m.held&&!held;
+          const gesture=inputFor(forms[i]), toolAction=gesture==='charge'?release&&charged(m):gesture==='hold'?held:!!p.action;
           m.fired=Math.max(0,m.fired-dt*2.45);
-          if(v.toolRequests?.[i]&&(p.action||release||held&&!m.held))m.fired=1;
+          if(v.toolRequests?.[i]&&toolAction)m.fired=1;
           m.age=held?m.age+dt:0;
           m.held=held;
-          return {...p,release};
+          return {...p,...(cartGestures&&{action:i===0&&v.jumpCue?!!p.action:toolAction}),release,toolAction,toolCharge:Math.min(1,m.age/chargeTime)};
         });
         return raw.tick(dt,{p1,p2});
       },
     };
   }
-  window.HellFormTools=Object.freeze({wrap,label,key});
+  window.HellFormTools=Object.freeze({wrap,label,key,nameOf,family,brief,inputFor});
 })();

@@ -42,7 +42,6 @@
   const swordKeys = ['KeyA','KeyD','KeyW','KeyS','Space'];
   const wandKeys = ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter','NumpadEnter'];
   const controls = new Set([...swordKeys,...wandKeys,'Digit1','Digit2','Numpad1','Numpad2']);
-  const cockpitKeys = new Set(['KeyQ','KeyE','PageUp','PageDown','KeyI','KeyK']);
   const isActionKey = code => code==='Space'||code==='Enter'||code==='NumpadEnter';
   const keycaps = new Map([...document.querySelectorAll('.player-hud kbd')].map(cap=>[cap.dataset.key,cap]));
   function updateKeycap(code){
@@ -118,6 +117,7 @@
     if(!line||marker===lastWitchLine)return;
     stopWitchAudio();lastWitchLine=marker;
     const cast=kind==='cast'||kind==='fail'&&step===2||(kind==='turn'||kind==='curse')&&step===1;
+    if(kind==='fail'&&step===1)sound('witchLook');
     const synth=window.speechSynthesis, Utterance=window.SpeechSynthesisUtterance;
     let voice;
     try{
@@ -185,6 +185,36 @@
   function sound(name) {
     if (name.startsWith('note')) {tone([261.63,329.63,392][Number(name.slice(-1))] || 392,0,.38,'triangle',.34);return}
     switch (name) {
+      case 'formSword':scrape(4400,1050,.13,.15);tone(890,.037,.13,'triangle',.061,520);break;
+      case 'formWand':tone(392,0,.16,'sine',.093,880);tone(1175,.087,.23,'sine',.059,1568);break;
+      case 'formPickaxe':tone(213,0,.095,'triangle',.14,74);scrape(1500,640,.13,.17);tone(1420,.017,.072,'sine',.05,1160);break;
+      case 'formRope':scrape(1500,4300,.105,.12);tone(336,.068,.070,'triangle',.074,108);break;
+      case 'formTorch':scrape(390,1660,.23,.14);tone(98,0,.17,'triangle',.11,153);tone(520,.081,.095,'sine',.043,263);break;
+      case 'formBucket':scrape(980,530,.20,.11);tone(212,0,.15,'sine',.12,82);
+        [306,391,553].forEach((n,i)=>tone(n,.064+i*.045,.071,'sine',.053,n*1.23,(i-1)*.22));break;
+      case 'formShield':tone(145,0,.13,'triangle',.13,81);tone(604,.026,.27,'sine',.08,535);tone(909,.047,.17,'sine',.047,872);break;
+      case 'formBarrel':[112,95,79].forEach((n,i)=>tone(n,i*.063,.11,'triangle',.12,n*.61));scrape(690,290,.20,.10);break;
+      case 'formKey':tone(1350,0,.078,'sine',.071,1000);tone(835,.060,.085,'triangle',.069,1047);
+        tone(1568,.101,.17,'sine',.051);break;
+      case 'formHammer':tone(112,0,.17,'triangle',.22,43);scrape(1620,530,.18,.20);
+        tone(691,.012,.22,'sine',.095,553);break;
+      case 'formLantern':tone(391,0,.21,'sine',.093,585);tone(784,.082,.24,'triangle',.048,1050);break;
+      case 'formCrystal':[523,784,1319].forEach((n,i)=>tone(n,i*.036,.20,'sine',.081,n*1.26,(i-1)*.30));break;
+      case 'rhythmHit':tone(205,0,.073,'triangle',.14,107);tone(1047,.014,.125,'sine',.087,1175);break;
+      case 'prismBounce':[698,932,1245,1661].forEach((n,i)=>tone(n,i*.046,.125,'sine',.070,n*.94,i%2?.48:-.48));break;
+      case 'lanternBeam':scrape(550,2820,.29,.064);tone(262,0,.27,'sine',.079,523);
+        tone(1047,.111,.23,'sine',.052,880);break;
+      case 'witchLook':tone(437,0,.16,'sine',.065,347,-.65);
+        tone(462,.148,.18,'triangle',.056,554,.65);break;
+      case 'ghostTag':tone(655,0,.087,'triangle',.11,378);tone(520,.052,.17,'sine',.084,218);break;
+      case 'dialTick':tone(950,0,.034,'triangle',.087,480);break;
+      case 'pinLock':tone(148,0,.079,'triangle',.14,76);tone(725,.047,.066,'triangle',.070,612);tone(1047,.070,.17,'sine',.071);break;
+      case 'soulLatch':tone(261,0,.16,'sine',.12,520);tone(523,.085,.26,'triangle',.075,784);tone(784,.115,.23,'sine',.064);break;
+      case 'boltWarn':tone(370,0,.13,'triangle',.111,492);tone(493,.161,.144,'triangle',.107,690);break;
+      case 'coopCombo':[330,440,554,660].forEach((n,i)=>tone(n,i*.047,.23,'triangle',.087,n,i%2?.24:-.24));break;
+      case 'shieldBlock':scrape(2260,780,.086,.14);tone(115,0,.14,'triangle',.16,56);tone(760,.025,.28,'sine',.074,590);break;
+      case 'rockBreak':scrape(880,280,.19,.21);tone(105,0,.18,'triangle',.15,48);tone(198,.069,.12,'triangle',.076,71);break;
+      case 'quenchSteam':scrape(3200,990,.38,.17);tone(200,0,.17,'sine',.090,72);tone(650,.066,.22,'sine',.043,258);break;
       case 'relaySword':tone(392,0,.09,'triangle',.075,430,-.55);tone(587,.065,.17,'sine',.08,587,-.4);break;
       case 'relayWand':tone(494,0,.09,'sine',.08,530,.55);tone(740,.065,.17,'triangle',.07,740,.4);break;
       case 'cartDepart':tone(146,0,.35,'triangle',.14,294);tone(440,.14,.32,'sine',.13,660);break;
@@ -394,10 +424,10 @@
   }
   function help(back=closePopup) {
     sound('menu');pop('help','조작법',
-      '<div class="help-player"><b>1P · 검</b><span>WASD 이동 / SPACE 행동</span></div>'+
-      '<div class="help-player wand"><b>2P · 지팡이</b><span>방향키 이동 / ENTER 행동</span></div>'+
-      '<p><b>광차</b> · 1P: W 가속, S 감속. 끊어진 선로에서 SPACE 표지가 밝아지면 뛰세요. 2P: ← → 선로 변경. 금색 검 표식은 1P, 민트색 지팡이 표식은 2P가 맡으세요.</p>'+
-      '<p><b>광차 1인칭</b> · 1P: W/S로 베기 높이 조절, 적이 가까워져 금빛 띠가 밝아지면 SPACE. Q 감속, E 가속. 2P: 방향키로 조준, ENTER로 발사. I/K 또는 Page Up/Page Down으로 선로 변경.</p>'+
+      '<div class="help-player"><b>1P · 검</b><span><kbd>WASD</kbd> 이동 + <kbd>SPACE</kbd> 행동</span></div>'+
+      '<div class="help-player wand"><b>2P · 지팡이</b><span><kbd>방향키</kbd> 이동 + <kbd>ENTER</kbd> 행동</span></div>'+
+      '<p><b>광차</b> · 1P: W/S로 속도 조절, A/D로 선로 변경, 끊어진 선로에서 SPACE 표지가 밝아지면 도약하세요. 금색 표식은 1P(SPACE), 민트색 표식은 2P(ENTER)가 맡고, 회전 결계의 광차 시련에서는 2P가 ←/→로 선로를 바꿉니다.</p>'+
+      '<p><b>광차 1인칭</b> · 1P: W/S로 베기 높이 조절, A/D로 선로 변경, 금빛 띠가 밝아지면 SPACE로 베기. 2P: 방향키로 조준, ENTER로 발사.</p>'+
       '<p><kbd>1</kbd> 돋보기: 3초 멈춤·공략 보기. <kbd>2</kbd> 모래시계: 4초 감속. 왕좌에서는 금화 7개로 모래시계를 한 번 더 쓸 수 있어요.</p>',okay(back),back);
   }
   function bag() {
@@ -447,12 +477,8 @@
   function player(n) {
     const [left,right,up,down,...actions]=n===1?swordKeys:wandKeys;
     let x=Number(keys.has(right))-Number(keys.has(left)),y=Number(keys.has(down))-Number(keys.has(up));
-    if(x&&y){x*=Math.SQRT1_2;y*=Math.SQRT1_2}
-    const driving=n===1?{throttle:Number(keys.has('KeyE'))-Number(keys.has('KeyQ'))}:{
-      rail:Number(keys.has('PageDown')||keys.has('KeyK'))-Number(keys.has('PageUp')||keys.has('KeyI')),
-      railDown:edges.has('PageDown')||edges.has('KeyK'),railUp:edges.has('PageUp')||edges.has('KeyI')
-    };
-    return {x,y,...driving,jump:n===1&&edges.has('Space'),movementHeld:[left,right,up,down].some(code=>keys.has(code)),lens:n===1&&(edges.has('Digit1')||edges.has('Numpad1')),frost:n===1&&(edges.has('Digit2')||edges.has('Numpad2')),
+    if(x&&y&&!(n===1&&mode==='demo'&&window.HellDemoCampaign.aiming)){x*=Math.SQRT1_2;y*=Math.SQRT1_2}
+    return {x,y,jump:n===1&&edges.has('Space'),movementHeld:[left,right,up,down].some(code=>keys.has(code)),lens:n===1&&(edges.has('Digit1')||edges.has('Numpad1')),frost:n===1&&(edges.has('Digit2')||edges.has('Numpad2')),
       left:edges.has(left),right:edges.has(right),up:edges.has(up),down:edges.has(down),
       action:actions.some(code=>edges.has(code)),held:actions.some(code=>keys.has(code))};
   }
@@ -469,14 +495,21 @@
   }
   window.addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey||e.target.closest?.('select'))return;
-    if(e.code==='Escape'){e.preventDefault();if(!e.repeat){if(modal)onPopupBack();else pauseMenu()}return}
+    if(e.code==='Escape'){
+      e.preventDefault();
+      if(!e.repeat){
+        if(modal)onPopupBack();
+        else if(mode==='intro')window.HellIntro.skip();
+        else pauseMenu();
+      }
+      return;
+    }
     if(modal)return;
     if(isActionKey(e.code)){
       const control=e.target.closest?.('button,a,summary,input,label');
       if(control&&(!playing()||control.matches('#bagBtn,.header-tools button,.gate-intro button,.hr-rehearse,.minigame-result-actions button,.hr-example-tools button,.demo-card button,.demo-cutscene button,.spell-skip')))return;
     }
-    const cockpitKey=cockpitKeys.has(e.code)&&mode==='demo'&&window.HellDemoCampaign.aiming;
-    if(controls.has(e.code)||cockpitKey){e.preventDefault();if(!e.repeat){activateAudio();press(e.code)}}
+    if(controls.has(e.code)){e.preventDefault();if(!e.repeat){activateAudio();press(e.code)}}
   });
   window.addEventListener('keyup',e=>{keys.delete(e.code);updateKeycap(e.code)});
   window.addEventListener('pointerdown',e=>{
@@ -494,6 +527,10 @@
   $('soundBtn').onclick=toggleSound;$('optionsBtn').onclick=()=>{$('optionsBtn').focus({preventScroll:true});options();};optionButton();
   $('fullBtn').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{pop('screen','전체 화면','<p>이 브라우저에서는 F11 키로 전체 화면을 전환할 수 있습니다.</p>',okay())}};
   document.addEventListener('fullscreenchange',()=>{const t=document.fullscreenElement?'전체 화면 해제':'전체 화면';$('fullBtn').title=t;$('fullBtn').setAttribute('aria-label',t)});
+  const coopBadge=document.createElement('p');
+  coopBadge.className='title-coop';
+  coopBadge.innerHTML='<b>1 키보드 2인 협동</b><span class="title-coop-dot"> · </span><span><kbd>1P WASD+SPACE</kbd> / <kbd>2P 방향키+ENTER</kbd></span>';
+  $('titleView').querySelector('.title-actions').append(coopBadge);
   const wind=document.querySelector('.embers');
   for(let i=0;i<17;i++){const el=document.createElement('i');el.style.cssText='--x:'+((i*61+7)%100)+'%;--dur:'+(7+i%6)+'s;--delay:-'+(i*1.21)+'s';wind.append(el)}
   let last=performance.now(),titleTime=0,lastTitleFrame=-100;

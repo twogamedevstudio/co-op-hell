@@ -1,13 +1,17 @@
 .witch-dialogue, .witch-dialogue-tail {
-  --bubble-stroke: #d1a3e4;
-  --bubble-fill: #301f43;
+  --bubble-stroke: #bb8d68;
+  --bubble-fill: #261932;
+  --bubble-light: #442a54;
+  --bubble-accent: #f4cf9f;
   position: absolute;
   z-index: 6;
   pointer-events: none;
 }
 .witch-dialogue[data-kind='curse'], .witch-dialogue-tail[data-kind='curse'] {
-  --bubble-stroke: #eca7e9;
-  --bubble-fill: #422245;
+  --bubble-stroke: #d89ab3;
+  --bubble-fill: #32182f;
+  --bubble-light: #582c53;
+  --bubble-accent: #fad0ed;
 }
 .witch-dialogue-tail {
   inset: 0;
@@ -20,24 +24,97 @@
 .witch-dialogue {
   top: 0;
   left: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(6px, 1cqw, 12px);
+  box-sizing: border-box;
   width: max-content;
-  max-width: min(240px, 48%);
+  max-width: min(306px, 57%);
   margin: 0;
-  padding: 8px 12px;
+  padding: clamp(5px, .78cqw, 9px) clamp(8px, 1.04cqw, 13px) clamp(5px, .78cqw, 9px) clamp(5px, .78cqw, 9px);
   border: 1px solid var(--bubble-stroke);
-  border-radius: 11px;
-  background: var(--bubble-fill);
-  box-shadow: 0 3px 10px #140b2480;
+  border-radius: 12px 4px 12px 4px;
+  background:
+    radial-gradient(ellipse at 18% 0%, var(--bubble-light), transparent 73%),
+    var(--bubble-fill);
+  box-shadow: inset 0 0 0 2px #190e2580, inset 0 1px #fff2d621, 0 5px 20px #0e061bbb;
   user-select: none;
 }
 .witch-dialogue[hidden] { display: none; }
 .witch-dialogue:not([data-anchored]) { visibility: hidden; }
+.witch-dialogue-portrait {
+  display: block;
+  width: clamp(36px, 6.35cqw, 65px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--bubble-stroke);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #1b112c, 0 0 13px #d3a0fc48;
+  background: var(--bubble-fill);
+}
+.witch-dialogue-portrait svg { display: block; width: 100%; height: 100%; }
+.witch-dialogue-name {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--bubble-accent);
+  font: 700 clamp(9px, 1.08cqw, 12px)/1.15 Georgia, 'Malgun Gothic', serif;
+  letter-spacing: .18em;
+}
+.witch-dialogue-name::after {
+  content: '';
+  display: inline-block;
+  width: .34em;
+  height: .34em;
+  margin-left: .4em;
+  border: 1px solid currentColor;
+  transform: rotate(45deg) translateY(-.11em);
+}
 #runView .witch-dialogue p {
   margin: 0;
-  color: #fff1ec;
+  color: #fff1e8;
   font: 700 clamp(12px, 1.42cqw, 17px)/1.38 system-ui, 'Malgun Gothic', sans-serif;
+  text-shadow: 0 1px 3px #170e26;
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+.witch-dialogue-portrait .witch-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scaleY(var(--eyes, 1));
+}
+.witch-dialogue-portrait .witch-irises {
+  fill: var(--iris, #ac4db8);
+  transform: translateX(var(--look, 0));
+}
+.witch-dialogue-portrait .witch-brow { transform: translateY(var(--brow, 0)); }
+.witch-dialogue-portrait .witch-mouth { display: none; }
+.witch-dialogue[data-expression='smirk'] .witch-mouth-smirk,
+.witch-dialogue[data-expression='scan'] .witch-mouth-scan,
+.witch-dialogue[data-expression='cast'] .witch-mouth-cast,
+.witch-dialogue[data-expression='shock'] .witch-mouth-shock { display: block; }
+.witch-dialogue[data-expression='scan'] {
+  --look: 1.2px;
+  --brow: -1px;
+}
+.witch-dialogue[data-expression='scan'] .witch-brow-right { --brow: -2.6px; }
+.witch-dialogue[data-expression='cast'] {
+  --eyes: .78;
+  --iris: #faacff;
+  --brow: 1px;
+}
+.witch-dialogue[data-expression='shock'] {
+  --eyes: 1.25;
+  --brow: -2.4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .witch-dialogue[data-anchored] .witch-eyes { animation: witch-portrait-blink 4.2s infinite; }
+  .witch-dialogue-portrait .witch-brow,
+  .witch-dialogue-portrait .witch-irises { transition: transform 150ms ease, fill 150ms ease; }
+  @keyframes witch-portrait-blink {
+    0%, 39%, 44%, 100% { transform: scaleY(var(--eyes, 1)); }
+    41.5% { transform: scaleY(.09); }
+  }
 }
 .witch-dialogue-status {
   position: absolute;

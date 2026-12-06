@@ -7,7 +7,7 @@ const {forgeIntents}=require('./audit-form-relay.cjs');
 
 const window = {};
 const context = vm.createContext({window});
-for (const module of ['demo-transform-3d','witch-dialogue','witch-failure','demo-campaign','demo-form-tools','runaway-cart','demo-b']) {
+for (const module of ['demo-transform-3d','demo-tool-effects-3d','witch-dialogue','witch-failure','demo-campaign','demo-form-tools','cart-crossfire','runaway-cart','demo-b']) {
   const file = path.join(__dirname,'hellsite','src',module+'.js');
   vm.runInContext(fs.readFileSync(file,'utf8'),context,{filename:file});
 }
@@ -19,7 +19,7 @@ const snapshot = battle => battle.sectors.map(sector=>({
   clock:sector.state.elapsed, completed:sector.complete, mode:sector.mode,
   lane:sector.state.targetLane??sector.state.lane, target:sector.state.target, progress:sector.progress,
   forgeWork:sector.work&&{phase:sector.state.phase,meter:sector.work.meter,hot:[...sector.work.hot],shape:sector.work.shape,
-    swing:sector.state.swing&&{...sector.state.swing}},
+    progress:[...sector.work.progress],beat:sector.work.beat,swing:sector.state.swing&&{...sector.state.swing}},
   prisonPuzzle:sector.stage===2?{phase:sector.state.phase,dial:sector.state.dial,
     soul:sector.soul&&{core:[...sector.soul.core],slot:sector.soul.slot,grips:[...sector.soul.grips],
       bolt:sector.soul.bolt,stun:sector.soul.stun},
@@ -31,6 +31,15 @@ const {props} = window.HellDemoCampaign;
 const witchLines=Object.fromEntries(Object.entries({fail:3,turn:2,curse:2}).map(([kind,count])=>
   [kind,Array.from({length:count},(_,step)=>window.HellWitchDialogue.line({kind,step}))]));
 const whileSpeaking={turn:0,curse:0,beam:0};
+const curseBoards=['cart','forge','prison'];
+const curseSteeringChecks=Object.fromEntries(curseBoards.map(board=>[board,0]));
+const rebound={cart:0,forge:0,prison:0}, heard=new Set();
+const families={anvil:'shield',cart:'barrel',tongs:'rope',chain:'rope'};
+const family=id=>families[id]??id;
+const forgeModes={sword:'mash',wand:'mash',rope:'mash',torch:'hold',bucket:'pour',barrel:'roll',
+  hammer:'beat',key:'beat',crystal:'charge',pickaxe:'charge',shield:'hold',lantern:'hold'};
+const practice=[['sword','pickaxe','rope','hammer','shield','barrel'],['wand','lantern','crystal','torch','bucket','key']];
+const pairs=new Set(),boundProps=new Set();
 let dialogues=0,repeatedDialogues=0,heldSeals=0,closingSpellFrames=0;
 
 function solveArea(sector,memory) {
@@ -66,7 +75,7 @@ function planInputs(battle, previous) {
   const sector=battle.sectors[battle.stage];
   const desired = battle.phase==='active' ? solveArea(sector,previous.prison??={}) : neutral();
   return Object.fromEntries(keys.map((key,i)=>{
-    const {tap,held,...controls}=battle.waiting[i]?{}:desired[key];
+    const {tap,held,...controls}=desired[key];
     const active=!!(held||tap&&!previous[i]);
     const action=active&&!previous[i];
     previous[i]=active;
@@ -104,7 +113,8 @@ function testFailureDialogue(){
 function checkTalk(before,after,talks){
   const talk=after.witchTalk;
   if(!talk)return;
-  assert.equal(talk.text,witchLines[talk.kind]?.[talk.step]);
+  if(talk.form)assert(talk.text.includes(talk.form.name),'curse command must name the actual new body');
+  else assert.equal(talk.text,witchLines[talk.kind]?.[talk.step]);
   assert.ok(Number.isInteger(talk.serial)&&talk.duration>0&&talk.age>=0);
   const heard=talks.get(talk.serial);
   if(!heard){
@@ -131,51 +141,68 @@ function checkTalk(before,after,talks){
   }
 }
 
-function play(seed,incoming=[],{injectHolds=false,curses}={}) {
+function play(seed,incoming=[],{injectHolds=false,curseStage=-1,curses}={}) {
   const game = window.HellDemoB.create(3,incoming,seed), held=[false,false];
-  const shadow=injectHolds?window.HellDemoB.create(3,incoming.map((f,i)=>({...f,id:i?'wand':'sword'})),seed):null;
-  let result, spells=0, binds=0, turnReleaseChecks=0, curseReleaseChecks=0, checkFinishing=false;
-  let testTurn=false, curseReleasePlayer=null, priorSpellAt;
+  const shadow=injectHolds?window.HellDemoB.create(3,incoming,seed):null;
+  const curseBoard=curseBoards[curseStage];
+  let result, spells=0, binds=0, turnHoldChecks=0, curseChecks=0, checkFinishing=false;
+  let testTurn=false, heldPlayer=null, priorSpellAt, lastSfx=0,countdownTime=0;
   const countdown=[],talks=new Map();
-  const physicalHold={held:true,movementHeld:true,x:1,action:true};
   let before=game.view(), old=snapshot(before);
+  const entered=keys.map((_,i)=>incoming[i]?.id??(i?'wand':'sword'));
+  for(const sector of before.sectors)assert.deepEqual(Array.from(sector.tools,t=>t.id),entered,'lost campaign form at entry');
+  assert(game.sword.includes(before.forms[0].name)&&game.wand.includes(before.forms[1].name),'entry card must teach the current forms');
   for (let frame=0;frame<3400&&!result;frame++) {
     let input = planInputs(before,held);
     if (before.phase==='active'&&spells>0&&spells<curses) {
       input=neutral();held.fill(false);
     }
-    if (injectHolds&&before.phase==='turn'&&!turnReleaseChecks) {
-      testTurn=true;
-      input={p1:{held:true,movementHeld:true,x:1,action:true},p2:{held:true,right:true,down:true,action:true}};
+    if(injectHolds&&before.phase==='turn'&&!turnHoldChecks)testTurn=true;
+    if(testTurn){
+      input={p1:{held:true,movementHeld:true,y:1},p2:{held:true,movementHeld:true,y:1}};
+      held.fill(true);
     }
-    if (before.phase==='countdown'&&testTurn) {
-      input={p1:{movementHeld:true,x:1},p2:{held:true,up:true}};
-    }
-    if (testTurn&&before.phase==='active'&&before.waiting.every(Boolean)) {
-      if (turnReleaseChecks<3) input={p1:{movementHeld:true,x:turnReleaseChecks===0?0:1},p2:{held:true,action:true,right:true}};
-      else input=neutral();
-      if(++turnReleaseChecks===4)testTurn=false;
-    }
-    if(injectHolds&&!curseReleaseChecks&&before.spell?.time<timeline.bind&&before.spell.time+wall>=timeline.bind)
-      curseReleasePlayer=before.spell.player;
-    if(curseReleasePlayer!==null){
-      input[keys[curseReleasePlayer]]={...physicalHold,action:curseReleaseChecks===0};
-      held[curseReleasePlayer]=true;
-      curseReleaseChecks++;
+    const playable=before.phase==='active'&&!before.holdingSeal;
+    const binding=before.spell?.time<timeline.bind&&before.spell.time+wall>=timeline.bind;
+    if(curseStage===before.stage&&playable&&binding&&!curseChecks)
+      heldPlayer=before.spell.player;
+    if(heldPlayer!==null){
+      input[keys[heldPlayer]]={held:true,movementHeld:true,y:-1,action:binding};
+      held[heldPlayer]=true;
     }
     result=game.tick(dt,input,wall);
     const after = game.view(), next = snapshot(after);
+    if(heldPlayer!==null&&!binding){
+      assert(playable&&before.spell?.time>=timeline.bind,`${curseBoard} fixture must remain playable just after the bind`);
+      if(curseStage===0){
+        assert.equal(heldPlayer,0,'cart fixture must curse the player who controls speed');
+        assert(after.sectors[0].speed>before.sectors[0].speed,
+          'W held through a live curse bind must keep accelerating the cart without release');
+      }else{
+        assert(next[curseStage].position[heldPlayer][1]<old[curseStage].position[heldPlayer][1],
+          `up held through a live curse bind must keep moving the ${curseBoard} player without release`);
+      }
+      curseChecks++;
+      heldPlayer=null;
+    }
+    if(testTurn&&before.phase==='active'){
+      assert.notDeepEqual(next[before.stage].position,old[before.stage].position,'steering held through rotation must move immediately');
+      testTurn=false;turnHoldChecks++;
+    }
+    for(const event of after.sfxEvents){
+      assert(event.serial>lastSfx,'replayed or reversed a sound when a sector rotated');
+      lastSfx=event.serial;heard.add(event.sound);
+    }
     if(shadow){
       window.matchMedia=()=>({matches:true});
       shadow.tick(dt,input,wall);
       delete window.matchMedia;
       const twin=shadow.view();
-      assert.deepEqual({boards:next,waiting:after.waiting,time:after.timeLeft},
-        {boards:snapshot(twin),waiting:twin.waiting,time:twin.timeLeft},
-        'appearance or spotlight RNG changed the board replay');
+      assert.deepEqual({boards:next,time:after.timeLeft},
+        {boards:snapshot(twin),time:twin.timeLeft},
+        'reduced-motion spotlight RNG changed the board replay');
     }
     checkTalk(before,after,talks);
-    const playable=before.phase==='active'&&!before.holdingSeal;
     assert.equal(after.timeLeft,Math.max(0,before.timeLeft-(playable?wall:0)));
     if(before.holdingSeal){
       assert.equal(before.phase,'active');
@@ -213,8 +240,13 @@ function play(seed,incoming=[],{injectHolds=false,curses}={}) {
     }
 
     if(before.phase==='countdown'){
+      countdownTime+=wall;
       if(countdown.at(-1)!==before.countdown)countdown.push(before.countdown);
-      if(after.phase!=='countdown')assert.deepEqual(countdown.splice(0),[3,2,1]);
+      if(after.phase!=='countdown'){
+        assert.deepEqual(countdown.splice(0),[3,2,1]);
+        assert(countdownTime>=1.2&&countdownTime<1.2+wall,'the board must reopen after 1.2 seconds');
+        countdownTime=0;
+      }
     }
     if(before.phase==='closing'){
       const closed=after.sectors[before.closing.stage];
@@ -235,11 +267,6 @@ function play(seed,incoming=[],{injectHolds=false,curses}={}) {
       const candidates=after.sectors.filter(sector=>sector.stage!==from&&!sector.cleared);
       assert.equal(after.sectors[to].visits,Math.min(...candidates.map(sector=>sector.visits)));
     }
-    if (before.phase==='active'&&before.waiting.every(Boolean)) {
-      assert.equal(next[before.stage].completed,old[before.stage].completed,'held edge cannot complete a task');
-      assert.equal(next[before.stage].lane,old[before.stage].lane,'held directions cannot change the lane');
-      if(before.stage!==0)assert.deepEqual(next[before.stage].position,old[before.stage].position,'held directions cannot move characters');
-    }
     if (before.phase==='active')taskModes.add(before.sectors[before.stage].taskId);
 
     if (!before.spell&&after.spell) {
@@ -254,6 +281,7 @@ function play(seed,incoming=[],{injectHolds=false,curses}={}) {
       assert.ok(eligibleIds.includes(result.id));
       assert.ok(!eligibleIds.includes('bellows'),'the witch must never spotlight or bind the shelf-only bellows');
       assert.ok(!before.forms.some(form=>form.id===result.id));
+      assert.notEqual(family(result.id),family(before.forms[player].id),'curse must change the bound tool’s gameplay family');
       players.add(player);targets.add(result.id);
     }
     if (before.spell?.time<timeline.bind&&after.spell?.time>=timeline.bind) {
@@ -263,10 +291,30 @@ function play(seed,incoming=[],{injectHolds=false,curses}={}) {
       assert.equal(after.forms[1-player].id,before.forms[1-player].id);
       assert.ok(after.totalDone>=before.totalDone);
       assert.equal(after.forms[player].level,before.forms[player].level??0);
-      assert.deepEqual(Array.from(after.sectors[after.stage].tools,t=>t.id),['sword','wand']);
-      if(curseReleasePlayer!==null)assert.equal(after.waiting[curseReleasePlayer],false,'curse bind swallowed held input');
+      for(const sector of after.sectors)assert.deepEqual(Array.from(sector.tools,t=>t.id),Array.from(after.forms,f=>f.id));
+      const [mine,forge,prison]=after.sectors;
+      const [lastMine,lastForge]=before.sectors;
+      const id=family(result.id), prior=family(before.forms[player].id);
+      assert(forge.work.simultaneous&&forge.work.modes[player]===forgeModes[id],'binding must install the new strike rule without restarting the forge');
+      assert.equal(prison.tools[player].family,id);
+      boundProps.add(result.id);
+      if(player===0&&['rope','pickaxe','barrel','shield','hammer'].includes(id)&&prior==='sword'){
+        assert(mine.meleeRange>lastMine.meleeRange,'new cart tool must actually extend the native blade reach');
+        rebound.cart++;
+      }
+      if(player===1&&id==='torch'&&prior==='wand'){
+        assert(mine.wandRange<lastMine.wandRange,'flame must change the firing range on the live cart');
+        rebound.cart++;
+      }
+      if(id==='rope'&&prior!=='rope'){
+        assert(forge.work.reach[player]>lastForge.work.reach[player],'a live whip must reach stock that the previous striker could not');
+        rebound.forge++;
+      }
+      if(prison.soul&&id==='shield'&&!before.forms.some(f=>family(f.id)==='shield')){
+        assert(prison.shieldGuard.ready&&prison.shieldGuard.player===player,'new soul shield must be able to intercept the next bolt');
+        rebound.prison++;
+      }
     }
-    if(curseReleaseChecks===4)curseReleasePlayer=null;
     if (before.phase==='finishing') {
       checkFinishing=true;
       assert.ok(before.sectors.every(sector=>sector.cleared&&sector.sealed));
@@ -289,7 +337,8 @@ function play(seed,incoming=[],{injectHolds=false,curses}={}) {
   if(curses)assert.equal(spells,curses);
   assert.ok(spells>=1&&spells<=3,'seed '+seed+' completed '+spells+' curses');
   assert.equal(binds,spells);
-  if (injectHolds){assert.equal(turnReleaseChecks,4);assert.equal(curseReleaseChecks,4);}
+  if(injectHolds)assert.equal(turnHoldChecks,1);
+  if(curseBoard)curseSteeringChecks[curseBoard]+=curseChecks;
   longest=Math.max(longest,battle.elapsed);
   revisits+=battle.sectors.filter(sector=>sector.visits>1).length;
   return spells;
@@ -313,8 +362,10 @@ function timeout() {
 function testFailureSchedule(){
   const {createFailureSpell,seekSpell}=window.HellDemoCampaign;
   const initial=[{id:'sword'},{id:'wand'}];
-  [[0,'pickaxe','rope'],[1,'torch','bucket'],[0,'shield','barrel']].forEach(([player,a,b],stage)=>{
-    for(const [loss,expected] of [a,b,a,b].entries()){
+  const rotations=[[[0,'pickaxe'],[0,'rope'],[1,'lantern'],[1,'crystal']],
+    [[1,'torch'],[1,'bucket'],[0,'hammer']],[[0,'shield'],[0,'barrel'],[1,'key']]];
+  rotations.forEach((round,stage)=>{
+    for(const [loss,[player,expected]] of [...round,...round].entries()){
       const normal=createFailureSpell(stage,initial,loss,()=>.19);
       for(let t=0;t<=timeline.bind;t+=dt)seekSpell(normal,t);
       seekSpell(normal,timeline.bind);
@@ -327,16 +378,19 @@ function testFailureSchedule(){
         assert.equal(spell.result.id,expected);
         assert.equal(spell.focusId,expected);
         assert.ok(spell.eligibleIds.includes(expected),'the scheduled body must be eligible for its seat');
+        assert(spell.eligibleIds.every(id=>props[stage].some(f=>f.id===id&&[`${player+1}P`,'공용'].includes(f.role))));
       }
+      const worn=initial.map((f,i)=>i===player?{id:expected}:f),sub=createFailureSpell(stage,worn,loss,()=>.2);
+      const [nextPlayer,nextId]=round[(loss+1)%round.length];
+      assert.deepEqual([sub.player,sub.result.id],[nextPlayer,nextId]);
+      assert(sub.eligibleIds.includes(nextId),'an already-worn scheduled form must advance to a valid target');
     }
-    const worn=initial.map((f,i)=>i===player?{id:a}:f);
-    assert.equal(createFailureSpell(stage,worn,0,()=>.2).result.id,b);
   });
 }
 
-function testCosmeticCurseTargets(){
+function testCurseTargets(){
   const {createSpell}=window.HellDemoCampaign;
-  const forms=[{id:'sword'},{id:'wand'},...props.flat()];
+  const forms=[{id:'sword'},{id:'wand'},...props.flat().filter(f=>f.id!=='bellows')];
   let cases=0;
   for(const left of forms)for(const right of forms)for(const [stage,room] of props.entries()){
     const held=[left,right], worn=new Set(held.map(form=>form.id));
@@ -344,10 +398,11 @@ function testCosmeticCurseTargets(){
     for(const target of [0,1]){
       const context=`room ${stage}, ${left.id}/${right.id}, target ${target+1}P`;
       const spell=createSpell(stage,held,()=>target===0?.25:.75);
-      const canTarget=available.some(form=>[`${target+1}P`,'공용'].includes(form.role));
+      const canTarget=available.some(form=>[`${target+1}P`,'공용'].includes(form.role)&&family(form.id)!==family(held[target].id));
       assert.equal(spell.player,canTarget?target:1-target,context);
-      assert(available.includes(spell.result),`curse must bind an unworn cosmetic: ${context}`);
+      assert(available.includes(spell.result)&&family(spell.result.id)!==family(held[spell.player].id),`curse must bind a different tool family: ${context}`);
       assert([`${spell.player+1}P`,'공용'].includes(spell.result.role),`wrong seat: ${context}`);
+      assert(spell.eligibleIds.every(id=>family(id)!==family(held[spell.player].id)),`offered a cosmetic-only curse: ${context}`);
       assert(spell.eligibleIds.includes(spell.result.id),`bound form must be in the spotlight pool: ${context}`);
       assert(!spell.order.includes('bellows'),`bellows must stay on the shelf: ${context}`);
       cases++;
@@ -356,25 +411,92 @@ function testCosmeticCurseTargets(){
   return cases;
 }
 
-const curseTargetCases=testCosmeticCurseTargets();
+function testCampaignRewards(){
+  const noop=()=>{}, nodes=new Map();
+  const element=()=>({children:[],dataset:{},style:{},classList:{add:noop,toggle:noop},
+    append(...items){this.children.push(...items);},prepend(...items){this.children.unshift(...items);},replaceChildren(){this.children=[];},
+    getContext:noop,setAttribute:noop,removeAttribute:noop,hasAttribute:()=>false});
+  const host=element();
+  host.querySelector=selector=>{
+    if(!nodes.has(selector))nodes.set(selector,Object.assign(element(),{parentElement:element(),firstElementChild:element()}));
+    return nodes.get(selector);
+  };
+  const doc={getElementById:()=>host,querySelectorAll:()=>[],createElement:element,createElementNS:element,
+    createTextNode:text=>({textContent:text}),body:element()};
+  const hud=()=>({draw:noop,brief:noop,clear:noop});
+  const assets={HellApp:{passMode:()=>true,clearInput:noop,sound:noop,refreshMusic:noop},
+    Hell3D:{withPlayfield:noop},HellCartHUD:{mount:hud,guide:()=>({}),sound:noop},HellCartAimHUD:{mount:hud}};
+  Object.assign(window,assets);
+  context.document=doc;context.Math=Object.assign(Object.create(Math),{random:()=>.38});
+  const campaign=window.HellDemoCampaign;
+  const click=text=>{
+    const find=el=>el.textContent===text&&el.onclick?el:el.children?.map(find).find(Boolean);
+    const action=find(host.querySelector('.demo-card'));
+    assert(action,'missing campaign action: '+text);action.onclick();
+  };
+  const outcome=text=>{host.querySelector('.demo-debug').onclick();click(text);};
+  const advance=elapsed=>campaign.update(dt,neutral(),elapsed,false);
+  const roster=forms=>Array.from(forms,f=>[f.id,f.level]);
+  try{
+    campaign.start();
+    for(let stage=0;stage<3;stage++){
+      const before=roster(campaign.inspect().forms);
+      click('시작');outcome('성공 처리');advance(2.2);
+      const upgraded=campaign.inspect();
+      assert.equal(upgraded.phase,'transform','a win must lead from upgrade to a witch transformation');
+      assert.deepEqual(roster(upgraded.forms),before.map(([id,level])=>[id,level+1]));
+      advance(.3);
+      assert.equal(campaign.inspect().witchTalk.kind,'curse','victory should not play the failure taunt');
+      if(stage===1)host.querySelector('.spell-skip').onclick();
+      else advance(timeline.bind);
+      const bound=roster(campaign.inspect().forms),changes=bound.filter(([id],i)=>id!==before[i][0]);
+      assert.equal(changes.length,1);
+      assert(props[stage].some(f=>f.id===changes[0][0]),'victory must bind a prop from the cleared room');
+      assert(bound.every(([,level])=>level===stage+1),'binding must keep both upgrades');
+      advance(timeline.duration);
+      assert.equal(campaign.stage,stage+1);
+      assert.deepEqual(roster(campaign.inspect().forms),bound);
+      assert.deepEqual([...campaign.inspect().losses],[0,0,0]);
+    }
+    click('시작');
+    const entry=roster(campaign.inspect().appearance);
+    let current=entry;
+    for(let n=0;n<90/dt&&current.every(([id],i)=>id===entry[i][0]);n++){
+      advance(dt);current=roster(campaign.inspect().appearance);
+    }
+    assert.notDeepEqual(current,entry,'the retry fixture needs a live boss curse');
+    outcome('실패 처리');click('결계 재도전');
+    const retry=campaign.inspect();
+    assert.equal(retry.stage,3);assert.equal(retry.phase,'play');assert.equal(retry.remaining,90);
+    assert.deepEqual(roster(retry.appearance),current,'retry must keep the latest curse as well as both levels');
+    outcome('실패 처리');click('처음부터 다시');
+    assert.equal(campaign.stage,0);assert.deepEqual(roster(campaign.inspect().forms),[['sword',0],['wand',0]]);
+  }finally{
+    campaign.exit();
+    for(const key of Object.keys(assets))delete window[key];
+    delete context.document;delete context.Math;
+  }
+}
+
+testCampaignRewards();
+const curseTargetCases=testCurseTargets();
 const count=512;
+const curseSteeringSeeds=[1,10,3];
 for (let seed=1;seed<=count;seed++) {
-  const available = props.flat();
-  const base = seed%3===0 ? [] : keys.map((_,i)=>{
-    const allowed=available.filter(({role})=>role===`${i+1}P`);
-    return {...allowed[(seed*(i+1)+Math.floor(seed/6))%allowed.length],level:seed%4};
-  });
-  play(Math.imul(seed,0x9e3779b1)>>>0,base,{injectHolds:seed===1});
+  const base=practice.map((pool,i)=>({id:pool[Math.floor((seed-1)/(i?6:1))%pool.length],level:seed%4}));
+  pairs.add(base.map(f=>f.id).join('/'));
+  play(Math.imul(seed,0x9e3779b1)>>>0,base,{injectHolds:seed===1,curseStage:curseSteeringSeeds.indexOf(seed)});
 }
 const repeatedSpells=play(455021937,[],{curses:3});
 timeout();
 testFailureSchedule();
 function testBossMineControls(){
   const game=window.HellDemoB.create(3,[],9301,[0,0,0]);
-  while(game.view().phase==='countdown')game.tick(dt,neutral(),wall);
+  const carried={p1:{y:-1,held:true},p2:{x:1,held:true}};
+  while(game.view().phase==='countdown')game.tick(dt,carried,wall);
   const mine=()=>game.view().sectors[0];
   const before=mine();
-  game.tick(dt,{p1:{y:-1,up:true},p2:{x:1,right:true}},wall);
+  game.tick(dt,carried,wall);
   assert(mine().speed>before.speed,'W must speed up the boss cart');
   assert(mine().targetLane>before.targetLane,'right arrow must change lanes');
   const faster=mine().speed,lane=mine().targetLane;
@@ -399,6 +521,11 @@ function testBossMineControls(){
 }
 testBossMineControls();
 testFailureDialogue();
+for(const [kind,step] of [['curse',1],['fail',2]]){
+  const text=id=>window.HellWitchDialogue.line({kind,step,player:0,form:props.flat().find(f=>f.id===id)});
+  assert.match(text('bucket'),/물/);assert.match(text('hammer'),/찍/);
+}
+assert.equal(window.HellWitchDialogue.line({kind:'fail',step:1,player:0,form:props.flat().find(f=>f.id==='rope')}),witchLines.fail[1]);
 const expedition=window.HellDemoB.create(3,[],272,[1,0,2]);
 assert.deepEqual(Array.from(expedition.view().sectors,sector=>sector.mode),[1,0,2]);
 assert.equal(expedition.view().witchTalk,null,'new fight inherited old dialogue');
@@ -408,12 +535,18 @@ assert.deepEqual(Array.from(incompleteHistory.view().sectors,sector=>sector.mode
 assert.deepEqual([...rotations].sort(),[-1,1]);
 assert.deepEqual([...players].sort(),[0,1]);
 assert.deepEqual([...targets].sort(),Array.from(props.flat(),prop=>prop.id).filter(id=>id!=='bellows').sort());
+assert.deepEqual([...boundProps].sort(),[...targets].sort(),'every wearable prop must actually bind in a playing battle');
+assert.equal(pairs.size,36,'every practice pair must enter and solve the boss');
 assert.equal(taskModes.size,7);
 assert.ok(revisits>=count);
 assert.ok(repeatedDialogues>=count,'repeated board dialogue lost coverage');
 assert.ok(heldSeals>0&&closingSpellFrames>0,'cleared board/curse overlap lost coverage');
 for(const [kind,movement] of Object.entries(whileSpeaking))assert.ok(movement>0,'no accepted player progress during '+kind);
+for(const [board,checks] of Object.entries(curseSteeringChecks))assert(checks>0,board+' never checked steering held through a live curse bind');
+for(const [sector,count] of Object.entries(rebound))assert(count>0,sector+' never applied a live mechanical curse');
+for(const sound of ['ghostTag','dialTick','pinLock','soulLatch','boltWarn','formHammer','formLantern','formCrystal','formKey',
+  'rhythmHit','prismBounce','lanternBeam'])assert(heard.has(sound),'boss never emitted '+sound);
 console.log(JSON.stringify({wins:count+1,rotations:[...rotations].sort(),taskModes:taskModes.size,
   transformedPlayers:players.size,uniqueTransformations:targets.size,curseTargetCases,repeatedSpells,deterministicSchedule:true,
   revisits,longestSeconds:+longest.toFixed(2),dialogues,repeatedDialogues,
-  failureDialogue:witchLines.fail.length,whileSpeaking,heldSeals,closingSpellFrames}));
+  failureDialogue:witchLines.fail.length,whileSpeaking,heldSeals,closingSpellFrames,rebound,curseSteeringChecks}));
