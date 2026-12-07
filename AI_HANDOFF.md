@@ -2,7 +2,7 @@
 
 믹스독과 Codex는 GitHub의 최신 `main`이나 지정된 작업 브랜치에서 이어갑니다. 동기화와 변경 공유 방법은 [공동 작업 안내](AGENTS.md)에 있습니다.
 
-아래 소스 지도는 웹 프로토타입 v8 배포 커밋 `83e8d483868db20b8bb97ea2d522063afcf711be`에서 작성했고, 이후 광차 조작·대장간·감옥 재설계·변신 안내·강화 연출 변경을 반영했습니다.
+이 문서는 `main`의 커밋 `ff5ba21`(모바일 터치 조작 통합) 기준입니다. 웹 버전은 이 시점에서 시연 가능한 상태이며, 다음 작업은 **Unity 1차 포팅**입니다. 웹 버전을 이어서 고칠 때는 아래 「로컬 실행」과 「현재 소스」를, 포팅을 시작할 때는 맨 아래 「Unity 1차 포팅 인수인계」를 먼저 읽으세요.
 
 ## 로컬 실행
 
@@ -45,3 +45,86 @@ node work/audit-gate-input.cjs
 - **캠페인 보상과 변신**: 보스 이전 관문에서 승리하면 두 도구가 모두 `+1` 강화(최대 `+3`)된 뒤 한 플레이어가 강화 수치를 유지한 채 변신합니다. 실패하면 전경에서 두 물건이 떨리는 동안 마녀가 번갈아 바라본 뒤 한 플레이어를 변신시키고 다음 관문으로 진행합니다.
 - **형태별 입력 일관성**: `HellFormTools.inputFor` 기준 `pickaxe`·`crystal`은 `0.25초` 차징 후 해제(`charge`), `shield`·`lantern`·`torch`는 유지(`hold`), `sword`·`wand`·`rope`·`hammer`·`bucket`·`barrel`·`key`는 단발 입력(`tap`)으로 통일됩니다(1P 6계열 × 2P 6계열 = 36조합, `bellows`는 진열 전용).
 - **마녀와 회전 결계**: `demo-models-3d.js`의 `witchRig`/`witchAnchors`와 `witch-dialogue.js`의 라이브 SVG 초상화·표정(`expression`)·시선(`gaze`)이 연동됩니다. 플레이 중에는 각 판에 맞춰 확대하고, 마녀의 예고부터 결계 전체를 보여 준 뒤 다음 플레이 위치로 돌아옵니다. 모션 감소 설정에서는 카메라가 이동하지 않고 구도만 전환됩니다. 회전 결계(90초 활성 시간 공유)는 회전 후 `1.2초` 카운트다운 뒤 키 재입력 잠금 없이 즉시 조작이 재개되며, 실시간 저주는 진행도와 강화 수치를 유지한 채 `setForms`로 실제 형태 규칙을 교체합니다. 보스 패배 시 **결계 재도전**(형태·강화 보존)과 **처음부터 다시**를 제공합니다.
+
+## Unity 1차 포팅 인수인계
+
+### 포팅 범위
+
+포팅 대상은 타이틀의 **게임 시작**으로 들어가는 **마녀 원정** 하나입니다. 흐름은 타이틀 → 인트로(7장) → 미친 폭주 광차 → 펄펄 대장간 → 지하 감옥 → 마녀의 회전 결계 → 승리 연출 → 아웃트로(2장 + `TO BE CONTINUED...`) → 타이틀입니다.
+
+**옵션 → 미니게임 선택**의 기존 30개 미니게임과 왕좌 보스 원정(`run.js`, `minis.js`, `arcade-*.js`, `fusion-boss.js`, `fusion-fair.js`, `lessons.js` 등)은 이전 세대 콘텐츠로, 마녀 원정과 규칙을 공유하지 않습니다. 1차 포팅에서는 제외해도 원정이 완결됩니다. `demo-a.js`는 빌드에 포함되지 않는 파일입니다.
+
+### 웹 버전 구조에서 알아야 할 것
+
+- **단일 HTML**: [빌드 스크립트](work/hellsite/build.py)가 `src/`의 CSS·JS, 글꼴, 그림(`art/v3/**/*.webp`), 메시 JSON, 음악을 한 파일(`work/hellsite/dist/index.html`)에 넣습니다. 모듈 시스템 없이 각 JS가 `window.Hell*` 전역을 등록하며, 로드 순서는 `build.py`의 목록 순서입니다.
+- **규칙과 그리기가 분리되어 있습니다.** 규칙 모듈은 DOM 없이 동작하고, `work/audit-*.cjs`와 `work/fair-relay-check.cjs`가 Node에서 같은 규칙 코드를 직접 돌려 검사합니다. 포팅할 때 **규칙 모듈을 사양서로, 감사 스크립트를 기대 동작 목록으로** 쓰는 것이 가장 정확합니다.
+- **관문 객체 계약**: `HellDemoB.create(stage, forms, seed, playedModes)`가 관문 하나를 만듭니다(`stage` 0 광차, 1 대장간, 2 감옥, 3 회전 결계). 반환 객체는 `tick(dt, {p1, p2}, wall)`(결과 `'win'`/`'lose'` 또는 없음), `view()`(그리기·HUD용 상태 스냅샷), `progress()`, `setForms(next)`(보스 저주로 형태 교체), `duration`, `draw(ctx, …)`를 가집니다. 형태별 입력 해석은 [`HellFormTools.wrap`](work/hellsite/src/demo-form-tools.js)이 이 객체를 감싸서 처리합니다.
+- **결정적 난수**: 관문은 정수 `seed`로 만든 xorshift 난수(`seeded`)만 씁니다. 같은 시드와 같은 입력이면 같은 판이 나옵니다. Unity에서도 같은 생성기를 쓰면 웹 버전과 판 배치를 맞춰 비교할 수 있습니다.
+- **시간 단계**: [`HellDemoCampaign.advanceFrame`](work/hellsite/src/demo-campaign.js)이 한 프레임의 경과 시간을 최대 0.05초 단계로 나눠 `tick`을 호출합니다. 키를 한 번 누른 입력(edge)은 첫 단계에서만 소비합니다.
+- **입력 형식**: [`app.js`의 `player(n)`](work/hellsite/src/app.js)이 플레이어마다 `{x, y, left, right, up, down, action, held}`를 만듭니다. `x`/`y`는 누르고 있는 방향(대각선은 정규화), `left`~`down`과 `action`은 이번 프레임에 새로 눌린 것, `held`는 행동 키를 누르고 있는지입니다. 1P는 `KeyA/KeyD/KeyW/KeyS/Space`, 2P는 `ArrowLeft/Right/Up/Down`과 `Enter`/`NumpadEnter`입니다.
+- **원정 상태 기계**: [`demo-campaign.js`](work/hellsite/src/demo-campaign.js)의 `phase`가 `idle` → `brief`(안내 카드) → `opening`(1.2초 카운트) → `play` → `upgrade`(승리 강화) → `transform`(변신 주문) → 다음 관문 `brief` … → `summary`(결과 카드) 순으로 움직입니다. 안내 카드는 0.32초, 결과 카드는 0.9초 뒤의 새 입력만 받습니다. 성문 연출은 [`gate-intro.js`](work/hellsite/src/gate-intro.js)이며 열림·닫힘 각 약 0.7초입니다.
+
+### 관문별 핵심 수치
+
+수치의 원본은 아래 파일의 상수입니다. 표와 코드가 다르면 코드가 맞습니다.
+
+| 관문 | 원본 | 핵심 수치 |
+| --- | --- | --- |
+| 광차 | [`runaway-cart.js`](work/hellsite/src/runaway-cart.js) | 선로 3개, 길이 432, 제한 88초, 하트 5, 정차 구간 마지막 18. 도약 입력 허용 오차 0.36초, 몬스터 공격 예고 1.35초. 장애물 배치는 `route()`에 거리순으로 적혀 있고 일부 위치·선로만 시드로 바뀝니다. 종류는 `rock`, `pit`, `monster`, `ward`(유령), `skeleton`(유령 해골, 두 사람 모두 타격), `bolt`입니다. |
+| 대장간 | [`demo-b.js` `buildForge`](work/hellsite/src/demo-b.js) | 제한 60초, 3회 단조. 모루판 정지 허용 각도 0.25rad, 타격 진행 50%에서 원 이동(`shiftAt`). 손잡이 후보 자리(`handleSites`)와 타격 원 후보 자리(`spots`)는 좌우 대칭 좌표 목록입니다. |
+| 감옥 | [`demo-b.js` `buildPrison`](work/hellsite/src/demo-b.js) | 제한 60초. 룬 5쌍, 사다리 가로줄 9개, 간수 5명(기억 0.85초, 섞기 2.45초). 좌표는 가로 960 기준의 논리 좌표이고 2P 쪽은 `960 - x`로 대칭입니다. |
+| 회전 결계 | [`demo-b.js` `bossBattle`](work/hellsite/src/demo-b.js) | 제한 90초, 판 3개 × 봉인 2회 = 6회. 판 방문 시간은 감옥 11.5초, 대장간 17초, 광차는 조건부 22초. 회전 1.34초, 재개 카운트 1.2초, 회전 예고 1.82초, 저주 예고 1.76초. 보스용 간략판은 광차 길이 43·하트 3, 대장간 2회, 감옥 룬 3개 중 2쌍·간수 4명입니다. |
+
+### 형태(변신) 체계
+
+- 시작 형태는 1P `sword`(검), 2P `wand`(지팡이)입니다. 관문별 변신 후보는 `demo-campaign.js`의 `props`와 `failures` 표에 있습니다.
+- 플레이 규칙상 형태는 12계열이고, 겉모습만 다른 형태는 `demo-form-tools.js`의 `aliases`로 같은 계열에 묶입니다(`anvil`→`shield`, `cart`→`barrel`, `tongs`·`chain`→`rope`).
+- 입력 방식은 계열로 정해집니다: `pickaxe`·`crystal`은 0.25초 모았다 놓기, `shield`·`lantern`·`torch`는 누르고 있기, 나머지는 한 번 누르기.
+- 강화 수치는 0~3이며 승리마다 두 플레이어 모두 +1입니다. 변신해도 유지됩니다.
+- 광차에서의 형태별 사거리·효과는 [`cart-crossfire.js`](work/hellsite/src/cart-crossfire.js)에 있습니다.
+
+### 에셋
+
+| 종류 | 위치 | 포팅 시 주의 |
+| --- | --- | --- |
+| 3D 메시 | `work/hellsite/art/models/*.json` | 형식은 `{vertices:[[x,y,z]], faces:[[a,b,c]], colors:["#rrggbb"]}`입니다. **면마다 단색**이고 UV·법선·본이 없습니다. `demo-meshes.json`(변신 소품 15종 + `witch`), `runaway-cart-meshes.json`(광차·레일·바위·몬스터 9종), `hero-upgrades-meshes.json`(검·지팡이 강화 1~3단계). Unity에서는 정점 색 메시로 가져오는 변환기가 필요합니다. |
+| 기본 검·지팡이 | [`weapon-craft.js`](work/hellsite/src/weapon-craft.js) | 메시 파일이 아니라 **코드로 만든 도형**입니다. Unity용 모델을 새로 만들거나 이 코드의 도형을 옮겨야 합니다. |
+| 애니메이션 | `demo-models-3d.js`, `demo-witch-3d.js`, `runaway-cart-3d.js` 등 | 키프레임 데이터가 없습니다. 모든 움직임(걷기, 공격, 마녀 표정·팔 동작, 카메라)은 시간 함수로 변환 행렬을 계산하는 **절차적 애니메이션**입니다. |
+| 캐릭터 얼굴 | `work/hellsite/art/v3/expressions.webp` (2048×1024) | 4열 타일 아틀라스입니다. 1P가 0~3번, 2P가 4~7번 타일을 쓰고 표정별로 고릅니다(`demo-models-3d.js`의 `faceTile`). |
+| 일러스트 | `work/hellsite/art/v3/intro/`, `outro/`, `title/`, `demo/`, `cover.webp` | 인트로 9장, 아웃트로 2장(각 1672×941), 타이틀 배경 1장 등. 16:9 또는 3:2입니다. 아웃트로 두 장은 GPT 이미지 모델(`gpt-image-2`)로 인트로 그림을 참조해 생성했습니다. |
+| 음악 | `work/hellsite/art/audio/castle.ogg`, `battle.ogg` | 일반 구간과 보스 구간 두 곡입니다. 출처와 라이선스는 `src/music-credits.html`에 있습니다. |
+| 효과음 | [`app.js`의 `sound(name)`](work/hellsite/src/app.js) | **음원 파일이 없습니다.** Web Audio로 실시간 합성합니다. Unity에서는 새로 제작하거나 합성 파라미터를 옮겨야 합니다. |
+| 글꼴 | `work/hellsite/art/fonts/` | 갈무리11 Regular/Bold(SIL OFL 1.1, `OFL.md`). |
+
+렌더러는 자체 WebGL 구현([`render3d.js`](work/hellsite/src/render3d.js))이며 좌표계는 **오른손 좌표계, +Y가 위, 캐릭터 정면이 +Z**입니다. Unity는 왼손 좌표계이므로 메시와 위치를 옮길 때 한 축을 뒤집어야 합니다. HUD는 DOM/CSS와 2D 캔버스 오버레이를 섞어 그립니다.
+
+### 대사와 화면 문구
+
+- 인트로·아웃트로의 대사, 화자, 장면 이름, 자동 넘김 시간(ms), 그림 ID는 [`intro.js`](work/hellsite/src/intro.js)의 `introShots`와 `outroShots`에 있습니다. 인트로의 「리버스 인외!」 장면에서 용사들이 검과 지팡이로 변합니다.
+- 플레이 중 마녀의 변신 주문 대사는 「리버스 인외!」 한 줄뿐입니다([`witch-dialogue.js`](work/hellsite/src/witch-dialogue.js)).
+- 안내 카드는 관문 이름, 짧은 한 줄, 키 표시만 남겼습니다. 화면 문구는 의도적으로 최소화했으니 포팅에서 설명 문구를 늘리지 마세요.
+
+### 모바일 조작
+
+- 기기 판별은 `(pointer: coarse) and (hover: none)` 한 번입니다. Unity에서는 터치 기기 여부로 같은 분기를 만들면 됩니다.
+- 플레이어마다 8방향 조이스틱 하나와 누르고 있을 수 있는 행동 버튼 하나를 쓰며, 키보드와 같은 입력 상태로 합쳐집니다([`touch-controls.js`](work/hellsite/src/touch-controls.js)). 조이스틱은 반지름의 약 36%를 넘겨야 방향이 입력됩니다.
+- 모바일에서는 안내의 키 글자를 ✥(조이스틱)와 ①·②(행동 버튼) 기호로 바꿉니다.
+
+### 권장 포팅 순서 (제안)
+
+1. 입력 계층: 두 플레이어의 `{x, y, 방향 edge, action, held}`를 키보드·터치에서 만드는 부분.
+2. 규칙 계층: `runaway-cart.js`, `demo-b.js`(대장간·감옥·보스), `demo-form-tools.js`, `cart-crossfire.js`를 C#으로 옮기고, 감사 스크립트의 검사 항목을 Unity 테스트로 옮겨 웹과 같은 시드에서 같은 결과가 나오는지 확인.
+3. 원정 진행: `demo-campaign.js`의 상태 기계, 강화·변신 선택, 성문 연출.
+4. 표현 계층: 메시 변환기, 절차적 애니메이션, 카메라(보스전 줌인·줌아웃), HUD.
+5. 인트로·아웃트로, 음악, 효과음 제작.
+
+### 확인되지 않은 것
+
+- 모든 플레이 검증은 스크립트로 넣은 키·터치 입력입니다. **사람 두 명이 느끼는 난이도와 재미는 측정되지 않았습니다.** 수치는 스크립트 플레이 기준으로 맞춘 것이라 포팅 후 실제 플레이로 다시 조정해야 할 수 있습니다.
+- 실제 휴대폰·태블릿에서의 동작(특히 iOS Safari의 첫 터치 소리 켜기)과 물리 키보드의 동시 입력 한계는 확인하지 못했습니다.
+- 초광폭 화면(21:9 이상)에서의 배치는 검증하지 않았습니다.
+- 테스트 도구에서 스크립트가 시간 초과로 끊기면 게임의 프레임 루프도 함께 멈추는 현상이 있었습니다. 실제 플레이 경로가 아닌 도구 문제로 판단해 게임 코드는 고치지 않았습니다.
+
+### 배포
+
+웹 버전은 Codex Sites에 정적 사이트로 올립니다. 설정은 `.openai/hosting.json`(`static.directory`가 `dist`)이며, 빌드 결과 `work/hellsite/dist/index.html`을 저장소 루트의 `dist/index.html`로 복사해 배포합니다. 두 `dist` 폴더는 모두 `.gitignore` 대상입니다.
