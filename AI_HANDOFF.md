@@ -18,7 +18,7 @@ node work/audit-prison-keys.cjs
 node work/audit-runaway-cart.cjs
 ```
 
-빌드가 만든 `work/hellsite/dist/index.html`을 데스크톱 브라우저에서 엽니다. **게임 시작**은 현재 마녀 원정입니다. **옵션 → 미니게임 선택**에서 변신 연습과 기존 30개 관문·왕좌 보스 원정을 열 수 있습니다. 옵션의 **1인칭 구간 연습**은 광차 후반 전투로 바로 이동합니다.
+빌드가 만든 `work/hellsite/dist/index.html`을 데스크톱 브라우저에서 엽니다. **게임 시작**은 현재 마녀 원정입니다. **옵션 → 미니게임 선택**에서 변신 연습과 기존 30개 관문·왕좌 보스 원정을 열 수 있습니다.
 
 ## 현재 소스
 
@@ -26,15 +26,15 @@ node work/audit-runaway-cart.cjs
 | --- | --- |
 | 빌드·타이틀·조작·옵션 | [빌드](work/hellsite/build.py), [기본 화면](work/hellsite/src/shell.html), [입력과 메뉴](work/hellsite/src/app.js), [타이틀 스타일](work/hellsite/src/title-stage.css), [인트로](work/hellsite/src/intro.js) |
 | 원정·15종 변신·관문 규칙 | [원정 진행과 후보 목록](work/hellsite/src/demo-campaign.js), [관문과 보스 판정](work/hellsite/src/demo-b.js), [물건별 입력과 규칙 선택](work/hellsite/src/demo-form-tools.js) |
-| 미친 폭주 광차와 1인칭 | [주행·충돌·외부 시점 전투](work/hellsite/src/runaway-cart.js), [두 조준점과 약점 판정](work/hellsite/src/cart-crossfire.js), [장면](work/hellsite/src/runaway-cart-3d.js), [주행 HUD](work/hellsite/src/cart-hud.js), [조준 HUD](work/hellsite/src/cart-aim-hud.js) |
+| 미친 폭주 광차 | [주행·전투 공통 규칙](work/hellsite/src/runaway-cart.js), [형태별 공격 효과](work/hellsite/src/cart-crossfire.js), [3인칭 장면](work/hellsite/src/runaway-cart-3d.js), [주행 HUD](work/hellsite/src/cart-hud.js) |
 | 대장간·감옥·회전 결계 | [대장간 장면](work/hellsite/src/demo-mine-forge-3d.js), [감옥 장면](work/hellsite/src/demo-prison-3d.js), [회전 보스 장면](work/hellsite/src/demo-witch-3d.js), [마녀 말풍선](work/hellsite/src/witch-dialogue.js), [관문 실패 순서](work/hellsite/src/witch-failure.js) |
 | 얼굴·메시·변신·강화·공통 렌더링 | [렌더러](work/hellsite/src/render3d.js), [변신 모델과 얼굴 영역](work/hellsite/src/demo-models-3d.js), [변신 연출과 안내 문구](work/hellsite/src/demo-transform-3d.js), [도구 효과와 승리 강화 연출](work/hellsite/src/demo-tool-effects-3d.js), [메시 데이터](work/hellsite/art/models/), [아트 원본](work/hellsite/art/v3/) |
 | 기존 원정과 왕좌 보스 | [기존 원정](work/hellsite/src/run.js), [미니게임 등록](work/hellsite/src/minis.js), [왕좌 보스](work/hellsite/src/fusion-boss.js), [보스 관문 규칙](work/hellsite/src/fusion-fair.js) |
 
 기본 조작은 전 구간 **1P WASD + Space**, **2P 방향키 + Enter**입니다.
-- **미친 폭주 광차**: 출발 시 1P `D`, 2P `←`로 탑승 후 자동 순항합니다. 외부 시점은 두 플레이어가 같은 방향 키(1P `WASD`, 2P `방향키`)를 함께 눌러야 선로 변경·가속·감속이 되고, `SPACE`와 `ENTER`를 함께(0.36초 이내 어긋남 허용) 눌러야 도약합니다. 회전 결계의 광차 시련도 같은 규칙입니다. 1인칭 구간은 선로 변경 없이 각자 조준점(1P 가로로 조금 긴 근접 조준점, 2P 원거리 조준점)을 움직여 `SPACE`/`ENTER`로 공격하며, 적은 공격 전에 준비 동작을 보입니다. 마지막에는 화살표가 흐르는 선로에 맞추고 둘 다 감속 키를 유지해 정차합니다. 적 격파 시 부스트가 걸리고, 충돌 시 하트 1개와 부스트를 잃습니다.
-- **펄펄 대장간**: 가로막이 없는 방에서 모루 둘레에 플레이어마다 다른 위치로 새로 뜨는 내 색 타격 원으로 이동해 타격합니다. 타격 도중 불규칙한 간격으로 열 관리가 겹쳐 나옵니다. 아래 화덕이 식으면 1P가 부채질하고, 쇠가 과열되면 2P가 위 물통을 원거리로 조작합니다. 방치하면 타격이 약해지지만 진행도는 깎이지 않습니다. 자기 타격을 끝낸 플레이어는 짝을 도울 수 있으나 혼자서 한 판을 끝낼 수는 없습니다.
-- **지하 감옥**: 60초 동안 동시에 열려 있는 세 과제를 풀어 열쇠 3개를 모으며, 과제 하나를 끝낼 때마다 문의 열쇠구멍 세 개 중 하나가 채워집니다. **간수 추적**은 순찰하며 금빛 흔적을 남기는 진짜 간수를 2P가 붙들고 1P가 잡습니다. 가짜를 붙들면 잠시 붙들기를 못 씁니다. **쌍둥이 룬**은 두 플레이어가 표시된 순서대로 룬을 이어 새깁니다. **쇠사슬**은 두 플레이어가 각자 고리를 바깥으로 당겨 함께 장력을 유지합니다. 회전 결계의 감옥 시련은 세 번째 열쇠를 얻는 즉시 완료됩니다.
+- **미친 폭주 광차**: 1P `D`, 2P `←`로 탑승하면 3인칭으로 자동 순항합니다. 같은 방향 키를 함께 눌러야 선로 변경·가속·감속이 됩니다. 틈 근처에서는 `SPACE`와 `ENTER`를 함께 눌러 도약합니다(0.36초 이내 어긋난 입력과 미리 누른 채 유지하는 입력도 인정). 중반부터는 다가오는 몬스터의 공격 예고를 보고 각자의 행동 키로 공격하거나 선로를 바꿔 피합니다. 일반 몬스터는 누구나 격파할 수 있고, 금빛·민트 표식의 해골은 각 플레이어가 한 번씩 맞혀야 쓰러집니다. 화살표 선로에서 `S`+`↓`를 눌러 정차를 확인하면 키를 놓아도 멈춥니다. 놓친 정차는 하트 하나를 잃고 다시 시도할 수 있습니다. 회전 결계는 더 짧은 선로를 쓰며, 판이 돌아도 주행 상태를 보존합니다.
+- **펄펄 대장간**: 각자 색 손잡이에서 1P `A/D`, 2P `←/→`를 같은 방향으로 눌러 모루판을 돌리고, 표식에서 두 키를 놓습니다. 표식을 지나치면 화살표 방향으로 함께 되돌려 걸림쇠에 맞춘 뒤 놓습니다. 맞춰진 표식이 가로막이 없는 바닥의 새 타격 원 두 곳을 열면 각자 자기 색 원에서 단조합니다. 가끔 아래 화덕은 1P가 부채질하고 위 물통은 2P가 원거리로 기울입니다. 열 관리는 단조를 돕지만 필수가 아니고, 방치해도 진행도가 깎이지 않습니다. 60초 안에 세 번, 회전 결계에서는 같은 규칙으로 두 번 단조합니다.
+- **지하 감옥**: 60초 안에 순서와 상관없이 세 과제를 풀어 문의 열쇠구멍 세 개를 채웁니다. **간수 야바위**는 2P가 간수 근처에서 진짜를 밝힌 뒤 1P가 금빛 간수를 잡으면 시작합니다. 둘씩 자리를 교대하는 동안 진짜를 눈으로 따라가고, 교대가 끝나면 2P가 선택합니다. 틀리면 진짜를 잠깐 다시 보여 주고 섞습니다. **룬 사다리**는 가운데 안개가 교차선을 가립니다. 힌트가 알려 주는 첫 교차의 위치와 횟수로 위·아래 교차를 번갈아 머릿속에 그린 뒤, 양쪽에서 이어진 룬을 누릅니다. 틀리면 룬만 잠시 잠깁니다. **쇠사슬 길**은 문 앞에서 나타나는 각자의 색 선을 도착점까지 걷습니다. 모서리에서는 여유 있게 방향을 바꿀 수 있고, 길을 벗어나면 마지막 마디에서 이어갑니다. 회전 결계에서는 간수 4명과 교대 2회, 룬 2쌍과 적은 교차, 더 짧은 길로 같은 규칙을 플레이합니다.
 - **캠페인 보상과 변신**: 보스 이전 관문에서 승리하면 두 도구가 모두 `+1` 강화(최대 `+3`)된 뒤 한 플레이어가 강화 수치를 유지한 채 변신합니다. 실패하면 전경에서 두 물건이 떨리는 동안 마녀가 번갈아 바라본 뒤 한 플레이어를 변신시키고 다음 관문으로 진행합니다.
 - **형태별 입력 일관성**: `HellFormTools.inputFor` 기준 `pickaxe`·`crystal`은 `0.25초` 차징 후 해제(`charge`), `shield`·`lantern`·`torch`는 유지(`hold`), `sword`·`wand`·`rope`·`hammer`·`bucket`·`barrel`·`key`는 단발 입력(`tap`)으로 통일됩니다(1P 6계열 × 2P 6계열 = 36조합, `bellows`는 진열 전용).
 - **마녀와 회전 결계**: `demo-models-3d.js`의 `witchRig`/`witchAnchors`와 `witch-dialogue.js`의 라이브 SVG 초상화·표정(`expression`)·시선(`gaze`)이 연동됩니다. 회전 결계(90초 활성 시간 공유)는 회전 후 `1.2초` 카운트다운 뒤 키 재입력 잠금 없이 즉시 조작이 재개되며, 실시간 저주는 진행도와 강화 수치를 유지한 채 `setForms`로 실제 형태 규칙을 교체합니다. 보스 패배 시 **결계 재도전**(형태·강화 보존)과 **처음부터 다시**를 제공합니다.

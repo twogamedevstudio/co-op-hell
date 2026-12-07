@@ -4,35 +4,52 @@ const path=require('node:path');
 const vm=require('node:vm');
 
 const players=['p1','p2'], dt=1/60;
+function pairsFor(view){
+  const {rungs,mist}=view;
+  const rows=[...rungs.filter(r=>r.x>mist.right).reverse().map(r=>r.row)];
+  for(let remaining=mist.count-1;remaining>=0;remaining--)rows.push(remaining%2?1-mist.first:mist.first);
+  rows.push(...rungs.filter(r=>r.x<mist.left).reverse().map(r=>r.row));
+  return view.plates[1].map((_,right)=>{
+    let left=right;
+    for(const row of rows){
+      if(left===row)left++;
+      else if(left===row+1)left--;
+    }
+    return [left,right];
+  });
+}
 function prisonIntents(view,memory={}){
-  const {state,plates,runes,selected,tools}=view, {actors,chains,seal,ghosts,keys}=state;
+  const {state,plates,selected,tools}=view, {actors,trails,seal,ghosts,keys,warden}=state;
   const plan=memory.order??['warden','seal','chain'];
-  const tell=ghosts.find(g=>g.trail.length);
+  const tell=ghosts.find(g=>g.lit);
   if(tell)memory.keeper=tell.id;
-  const correct=ghosts[memory.keeper], restrained=ghosts.find(g=>g.held), missing=id=>!keys.some(k=>k.id===id);
+  const correct=ghosts.find(g=>g.id===memory.keeper), missing=id=>!keys.some(k=>k.id===id);
+  const pair=pairsFor(view).find(([left,right])=>
+    !seal.pairs.some(([l,r])=>l===left||r===right)&&
+    (seal.armed[0]===null||seal.armed[0]===left)&&(seal.armed[1]===null||seal.armed[1]===right));
   const inputs={p1:{},p2:{}};
   players.forEach((key,i)=>{
-    const p=inputs[key], a=actors[i], c=chains[i];
+    const p=inputs[key], a=actors[i], trail=trails[i];
     let target, kind, id;
     for(const task of plan){
       if(!missing(task))continue;
       if(task==='warden'){
-        if(!i&&!restrained||i&&(state.elapsed<state.snareUntil||!correct))continue;
-        if(i&&restrained)return;
-        const g=restrained??(memory.wrong?ghosts.find(g=>g!==correct):correct);
+        const g=warden.phase==='reveal'&&i?ghosts.at(-1):warden.phase==='catch'&&!i?correct:
+          warden.phase==='guess'&&i?(memory.wrong?ghosts.find(g=>g!==correct):correct):null;
+        if(!g)continue;
         target=[g.x,g.y];kind=task;id=g.id;
       }else if(task==='seal'){
-        if(seal.armed[i]!==null)return;
-        id=runes[i][seal.step];target=plates[i][id];kind=task;
+        if(seal.armed[i]!==null||!pair)continue;
+        id=pair[i];target=plates[i][id];kind=task;
       }else if(task==='chain'){
-        if(c.braced)return;
-        target=[c.latched?c.end:c.x,c.y];kind=task;id=i;
+        if(trail.next===trail.points.length)continue;
+        target=trail.points[trail.next-Number(trail.off)];
       }
       if(target)break;
     }
     if(!target||state.lost||state.opening!==null)return;
-    const dx=target[0]-a.x,dy=target[1]-a.y,d=Math.hypot(dx,dy);
-    if(selected[i]?.kind===kind&&selected[i].id===id){
+    const dx=target[0]-a.x,dy=(target[1]-a.y)*1.75,d=Math.hypot(dx,dy);
+    if(kind&&selected[i]?.kind===kind&&selected[i].id===id){
       p.held=tools[i].request==='hold';
       p.tap=tools[i].request==='tap';
     }else if(d>.001){
@@ -56,7 +73,7 @@ module.exports={prisonIntents,prisonInputs};
 
 if(require.main===module){
   const window={}, context=vm.createContext({window});
-  for(const name of ['demo-transform-3d','witch-dialogue','demo-campaign','demo-form-tools','demo-b']){
+  for(const name of ['demo-transform-3d','witch-dialogue','demo-campaign','demo-form-tools','cart-crossfire','runaway-cart','demo-b']){
     vm.runInContext(fs.readFileSync(path.join(__dirname,'hellsite','src',name+'.js'),'utf8'),context,{filename:name});
   }
   const create=(...args)=>window.HellDemoB.create(2,...args);
@@ -66,73 +83,77 @@ if(require.main===module){
       if(predicate(v))return v;
       game.tick(dt,inputs(v));
     }
-    assert.fail('Target not reached in the input simulation');
+    const {state,selected}=game.view();
+    assert.fail('Target not reached: '+JSON.stringify({keys:state.keys,warden:state.warden,
+      trails:state.trails,seal:state.seal,actors:state.actors,selected}));
   }
-  const act=(game,i,[x,y])=>{
-    const key=players[i];
-    play(game,v=>Math.hypot(v.state.actors[i].x-x,v.state.actors[i].y-y)<4,v=>{
-      const a=v.state.actors[i],dx=x-a.x,dy=y-a.y,d=Math.hypot(dx,dy);
-      return {[key]:{x:dx/d,y:dy/d}};
+  function move(game,i,[x,y]){
+    play(game,v=>Math.hypot(v.state.actors[i].x-x,v.state.actors[i].y-y)<4,({state})=>{
+      const a=state.actors[i],dx=x-a.x,dy=(y-a.y)*1.75,d=Math.hypot(dx,dy);
+      return {[players[i]]:{x:dx/d,y:dy/d}};
     });
-    game.tick(dt,{[key]:{action:true,held:true}});
+  }
+  function act(game,i,point){
+    move(game,i,point);
+    game.tick(dt,{[players[i]]:{action:true,held:true}});
     game.tick(dt,{});
-  };
-  const hunt=create([],92), s=hunt.view().state, g=s.ghosts.find(g=>g.trail.length);
+  }
+  const hunt=create([],92), s=hunt.view().state, g=s.ghosts[0];
   act(hunt,0,[g.x,g.y]);
-  assert.equal(hunt.progress(),0,'1P cannot catch an unrestrained warden');
-  const wrong={wrong:true,order:['warden']}, correct={order:['warden']};
-  play(hunt,v=>v.state.feedback[1]?.good===false,v=>prisonInputs(v,wrong));
-  assert(!s.ghosts.some(g=>g.held),'a decoy does not become an eligible catch');
-  assert(s.snareUntil>s.elapsed,'a decoy briefly disables the grab');
-  assert.notEqual(hunt.view().selected[1]?.kind,'warden','the dock cannot offer a grab during snare recovery');
-  play(hunt,v=>v.state.ghosts.some(g=>g.held),v=>prisonInputs(v,correct));
-  assert.equal(hunt.progress(),0,'2P must hold without awarding a key');
-  play(hunt,v=>!v.state.ghosts.some(g=>g.held),()=>({p2:{x:g.x<480?1:-1,y:1}}));
-  assert.equal(hunt.progress(),0,'a released tether awards nothing');
+  assert(!s.ghosts.some(g=>g.lit),'Space cannot reveal the warden');
+  const nearest=play(hunt,v=>v.selected[1]?.kind==='warden',()=>({p2:{y:-1}}));
+  assert.equal(nearest.prompts[1].key,'ENTER');
+  hunt.tick(.05,{p2:{y:1,action:true,held:true}});
+  const keeper=s.ghosts.find(g=>g.lit);
+  assert(keeper,'Enter must reveal the key even when stepping away from the displayed target');
+  assert.equal(hunt.progress(),0,'revealing alone awards nothing');
+  act(hunt,1,[keeper.x,keeper.y]);
+  assert.equal(s.warden.phase,'catch','2P cannot start the shuffle');
+  const decoy=s.ghosts.find(g=>g!==keeper);
+  act(hunt,0,[decoy.x,decoy.y]);
+  assert.equal(s.warden.phase,'catch','1P must catch the lit ghost, not a decoy');
+  const location=keeper.x;
+  act(hunt,0,[keeper.x,keeper.y]);
+  assert.equal(hunt.progress(),0,'the catch starts a shuffle instead of awarding a key');
+  play(hunt,v=>v.state.warden.phase==='shuffle',()=>({}));
+  assert(!s.ghosts.some(g=>g.lit),'the shuffle conceals the answer');
+  play(hunt,v=>v.state.warden.phase==='guess',()=>({}));
+  assert.notEqual(keeper.x,location,'fixture must track the keeper to a new slot');
+  act(hunt,0,[keeper.x,keeper.y]);
+  assert.equal(hunt.progress(),0,'only 2P may make the final grab');
+  act(hunt,1,[decoy.x,decoy.y]);
+  assert.equal(hunt.progress(),0,'a wrong guess cannot award the key');
+  const correct={order:['warden']};
+  play(hunt,v=>v.state.warden.phase==='shuffle',v=>prisonInputs(v,correct));
   play(hunt,v=>v.state.keys.length===1,v=>prisonInputs(v,correct));
-  assert.equal(s.keys[0].id,'warden','1P can finish after 2P restrains the right target');
-  assert(hunt.view().prompts.every(p=>!p.label.includes('간수 추적')),'completed ghost task must disappear from the docks');
+  assert.equal(s.keys[0].id,'warden','a correct guess after reshuffling earns the key');
 
-  const inputCue=create([],325), seen={};
-  const ready=play(inputCue,v=>{
-    const options=v.selected[1], ghost=v.state.ghosts[seen.keeper];
-    return ghost&&options?.kind==='warden'&&options.id===ghost.id&&options.gap>64;
-  },v=>{
-    const tell=v.state.ghosts.find(g=>g.trail.length);
-    if(tell)seen.keeper=tell.id;
-    const ghost=v.state.ghosts[seen.keeper], a=v.state.actors[1];
-    if(!ghost)return {};
-    const dx=ghost.x-a.x,dy=ghost.y-a.y,gap=Math.hypot(dx,dy*1.42), speed=(gap-65)/10;
-    return {p2:{x:dx/Math.hypot(dx,dy)*Math.max(-1,Math.min(1,speed)),y:dy/Math.hypot(dx,dy)*Math.max(-1,Math.min(1,speed))}};
-  });
-  const [tx,ty]=ready.selected[1].point, a=ready.state.actors[1],
-    dx=a.x-tx,dy=a.y-ty,n=Math.hypot(dx,dy);
-  assert.equal(ready.prompts[1].key,'ENTER');
-  inputCue.tick(.05,{p2:{x:dx/n,y:dy/n,action:true,held:true}});
-  assert(inputCue.view().state.ghosts[seen.keeper].held,'Enter on the displayed edge-of-range target must land even while moving away');
-
-  const split=create([],507), init=split.view(), [[first,second]]=init.runes;
-  act(split,0,init.plates[0][second]);
-  assert.equal(split.view().state.seal.armed[0],null,'out-of-order runes do not light');
-  act(split,0,init.plates[0][first]);
-  assert(split.view().state.seal.armed[0]!==null,'the first player can arm their half');
-  for(let frame=0;frame<4/dt;frame++)split.tick(dt,{});
-  assert.equal(split.view().state.seal.step,0,'one player cannot finish a rune pair alone');
-  assert.equal(split.view().state.seal.armed[0],null,'an unpaired rune can be rearmed');
-  const c=init.state.chains[1];
-  act(split,1,[c.x,c.y]);
-  play(split,v=>v.state.actors[1].x>=c.end-6,({state})=>({p2:{x:Math.min(1,(c.end-6-state.actors[1].x)/(224*dt))}}));
-  assert(split.view().state.chains[1].braced,'entering the endpoint marker should brace the chain without an exact coordinate');
-  for(let frame=0;frame<3/dt;frame++)split.tick(dt,{});
-  assert.equal(split.view().state.tension,0,'a single pulled chain cannot build tension');
+  const split=create([],507), init=split.view(), [[left,right]]=pairsFor(init);
+  act(split,0,init.plates[0][left]);
+  assert.equal(init.state.seal.pairs.length,0,'one player cannot match a pair alone');
+  act(split,1,init.plates[1][(right+1)%3]);
+  assert.equal(init.state.seal.pairs.length,0,'wrong partners cannot match a pair');
+  act(split,0,init.plates[0][left]);
+  assert.equal(init.state.seal.armed[0],null,'a mismatch briefly blocks immediate re-entry');
+  play(split,v=>v.selected[0]?.kind==='seal',()=>({}));
+  act(split,0,init.plates[0][left]);
+  act(split,1,init.plates[1][right]);
+  assert.equal(init.state.seal.pairs.length,1,'connected partners need not press simultaneously');
+  const [a,b]=init.state.trails;
+  move(split,1,b.points.at(-1));
+  assert.equal(b.next,0,'going straight to the endpoint does not start or finish the route');
+  move(split,0,a.points[0]);
+  const [cornerX,cornerY]=a.points[1];
+  move(split,0,[cornerX,cornerY+22]);
+  assert(!a.off,'a late turn just past the corner remains on the route');
+  move(split,0,a.points[2]);
+  assert(a.next>2,'a late turn can continue around the corner without resetting it');
+  move(split,0,[335,234]);
+  assert(a.off,'leaving the floor line requires rejoining at the last marker');
   const chainPlan={order:['chain']};
-  play(split,v=>v.state.tension>0,v=>prisonInputs(v,chainPlan));
-  play(split,v=>v.state.tension===0,()=>({p2:{y:-1}}));
-  assert.equal(split.progress(),0,'letting go before the pair finishes releases tension, not the key');
+  play(split,()=>a.next===a.points.length,v=>({...prisonInputs(v,chainPlan),p2:{}}));
+  assert.equal(split.progress(),0,'one completed floor route cannot earn the key');
   play(split,v=>v.state.keys.length===1,v=>prisonInputs(v,chainPlan));
-  const sealPlan={order:['seal']};
-  play(split,v=>v.state.seal.step===1,v=>prisonInputs(v,sealPlan));
-  assert(!split.view().selected.some(t=>t?.kind==='seal'),'a completed rune underfoot must not remain selectable');
   for(const [index,id] of ['seal','warden'].entries()){
     const memory={order:[id]};
     play(split,v=>v.state.keys.length===index+2,v=>prisonInputs(v,memory));
@@ -142,15 +163,19 @@ if(require.main===module){
 
   const forms=[['sword','pickaxe','rope','hammer','shield','barrel'],['wand','lantern','crystal','torch','bucket','key']];
   let count=0,slowest=0;
+  const runeSolutions=new Set();
   for(const a of forms[0])for(const b of forms[1]){
     const game=create([a,b],118700525+count*701),memory={order:count%2?['seal','chain','warden']:undefined};
     let result,steps=0;
     for(;!result&&steps<game.duration/dt+90;steps++)result=game.tick(dt,prisonInputs(game.view(),memory));
     assert.equal(result,'win',`${a} and ${b} cannot finish the concurrent board`);
-    assert.equal(new Set(game.view().state.keys.map(k=>k.id)).size,3,'each task awards exactly one key');
+    const {state}=game.view();
+    assert.equal(new Set(state.keys.map(k=>k.id)).size,3,'each task awards exactly one key');
+    runeSolutions.add(Array.from(state.seal.pairs).sort(([l],[r])=>l-r).map(([,r])=>r).join(''));
     slowest=Math.max(slowest,steps*dt);
     count++;
   }
+  assert.equal(runeSolutions.size,6,'the displayed ladder and hint can lead to every pairing permutation');
   const loss=create([],1);
   assert.equal(loss.tick(loss.duration-.01,{}),undefined,'the prison cannot time out before its limit');
   assert.equal(loss.tick(.02,{}),'lose','expiry does not wait on actions or animation');
@@ -172,5 +197,5 @@ if(require.main===module){
     }
   }
   assert.equal(bossTrials,4,'each boss trial must allow the prison board to clear and seal');
-  console.log(JSON.stringify({formPairs:count,slowestSeconds:+slowest.toFixed(2),goalOrders:3,recapture:true,timeout:true,bossTrials}));
+  console.log(JSON.stringify({formPairs:count,slowestSeconds:+slowest.toFixed(2),goalOrders:3,runeSolutions:runeSolutions.size,shuffleRetry:true,timeout:true,bossTrials}));
 }

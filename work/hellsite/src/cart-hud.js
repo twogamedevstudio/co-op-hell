@@ -6,7 +6,6 @@
     lane:'<path d="M3 19h5c4 0 5-5 8-5h5M3 5h5c4 0 5 5 8 5h5M3 12h6m7-5 3 3-3 3"/>',
     gap:'<path d="M2 19h6m8 0h6M3 15q8-16 16-3m-4-1 5 2 1-5"/>',
     speed:'<path d="M3 17a9 9 0 0 1 18 0M12 16l5-7"/><circle cx="12" cy="16" r="1.2"/>',
-    goblin:'<path d="m2 7 5 2 3-3h5l3 3 4-2-2 8-3 4-5 2-6-3-3-5Z"/><path d="m7 12 3 1m4 0 3-1m-8 5 1-2m5 2-1-2"/>',
     ghost:'<path d="M4 18c0-8 1-14 8-14 6 0 8 6 8 13l-3-2-2 4-3-2-4 3-1-3-3 1Z"/><path d="M9 10v2m6-2v2"/>',
     skeleton:'<path d="M6 13C2 11 4 3 12 3s10 8 6 10l-1 2v4l-3-1-2 2-2-2-3 1v-4Z"/><path d="m7 10 3 1m4 0 3-1m-5 2-1 2h2"/>',
     brake:'<path d="M3 19h17M7 17l8-11m-1-2 4 3m-9 5 3 2M4 21v-2m13 2v-2"/>',
@@ -31,8 +30,8 @@
   const combos={shatter:'해골 분쇄',tether:'올가미 당기기',ignition:'점화 폭발',quenchSteam:'증기 폭발',critical:'조명 치명타'};
   const boosts={defeat:'격파 · 가속!',dodge:'회피 · 가속!',jump:'도약 성공 · 가속!',
     rock:'바위 분쇄 · 가속!',ram:'통 돌진 · 가속!',shockwave:'망치 충격파 · 가속!',unlock:'봉인 해제 · 가속!'};
-  const impacts={rock:'바위 충돌',pit:'끊어진 선로에 추락',monster:'고블린 광차 충돌',goblin:'고블린 광차 충돌',
-    ward:'유령 광차 충돌',ghost:'유령 광차 충돌',skeleton:'해골 수문장에 막힘',bolt:'마법탄 피격'};
+  const impacts={rock:'바위 충돌',pit:'끊어진 선로에 추락',monster:'고블린 공격에 맞음',
+    ward:'유령 공격에 맞음',skeleton:'해골 공격에 맞음',bolt:'마법탄 피격'};
   const formName=(label,i)=>Object.keys(shapes).find(id=>window.HellCartCrossfire.profile(id,i).label===label&&
     window.HellCartCrossfire.formId(id,i)===id)??(i?'wand':'sword');
   const guardText=guard=>guard?.pulse>.08?'이지스 · 방어 성공!':guard?.ready?'이지스 · 준비':guard?'이지스 · '+Math.ceil(guard.cooldown)+'초':'';
@@ -40,42 +39,40 @@
   const profiles={
     rock:{icon:'lane',owner:2,label:'같은 방향으로 바위 피하기',keys:['A/D','←/→']},
     pit:{icon:'gap',owner:2,label:'표지가 밝아지면 함께 도약!',keys:['SPACE','ENTER']},
-    monster:{owner:0,keys:['SPACE']},
-    ward:{owner:1,keys:['ENTER']},
+    monster:{icon:'sword',owner:2,label:'일반 몬스터 · 어느 쪽이든 공격',keys:['SPACE','ENTER']},
+    ward:{icon:'ghost',owner:2,label:'유령 · 어느 쪽이든 공격',keys:['SPACE','ENTER']},
     bolt:{icon:'bolt',owner:1,label:'날아오는 마법탄 요격',keys:['ENTER']},
-    aimedStrike:{icon:'sword',owner:0,label:'금빛 조준점으로 고블린 공격',keys:['WASD','SPACE']},
-    aimedShot:{icon:'wand',owner:1,label:'유령의 핵을 조준',keys:['방향키','ENTER']},
-    intercept:{icon:'bolt',owner:1,label:'날아오는 마법탄을 조준해 요격',keys:['방향키','ENTER']},
-    skeleton:{icon:'skeleton',owner:2,label:'2P가 방패를 깨면 1P가 공격',keys:[]},
+    skeleton:{icon:'skeleton',owner:2,label:'해골 · 두 사람 모두 공격',keys:['SPACE','ENTER']},
     brake:{icon:'brake',owner:2,label:'화살표 선로에서 둘 다 감속',keys:['S','↓']}
   };
   const rideKeys=[['WASD','A','D','W','S','SPACE'],['방향키','←','→','↑','↓','ENTER']];
   const driveKeys=({x,y},i)=>[x&&rideKeys[i][x<0?1:2],y&&rideKeys[i][y<0?3:4]].filter(Boolean).join(' + ');
   function instructions(state){
-    if(state.crossfire?.active){
-      const threat=state.crossfire.targets.find(t=>t.type==='bolt'&&t.chargeProgress>0&&t.eta<2.8&&!finished(t)&&!t.hit);
-      const skeleton=state.crossfire.targets.find(t=>t.type==='skeleton'&&!t.hit&&(t.armed||t.blocked));
-      const label=threat?'2P · 마법탄 요격!':skeleton?(skeleton.shielded?'2P · 방패 깨기':'1P · 해골 베기'):
-        '각자 조준 · 표식이 밝아지면 공격';
-      return {keys:['WASD · SPACE','방향키 · ENTER'],label,mode:threat?'danger':'aim'};
-    }
     const [a,b]=state.cooperation?.directions??[{x:0,y:0},{x:0,y:0}];
     if(state.jumpCue?.ready)return {keys:rideKeys.map(keys=>keys[5]),held:[a.jump,b.jump],mode:'jump',
       label:!a.jump!==!b.jump?'짝 기다리는 중 · 함께 도약!':'지금 함께 도약!'};
     if(state.jumpTarget)return {keys:rideKeys.map(keys=>keys[5]),held:[true,true],mode:'linked',label:'함께 도약!'};
     const wait=a.x!==b.x||a.y!==b.y, aligned=!!((a.x&&a.x===b.x)||(a.y&&a.y===b.y));
     const braking=state.phase==='braking', alignedBrake=braking&&state.targetLane===state.brake.targetLane;
+    if(braking&&state.brake.hold>=state.brake.required)return {keys:['S','↓'],mode:'linked',label:'정차 중 · 키를 놓아도 돼요'};
+    if(!wait&&!braking&&state.jumpCue?.reserved)return {keys:rideKeys.map(keys=>keys[5]),held:[a.jump,b.jump],mode:'jump',
+      label:a.jump!==b.jump?'짝 기다리는 중 · 도약 준비':'틈 접근 · 함께 도약 준비'};
+    if(!wait&&!braking&&(state.team||state.enemyWindup||state.toolRequests?.some(Boolean))){
+      const keys=state.tools.map((tool,i)=>tool.request?tool.key:rideKeys[i][5]);
+      const label=state.team?state.team.label.replace('SPACE + ENTER · ',''):state.enemyWindup?'공격 예고 · 공격하거나 피하기':'각자 공격 · 어느 쪽이든 격파';
+      return {keys,held:state.team?.strikes,label,mode:state.enemyWindup?'danger':'ride'};
+    }
     const keys=[a,b].map((dir,i)=>driveKeys(dir,i)||
       (alignedBrake?rideKeys[i][4]:braking?i?'←/→':'A/D':rideKeys[i][0]));
     const held=[a,b].map(({x,y})=>!!(x||y));
     return {keys,held,mode:wait?'wait':aligned?'linked':'ride',
       label:wait?(held.every(Boolean)?'방향 맞추기':'짝 기다리는 중'):braking?
-        state.brake.hold>=state.brake.required?'정차 준비 완료':alignedBrake?'둘 다 감속 키 유지':'같은 방향으로 화살표 선로에 맞추기':
+        alignedBrake?(state.brake.buffered?'둘 다 감속 키를 눌러 정차 마무리':'둘 다 감속 키 유지'):'같은 방향으로 화살표 선로에 맞추기':
         aligned?'함께 조작 중':'같은 방향 키를 함께 누르세요'};
   }
-  const rideLabels={boarding:'탑승',rails:'폭주',ambush:'매복',climax:'터널 전투',braking:'정차',
+  const rideLabels={boarding:'탑승',rails:'폭주',ambush:'몬스터 습격',braking:'정차',
     resolving:'도착',won:'도착',lost:'운행 종료'};
-  const finished=h=>['hit','broken','passing','passed'].includes(h.status);
+  const finished=h=>['hit','broken','passed'].includes(h.status);
   function guide(){
     const seen=new Set();
     let cue=null,rest=0;
@@ -83,25 +80,15 @@
       get current(){return cue;},
       advance(state,input,wall){
         const phase=state.phase;
-        if(!['rails','ambush','climax','braking'].includes(phase)){cue=null;return 1;}
+        if(!['rails','ambush','braking'].includes(phase)){cue=null;return 1;}
         if(cue?.phase!==phase)cue=null;
         rest=Math.max(0,rest-wall);
         if(!cue&&!rest){
           const hazard=state.hazards.find(h=>h.warning&&!finished(h));
-          let kind,aimTarget;
+          let kind;
           if(phase==='braking')kind='brake';
-          else if(state.crossfire?.active){
-            for(const target of state.crossfire.targets){
-              if(['hit','defeated','passing'].includes(target.status))continue;
-              const lesson=target.type==='bolt'?'intercept':target.type==='skeleton'?'skeleton':
-                target.type==='goblin'&&target.ahead<=state.crossfire.aim[0].reach+6?'aimedStrike':
-                target.type==='ghost'&&target.armed?'aimedShot':null;
-              if(lesson&&!seen.has(lesson)){kind=lesson;aimTarget=target.id;break;}
-            }
-          }
           else if(hazard&&!seen.has(hazard.type)){
-            const attack=Number.isInteger(hazard.role);
-            if(hazard.type==='pit'?state.jumpCue?.edge<=12:hazard.type==='rock'?hazard.ahead<=21:!attack||hazard.armed)kind=hazard.type;
+            if(hazard.type==='pit'?state.jumpCue?.edge<=12:hazard.type==='rock'?hazard.ahead<=21:hazard.armed)kind=hazard.type;
           }
           if(kind&&!seen.has(kind)&&profiles[kind]){
             seen.add(kind);
@@ -111,7 +98,7 @@
             const action=state.actionLabels?.[info.owner];
             const icon=info.icon??state.formIds[info.owner];
             const label=grapple?'밧줄로 틈 건너기':info.label??(info.owner+1)+'P · '+action;
-            cue={...info,icon:grapple?'rope':icon,label,kind,phase,elapsed:0,scale:1,answered:false,lane:state.targetLane,hazardId:hazard?.id,aimTarget};
+            cue={...info,icon:grapple?'rope':icon,label,kind,phase,elapsed:0,scale:1,answered:false,lane:state.targetLane,hazardId:hazard?.id};
           }
         }
         if(!cue)return 1;
@@ -120,15 +107,11 @@
         if(cue.kind==='rock')cue.answered||=h?.status==='broken'||state.targetLane!==cue.lane;
         if(cue.kind==='pit')cue.answered||=state.jumpAge>0||h?.status==='passed';
         if(cue.kind==='brake')cue.answered||=state.brake.hold>0;
-        if(['monster','ward','skeleton','bolt'].includes(cue.kind))cue.answered||=!!(h&&(finished(h)||h.chained&&!h.shielded));
-        if(cue.aimTarget){
-          const target=state.crossfire?.targets.find(t=>t.id===cue.aimTarget);
-          cue.answered||=!target||target.status==='defeated'||(cue.kind==='skeleton'&&!target.shielded);
-        }
+        if(['monster','ward','skeleton','bolt'].includes(cue.kind))cue.answered||=!!(h&&finished(h));
         const duration=cue.answered?1.02:cue.kind==='skeleton'||cue.kind==='pit'?2.5:1.85;
         const ease=t=>{const x=Math.max(0,Math.min(1,t));return x*x*(3-2*x);};
         const ramp=ease(cue.elapsed/.20)*ease((duration-cue.elapsed)/.36);
-        cue.scale=1-ramp*(state.crossfire?.active?.12:.34);
+        cue.scale=1-ramp*.34;
         if(cue.elapsed>=duration){cue=null;rest=1.70;return 1;}
         return cue.scale;
       }
@@ -157,8 +140,9 @@
       brief(panel,actions){
         const role=document.createElement('div');
         role.className='cart-brief';
-        role.innerHTML='<div>'+picture('cart')+'<b>광차</b><span>같은 방향 키로 선로·속도 조절 · SPACE + ENTER로 함께 도약</span></div>'+
-          '<div><b>터널</b><span>각자 조준: '+cap('WASD')+' / '+cap('방향키')+'</span></div>';
+        role.innerHTML='<div>'+picture('cart')+'<b>광차</b><span>같은 방향 키로 선로·속도 조절 · 틈에서는 SPACE + ENTER로 함께 도약</span></div>'+
+          '<div>'+picture('skeleton')+'<b>해골</b><span>일반 몬스터는 누구나 격파 · 해골은 두 사람 모두 공격</span></div>'+
+          '<div>'+picture('brake')+'<b>정차</b><span>화살표 선로에서 S + ↓ 유지</span></div>';
         (actions??['베기','마법 발사']).forEach((action,i)=>{
           const detail=document.createElement('div');
           detail.innerHTML='<b>'+(i+1)+'P</b>'+picture(formName(action,i))+cap(i?'ENTER':'SPACE');
@@ -194,7 +178,8 @@
         const cue=live&&state.boostCue?.kind;
         const guardMessage=live&&state.shieldGuard?.pulse>.08?guardText(state.shieldGuard):'';
         const message=hit?(impacts[hit.hazard]??'정차 실패')+' · 체력 −1':
-          guardMessage||comboText(live&&state.comboCue)||(cue&&boosts[cue])||'';
+          guardMessage||comboText(live&&state.comboCue)||(cue&&boosts[cue])||
+          (live&&state.reason==='overrun'?'정차 실패':'');
         if(feedback.textContent!==message)feedback.textContent=message;
         dash.classList.toggle('damaged',live&&state.hit>.03);
         feedback.classList.toggle('danger',Boolean(hit));
@@ -216,10 +201,9 @@
           hint.dataset.player=lesson.owner;
           hint.setAttribute('aria-label',lesson.label);
           if(lesson.owner===2){
-            const chain=lesson.kind==='skeleton';
-            const pair=chain?[[1,'ENTER'],[0,'SPACE']]:lesson.keys.map((key,i)=>[i,key]);
+            const pair=lesson.keys.map((key,i)=>[i,key]);
             hint.innerHTML=picture(lesson.icon)+pair.map(([i,key])=>'<span class="cart-p'+(i+1)+'">'+(i+1)+'P '+cap(key)+'</span>')
-              .join('<span aria-hidden="true">'+(chain?'›':'＋')+'</span>')+'<span>'+lesson.label+'</span>';
+              .join('<span aria-hidden="true">'+(['monster','ward'].includes(lesson.kind)?'/':'＋')+'</span>')+'<span>'+lesson.label+'</span>';
           }else hint.innerHTML=picture(lesson.icon)+'<b>'+(lesson.owner+1)+'P</b>'+lesson.keys.map(cap).join('')+
             '<span>'+lesson.label.replace(/^[12]P\s*·\s*/,'')+'</span>';
         }
@@ -232,19 +216,19 @@
     const events=view.events??[];
     const newest=events.at(-1)?.serial??0;
     if(last===null)return newest;
-    const names={switch:'cartSwitch',land:'cartLand',jump:'cartJump',shot:'cartBolt',shield:'cartShield',break:'cartBreak',hit:'cartHit',
-      aimSwing:'cartSwing',aimShot:'cartBolt',aimShield:'cartShield',aimBreak:'cartBreak',intercept:'cartParry',dodge:'cartParry',hostileShot:'cartHostileShot',
-      ambush:'cartAmbush',climax:'cartClimax',braking:'cartBrake',rails:'cartDepart',
+    const names={switch:'cartSwitch',land:'cartLand',jump:'cartJump',shot:'cartBolt',teamHit:'cartShield',break:'cartBreak',hit:'cartHit',
+      intercept:'cartParry',dodge:'cartParry',hostileShot:'cartHostileShot',windup:'cartHostileShot',
+      ambush:'cartAmbush',braking:'cartBrake',rails:'cartDepart',
       rockBreak:'rockBreak',shieldBlock:'shieldBlock',coopCombo:'coopCombo',quenchSteam:'quenchSteam',grapple:'formRope',
       formHammer:'formHammer',formLantern:'formLantern',formCrystal:'formCrystal',formKey:'formKey',prismBounce:'prismBounce',lanternBeam:'lanternBeam'};
     for(const e of events){
       if(e.serial<=last)continue;
-      const action=['swing','shot','aimSwing','aimShot'].includes(e.type);
+      const action=e.type==='swing'||e.type==='shot';
       if(action&&window.HellCartCrossfire.formEvents[e.form])continue;
       const effect=(action&&formSounds[e.form])||(e.type==='swing'?(e.player===0?'cartSwing':'cartBolt'):names[e.type]);
       if(effect)play?.(effect);
     }
     return newest;
   }
-  window.HellCartHUD=Object.freeze({mount,guide,sound,shapes,guardText,comboText});
+  window.HellCartHUD=Object.freeze({mount,guide,sound,shapes,guardText,comboText,instructions});
 })();

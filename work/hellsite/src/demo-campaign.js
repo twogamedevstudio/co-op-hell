@@ -39,7 +39,7 @@
   let timer, progress, panel, debugButton, skipButton, spellStatus, spell, bossFrame, activePlayer, lastCues=[];
   let room, track, beat, beatLabel, beatMark, drawnResult, lastTransform;
   let cardReadRemaining=0, cardPaintPending=false;
-  let upgrade,cartHUD,cartGuide,cartAudio,aimHUD;
+  let upgrade,cartHUD,cartGuide,cartAudio;
   let witchDialogue, lastWitchLine='', spellSerial=0, lastSfx=0;
 
   function eligibleForms(stage,player,forms){
@@ -199,8 +199,8 @@
     spell=null;bossFrame=null;activePlayer=null;
     witchDialogue?.clear();witchDialogue=null;lastWitchLine='';
     app()?.stopWitchLine?.();
-    cartHUD?.clear();aimHUD?.clear();app()?.cartWheels?.(0);
-    cartHUD=null;cartGuide=null;cartAudio=null;aimHUD=null;upgrade=null;lastSfx=0;
+    cartHUD?.clear();app()?.cartWheels?.(0);
+    cartHUD=null;cartGuide=null;cartAudio=null;upgrade=null;lastSfx=0;
     opening=0;beatTime=0;lastBeat='';drawnResult=undefined;updatePlayers();
     delete host().dataset.demoPaused;
   }
@@ -211,9 +211,9 @@
     updateProfiles(baseForms);
   }
 
-  function start(stage=0,practice=false,scenario=null,section=null,losses=[0,0,0]){
+  function start(stage=0,practice=false,scenario=null,losses=[0,0,0]){
     clearScene();
-    run={variant:'b',stage,practice,scenario,section,forms:baseForms.map(form=>({...form,level:0})),losses,assisted:!!scenario};
+    run={variant:'b',stage,practice,scenario,forms:baseForms.map(form=>({...form,level:0})),losses,assisted:!!scenario};
     route=Array(stages.length).fill('');
     lastCues=[];lastTransform=null;mount();
   }
@@ -271,14 +271,14 @@
     const seats=[0,1], movementKeys=['WASD','방향키'];
     let movement,abilities;
     if(run.stage===0){
-      movement=['함께 조종 · 1인칭 조준','함께 조종 · 1인칭 조준'];
+      movement=['같은 방향으로 함께 조종','같은 방향으로 함께 조종'];
       abilities=game.view().actionLabels.map(label=>label+' · 함께 도약');
     }else if(run.stage===1){
-      movement=['내 색 타격 원으로','내 색 타격 원으로'];
-      abilities=[context(0,'forgeHit','타격')+' · 아래 화덕 부채질',context(1,'forgeHit','타격')+' · 위 물통 원거리 조작'];
+      movement=['손잡이에서 A/D · 함께 놓기','손잡이에서 ←/→ · 함께 놓기'];
+      abilities=[context(0,'forgeHit','타격')+' · 경고 시 아래 화덕 부채질',context(1,'forgeHit','타격')+' · 경고 시 위 물통 원거리 조작'];
     }else if(run.stage===2){
-      movement=['열쇠 과제 이동','열쇠 과제 이동'];
-      abilities=['붙든 망령 잡기 · 룬 · 사슬','망령 붙들기 · 룬 · 사슬'];
+      movement=['문 앞 금빛 바닥선을 따라 걷기','문 앞 민트색 바닥선을 따라 걷기'];
+      abilities=['빛난 간수 포획 · 연결된 왼쪽 룬 누르기','간수 밝히기 → 교대 후 선택 · 오른쪽 룬 누르기'];
     }else{
       movement=['광차 · 단조 · 감옥','광차 · 단조 · 감옥'];
       abilities=['정면 시련의 1P 표식','정면 시련의 2P 표식'];
@@ -314,8 +314,7 @@
   function mount(){
     clearScene();
     const seed=Math.floor(Math.random()*0x100000000)>>>0;
-    game=window.HellDemoB.create(run.stage,run.forms.map(form=>({...form})),seed,undefined,
-      run.practice&&run.section?{start:run.section}:undefined);
+    game=window.HellDemoB.create(run.stage,run.forms.map(form=>({...form})),seed);
     updateProfiles(run.forms);
     remaining=game.duration;setPhase('brief');
     host().innerHTML='<section class="demo-room" aria-label="'+stages[run.stage]+'"><div class="demo-room-header">'+
@@ -345,7 +344,6 @@
       room.classList.add('cart-room');
       progress.setAttribute('aria-hidden','true');
       cartHUD=window.HellCartHUD.mount(room);
-      aimHUD=window.HellCartAimHUD.mount(room);
       cartGuide=window.HellCartHUD.guide();
       game.setAutopilot(run.scenario);
       setCues(['','']);
@@ -357,11 +355,11 @@
         updateSpell(Math.max(0,end-spell.elapsed));
       }
     };
-    const objective=['같은 방향으로 조종 · 행동 키를 함께 눌러 도약','모루 둘레에 새로 뜨는 내 색 타격 원에서 단조','세 과제를 동시에 진행 · 열쇠 3개로 문 열기','광차 · 대장간 · 감옥 시련을 돌파'][run.stage];
+    const objective=['같은 방향으로 조종 · 행동 키를 함께 눌러 도약','같은 방향으로 돌려 색 표식에 함께 멈추고, 새로 열린 내 색 원에서 타격','간수 교대 따라가기 · 안개 속 교차를 힌트로 예측해 룬 짝짓기 · 두 색 길 걷기','광차 · 대장간 · 감옥 시련을 돌파'][run.stage];
     const kicker=(run.practice?'연습':'원정')+'  /  0'+(run.stage+1);
     card(chapterTitles[run.stage],objective,[button('시작',begin,{next:true})],{layout:'brief',kicker});
     if(run.practice) practiceForms();
-    if(run.scenario||run.section)begin();else paint();
+    if(run.scenario)begin();else paint();
     app()?.refreshMusic();
   }
 
@@ -424,7 +422,6 @@
       const state=snapshot??game.view();
       const visualPhase=opening?'brief':phase;
       cartHUD.draw(state,cartGuide.current,visualPhase);
-      aimHUD.draw(state,visualPhase);
       if(visualPhase==='play')updatePlayers(state.phase==='boarding'
         ? [0,1].map(i=>state.boardingCues?.[i]?'board':'aboard')
         : ['live','live']);
@@ -702,7 +699,6 @@
     props,stages,start,update,advanceFrame,exit,suspend,redraw,eligibleForms,createSpell,createFailureSpell,seekSpell,
     get stage(){return run?.stage??0;},
     get cardReadable(){return !!run&&!panel.hidden&&cardReadRemaining<=0;},
-    get aiming(){return run?.stage===0&&phase==='play'&&!!game.view().crossfire?.active;},
     inspect(){
       if(!run)return null;
       const info={...run,phase,remaining,losses:run.losses.slice(),forms:run.forms.map(form=>({...form}))};
@@ -713,8 +709,7 @@
       if(run.stage===0&&game){
         const s=game.view();
         info.cart={phase:s.phase,hp:s.hp,maxHp:s.maxHp,timeLeft:s.timeLeft,distance:s.distance,speed:s.speed,
-          lane:s.lane,targetLane:s.targetLane,firstPerson:s.firstPerson,result:s.result,reason:s.reason};
-        if(s.crossfire?.active)info.cart.crossfire=structuredClone(s.crossfire);
+          lane:s.lane,targetLane:s.targetLane,result:s.result,reason:s.reason};
         info.guide=cartGuide?.current?{...cartGuide.current}:null;
       }
       return info;

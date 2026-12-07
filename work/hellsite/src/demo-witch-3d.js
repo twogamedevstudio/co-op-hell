@@ -365,27 +365,26 @@
       {from,mode:impact?undefined:'flight',scale:.57,lowMotion:low});
   }
 
-  function drawRailHazard(scene,hazard,x,z,time,active) {
+  function drawRailHazard(scene,hazard,x,z,time,active,low) {
+    const cart=window.HellRunawayCart3D;
     const ghost=hazard.type==='ward';
-    const tint=ghost?mint:hazard.type==='skeleton'?gold:'#bd99d1';
+    const tint=hazard.status==='windup'?pink:ghost?mint:hazard.dual?gold:'#bd99d1';
     const breaking=hazard.status==='broken', recoil=breaking?1-clamp(hazard.hit??0):0;
-    const y=floor+.13+(ghost?.19+.06*Math.sin(time*5):0)+recoil*.24;
+    const pose=cart.threatPose(hazard,time,low);
+    const y=floor+.13+(ghost?.19:0)+recoil*.24+pose.lift*.49;
     const size=.68*(1-recoil*.47);
-    const movedX=x+recoil*.47;
-    if(hazard.type==='rock'||hazard.type==='pit'){
-      if(hazard.type==='pit')return;
-      if(!window.HellRunawayCart3D?.drawAsset(scene,hazardAsset.rock,{x,y,z,scale:.49,ry:.56})){
+    const movedX=x+recoil*.47-pose.lunge*.38;
+    if(hazard.type==='pit')return;
+    if(hazard.type==='rock'){
+      if(!cart.drawAsset(scene,hazardAsset.rock,{x,y:floor+.13,z,scale:.49,ry:.56})){
         scene.box(x,y+.18,z,.53,.37,.55,'#827398',.31,.56,-.18);
       }
-    }else if(!window.HellRunawayCart3D?.drawAsset(scene,hazardAsset[hazard.type],{x:movedX,y,z,scale:size,ry:-Math.PI*.49,rz:-recoil*.42})){
-      window.HellDemoModels3D.prop(scene,ghost?'crystal':'barrel',{x:movedX,y,z,size,ry:time*.39,rz:-recoil*.42});
-    }
-    if(hazard.shielded){
-      const shieldX=x-.24;
-      if(!window.HellRunawayCart3D?.drawAsset(scene,'runaway_monster_shield',{x:shieldX,y:y+.27,z,scale:.57,ry:-Math.PI*.46})){
-        window.HellDemoModels3D.prop(scene,'shield',{x:shieldX,y:y+.27,z,size:.61,ry:-Math.PI*.42});
+    }else{
+      const rz=pose.lean-recoil*.42;
+      if(!cart.drawAsset(scene,hazardAsset[hazard.type],{x:movedX,y,z,scale:size,ry:-Math.PI*.49,rz,rx:pose.roll})){
+        window.HellDemoModels3D.prop(scene,ghost?'crystal':'barrel',{x:movedX,y,z,size,ry:-Math.PI*.49,rz});
       }
-      scene.ring(x,y+.45,z,.39,.029,glow(mint),'yz',18);
+      if(active&&!breaking&&!hazard.attackMotion)cart.threatMarks(scene,hazard,x,y+1.13,z+.21,.57);
     }
     if(active&&(hazard.warning||hazard.armed))scene.ring(x,floor+.08,z,.39,.027,glow(hazard.armed?tint:pink),'xz',16);
     if(hazard.hit>.05&&(active||breaking))spark(scene,movedX,y+.52,z,.13+.16*hazard.hit,tint);
@@ -394,8 +393,9 @@
   function mine(scene,data,active,time,add,motion) {
     const state=data.state??{},pose=cartPose(state,motion);
     const tail=motion?.tail??0;
-    const visible=(state.hazards??[]).filter(hazard=>hazard.ahead> -4&&hazard.ahead<28&&
-      (hazard.status!=='passed'||hazard.type==='pit')&&(hazard.status!=='broken'||motion&&hazard.hit-tail*2.2>.23));
+    const visible=(state.hazards??[]).filter(hazard=>hazard.ahead> -4&&hazard.ahead<28&&hazard.status!=='hidden'&&
+      (!['passed','hit'].includes(hazard.status)||hazard.type==='pit'||hazard.attackMotion>0)&&
+      (hazard.status!=='broken'||motion&&hazard.hit-tail*2.2>.23));
     const xAt=hazard=>pose.x+hazard.ahead*.18;
     const gap=visible.find(hazard=>hazard.type==='pit');
     const slot=gap?xAt(gap):100;
@@ -428,13 +428,21 @@
         for(const side of [-1,1])scene.box(slot+side*.38,floor+.065,z,.072,.074,.69,glow(tint,.82));
         if(chosen&&data.jumpCue?.ready)spark(scene,slot,floor+.31,z,.21,gold);
       }
+      if(state.phase==='braking'&&i===state.brake.targetLane){
+        for(let n=0;n<5;n++){
+          const x=1.56-n*.44-pace;
+          scene.ink.line([[x-.13,floor+.145,z-.19],[x+.13,floor+.145,z],[x-.13,floor+.145,z+.19]],.038,glow(mint),5);
+        }
+        const stop=Math.min(3.20,pose.x+state.brake.distance*.18);
+        scene.box(stop,floor+.145,z,.078,.05,.58,glow(mint));
+      }
     }
     for(const hazard of visible){
       const x=xAt(hazard);
       if(x>3.66)continue;
       const occupied=hazard.type==='rock'?hazard.lanes:[hazard.lane];
       const painted=tail?{...hazard,hit:Math.max(0,(hazard.hit??0)-tail*2.2)}:hazard;
-      occupied.forEach(lane=>drawRailHazard(scene,painted,x,tracks[lane],time,active));
+      occupied.forEach(lane=>drawRailHazard(scene,painted,x,interpolate(tracks[0],tracks[2],lane/2),time,active,motion?.lowMotion??true));
     }
     if(window.HellRunawayCart3D?.drawCart){
       window.HellRunawayCart3D.drawCart(scene,{...pose,scale:.53,wheelAngle:(state.distance||0)*1.66,reveal:active?1:.82});
@@ -505,7 +513,7 @@
       scene.ring(x,y,z,.105,.025,glow(earned?gold:lilac),'xy',13);
       if(earned)scene.ball(x,y,z+.03,.061,.074,.035,glow(gold),0);
     }
-    return window.HellDemoPrison3D.puzzle(scene,data,active,add,{point:prisonPoint,scale:.56,hole});
+    return window.HellDemoPrison3D.puzzle(scene,data,active,add,{point:prisonPoint,scale:.56,hole,compact:true});
   }
 
   function sealShutter(scene,data,progress) {
@@ -860,25 +868,8 @@
   }
 
   function cartPrompts(target){
-    const idle={x:0,y:0,jump:false};
-    const dirs=target.cooperation?.directions??[idle,idle];
-    const jumpKeys=['SPACE','ENTER'];
-    if(target.jumpCue?.ready||target.jumpTarget){
-      const [a,b]=dirs, waiting=target.jumpCue?.ready&&a.jump!==b.jump;
-      return dirs.map(({jump},i)=>({key:jumpKeys[i],held:jump||!!target.jumpTarget,
-        label:waiting?jump?'짝 기다리는 중':'짝과 함께 눌러요':'함께 도약!'}));
-    }
-    const [a,b]=dirs, mismatch=a.x!==b.x||a.y!==b.y;
-    const moving=dirs.map(({x,y})=>!!(x||y));
-    const prompts=dirs.map(({x,y},i)=>{
-      const keys=i?['방향키','←','→','↑','↓']:['WASD','A','D','W','S'];
-      const direction=[x&&keys[x<0?1:2],y&&keys[y<0?3:4]].filter(Boolean).join(' + ');
-      const label=mismatch?(moving.every(Boolean)?'방향 맞추기':moving[i]?'짝 기다리는 중':'짝과 같은 방향'):
-        moving[i]?'함께 조작 중':`${i?1:2}P와 함께 조종`;
-      return {key:direction||keys[0],label,held:moving[i]};
-    });
-    if(!mismatch&&!target.jumpCue&&target.prompt)prompts[target.prompt.player]=target.prompt;
-    return prompts;
+    const {keys,held,label}=window.HellCartHUD.instructions(target);
+    return keys.map((key,i)=>({key,held:held?.[i],label}));
   }
 
   function overlay(ctx,scene,battle,ward,labels,angles,face) {
@@ -935,7 +926,7 @@
       }else if(stage===2){
         ctx.save();
         ctx.translate(76,0);
-        window.HellDemoPrison3D.status(ctx,target,strip);
+        window.HellDemoPrison3D.status(ctx,target,strip,true);
         ctx.restore();
       }
       const prompts=stage===0?cartPrompts(target):target.prompts;

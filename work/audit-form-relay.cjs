@@ -30,7 +30,7 @@ function direction(input, x=0, y=0) {
 }
 
 function moveToPad(input, actor, pad, deadZone) {
-  const [, [tx,ty]]=world.HellDemoB.forgePath([actor.x,actor.y],pad);
+  const [, [tx,ty]]=world.HellDemoB.forgePath([actor.x,actor.y],pad,actor.anvilSide);
   const dx = tx-actor.x, dy = ty-actor.y;
   direction(input,Math.abs(dx)>deadZone?Math.sign(dx):0,Math.abs(dy)>deadZone?Math.sign(dy):0);
 }
@@ -42,6 +42,7 @@ function forgeIntents(view) {
     if(state.flash||state.complete>=view.needed)continue;
     if(!near[i]&&view.prompts[i]?.key)moveToPad(inputs[i],state.actors[i],pads[i],.10);
     if(near[i]){
+      if(state.phase==='turn'&&!view.work.brake&&near.every(Boolean))direction(inputs[i],view.work.direction);
       const request=tools[i].request;
       inputs[i].held=request==='hold';
       inputs[i].tap=request==='tap';
@@ -107,7 +108,9 @@ function holdFor(game,seconds,inputs){
 }
 
 function testForgeBlockedZones(){
-  const forge=world.HellDemoB.create(1,starter,0x83a17);
+  const rig=forgeRig('sword');
+  rig.align();
+  const {forge}=rig;
   const inward={p1:{x:1},p2:{x:-1}};
   const radius=world.HellDemoB.forgeLayout.centerRadius;
   let straight=true;
@@ -122,10 +125,36 @@ function testForgeBlockedZones(){
   assert(!straight&&one.x>1&&two.x<-1,'holding straight movement should slide both players around the anvil');
 }
 
+function testForgeReturnToHandle(){
+  const forge=world.HellDemoB.create(1,['sword','rope'],21);
+  const view=forge.view(), actor=view.state.actors[1], handle=view.pads[1];
+  [actor.x,actor.y]=[-2.18,-.67];
+  const radius=world.HellDemoB.forgeLayout.centerRadius;
+  let checkedDetour=false;
+  for(let n=0;n<Math.ceil(1.8/dt)&&!forge.view().near[1];n++){
+    if(actor.x<0&&Math.hypot(actor.x,actor.y)<radius+.06){
+      const path=world.HellDemoB.forgePath([actor.x,actor.y],handle,actor.anvilSide);
+      assert(path.length>2,'the arrow from the anvil to the opposite handle must show a detour');
+      for(let i=1;i<path.length;i++){
+        const [x,y]=path[i-1], [u,v]=path[i], dx=u-x,dy=v-y;
+        const t=Math.min(1,Math.max(0,-(x*dx+y*dy)/(dx*dx+dy*dy)));
+        assert(Math.hypot(x+dx*t,y+dy*t)>=radius-1e-8,'the floor guide must never cross the anvil');
+      }
+      checkedDetour=true;
+    }
+    const p2={};
+    direction(p2,1,Math.abs(actor.y)>.20?-Math.sign(actor.y):0);
+    forge.tick(dt,{p2});
+  }
+  assert(checkedDetour&&forge.view().near[1],'2P must reach the handle promptly despite steering back toward its center line');
+}
+
 function testForgeArriveHolding(){
   for(const [seat,pool] of available.entries())for(const form of pool){
     const pair=starter.map((base,i)=>i===seat?form:base);
-    const forge=world.HellDemoB.create(1,pair,seeds[0]);
+    const rig=forgeRig(...pair);
+    rig.align();
+    const {forge}=rig;
     const held=[false,false], key=gameKeys[seat];
     forge.tick(dt,{[key]:{held:true,action:true}});
     held[seat]=true;
@@ -162,8 +191,10 @@ function forgeRig(left,right='wand',seed=seeds[0]){
     }
     assert.fail(left+'/'+right+' never reached the requested forge cue');
   }
-  const solve=v=>forgeInputs(v,held);
+  const solve=(v,desired)=>forgeInputs(v,held,desired);
+  const align=()=>until(v=>v.state.phase==='strike'&&!v.state.flash,solve);
   function move(){
+    align();
     const inRange=(v,i)=>Math.hypot(v.state.actors[i].x-v.work.stations[i][0],v.state.actors[i].y-v.work.stations[i][1])<=.12;
     return until(v=>gameKeys.every((_,i)=>inRange(v,i)),v=>Object.fromEntries(gameKeys.map((k,i)=>{
       const p={};if(!inRange(v,i))moveToPad(p,v.state.actors[i],v.work.stations[i],.06);return [k,p];
@@ -177,7 +208,40 @@ function forgeRig(left,right='wand',seed=seeds[0]){
     step(Object.fromEntries(seats.map(i=>[gameKeys[i],{held:true,action:true}])));
     return step({});
   }
-  return {forge,step,solve,until,move,wait,tap,sounds};
+  return {forge,step,solve,until,align,move,wait,tap,sounds};
+}
+
+function testJointAlignment(){
+  const r=forgeRig('sword');
+  const start=r.forge.view(), dir=start.work.direction;
+  const p1={x:dir}, p2={x:dir};
+  assert.equal(r.wait(36,{p1}).state.angle,start.state.angle,'one handle cannot rotate the plate');
+  assert.equal(r.wait(36,{p1,p2:{x:-dir}}).state.angle,start.state.angle,'opposite inputs cannot rotate the plate');
+  const aimed=r.until(v=>v.work.brake,()=>({p1,p2}));
+  assert.notEqual(aimed.state.angle,0,'matched keys must turn the stock toward the new station');
+  assert.equal(r.wait(24,{p1}).state.phase,'turn','one held handle must prevent alignment from locking');
+  const aligned=r.until(v=>v.state.phase==='strike',()=>({}));
+  assert(aligned.work.plateMarks.every((a,i)=>Math.abs(a-aligned.work.marks[i])<=aligned.work.tolerance),
+    'releasing both handles must unlock the aligned strike spots');
+  r.until(v=>v.state.complete===1,r.solve);
+  r.until(v=>v.state.phase==='turn',()=>({}));
+  const next=r.forge.view().work.stations;
+  next.forEach((pad,i)=>assert.notDeepEqual(pad,start.work.stations[i],'every new stock rotates to a new spot for each player'));
+}
+
+function testForgeLateRelease(){
+  const r=forgeRig('sword'), direction=r.forge.view().work.direction;
+  const forward={p1:{x:direction},p2:{x:direction}};
+  r.until(v=>v.work.brake,()=>forward);
+  r.wait(Math.ceil(.95/dt),forward);
+  const missed=r.wait(Math.ceil(.5/dt));
+  assert.equal(missed.state.phase,'turn','a late first release must miss the mark');
+  assert.equal(missed.work.direction,-direction,'the prompts must point back to the missed mark');
+  const back={p1:{x:-direction},p2:{x:-direction}};
+  r.until(v=>v.work.brake,()=>back);
+  const retry=r.wait(Math.ceil(1.10/dt),back);
+  assert(retry.work.brake&&retry.state.phase==='turn','a slow correction must catch the mark without auto-locking');
+  r.until(v=>v.state.phase==='strike',()=>({}));
 }
 
 function testSimultaneousMash(){
@@ -228,6 +292,7 @@ function testFormStrikes(){
 
   for(const [tool,shouldHit] of [['sword',false],['rope',true]]){
     const reach=forgeRig(tool);
+    reach.align();
     reach.until(v=>{
       const a=v.state.actors[0],[x,y]=v.work.stations[0],gap=Math.hypot(a.x-x,a.y-y);
       return gap>.76&&gap<1.08;
@@ -238,40 +303,49 @@ function testFormStrikes(){
 
 function testForgeHeat(){
   const r=forgeRig('sword');
-  const initial=r.forge.view().work.stations;
-  assert.notDeepEqual(initial[0],initial[1],'each player must have a different strike target');
-  r.move();
-  const clean=r.tap(0).work.progress[0];
-  r.until(v=>v.work.jobs.every(job=>job.overdue),()=>({}));
-  const weak=r.tap(0).work.progress[0]-clean;
-  assert(weak>0&&weak<clean,'neglect must weaken hits without locking them');
-  r.wait(6/dt);
-  assert.equal(r.forge.view().work.progress[0],clean+weak,'heat alerts cannot erase strike progress');
-  r.until(v=>v.state.actors[0].y<-2.30,v=>{
-    const p={};moveToPad(p,v.state.actors[0],v.work.jobs[1].pad,.08);return {p1:p};
+  r.until(v=>v.state.complete===1,v=>{
+    assert(v.work.jobs.every(job=>!job.active),'the opening stock must not interrupt alignment or striking with heat');
+    return r.solve(v);
   });
-  r.tap(0);
-  assert(r.forge.view().work.jobs[1].active,'Space cannot trigger the top water bucket');
-  r.until(v=>v.work.jobs[1].served>0,r.solve);
-  const water=r.forge.view(), p2=water.state.actors[1];
-  assert(p2.y>water.work.jobs[1].target[2]+.40,'the bucket must be usable from range');
-  r.until(v=>v.state.complete===1,r.solve,1200);
-  assert(r.sounds.includes('quenchSteam')&&r.sounds.includes('formTorch'),'both heat jobs must have their own feedback');
-  const moved=r.until(v=>!v.state.flash,()=>({})).work.stations;
-  moved.forEach((pad,i)=>assert.notDeepEqual(pad,initial[i],'each player must get a new strike position after a batch'));
-
-  const arrival=new Set(), orders=new Set(), responses=new Set();
-  for(const seed of seeds){
-    const run=forgeRig('sword','wand',seed);
-    const first=run.until(v=>v.work.jobs.some(j=>j.active),()=>({}));
-    arrival.add(first.state.elapsed.toFixed(2));
-    orders.add(first.work.jobs.findIndex(j=>j.active));
-    const served=run.until(v=>v.state.complete===v.needed,run.solve,60/dt).work.jobs;
-    assert(served.every(j=>j.served>=3),'both seats should handle recurring heat while forging');
-    responses.add(served.map(j=>j.served).join('/'));
+  const answered=new Set();
+  for(const batch of [1,2]){
+    r.until(v=>v.state.complete===batch&&v.state.phase==='strike'&&!v.state.flash,r.solve);
+    r.move();
+    const alert=r.until(v=>v.work.jobs.some(job=>job.active),()=>({})), {work:{jobs}}=alert;
+    const owner=jobs.findIndex(job=>job.active), job=jobs[owner];
+    answered.add(job.id);
+    assert.equal(jobs.filter(j=>j.active).length,1,'heat events must not stack');
+    assert.equal(alert.prompts[owner].label,job.move,'the heat owner must be told to go to the service station');
+    assert.deepEqual(alert.pads[owner],job.pad,'the heat owner’s floor path must lead to the service station');
+    assert.deepEqual(alert.pads[1-owner],alert.work.stations[1-owner],'the partner must still be guided to the strike ring');
+    const striker=1-owner, before=r.forge.view().work.progress[striker];
+    const clean=r.tap(striker).work.progress[striker];
+    assert.equal(r.until(v=>v.work.jobs[owner].overdue,()=>({})).work.progress[striker],clean,
+      'overdue heat must not erase work already done');
+    const weak=r.tap(striker).work.progress[striker]-clean;
+    assert(weak>0&&weak<clean-before,'neglect must weaken hits without locking them');
+    const distance=(v,i)=>Math.hypot(v.state.actors[i].x-job.pad[0],v.state.actors[i].y-job.pad[1]);
+    for(const i of [1-owner,owner]){
+      r.until(v=>distance(v,i)<.40,v=>{
+        const p={};moveToPad(p,v.state.actors[i],job.pad,.06);return {[gameKeys[i]]:p};
+      });
+      const serviced=r.tap(i);
+      assert.equal(serviced.work.jobs[owner].active,i!==owner,'only the designated seat can service a heat event');
+    }
+    if(job.id==='quench')assert(distance(r.forge.view(),owner)<.40&&r.forge.view().state.actors[owner].y>job.target[2]+.40,
+      'the bucket must be usable from range');
+    r.until(v=>v.state.complete===batch+1,r.solve);
   }
-  assert(arrival.size===seeds.length&&orders.size===2,'different seeds must vary the timing and order of jobs');
-  assert(responses.size>1,'batches must not force an identical number of heat responses');
+  assert.equal(answered.size,2,'both seats must get a chance to handle a heat event');
+  assert(r.sounds.includes('quenchSteam')&&r.sounds.includes('formTorch'),'both heat jobs need their own feedback');
+
+  const ignored=forgeRig('sword');
+  const strikeOnly=v=>v.state.phase==='turn'||v.state.flash?ignored.solve(v):ignored.solve(v,Object.fromEntries(gameKeys.map((k,i)=>{
+    const p={};moveToPad(p,v.state.actors[i],v.work.stations[i],.08);
+    return [k,{...p,tap:!p.x&&!p.y}];
+  })));
+  const end=ignored.until(v=>v.state.complete===v.needed,strikeOnly,60/dt);
+  assert(end.work.jobs.every(job=>job.served===0),'plain strikes must be able to complete all batches without heat jobs');
 
   const solo=forgeRig('sword');
   solo.move();
@@ -289,12 +363,14 @@ function testForgeTimeout(){
 
 function testBossForge(){
   const game=world.HellDemoB.create(3,starter,seeds[0]), held=[false,false];
+  const striking=new Set();
   for(let frame=0;frame<90/dt;frame++){
     const battle=game.view(),forge=battle.sectors[1];
     if(forge.cleared){
-      assert(forge.work.jobs.every(j=>j.served>=2),'boss forge must run recurring heat through both batches');
+      assert.equal(striking.size,2,'boss forge must seal with two aligned strike rounds');
       return;
     }
+    if(forge.state.phase==='strike')striking.add(forge.state.complete-Number(!!forge.state.flash));
     game.tick(dt,battle.stage===1&&battle.phase==='active'?forgeInputs(forge,held):{});
     if(battle.stage!==1||battle.phase!=='active')held.fill(false);
   }
@@ -302,6 +378,9 @@ function testBossForge(){
 }
 
 testForgeBlockedZones();
+testForgeReturnToHandle();
+testJointAlignment();
+testForgeLateRelease();
 testForgeArriveHolding();
 testForgeHeat();
 testFormStrikes();

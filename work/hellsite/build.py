@@ -29,7 +29,7 @@ def credits():
 
 
 def build():
-    styles = "\n".join(read(s) for s in ["shell.css", "intro.css", "run.css", "finish.css", "frames.css", "gate-intro.css", "demo.css", "demo-campaign.css", "title-stage.css", "cart-hud.css", "witch-dialogue.css", "cart-aim-hud.css"])
+    styles = "\n".join(read(s) for s in ["shell.css", "intro.css", "run.css", "finish.css", "frames.css", "gate-intro.css", "demo.css", "demo-campaign.css", "title-stage.css", "cart-hud.css", "witch-dialogue.css"])
     for key, file, mime in [
         ("FONT_REGULAR_URI", "fonts/Galmuri11.woff2", "font/woff2"),
         ("FONT_BOLD_URI", "fonts/Galmuri11-Bold.woff2", "font/woff2"),
@@ -46,10 +46,8 @@ def build():
     meshes.update(json.loads((ART / "models" / "hero-upgrades-meshes.json").read_text(encoding="utf-8")))
     cart_meshes = json.loads((ART / "models" / "runaway-cart-meshes.json").read_text(encoding="utf-8"))
     code.append("window.HellRunawayCartMeshes=" + json.dumps(cart_meshes, separators=(",", ":")) + ";")
-    spell_meshes = json.loads((ART / "models" / "cockpit-spell-meshes.json").read_text(encoding="utf-8"))
-    code.append("window.HellCockpitSpellMeshes=" + json.dumps(spell_meshes, separators=(",", ":")) + ";")
     code.append("window.HellDemoMeshes=" + json.dumps(meshes, separators=(",", ":")) + ";")
-    code.extend(read(file) for file in ("demo-art.js","demo-scenes.js","demo-models-3d.js","demo-transform-3d.js","demo-form-tools.js","demo-tool-effects-3d.js","demo-mine-forge-3d.js","demo-prison-3d.js","demo-witch-3d.js","runaway-cart-3d.js","cart-crossfire.js","runaway-cart.js","cart-hud.js","cart-aim-hud.js","witch-dialogue.js","witch-failure.js","demo-b.js","demo-campaign.js"))
+    code.extend(read(file) for file in ("demo-art.js","demo-scenes.js","demo-models-3d.js","demo-transform-3d.js","demo-form-tools.js","demo-tool-effects-3d.js","demo-mine-forge-3d.js","demo-prison-3d.js","demo-witch-3d.js","runaway-cart-3d.js","cart-crossfire.js","runaway-cart.js","cart-hud.js","witch-dialogue.js","witch-failure.js","demo-b.js","demo-campaign.js"))
     if not DRAFT:
         music = read("music.js")
         for key, file in [("MUSIC_THEME_URI", "castle.ogg"), ("MUSIC_BATTLE_URI", "battle.ogg")]:

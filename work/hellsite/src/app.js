@@ -24,11 +24,8 @@
     pop('options','옵션','<label class="pass-option"><input type="checkbox" id="passCheck"'+(passMode?' checked':'')+'><span><b>결과 테스트</b><small>마녀 원정: 성공·실패 선택 / 기존 원정: 실패해도 통과</small></span></label>'+best,buttons);
     const scenarios=document.createElement('section');
     scenarios.className='cart-tryout';
-    scenarios.innerHTML='<strong>미친 폭주 광차</strong><div><button id="cartScenarioWin" type="button">성공 예시</button><button id="cartScenarioLose" type="button">실패 예시</button><button id="cartCockpit" type="button">1인칭 연습</button></div>';
+    scenarios.innerHTML='<strong>미친 폭주 광차</strong><div><button id="cartScenarioWin" type="button">성공 예시</button><button id="cartScenarioLose" type="button">실패 예시</button></div>';
     $('popBody').prepend(scenarios);
-    $('cartCockpit').onclick=()=>selectMinigame(()=>{
-      activateAudio();sound('confirm');view('demo');window.HellDemoCampaign.start(0,true,null,'climax');
-    },()=>options('cartCockpit'));
     for(const [id,outcome] of [['cartScenarioWin','win'],['cartScenarioLose','lose']]){
       $(id).onclick=()=>selectMinigame(()=>{
         activateAudio();sound('confirm');view('demo');window.HellDemoCampaign.start(0,true,outcome);
@@ -229,7 +226,6 @@
       case 'cartBreak':tone(160,0,.095,'sawtooth',.09,72,-.4);tone(530,.05,.16,'triangle',.11,680);break;
       case 'cartHit':tone(104,0,.20,'sawtooth',.14,41);tone(144,.08,.10,'triangle',.1,58);break;
       case 'cartAmbush':tone(196,0,.23,'triangle',.11);tone(261,.17,.24,'triangle',.11);break;
-      case 'cartClimax':tone(147,0,.44,'triangle',.14,220);tone(392,.22,.38,'sine',.16,523);break;
       case 'cartBrake':tone(620,0,.32,'sine',.10,330);tone(440,.26,.26,'triangle',.10,220);break;
       case 'cartShut':tone(82,0,.38,'triangle',.16,42);tone(370,.20,.24,'sine',.10,554);break;
       case 'cartUpgrade':[392,494,587,784,988].forEach((v,i)=>tone(v,i*.07,.46,'sine',.13));break;
@@ -343,7 +339,7 @@
     if(window.HellGateIntro.active)sound('door');
   }
   function startCampaign(losses) {
-    gate('open',()=>window.HellDemoCampaign.start(0,false,null,null,losses));
+    gate('open',()=>window.HellDemoCampaign.start(0,false,null,losses));
   }
   function closeGate(covered) {
     gate('close',covered);
@@ -451,8 +447,8 @@
     sound('menu');pop('help','조작법',
       '<div class="help-player"><b>1P · 검</b><span><kbd>WASD</kbd> 이동 + <kbd>SPACE</kbd> 행동</span></div>'+
       '<div class="help-player wand"><b>2P · 지팡이</b><span><kbd>방향키</kbd> 이동 + <kbd>ENTER</kbd> 행동</span></div>'+
-      '<p><b>광차</b> · 같은 방향을 함께 누르면 속도와 선로가 바뀝니다. 도약 표지가 밝아지면 SPACE와 ENTER를 함께 누르세요. 1인칭에서는 각자 조준점을 움직여 SPACE / ENTER로 공격합니다.</p>'+
-      '<p><b>대장간</b> · 모루 둘레에 새로 뜨는 내 색 타격 원으로 움직여 단조하세요. 1P는 아래 화덕에 바람을 넣고, 2P는 위 물통을 원거리에서 기울여 냉각합니다.</p>'+
+      '<p><b>광차</b> · 같은 방향을 함께 눌러 속도와 선로를 바꾸세요. 틈에서는 SPACE + ENTER로 도약하고, 그 외에는 각자 공격합니다. 해골은 두 사람 모두 맞혀야 쓰러집니다. 화살표 선로에서 S + ↓를 유지하세요.</p>'+
+      '<p><b>대장간</b> · 각자 색 손잡이에서 1P <kbd>A/D</kbd>, 2P <kbd>←/→</kbd>를 같은 방향으로 눌러 모루판을 돌리세요. 표식에서 두 키를 함께 놓고 새로 열린 내 색 원에서 타격하세요. 열 경고가 뜨면 1P는 아래 화덕에 부채질하고, 2P는 위 물통을 원거리에서 기울여 도울 수 있어요.</p>'+
       '<p><b>감옥</b> · 세 열쇠 과제를 동시에 진행할 수 있어요. 망령은 2P가 붙들고 1P가 잡으세요. 열쇠 세 개를 모아 문을 엽니다.</p>'+
       '<p><kbd>1</kbd> 돋보기: 3초 멈춤·공략 보기. <kbd>2</kbd> 모래시계: 4초 감속. 왕좌에서는 금화 7개로 모래시계를 한 번 더 쓸 수 있어요.</p>',okay(back),back);
   }
@@ -503,7 +499,7 @@
   function player(n) {
     const [left,right,up,down,...actions]=n===1?swordKeys:wandKeys;
     let x=Number(keys.has(right))-Number(keys.has(left)),y=Number(keys.has(down))-Number(keys.has(up));
-    if(x&&y&&!(n===1&&mode==='demo'&&window.HellDemoCampaign.aiming)){x*=Math.SQRT1_2;y*=Math.SQRT1_2}
+    if(x&&y){x*=Math.SQRT1_2;y*=Math.SQRT1_2}
     return {x,y,jump:n===1&&edges.has('Space'),movementHeld:[left,right,up,down].some(code=>keys.has(code)),lens:n===1&&(edges.has('Digit1')||edges.has('Numpad1')),frost:n===1&&(edges.has('Digit2')||edges.has('Numpad2')),
       left:edges.has(left),right:edges.has(right),up:edges.has(up),down:edges.has(down),
       action:actions.some(code=>edges.has(code)),held:actions.some(code=>keys.has(code))};

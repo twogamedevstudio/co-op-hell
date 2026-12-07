@@ -18,13 +18,13 @@ const neutral = () => ({p1:{},p2:{}});
 const snapshot = battle => battle.sectors.map(sector=>({
   clock:sector.state.elapsed, completed:sector.complete, mode:sector.mode,
   lane:sector.state.targetLane??sector.state.lane, target:sector.state.target, progress:sector.progress,
-  forgeWork:sector.work&&{stations:sector.work.stations,shape:sector.work.shape,
+  forgeWork:sector.work&&{phase:sector.state.phase,angle:sector.state.angle,stations:sector.work.stations,shape:sector.work.shape,
     progress:[...sector.work.progress],jobs:sector.work.jobs.map(({active,overdue,served,pulse})=>({active,overdue,served,pulse})),
     beat:sector.work.beat,swing:sector.state.swing&&{...sector.state.swing}},
-  prisonPuzzle:sector.stage===2?{keys:sector.state.keys.map(k=>k.id),
-    runes:{step:sector.state.seal.step,armed:[...sector.state.seal.armed],link:sector.state.seal.link},
-    chains:sector.state.chains.map(({latched,braced,pull})=>[latched,braced,pull]),tension:sector.state.tension,
-    ghosts:sector.state.ghosts.map(({x,y,held})=>[x,y,held])}:null,
+  prisonPuzzle:sector.stage===2?{keys:Array.from(sector.state.keys,k=>k.id),
+    runes:{pairs:Array.from(sector.state.seal.pairs,pair=>[...pair]),armed:[...sector.state.seal.armed],retryAt:sector.state.seal.retryAt},
+    paths:Array.from(sector.state.trails,({next,off})=>[next,off]),warden:{...sector.state.warden},
+    ghosts:Array.from(sector.state.ghosts,({x,y,lit})=>[x,y,lit])}:null,
   position:sector.actors.map(({x,y})=>[x,y]),
 }));
 const {timeline} = window.HellDemoTransform3D;
@@ -48,6 +48,10 @@ function solveArea(sector,memory) {
   if (state.flash||state.reset) return input;
   if(stage===2)return prisonIntents(sector,memory);
   if(stage===1)return forgeIntents(sector);
+  if(state.phase==='braking'){
+    const x=Math.sign(state.brake.targetLane-state.targetLane);
+    return {p1:{x,y:1},p2:{x,y:1}};
+  }
   if(sector.jumpCue?.ready)return {p1:{y:-1,held:true},p2:{y:-1,held:true}};
   const requests=sector.tools?.map(tool=>tool.request)??sector.toolRequests;
   function requestTools(){
@@ -58,15 +62,8 @@ function solveArea(sector,memory) {
     return input;
   }
   const hazard=sector.next;
-    if(hazard&&hazard.ahead<29){
-      let lane=state.targetLane;
-      if(hazard.type==='pit')input.p1.y=input.p2.y=-1;
-      else if(hazard.mandatory){
-        lane=hazard.lane;
-        if(hazard.ahead<state.attackRange+1)input.p1.y=input.p2.y=1;
-      }else if(hazard.lanes.includes(lane))lane=lane===1?0:1;
-      if(lane!==state.targetLane)input.p1.x=input.p2.x=Math.sign(lane-state.targetLane);
-    }else input.p1.y=input.p2.y=-1;
+  if(hazard?.type==='rock'&&hazard.lanes.includes(state.targetLane))input.p1.x=input.p2.x=state.targetLane===0?1:-1;
+  input.p1.y=input.p2.y=-1;
   return requestTools();
 }
 
@@ -180,7 +177,6 @@ function play(seed,incoming=[],{injectHolds=false,curseStage=-1,curses}={}) {
   assert(game.sword.includes(before.forms[0].name)&&game.wand.includes(before.forms[1].name),'entry card must teach the current forms');
   for (let frame=0;frame<3400&&!result;frame++) {
     let input = planInputs(before,held);
-    // The normal prison solve finishes before the first curse.
     if(curseStage===2&&before.phase==='active'&&before.stage===2&&before.sectors[2].visits===1&&!curseChecks){
       input=neutral();held.fill(false);
     }
@@ -199,19 +195,13 @@ function play(seed,incoming=[],{injectHolds=false,curseStage=-1,curses}={}) {
     if(heldPlayer!==null){
       input[keys[heldPlayer]]={held:true,movementHeld:true,y:-1,action:binding};
       held[heldPlayer]=true;
-      if(curseStage===0)input[keys[1-heldPlayer]].y=-1;
     }
     result=game.tick(dt,input,wall);
     const after = game.view(), next = snapshot(after);
     if(heldPlayer!==null&&!binding){
       assert(playable&&before.spell?.time>=timeline.bind,`${curseBoard} fixture must remain playable just after the bind`);
-      if(curseStage===0){
-        assert(after.sectors[0].speed>before.sectors[0].speed,
-          'matching up inputs held through a live curse bind must keep accelerating without release');
-      }else{
-        assert(next[curseStage].position[heldPlayer][1]<old[curseStage].position[heldPlayer][1],
-          `up held through a live curse bind must keep moving the ${curseBoard} player without release`);
-      }
+      assert(next[curseStage].position[heldPlayer][1]<old[curseStage].position[heldPlayer][1],
+        `up held through a live curse bind must keep moving the ${curseBoard} player without release`);
       curseChecks++;
       heldPlayer=null;
     }
@@ -461,11 +451,11 @@ function testCampaignRewards(){
     createTextNode:text=>({textContent:text}),body:element()};
   const hud=()=>({draw:noop,brief:noop,clear:noop});
   const assets={HellApp:{passMode:()=>true,clearInput:noop,sound:noop,refreshMusic:noop},
-    Hell3D:{withPlayfield:noop},HellCartHUD:{mount:hud,guide:()=>({}),sound:noop},HellCartAimHUD:{mount:hud}};
+    Hell3D:{withPlayfield:noop},HellCartHUD:{mount:hud,guide:()=>({}),sound:noop}};
   Object.assign(window,assets);
   context.document=doc;context.Math=Object.assign(Object.create(Math),{random:()=>.38});
   const campaign=window.HellDemoCampaign;
-  assets.HellApp.startCampaign=losses=>campaign.start(0,false,null,null,losses);
+  assets.HellApp.startCampaign=losses=>campaign.start(0,false,null,losses);
   let revealEnding;
   assets.HellApp.closeGate=show=>{revealEnding=show;};
   const click=text=>{
@@ -549,15 +539,48 @@ function testGateCallbackRecovery(){
   assert.equal(unlocked,2,'the next ceremony must run after the failure');
 }
 
+function testForgeCurseSteering(){
+  const game=window.HellDemoB.create(3,[],2);
+  let battle=game.view();
+  for(let frame=0;frame<game.duration/wall&&!battle.spell;frame++){
+    game.tick(dt,neutral(),wall);
+    battle=game.view();
+  }
+  assert(battle.spell&&battle.stage===1&&battle.phase==='active','idle route must bring the first curse to the forge');
+  const {player,result,time}=battle.spell, prior=battle.forms[player].id;
+  const windupFrames=Math.ceil((timeline.bind-time)/wall)-2;
+  for(let frame=0;frame<windupFrames;frame++)game.tick(dt,neutral(),wall);
+  const forge=game.view().sectors[1];
+  assert(forge.state.phase==='turn'&&forge.near.every(Boolean)&&!forge.work.brake,'both players must be at the handles before the bind');
+  const direction=forge.work.direction, start=forge.state.angle;
+  const hold={x:direction,movementHeld:true}, input={p1:hold,p2:hold};
+  function crank(){
+    game.tick(dt,input,wall);
+    battle=game.view();
+    return battle.sectors[1].state.angle;
+  }
+  const beforeBind=crank();
+  assert.equal(battle.forms[player].id,prior,'both direction keys must already be held before the bind');
+  assert(direction*(beforeBind-start)>0,'both handles must start turning before the bind');
+  const atBind=crank();
+  assert.equal(battle.forms[player].id,result.id,'the curse must change the form with neither direction released');
+  const afterBind=crank();
+  const bindingAdvance=direction*(atBind-beforeBind);
+  assert(bindingAdvance>0&&direction*(afterBind-atBind)>bindingAdvance,
+    'the turntable must keep accelerating under the same held inputs, not coast after the bind');
+  curseSteeringChecks.forge++;
+}
+
+testForgeCurseSteering();
 testCampaignRewards();
 testGateCallbackRecovery();
 const curseTargetCases=testCurseTargets();
 const count=512;
-const curseSteeringSeeds=[1,24,2];
+const prisonCurseSeed=5;
 for (let seed=1;seed<=count;seed++) {
   const base=practice.map((pool,i)=>({id:pool[Math.floor((seed-1)/(i?6:1))%pool.length],level:seed%4}));
   pairs.add(base.map(f=>f.id).join('/'));
-  play(Math.imul(seed,0x9e3779b1)>>>0,base,{injectHolds:seed===1,curseStage:curseSteeringSeeds.indexOf(seed)});
+  play(Math.imul(seed,0x9e3779b1)>>>0,base,{injectHolds:seed===1,curseStage:seed===prisonCurseSeed?2:-1});
 }
 const repeatedSpells=play(455021939,[],{curses:3});
 timeout();
@@ -593,19 +616,65 @@ function testBossMineControls(){
       assert(mine().events.some(event=>event.type==='jump'),'close non-overlapping presses did not jump on the boss board');
       return;
     }
-    if(view.jumpCue)assert.doesNotMatch(game.cues()[0],/\bSPACE\b/,'the gap must not show Space before it is ready');
+    if(view.jumpCue?.reserved)assert.match(game.cues()[0],/\bSPACE\b.*\bENTER\b/,'the approach must reserve both keys for the upcoming gap');
     game.tick(dt,{p1:{y:-1},p2:{y:-1}},wall);
     assert(!mine().events.some(event=>event.type==='jump'),'acceleration alone must not jump');
   }
   assert.fail('No leap cue before the first gap');
 }
 testBossMineControls();
+function driveUntil(game,done,input,limit,travel=dt){
+  for(let frame=0;frame<limit;frame++){
+    const battle=game.view();
+    if(done(battle,battle.sectors[0]))return battle.sectors[0];
+    assert.notEqual(game.tick(travel,input(battle),wall),'lose');
+  }
+  assert.fail('The cart did not reach the expected waypoint');
+}
+const cartActive=b=>b.stage===0&&b.phase==='active';
+function testBossCartCurseSteering(){
+  const game=window.HellDemoB.create(3,[],2), held=[false,false];
+  driveUntil(game,b=>cartActive(b)&&b.spell,b=>planInputs(b,held),260);
+  const down={p1:{y:1},p2:{y:1}};
+  driveUntil(game,(b,v)=>v.speed<v.maxSpeed-1,()=>down,25);
+  driveUntil(game,b=>b.spell.time+2*wall>=timeline.bind,neutral,Math.ceil(timeline.bind/wall),0);
+  const {player,result}=game.view().spell;
+  const original=game.view().forms[player].id, up={p1:{y:-1},p2:{y:-1}};
+  const initial=game.view().sectors[0].speed;
+  game.tick(dt,up,wall);
+  assert.equal(game.view().forms[player].id,original,'Both players must already be holding up before the bind');
+  assert(game.view().sectors[0].speed>initial);
+  game.tick(dt,up,wall);
+  const bound=game.view();
+  assert.equal(bound.forms[player].id,result.id);
+  game.tick(dt,up,wall);
+  assert(game.view().sectors[0].speed>bound.sectors[0].speed,'Holding up through a live curse must keep accelerating');
+  curseSteeringChecks.cart++;
+}
+testBossCartCurseSteering();
+function testBossCartStopAfterRotation(){
+  const game=window.HellDemoB.create(3,[],3,[0,0,0]), held=[false,false];
+  driveUntil(game,cartActive,neutral,30);
+  const before=driveUntil(game,(b,v)=>cartActive(b)&&v.phase==='braking'&&v.brake.distance<1.25,
+    b=>b.sectors[0].phase==='braking'?neutral():planInputs(b,held),210);
+  const {distance,hp,complete}=before;
+  const away=driveUntil(game,b=>!cartActive(b),neutral,Math.ceil(game.view().visitLimit/wall)+1,0);
+  assert.equal(away.distance,distance,'Turning away must not advance the cart');
+  const returned=driveUntil(game,cartActive,neutral,850,0);
+  assert.equal(returned.distance,distance);
+  assert.equal(returned.hp,hp);
+  const buffer=driveUntil(game,(b,v)=>v.events.some(e=>e.type==='overrun'),neutral,28);
+  assert.equal(buffer.complete,complete,'A delayed brake on return must not reset the round');
+  assert.equal(buffer.hp,hp-1);
+  driveUntil(game,(b,v)=>v.complete===complete+1,b=>planInputs(b,held),80);
+}
+testBossCartStopAfterRotation();
 function testBossCartRefractionSound(){
   const game=window.HellDemoB.create(3,[{id:'sword'},{id:'crystal'}],9301,[1,0,0]);
   while(game.view().phase==='countdown')game.tick(dt,neutral(),wall);
   const {state}=game.view().sectors[0];
   const ward=state.hazards.find(hazard=>hazard.type==='ward');
-  Object.assign(ward,{at:12,lane:1,lanes:[1],mandatory:false});
+  Object.assign(ward,{at:12,lane:1,lanes:[1],status:'windup',strikeLane:1});
   state.hazards=[ward,{...ward,id:'second-ward',at:14}];
   for(let i=0;i<8;i++)game.tick(dt,{p2:{held:true}},wall);
   for(let i=0;i<24;i++){

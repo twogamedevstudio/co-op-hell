@@ -21,7 +21,7 @@
     barrel:{cart:'굴러 들이받기',forgeHit:'몸통을 굴려 타격'},
     key:{cart:'봉인 해제탄 발사',forgeHit:'금빛 박자에 더 강하게'},
   };
-  const common={ghost:'붙든 간수 포획 · 짝과 룬 연결 · 사슬 버티기',scout:'금빛 간수 붙들기 · 짝과 룬 연결 · 사슬 버티기'};
+  const common={ghost:'빛난 간수 포획 · 왼쪽 룬 누르기',scout:'간수 밝히기 · 교대 후 선택 · 오른쪽 룬 누르기'};
   const keys=['SPACE','ENTER'];
   function label(form,verb,fallback){
     const action=actions[family(form)]?.[verb]??common[verb];
@@ -38,9 +38,9 @@
 
   function brief(stage,form,i){
     const use=key(i,inputFor(form));
-    if(stage===0)return (i?'방향키':'WASD')+' 같은 방향 함께 · SPACE+ENTER 도약　'+use+' · '+label(form,'cart');
-    if(stage===1)return (i?'방향키':'WASD')+' · 내 색 타격 원　'+use+' · '+label(form,'forgeHit')+
-      (i?' · 위 물통 냉각':' · 아래 화덕 부채질');
+    if(stage===0)return (i?'방향키':'WASD')+' 같은 방향 함께 · 틈에서 SPACE + ENTER · '+use+' · '+label(form,'cart')+' · 화살표에서 '+(i?'↓':'S')+' 유지';
+    if(stage===1)return (i?'←/→':'A/D')+' · 손잡이에서 같은 방향 · 표식에서 함께 놓기　'+use+' · '+label(form,'forgeHit')+
+      (i?' · 경고 시 위 물통 냉각':' · 경고 시 아래 화덕 부채질');
     return use+' · '+label(form,i?'scout':'ghost');
   }
 
@@ -73,7 +73,6 @@
         ...(v.prompts&&{prompts:v.prompts.map(p=>promptFor(p,items))})};
     }
     return {...raw,relayOrder:mode===0?[1,0]:[0,1],get briefRoles(){return forms.map((f,i)=>brief(stage,f,i));},view,
-      useCartGestures(){cartGestures=true;},
       releaseInputs(){for(const m of motors){m.held=false;m.age=0;}},
       setForms(next){
         const changed=forms.map((form,i)=>form.id!==next[i].id);
@@ -84,9 +83,9 @@
       cues(){
         const v=view();
         return v.prompts?v.prompts.map(cue):raw.cues().map((text,i)=>
-          v.tools[i].request&&!(i===0&&v.jumpCue)&&label(forms[i],'cart',null)?cue(v.tools[i]):text);
+          cartGestures&&v.tools[i].request&&!v.team&&v.phase!=='braking'?cue(v.tools[i]):text);
       },
-      tick(dt,input={}){
+      tick(dt,input={},wall=dt){
         audio?.begin();
         const v=raw.view();
         const [p1,p2]=['p1','p2'].map((name,i)=>{
@@ -96,9 +95,9 @@
           if(v.toolRequests?.[i]&&toolAction)m.fired=1;
           m.age=held?m.age+dt:0;
           m.held=held;
-          return {...p,...(cartGestures&&{action:i===0&&v.jumpCue?!!p.action:toolAction}),release,toolAction,toolCharge:Math.min(1,m.age/chargeTime)};
+          return {...p,...(cartGestures&&{action:toolAction}),release,toolAction,toolCharge:Math.min(1,m.age/chargeTime)};
         });
-        return raw.tick(dt,{p1,p2});
+        return cartGestures?raw.frame(input,wall,()=>raw.tick(dt,{p1,p2})):raw.tick(dt,{p1,p2});
       },
     };
   }

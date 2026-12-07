@@ -177,9 +177,9 @@
     for(const y of [.41,1.45,2.30])if(y+lift<2.68)d.box(0,y+lift,z+.04,1.63,.12,.143,colors.iron);
   }
 
-  function puzzle(scene,data,active,add,{point=map,scale=1,hole=gateHole}={}){
-    const {state,plates,signs,runes,selected}=data;
-    const {elapsed,ghosts,caught,keys,actors,seal,chains}=state,d=scene.ink,low=reduced();
+  function puzzle(scene,data,active,add,{point=map,scale=1,hole=gateHole,compact=false}={}){
+    const {state,plates,signs,rungs,mist,selected}=data;
+    const {elapsed,ghosts,keys,actors,seal,trails,warden}=state,d=scene.ink,low=reduced();
     const at=(x,y,h=.11)=>{
       const p=point([x,y]);
       return [p[0],p[1]+h*scale,p[2]];
@@ -187,64 +187,77 @@
     const ring=(p,r,tint,w=.036)=>d.ring(...p,r*scale,w*scale,glow(tint),'xz',19);
     const pad=(p,r,tint)=>d.tube(p,[p[0],p[1]+.11*scale,p[2]],r*scale,r*scale,tint,14);
     const note=(text,p,tint,size)=>{if(active)add?.(text,p,tint,size);};
-    const runic=['#ffbe8b','#b9c7ff','#91f2de'];
-    if(!caught)for(const g of ghosts){
-      const tint=g.held?colors.mint:'#b9bee7';
+    if(warden.phase!=='done')for(const g of ghosts){
+      const tint=g.lit?colors.gold:'#b9bee7';
       const aim=selected.some(t=>t?.kind==='warden'&&t.id===g.id);
-      const hover=low||g.held?0:Math.sin(elapsed*5+g.id)*.10;
+      const hover=low||warden.phase==='shuffle'?0:Math.sin(elapsed*5)*.065;
       const [x,y,z]=at(g.x,g.y,.77+hover);
       ring(at(g.x,g.y),.58,aim?'#fff2ca':tint,aim?.067:.03);
       d.tube([x+.18*scale,y-.63*scale,z-.16*scale],[x,y-.27*scale,z],.033*scale,.31*scale,glow(tint,.48),8);
       d.ball(x,y,z,.39*scale,.46*scale,.34*scale,glow(tint,.55),1);
       d.tube([x,y+.32*scale,z],[x,y+.46*scale,z],.34*scale,.26*scale,colors.iron,10);
       for(const side of [-1,1])d.ball(x+side*.13*scale,y+.04*scale,z+.30*scale,.049*scale,.066*scale,.038*scale,colors.black,0);
-      for(const [index,[tx,ty]] of g.trail.entries()){
-        const p=at(tx,ty,.13), r=.25-index*.039;
-        ring(p,r,colors.gold,.057-index*.009);
-        d.ball(...at(tx,ty,.32-index*.045),.086*scale,.11*scale,.086*scale,glow('#fff3a4',.98),0);
-      }
-      if(g.held){
-        const a=actors[1];
-        d.line([at(a.x,a.y,.53),[x,y,z]],.042*scale,glow(colors.mint,.98),5);
+      if(g.lit){
         ring([x,y-.16*scale,z],.46,colors.mint,.063);
         ring([x,y+.16*scale,z],.42,colors.gold,.047);
-        note('1P 포획!',at(g.x,g.y,1.53),tint,16);
+        const key=at(g.x,g.y,1.42+hover);
+        prop(scene,'key',{x:key[0],y:key[1],z:key[2],size:.45*scale,ry:.3});
       }
     }
-    const runesDone=seal.step===signs.length, linked=seal.armed.every(at=>at!==null);
-    if(linked){
-      const ends=plates.map((bank,i)=>at(...bank[runes[i][seal.step]],.24));
-      d.line(ends,.044*scale,glow(colors.mint,.83),5);
+    const rail=(a,b,w,tint,light)=>d.line([at(...a,.14),at(...b,.14)],w*scale,glow(tint,light),5);
+    const sealed=seal.pairs.length===seal.goal, locked=elapsed<seal.retryAt;
+    if(!sealed){
+      const [left,right]=[plates[0][0][0],plates[1][0][0]];
+      const [edge,y,depth]=at(mist.left,334,.098), far=at(mist.right,334,.098)[0];
+      const mistDepth=at(480,382)[2]-at(480,286)[2];
+      d.box((edge+far)/2,y,depth,far-edge,.019*scale,mistDepth,glow('#211c35',.32));
+      for(const [,y] of plates[0]){
+        rail([left,y],[mist.left,y],.048,'#d3b7ef',.88);
+        rail([mist.left,y],[mist.left+15,y],.035,'#605473',.48);
+        rail([mist.right-15,y],[mist.right,y],.035,'#605473',.48);
+        rail([mist.right,y],[right,y],.048,'#d3b7ef',.88);
+      }
+      for(const {x,row} of rungs){
+        const [y,ty]=[plates[0][row][1],plates[0][row+1][1]];
+        rail([x,y],[x,ty],.052,'#d3b7ef',.88);
+      }
+      const hint=mist.count===1?`${mist.first?'아래':'위'} 교차 1번`:`${mist.first?'아래':'위'}부터 번갈아 ${mist.count}번`;
+      note(hint,at(480,334,.35),colors.lilac,compact?12:15);
     }
     plates.forEach((bank,i)=>{
       bank.forEach(([x,y],id)=>{
-        const next=id===runes[i][seal.step], marked=runes[i].slice(0,seal.step).includes(id);
-        const armed=next&&seal.armed[i]!==null;
+        const marked=seal.pairs.some(pair=>pair[i]===id);
+        const armed=seal.armed[i]===id;
         const aimed=selected[i]?.kind==='seal'&&selected[i].id===id;
-        const p=at(x,y), tint=marked?roles[i]:runic[id];
+        const p=at(x,y), tint=sealed&&!marked?'#857b91':locked&&!marked?'#ff9c8d':roles[i];
         pad(p,.47,armed?glow(roles[i],.52):marked?'#486958':'#252e43');
-        ring([p[0],p[1]+.11*scale,p[2]],.44,aimed||armed?'#fff4cc':next?roles[i]:tint,aimed||armed?.074:next?.055:.026);
-        note(marked?'✓':signs[id],at(x,y,.32),armed?'#fff4cc':tint,17);
+        ring([p[0],p[1]+.11*scale,p[2]],.44,aimed||armed?'#fff4cc':tint,aimed||armed?.074:.035);
+        note(marked?'✓':signs[i][id],at(x,y,.32),armed?'#fff4cc':tint,17);
       });
-      const [x,y]=bank[1], sequence=runes[i].map((id,j)=>j<seal.step?'✓':signs[id]).join('  →  ');
-      note(runesDone?`${i+1}P 룬 완료`:`${i+1}P 룬  ${sequence}`,at(x,y-17,.42),roles[i],15);
-    });
-    const cage=at(480,381,.33), freed=state.tension===1;
-    d.box(...cage,.83*scale,.46*scale,.61*scale,freed?colors.brass:colors.iron);
-    for(const dx of [-.32,0,.32])d.box(cage[0]+dx*scale,cage[1]+.26*scale,cage[2],.055*scale,.53*scale,.45*scale,colors.brass);
-    chains.forEach((c,i)=>{
-      const start=at(c.x,c.y,.14), end=at(c.end,c.y,.14), cord=at(c.x+(c.end-c.x)*c.pull,c.y,.3);
-      const color=roles[i], aim=selected[i]?.kind==='chain';
-      d.line([start,end],.034*scale,glow(color,.63),5);
-      ring(start,.47,aim?'#fff4cc':color,aim?.067:.033);
-      pad(end,.43,c.braced?glow(color):'#253449');
-      for(let link=0;link<7;link++){
-        const t=(link+.62)/7;
-        d.ring(cage[0]+(cord[0]-cage[0])*t,cord[1]-.075*Math.sin(Math.PI*t),cord[2],.084*scale,.023*scale,
-          c.latched?glow(color,.74):colors.iron,link%2?'xy':'xz',8);
+      if(!compact){
+        const [x,y]=bank[0];
+        note(`${i+1}P 룬`,at(x,y-20,.33),roles[i],15);
       }
-      note(freed?'✓':c.braced?'버티기':i?'→':'←',at(c.end,c.y,.46),color,c.braced&&!freed?14:19);
-      if(!c.latched)note(`${i+1}P 고리`,at(c.x,c.y,.45),color,14);
+    });
+    trails.forEach(({points,next,off},i)=>{
+      const color=roles[i], start=at(...points[0],.155), end=at(...points.at(-1),.155);
+      if(!next){
+        pad(start,.33,colors.iron);ring(start,.38,color,.065);
+        if(warden.phase==='reveal'||warden.phase==='done')
+          note(`${i+1}P 출발`,at(points[0][0]+(i?17:-17),points[0][1],.34),color,14);
+        return;
+      }
+      points.forEach((pos,id)=>{
+        if(!id)return;
+        const from=at(...points[id-1],.19), to=at(...pos,.19);
+        d.line([from,to],.062*scale,glow(id===next&&!off?'#fff4cc':color,id<next?.44:.93),5);
+        if(id===next||off&&id===next-1)
+          ring(to,id<points.length-1?.40:.28,off&&id===next-1?'#ff9c8d':id===next?'#fff4cc':color,.051);
+      });
+      if(off&&next===1)ring(start,.32,'#ff9c8d',.058);
+      pad(end,.30,next===points.length?glow(color):colors.iron);
+      ring(end,.39,color,.043);
+      note(next===points.length?'✓':'도착',at(...points.at(-1),.29),color,14);
     });
     for(const [slot,key] of keys.entries()){
       const age=elapsed-key.at, t=pulse(age/.61), end=hole(slot,3), from=at(...key.point,.78);
@@ -258,7 +271,7 @@
       }
       if(age<1.08){
         window.HellToolEffects3D.impactBurst(d,at(...key.point,.19),1-age/1.08,{scale,tint:colors.gold,accent:colors.mint,heavy:true,low});
-        note(key.id==='warden'?'포획 성공 · 열쇠!':'열쇠 획득!',at(...key.point,1.50),colors.gold,19);
+        note('열쇠 획득!',at(...key.point,1.50),colors.gold,19);
       }
     }
     for(const event of state.feedback){
@@ -281,19 +294,17 @@
     window.HellToolEffects3D.draw(scene,items,actors,targets,time,{scale,lowMotion});
   }
 
-  function status(ctx,{state},y=77){
-    const {keys,elapsed,seal,tension}=state, n=keys.length, held=state.ghosts.some(g=>g.held), bars=[];
-    let label;
-    if(n===3)label='철문 개방!';
-    else if(held){label='간수 붙들었어요 · 1P 포획!';bars.push([0,pulse((state.gripUntil-elapsed)/5.4),colors.mint]);}
-    else if(seal.armed.some(at=>at!==null)){
-      const both=seal.armed.every(at=>at!==null), until=Math.max(...seal.armed);
-      label=both?'룬 연결 중 · 자리를 지켜요':'짝이 룬을 누를 차례';
-      bars.push([0,both?seal.link:pulse((until-elapsed)/3.8),colors.mint]);
-    }else if(tension>0&&tension<1){
-      label='양쪽 사슬 끝에서 함께 버티기';bars.push([0,tension,colors.mint]);
-    }else label=state.caught?`남은 열쇠 ${3-n}개`:'금빛 흔적을 남기는 간수';
-    window.HellDemoMineForge3D.statusPill(ctx,label,480,y,held?colors.mint:colors.gold,bars);
+  function status(ctx,{state,ghostCue},y=77,boss=false){
+    const {keys,seal,trails}=state;
+    const linked=seal.pairs.length, walked=trails.filter(t=>t.next===t.points.length).length;
+    const labels=[`룬 사다리 ${linked}/${seal.goal}`,ghostCue,`쇠사슬 길 ${walked}/2`];
+    if(keys.length===3)labels[1]='철문 개방!';
+    const pill=window.HellDemoMineForge3D.statusPill;
+    if(boss){
+      pill(ctx,`${ghostCue}  |  룬 ${linked}/${seal.goal}  ·  길 ${walked}/2`,480,y,colors.gold);
+      return;
+    }
+    labels.forEach((label,i)=>pill(ctx,label,480+(i-1)*215,y,i===1?colors.gold:colors.lilac));
   }
 
   function draw(ctx,data){
