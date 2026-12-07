@@ -212,7 +212,8 @@
   function keyChip(ctx,x,y,i,prompt){
     if(!prompt?.key)return;
     const tint=i?'#92f5df':'#ffce8a';
-    const key=(prompt.key==='방향키'?'↑ ← ↓ →':prompt.key)+(prompt.hold?' 꾹':'');
+    const label=prompt.key==='방향키'?'↑ ← ↓ →':prompt.key;
+    const key=(window.HellTouchControls?.cue(label)??label)+(prompt.hold?' 꾹':'');
     ctx.save();
     ctx.font='800 14px "Malgun Gothic", sans-serif';
     const width=Math.max(48,ctx.measureText(key).width+20);

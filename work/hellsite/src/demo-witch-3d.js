@@ -465,7 +465,7 @@
     if(active){
       if(state.flash>0)add('통과!',[pose.x,pose.y+1.19,pose.z],gold,16);
       else if(state.reset>0)add('다시!',[pose.x,pose.y+1.19,pose.z],pink,16);
-      else if(gap?.warning&&data.jumpCue?.ready)add('SPACE + ENTER',[slot,floor+.92,tracks[state.targetLane]],gold,18);
+      else if(gap?.warning&&data.jumpCue?.ready)add(window.HellTouchControls?.cue('SPACE + ENTER')??'SPACE + ENTER',[slot,floor+.92,tracks[state.targetLane]],gold,18);
       const max=state.maxSpeed||10;
       meter(scene,pose.x,pose.y+.40,pose.z+.70,clamp((state.speed||0)/max),gold);
       for(let i=0;i<(state.maxHp||3);i++){

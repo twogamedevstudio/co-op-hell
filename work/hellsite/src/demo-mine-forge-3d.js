@@ -91,7 +91,7 @@
       return;
     }
     const color = prompt.player===0 ? gold : mint;
-    const button = prompt.key + (prompt.hold?' 유지':'');
+    const button = (window.HellTouchControls?.cue(prompt.key)??prompt.key) + (prompt.hold?' 유지':'');
     const player = (prompt.player+1)+'P';
     ctx.save();
     ctx.textBaseline = 'middle';
@@ -168,7 +168,7 @@
       if(!prompt?.key)continue;
       const {x,y,z,size}=actors[i], p=scene.project(x,y+size*.98,z);
       if(!p.visible||p.x<left||p.x>right||p.y<top||p.y>bottom)continue;
-      const key=prompt.key+(prompt.hold?' 꾹':''), tint=i?mint:gold;
+      const key=(window.HellTouchControls?.cue(prompt.key)??prompt.key)+(prompt.hold?' 꾹':''), tint=i?mint:gold;
       ctx.font='850 13px'+font;
       const keyWidth=ctx.measureText(key).width+16;
       ctx.font='750 13px'+font;

@@ -53,7 +53,7 @@
           <h1 class="title-sign" aria-label="협동 게임 지옥"><!-- GAME_LOGO --></h1>
           <div class="weapon-tag tag-sword"><strong>1P　검</strong></div>
           <div class="weapon-tag tag-wand"><strong>2P　지팡이</strong></div>
-          <div class="title-actions"><div class="start-row"><button id="startBtn" type="button" aria-keyshortcuts="Enter Space"><svg aria-hidden="true"><use href="#ic-play"/></svg>게임 시작</button></div></div>
+          <div class="title-actions"><div class="start-row"><button id="startBtn" type="button" aria-keyshortcuts="Enter Space"><svg aria-hidden="true"><use href="#ic-play"/></svg>게임 시작</button></div><p class="title-coop touch-title"><b>한 화면 2인 협동</b> · 왼쪽 1P / 오른쪽 2P</p></div>
         </section>
         <section id="introView" hidden aria-label="인트로"></section>
         <section id="runView" hidden aria-label="원정"></section>
@@ -95,10 +95,23 @@
             <span class="live-cue"></span>
           </div>
         </aside>
+        <div id="touchControls" class="touch-controls" role="group" aria-label="터치 조작">
+          <div class="touch-player" role="group" aria-label="1P 터치 조작">
+            <b aria-hidden="true">1P</b>
+            <div id="touchStick1" class="touch-stick" role="img" aria-label="1P 이동 조이스틱"><span aria-hidden="true">✥</span></div>
+            <button id="touchAction1" type="button" class="touch-action" tabindex="-1" aria-label="1P 행동"><small aria-hidden="true">①</small>행동</button>
+          </div>
+          <div class="touch-player" role="group" aria-label="2P 터치 조작">
+            <b aria-hidden="true">2P</b>
+            <div id="touchStick2" class="touch-stick" role="img" aria-label="2P 이동 조이스틱"><span aria-hidden="true">✥</span></div>
+            <button id="touchAction2" type="button" class="touch-action" tabindex="-1" aria-label="2P 행동"><small aria-hidden="true">②</small>행동</button>
+          </div>
+        </div>
         <section id="popup" role="dialog" aria-modal="true" aria-labelledby="popTitle" hidden><div class="popup-card"><div class="popup-header"><div><h2 id="popTitle"></h2></div><button id="popClose" class="iconbtn" aria-label="닫기"><svg><use href="#ic-close"/></svg></button></div><div id="popBody"></div><div id="popFoot"></div></div></section>
       </div>
     </main>
   </div>
+  <div class="touch-rotate" role="status"><span aria-hidden="true">↻</span><strong>기기를 가로로 돌려 주세요</strong><p>두 사람이 한 화면에서 함께 플레이해요.</p></div>
   <template id="creditTemplate"><!-- CREDITS --></template>
   <template id="designNotes"><details class="coop-notes"><summary>협동 규칙에 영감을 준 게임</summary><ul><li><a href="https://www.nintendo.com/ph/switch/aw7n/index.html" target="_blank" rel="noopener">닌텐도 · 메이드 인 와리오</a></li><li><a href="https://www.team17.com/games/overcooked" target="_blank" rel="noopener">Team17 · Overcooked</a></li><li><a href="https://keeptalkinggame.com/" target="_blank" rel="noopener">Steel Crate Games · Keep Talking and Nobody Explodes</a></li><li><a href="https://www.nintendo.com/en-gb/Games/Nintendo-Switch-download-software/Snipperclips-Cut-it-out-together--1173331.html" target="_blank" rel="noopener">닌텐도 · Snipperclips</a></li><li><a href="https://hazelight.se/games/it-takes-two" target="_blank" rel="noopener">Hazelight · It Takes Two</a></li><li><a href="https://www.team17.com/games/moving-out-2" target="_blank" rel="noopener">Team17 · Moving Out 2</a></li></ul></details></template>
   <script>/* GAME_CODE */</script>

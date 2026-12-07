@@ -29,7 +29,7 @@ def credits():
 
 
 def build():
-    styles = "\n".join(read(s) for s in ["shell.css", "intro.css", "run.css", "finish.css", "frames.css", "gate-intro.css", "demo.css", "demo-campaign.css", "title-stage.css", "cart-hud.css", "witch-dialogue.css"])
+    styles = "\n".join(read(s) for s in ["shell.css", "intro.css", "run.css", "finish.css", "frames.css", "gate-intro.css", "demo.css", "demo-campaign.css", "title-stage.css", "cart-hud.css", "witch-dialogue.css", "touch-controls.css"])
     for key, file, mime in [
         ("FONT_REGULAR_URI", "fonts/Galmuri11.woff2", "font/woff2"),
         ("FONT_BOLD_URI", "fonts/Galmuri11-Bold.woff2", "font/woff2"),
@@ -53,7 +53,7 @@ def build():
         for key, file in [("MUSIC_THEME_URI", "castle.ogg"), ("MUSIC_BATTLE_URI", "battle.ogg")]:
             music = music.replace(key, data_uri(ART / "audio" / file, "audio/ogg"))
         code.append(music)
-    code.append(read("app.js"))
+    code.extend(read(file) for file in ("touch-controls.js", "app.js"))
     page = read("shell.html").replace("<!-- GAME_LOGO -->", read("logo.svg")).replace("/* ALL_STYLES */", styles)
     page = page.replace("<!-- CREDITS -->", credits()).replace("/* GAME_CODE */", "\n".join(code))
     dist = ROOT / "dist"

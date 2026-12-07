@@ -2,7 +2,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const svg = id => '<svg aria-hidden="true"><use href="#ic-' + id + '"/></svg>';
-  const menuBackground = document.querySelectorAll('.header-tools, #runStatus, #surface > :not(#popup,#campaignGate)');
+  const menuBackground = document.querySelectorAll('.header-tools, #runStatus, #surface > :not(#popup,#campaignGate,#touchControls)');
   let mode = 'title', modal = '', returnFocus = null, onPopupBack, currentHUD;
   let pauseAfterGate = false;
   let audio = null, master = null, muted = false, passMode=false;
@@ -43,18 +43,20 @@
     if(focusId)$(focusId)?.focus({preventScroll:true});
   }
   try {muted = localStorage.getItem('hell.audio.v1') === 'off'} catch {}
-  const keys = new Set(), edges = new Set();
+  const keys = new Set(), touchKeys = new Set(), edges = new Set();
   const swordKeys = ['KeyA','KeyD','KeyW','KeyS','Space'];
   const wandKeys = ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter','NumpadEnter'];
   const controls = new Set([...swordKeys,...wandKeys,'Digit1','Digit2','Numpad1','Numpad2']);
   const isActionKey = code => code==='Space'||code==='Enter'||code==='NumpadEnter';
   const keycaps = new Map([...document.querySelectorAll('.player-hud kbd')].map(cap=>[cap.dataset.key,cap]));
+  const inputCode = code => code==='NumpadEnter'?'Enter':code;
+  const held = code => keys.has(code)||touchKeys.has(code)||(code==='Enter'&&keys.has('NumpadEnter'));
   function updateKeycap(code){
-    const key=code==='NumpadEnter'?'Enter':code;
-    keycaps.get(key)?.classList.toggle('key-held',keys.has(key)||(key==='Enter'&&keys.has('NumpadEnter')));
+    const key=inputCode(code);
+    keycaps.get(key)?.classList.toggle('key-held',held(key));
   }
   const clearInput = () => {
-    keys.clear();edges.clear();
+    touch.clear();keys.clear();touchKeys.clear();edges.clear();
     keycaps.forEach(cap=>cap.classList.remove('key-held'));
   };
   const playing = () => ['run','minigame','demo'].includes(mode);
@@ -475,11 +477,13 @@
     (initialButton||practice.firstElementChild)?.focus();
   }
   function help(back=closePopup) {
+    const cue=window.HellTouchControls.cue, cap=key=>'<kbd>'+cue(key)+'</kbd>';
     sound('menu');pop('help','조작법',
-      '<div class="help-player"><b>1P · 검</b><span><kbd>WASD</kbd> 이동 + <kbd>SPACE</kbd> 행동</span></div>'+
-      '<div class="help-player wand"><b>2P · 지팡이</b><span><kbd>방향키</kbd> 이동 + <kbd>ENTER</kbd> 행동</span></div>'+
-      '<p><b>광차</b> · 같은 방향을 함께 눌러 속도와 선로를 바꾸세요. 틈에 금빛 도약 표식이 켜지면 SPACE + ENTER를 함께 누르고, 그 외에는 각자 공격합니다. 유령 해골은 두 사람 모두 맞혀야 쓰러집니다. 화살표 선로에서 S + ↓를 유지하세요.</p>'+
-      '<p><b>대장간</b> · 바닥 안내를 따라 각자 색 손잡이로 가세요. 1P <kbd>A/D</kbd>, 2P <kbd>←/→</kbd>를 같은 방향으로 누르고 표식에 두 키를 함께 놓으세요. 내 색 원에서 타격하고, 원이 옮겨지면 따라가세요. 다음 단조는 새 손잡이에서 시작합니다.</p>'+
+      '<div class="help-player"><b>1P · 검</b><span>'+cap('WASD')+' 이동 + '+cap('SPACE')+' 행동</span></div>'+
+      '<div class="help-player wand"><b>2P · 지팡이</b><span>'+cap('방향키')+' 이동 + '+cap('ENTER')+' 행동</span></div>'+
+      '<p class="touch-help">기기를 가로로 두고 왼쪽 1P, 오른쪽 2P 조이스틱으로 이동하세요. 행동 버튼은 필요에 따라 누르거나 길게 누른 뒤 놓으세요.</p>'+
+      '<p><b>광차</b> · 같은 방향을 함께 눌러 속도와 선로를 바꾸세요. 틈에 금빛 도약 표식이 켜지면 '+cue('SPACE + ENTER')+'를 함께 누르고, 그 외에는 각자 공격합니다. 유령 해골은 두 사람 모두 맞혀야 쓰러집니다. 화살표 선로에서 '+cue('S + ↓')+'를 유지하세요.</p>'+
+      '<p><b>대장간</b> · 바닥 안내를 따라 각자 색 손잡이로 가세요. 1P '+cap('A/D')+', 2P '+cap('←/→')+'를 같은 방향으로 누르고 표식에 두 입력을 함께 놓으세요. 내 색 원에서 타격하고, 원이 옮겨지면 따라가세요. 다음 단조는 새 손잡이에서 시작합니다.</p>'+
       '<p><b>감옥</b> · 이어진 룬 짝을 누르고 각자 색 길을 걸으세요. 2P가 열쇠를 밝히고 1P가 금빛 간수를 잡습니다. 2P는 뒤섞인 간수 중 진짜를 잡으세요.</p>'+
       '<p><kbd>1</kbd> 돋보기: 3초 멈춤·공략 보기. <kbd>2</kbd> 모래시계: 4초 감속. 왕좌에서는 금화 7개로 모래시계를 한 번 더 쓸 수 있어요.</p>',okay(back),back);
   }
@@ -531,25 +535,32 @@
   }
   function player(n) {
     const [left,right,up,down,...actions]=n===1?swordKeys:wandKeys;
-    let x=Number(keys.has(right))-Number(keys.has(left)),y=Number(keys.has(down))-Number(keys.has(up));
+    let x=Number(held(right))-Number(held(left)),y=Number(held(down))-Number(held(up));
     if(x&&y){x*=Math.SQRT1_2;y*=Math.SQRT1_2}
-    return {x,y,jump:n===1&&edges.has('Space'),movementHeld:[left,right,up,down].some(code=>keys.has(code)),lens:n===1&&(edges.has('Digit1')||edges.has('Numpad1')),frost:n===1&&(edges.has('Digit2')||edges.has('Numpad2')),
+    return {x,y,jump:n===1&&edges.has('Space'),movementHeld:[left,right,up,down].some(held),lens:n===1&&(edges.has('Digit1')||edges.has('Numpad1')),frost:n===1&&(edges.has('Digit2')||edges.has('Numpad2')),
       left:edges.has(left),right:edges.has(right),up:edges.has(up),down:edges.has(down),
-      action:actions.some(code=>edges.has(code)),held:actions.some(code=>keys.has(code))};
+      action:actions.some(code=>edges.has(code)),held:actions.some(held)};
   }
-  function hold(code) {
-    keys.add(code);
+  function hold(code, source=keys) {
+    const fresh=!held(inputCode(code));
+    source.add(code);
     if(playing())updateKeycap(code);
+    return fresh;
   }
-  function press(code) {
-    if(keys.has(code))return;hold(code);
+  function release(code, source=keys, cancelled=false) {
+    source.delete(code);
+    if(cancelled&&!held(inputCode(code)))edges.delete(inputCode(code));
+    updateKeycap(code);
+  }
+  function press(code, source=keys) {
+    if(!hold(code,source))return;
     if(mode==='intro'){if(isActionKey(code)){sound('flip');window.HellIntro.advance()}return}
     if(mode==='title'){
       if(['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(code))$('startBtn').focus({preventScroll:true});
       if(isActionKey(code))$('startBtn').click();
       return;
     }
-    edges.add(code);
+    edges.add(inputCode(code));
   }
   window.addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey)return;
@@ -569,7 +580,7 @@
     }
     if(window.HellGateIntro.active){
       if(!controls.has(e.code))return;
-      if(!isActionKey(e.code)||e.repeat||keys.has(e.code)||!e.target.closest?.('#campaignGate button'))e.preventDefault();
+      if(!isActionKey(e.code)||e.repeat||held(inputCode(e.code))||!e.target.closest?.('#campaignGate button'))e.preventDefault();
       if(!e.repeat&&playing())hold(e.code);
       return;
     }
@@ -584,7 +595,7 @@
     }
     if(controls.has(e.code)){e.preventDefault();if(!e.repeat){activateAudio();press(e.code)}}
   });
-  window.addEventListener('keyup',e=>{keys.delete(e.code);updateKeycap(e.code)});
+  window.addEventListener('keyup',e=>release(e.code));
   window.addEventListener('resize',()=>{if(mode==='demo')window.HellDemoCampaign.redraw()});
   window.addEventListener('pointerdown',e=>{
     if(e.button!==0)return;activateAudio();
@@ -592,11 +603,19 @@
     if(window.HellGateIntro.active||playing()||e.target.closest('button,a,summary,details,[data-intro-control]'))return;
     if(mode==='intro'){e.preventDefault();sound('flip');window.HellIntro.advance();}
   });
+  window.addEventListener('pointerup',e=>{if(e.pointerType==='touch')activateAudio();},true);
   function loseFocus(){
     stopWitchLine();clearInput();
     if(window.HellGateIntro.active)pauseAfterGate=true;
     else if(playing()&&!modal)pauseMenu();
   }
+  const touch=window.HellTouchControls.connect((code,down,cancelled)=>{
+    if(!down)release(code,touchKeys,cancelled);
+    else if(playing()&&!modal){
+      if(window.HellGateIntro.active)hold(code,touchKeys);
+      else press(code,touchKeys);
+    }
+  },loseFocus);
   window.addEventListener('blur',loseFocus);
   window.addEventListener('pagehide',stopWitchLine);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)loseFocus();window.HellMusic?.pause(document.hidden||!!modal)});

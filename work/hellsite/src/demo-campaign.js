@@ -258,11 +258,17 @@
 
   function briefRoles(){
     const group=document.createElement('div');group.className='demo-roles';
+    function cap(key, keyboardLabel, touchLabel){
+      const el=part('kbd',''), keyboard=part('span',key), touch=part('span',window.HellTouchControls.glyph(key));
+      keyboard.className='keyboard-glyph';keyboard.setAttribute('aria-label',keyboardLabel);
+      touch.className='touch-glyph';touch.setAttribute('aria-label',touchLabel);
+      el.append(keyboard,touch);
+      return el;
+    }
     for(const [i,move] of ['WASD','↑ ← ↓ →'].entries()){
-      const row=document.createElement('div'), movement=part('kbd',move);
+      const row=document.createElement('div');
       row.dataset.player=String(i+1);
-      movement.setAttribute('aria-label',i?'방향키':'WASD');
-      row.append(part('b',(i+1)+'P'),movement,part('kbd',actionKeys[i]));
+      row.append(part('b',(i+1)+'P'),cap(move,i?'방향키':'WASD','이동 조이스틱'),cap(actionKeys[i],actionKeys[i],'행동 버튼'));
       group.append(row);
     }
     return group;

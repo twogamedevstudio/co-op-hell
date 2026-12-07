@@ -108,6 +108,7 @@
     } else if (!active || active.audio?.paused) update();
   }
   for (const event of ['pointerdown','keydown']) window.addEventListener(event, gesture, { capture: true, passive: true });
+  window.addEventListener('pointerup',event=>{if(event.pointerType==='touch')gesture();},{capture:true,passive:true});
   document.addEventListener('visibilitychange', update);
   window.HellMusic = {
     play(next) { if (scenes[next] && mode !== next) { mode = next; update(); } },

@@ -157,9 +157,11 @@
         route.style.transform='scaleX('+fraction+')';
         if(meter.getAttribute('aria-valuenow')!==String(percent))meter.setAttribute('aria-valuenow',String(percent));
         hints.forEach((hint,i)=>{
-          const key=lesson?.keys[i], position=positions?.[i], breakKey=i===0?lesson?.breakKey:null;
-          hint.hidden=!live||state.distance>=state.length/2||!position||!key||Boolean(hit);
+          const keyboard=lesson?.keys[i], position=positions?.[i];
+          hint.hidden=!live||state.distance>=state.length/2||!position||!keyboard||Boolean(hit);
           if(hint.hidden)return;
+          const cue=window.HellTouchControls?.cue, key=cue?.(keyboard)??keyboard;
+          const breakCode=i===0?lesson?.breakKey:null, breakKey=breakCode&&(cue?.(breakCode)??breakCode);
           const [x,y]=position;
           hint.style.left=x*100+'%';hint.style.top=y*100+'%';
           const signature=[lesson.kind,key,breakKey].join('|');

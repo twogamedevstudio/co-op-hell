@@ -576,6 +576,7 @@
   function gapBillboard(ctx,scene,anchor,ready,label='SPACE',tint=gold) {
     const {x,y,depth,visible}=scene.project(anchor);
     if(!visible)return;
+    label=window.HellTouchControls?.cue(label)??label;
     const size=clamp(405/depth,13,26),height=size*1.65;
     ctx.save();
     ctx.font=`900 ${size}px system-ui,sans-serif`;

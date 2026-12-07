@@ -7,7 +7,7 @@ const {forgeIntents}=require('./audit-form-relay.cjs');
 
 const window = {};
 const context = vm.createContext({window});
-for (const module of ['demo-transform-3d','demo-tool-effects-3d','witch-dialogue','witch-failure','demo-campaign','demo-form-tools','cart-crossfire','runaway-cart','demo-b']) {
+for (const module of ['demo-transform-3d','demo-tool-effects-3d','witch-dialogue','witch-failure','touch-controls','demo-campaign','demo-form-tools','cart-crossfire','runaway-cart','demo-b']) {
   const file = path.join(__dirname,'hellsite','src',module+'.js');
   vm.runInContext(fs.readFileSync(file,'utf8'),context,{filename:file});
 }
