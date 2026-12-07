@@ -2,6 +2,7 @@
   'use strict';
 
   const timeline = Object.freeze({cast:1.04, impact:1.34, roulette:1.48, lock:3.36, bind:4.05, duration:5.4});
+  const victoryTimeline = Object.freeze({bind:.88, attack:1.60, impact:2.05, duration:3.12});
   const manifestTime = .60, castTime = timeline.cast, rejoinStart = 4.82, rejoinEnd = 5.36;
   const plum = '#b974fb', lavender = '#e0b3ff', pale = '#f8ddff';
   const gold = '#ffcd87', mint = '#9aefd6';
@@ -309,9 +310,9 @@
     ctx.save();
     ctx.globalAlpha*=opacity;
     ctx.font='900 29px system-ui, "Malgun Gothic", sans-serif';
-    const name=transform.result.name,width=Math.max(230,ctx.measureText(name).width+68);
+    const name=transform.result.name,width=ctx.measureText(name).width+44;
     ctx.beginPath();
-    ctx.roundRect(x-width/2,y-23,width,72,8);
+    ctx.roundRect(x-width/2,y,width,40,8);
     ctx.fillStyle='#171622';
     ctx.fill();
     ctx.strokeStyle=tint;
@@ -321,9 +322,6 @@
     ctx.textBaseline='middle';
     ctx.textAlign='center';
     ctx.fillText(name,x,y+20);
-    ctx.font='800 15px system-ui, "Malgun Gothic", sans-serif';
-    ctx.fillStyle=tint;
-    ctx.fillText(`${transform.player+1}P  ·  ${transform.victory?'강화 변신':'저주 변신'}`,x,y-7);
     ctx.restore();
   }
 
@@ -443,8 +441,26 @@
     if(time>=timeline.bind)transformedBody(scene,transform,anchor,live?old:beside(scene,old,partner),lowMotion,live);
   }
 
+  function victoryShift(scene,pose,time,lowMotion) {
+    const {bind}=victoryTimeline;
+    const power=smooth(interval(time,.30,bind))*(1-smooth(interval(time,bind,1.30)));
+    if(!power)return;
+    const {x,y,z,size,player}=pose,tint=player?mint:gold;
+    const center=[x,y+size*.57,z], spread=interval(time,bind,1.30);
+    for(const side of [-1,1]){
+      const path=[];
+      for(let i=0;i<=20;i++){
+        const t=i/20,a=t*tau*1.25+(lowMotion?0:time*3)+side*Math.PI*.5;
+        const r=size*(.39+.15*Math.sin(t*Math.PI)+.46*spread);
+        path.push([x+r*Math.cos(a),y+size*(.04+.99*t),z+r*Math.sin(a)]);
+      }
+      scene.ink.line(path,.041*power,glow(tint,.72),5);
+    }
+    if(!lowMotion)scatter(scene,center,{time,ratio:.48+spread,radius:size*.78,width:.16*power,tint});
+  }
+
   window.HellDemoTransform3D=Object.freeze({
-    timeline,showPlayer,showProp,propLook,witchHands,witchGesture,handGlints,resultText,actorFaceBounds,
+    timeline,victoryTimeline,victoryShift,showPlayer,showProp,propLook,witchHands,witchGesture,handGlints,resultText,actorFaceBounds,
     propReveal:(transform,form)=>propLook(transform,form).reveal,
     propOutline:(transform,form)=>propLook(transform,form).outline,
     draw

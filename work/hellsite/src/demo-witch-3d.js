@@ -6,11 +6,18 @@
   const gold = '#ffd396', amber = '#ffab7d', mint = '#8bfadc', pink = '#ff8fbe', cream = '#fff2de', violet = '#cb96ff';
   const basalt = '#231b34', brass = '#bb8a69', darkBrass = '#664551', lilac = '#917aad';
   const rooms = [
-    {name:'광산',accent:'#a9a7ff',deep:'#372f56',top:'#5b507b',edge:'#7364a0',inlay:['#514971','#625680'],forms:['pickaxe','cart','lantern','crystal','rope']},
+    {name:'광차',accent:'#a9a7ff',deep:'#372f56',top:'#5b507b',edge:'#7364a0',inlay:['#514971','#625680'],forms:['pickaxe','cart','lantern','crystal','rope']},
     {name:'대장간',accent:'#ffab72',deep:'#57343f',top:'#765262',edge:'#a86a57',inlay:['#6d4b5d','#815b68'],forms:['hammer','anvil','bellows','torch','bucket']},
     {name:'지하 감옥',accent:'#8cd7e7',deep:'#2c4055',top:'#425570',edge:'#59748b',inlay:['#394862','#4e627b'],forms:['key','shield','tongs','chain','barrel']}
   ];
   const playerColors = [gold,mint];
+  const prisonScale=.62;
+  const overviewFrame={eye:[.38,12.4,16.8],target:[0,1.67,2.15],fov:46};
+  const boardFrames=[
+    {eye:[0,8.86,14.30],target:[0,.97,4.92],fov:34},
+    {eye:[0,9.80,13.37],target:[0,.85,5.24],fov:33},
+    {eye:[0,10.22,13.48],target:[0,.92,5.07],fov:34}
+  ];
   const stone = ['#343048','#3c314c','#4e3b5c'];
   const clamp = (number,min=0,max=1)=>Math.max(min,Math.min(max,number));
   const smooth = value => value*value*(3-2*value);
@@ -220,7 +227,7 @@
 
   const tracks=[4.10,4.96,5.82];
   const cartX=-1.30;
-  const hazardAsset={rock:'runaway_boulder',monster:'runaway_monster',ward:'runaway_ward',skeleton:'runaway_skeleton'};
+  const hazardAsset={rock:'runaway_boulder',monster:'runaway_monster',ward:'runaway_ward'};
 
   function tunnel(scene,x,y,z) {
     scene.box(x,y+.32,z,.79,.64,.31,'#292239');
@@ -371,7 +378,7 @@
     const tint=hazard.status==='windup'?pink:ghost?mint:hazard.dual?gold:'#bd99d1';
     const breaking=hazard.status==='broken', recoil=breaking?1-clamp(hazard.hit??0):0;
     const pose=cart.threatPose(hazard,time,low);
-    const y=floor+.13+(ghost?.19:0)+recoil*.24+pose.lift*.49;
+    const y=floor+.13+(ghost||hazard.dual?.19:0)+recoil*.24+pose.lift*.49;
     const size=.68*(1-recoil*.47);
     const movedX=x+recoil*.47-pose.lunge*.38;
     if(hazard.type==='pit')return;
@@ -381,10 +388,11 @@
       }
     }else{
       const rz=pose.lean-recoil*.42;
-      if(!cart.drawAsset(scene,hazardAsset[hazard.type],{x:movedX,y,z,scale:size,ry:-Math.PI*.49,rz,rx:pose.roll})){
+      if(hazard.dual)cart.drawSpectralSkeleton(scene,{x:movedX,y,z,scale:size,ry:-Math.PI*.49,rz,rx:pose.roll,dim:!active});
+      else if(!cart.drawAsset(scene,hazardAsset[hazard.type],{x:movedX,y,z,scale:size,ry:-Math.PI*.49,rz,rx:pose.roll})){
         window.HellDemoModels3D.prop(scene,ghost?'crystal':'barrel',{x:movedX,y,z,size,ry:-Math.PI*.49,rz});
       }
-      if(active&&!breaking&&!hazard.attackMotion)cart.threatMarks(scene,hazard,x,y+1.13,z+.21,.57);
+      if(active&&!breaking&&!hazard.attackMotion)cart.threatMarks(scene,hazard,x,y+(hazard.dual?1.32:1.13),z+.21,.57);
     }
     if(active&&(hazard.warning||hazard.armed))scene.ring(x,floor+.08,z,.39,.027,glow(hazard.armed?tint:pink),'xz',16);
     if(hazard.hit>.05&&(active||breaking))spark(scene,movedX,y+.52,z,.13+.16*hazard.hit,tint);
@@ -473,7 +481,7 @@
 
   function forge(scene,data,active,time,add,motion) {
     const {boardScale:scale,boardDepth:depth}=window.HellDemoB.forgeLayout;
-    return window.HellDemoMineForge3D.forgeDetail(scene,data,active,add,
+    return window.HellDemoMineForge3D.forgeDetail(scene,data,active,
       {scale,floor,depth,guides:!data.cleared,tail:motion?.tail??0});
   }
 
@@ -513,7 +521,7 @@
       scene.ring(x,y,z,.105,.025,glow(earned?gold:lilac),'xy',13);
       if(earned)scene.ball(x,y,z+.03,.061,.074,.035,glow(gold),0);
     }
-    return window.HellDemoPrison3D.puzzle(scene,data,active,add,{point:prisonPoint,scale:.56,hole,compact:true});
+    return window.HellDemoPrison3D.puzzle(scene,data,active,add,{point:prisonPoint,scale:prisonScale,hole});
   }
 
   function sealShutter(scene,data,progress) {
@@ -581,9 +589,12 @@
     return window.HellDemoMineForge3D.forgePlayer(data,pose,player,motion?.lowMotion,motion?.tail);
   }
 
+  const exitSpot=index=>[index?.57:-.57,floor+1.10,7.31];
+
   function exitPose(data,index,time,mood) {
     const pose=actorPose(data,index,time,mood);
-    return {...pose,x:index?.57:-.57,y:floor+.050,z:7.31,ground:true};
+    const [x,y,z]=exitSpot(index);
+    return {...pose,x,y,z,ground:false};
   }
 
   function putActor(pose,angle) {
@@ -627,17 +638,18 @@
     const movingFrom=putActor(from,a),movingTo=putActor(to,b);
     const [x,,z]=blend([movingFrom.x,movingFrom.y,movingFrom.z],[movingTo.x,movingTo.y,movingTo.z],ease);
     const sway=lowMotion?0:.26*Math.sin(t*Math.PI);
+    const descent=fromData.sealed?smooth(clamp((t-.45)/.55)):ease;
     return {
       ...movingFrom,x:interpolate(x,interpolate(from.x,to.x,ease),.87*Math.sin(t*Math.PI)),
-      y:interpolate(from.y,to.y,ease)+sway,z:interpolate(z,interpolate(from.z,to.z,ease),.83*Math.sin(t*Math.PI)),
+      y:interpolate(from.y,to.y,descent)+sway,z:interpolate(z,interpolate(from.z,to.z,ease),.83*Math.sin(t*Math.PI)),
       moving:t>.02&&t<.98,action:0,actionPhase:undefined,motion:'move'
     };
   }
 
-  function drawActor(scene,pose,form,visible) {
+  function drawActor(scene,pose,form,visible,markGround) {
     if(!visible)return;
     const tint=playerColors[pose.player],padY=floor+.044;
-    if(pose.ground){
+    if(pose.ground&&markGround){
       scene.ring(pose.x,padY,pose.z,.38,.026,glow(tint,.7),'xz',15);
       const feet=[pose.x,padY+.035,pose.z+.394];
       scene.ink.tube(feet,[feet[0],feet[1],feet[2]+.096],.062,.004,glow(tint),4);
@@ -666,9 +678,10 @@
   function shelves(scene,data,angle,spell) {
     const props=spell?.props?.length?spell.props:rooms[data.stage].forms;
     const system=window.HellDemoTransform3D, anchors={};
+    const forgeOffsets=[-.68,-.59,.58,.67,.76];
     for(let i=0;i<props.length;i++){
       const item=props[i],form=typeof item==='string'?item:item.id;
-      const offset=(i-(props.length-1)*.5)*.169;
+      const offset=data.stage===1?forgeOffsets[i]:(i-(props.length-1)*.5)*.169;
       const [x,y,z]=polar(6.90,floor,angle+offset);
       const size=.58;
       const stance={x,y:y+.155,z,size,ry:angle+offset};
@@ -698,14 +711,13 @@
     return ['마녀의 결계','마녀의 반격','마녀의 격노'][sealed]??'결계 붕괴';
   }
 
-  function centralWitch(scene,battle,finale,ward,lowMotion) {
+  function centralWitch(scene,battle,recoil,ward,lowMotion) {
     const {elapsed,phase,turn,spell,visitTime,witchTalk}=battle;
     const system=window.HellDemoTransform3D;
     const talk=witchTalk??(turn?{kind:'turn',step:1,progress:turn.progress,direction:turn.direction}:spell?{kind:'curse',step:1}:null);
     const beat=system.witchGesture(talk,spell?.time??0,lowMotion);
     const arrival=turn ? smooth(clamp((turn.progress-.20)/.73)) : visitTime===undefined||phase!=='active'?0:(1-clamp(visitTime/.53));
     const defeat=phase==='lost';
-    const recoil=smooth(clamp((finale-.25)/.62));
     const hurt=Math.max(ward.hit,ward.seal*.74);
     const flinch=lowMotion?hurt*.32:hurt;
     const cast=Math.max(talk?beat.action:arrival*.29,defeat?.65:ward.anger*.42)*(1-recoil);
@@ -776,24 +788,55 @@
     }
   }
 
-  function ending(scene,finale,elapsed,lowMotion,angles) {
-    const time=clamp(finale),gather=smooth(clamp(time/.44)),burst=smooth(clamp((time-.31)/.57));
-    if(!gather)return;
-    const center=[0,1.14,-.04];
-    for(let i=0;i<3;i++){
-      const tint=rooms[i].accent,from=polar(5.11,floor+.18,angles[i]);
-      const head=blend(from,center,gather);
-      if(gather<1)beam(scene,from,head,tint,lowMotion?0:elapsed,.069);
-      scene.ring(...from,.40+gather*.63,.022,glow(tint,.64),'xz',18);
+  function victoryActor(pose,player,time,lowMotion){
+    const {bind,attack,impact}=window.HellDemoTransform3D.victoryTimeline;
+    const gather=lowMotion?Number(time>=.30):smooth(clamp(time/.48));
+    const strike=lowMotion?Number(time>=impact):smooth(clamp((time-attack)/(impact-attack)));
+    const recovery=lowMotion?Number(time>=impact+.44):smooth(clamp((time-impact)/.44));
+    const leap=player?0:strike*(1-.54*recovery),sign=player?1:-1;
+    const aim=clamp((time-bind-.13)/(impact-bind-.13));
+    const active=time>=bind+.13&&time<impact+.44;
+    const actionPhase=lowMotion?(time<impact?.27:.58):time<impact?.58*aim:.58+.42*clamp((time-impact)/.44);
+    return {...pose,x:interpolate(pose.x,sign*(player?1.46:1.32),gather)+.20*leap,
+      y:interpolate(pose.y,floor+.53,gather)+.54*leap+(lowMotion?0:.21*Math.sin(Math.PI*leap)),
+      z:interpolate(pose.z,3.64,gather)-1.52*leap,size:interpolate(pose.size,1.36,gather),
+      rz:0,ry:sign*-.28,billboard:true,velocity:null,
+      facing:[-sign*.5,0,-1],moving:false,ground:gather===0,time:lowMotion?0:pose.time,lowMotion,
+      action:active?.84:0,actionPhase:active?actionPhase:undefined,motion:active?'strike':'idle',mood:active?'action':'win'};
+  }
+
+  function victoryAttack(scene,witch,actors,time,lowMotion){
+    const {attack,impact}=window.HellDemoTransform3D.victoryTimeline;
+    if(time<attack-.38||time>=impact+.57)return;
+    const [sword,wand]=actors;
+    const target=[witch.x,witch.y+witch.size*.40,witch.z+.42], origin=[wand.x,wand.y+wand.size*.89,wand.z-.14];
+    const travel=clamp((time-attack)/(impact-attack));
+    if(time<attack)spark(scene,...origin,.12+.28*clamp((time-attack+.38)/.38),mint);
+    else if(time<impact){
+      const head=blend(origin,target,lowMotion?1:travel);
+      const tail=blend(origin,target,lowMotion?0:Math.max(0,travel-.52));
+      beam(scene,tail,head,mint,lowMotion?0:time,.088);
+      spark(scene,...head,.34,cream);
     }
-    if(time>.29){
-      const height=.92+.76*Math.sin(Math.PI*burst);
-      const halo=.37+burst*4.57;
-      scene.ring(0,height,0,halo,.058*(1-.53*burst),glow(cream),'xz',36);
-      scene.ring(0,height-.19,0,halo*.72,.033*(1-.46*burst),glow(gold,.63),'xz',32);
-      if(!lowMotion)for(let i=0;i<14;i++){
-        const [x,y,z]=polar(halo*.92,1.04+Math.sin(i*1.4+burst*3)*.51,i*tau/14+burst*.46);
-        spark(scene,x,y,z,.15+(i%3)*.044,i%2?gold:mint);
+    if(time>=impact-.09){
+      const age=clamp((time-impact)/.57),power=1-age;
+      const cut=[target[0]-.64,target[1]-.12,target[2]+.33];
+      const arc=[];
+      for(let i=0;i<=14;i++){
+        const t=i/14, bend=Math.sin(t*Math.PI);
+        arc.push([interpolate(sword.x-.68,cut[0],t),interpolate(sword.y+.62,cut[1],t)+bend*.44,
+          interpolate(sword.z,cut[2],t)]);
+      }
+      scene.ink.line(arc,.090*power,glow(gold),6);
+      scene.ink.line(arc.map(([x,y,z])=>[x,y+.057,z]),.037*power,glow(cream),5);
+      if(time>=impact){
+        spark(scene,...cut,.37*power,gold);
+        scene.ring(...target,.28+.95*age,.039*power,glow(mint),'xy',24);
+        const count=lowMotion?4:12;
+        for(let i=0;i<count;i++){
+          const a=i*tau/count,r=.18+(lowMotion?.36:age)*1.3;
+          spark(scene,target[0]+Math.cos(a)*r,target[1]+Math.sin(a)*r,target[2]+.10,.24*power,i%2?gold:mint);
+        }
       }
     }
   }
@@ -811,20 +854,10 @@
     ctx.strokeStyle=tint;ctx.lineWidth=1.2;ctx.stroke();
   }
 
-  function plaque(ctx,x,y,data,front) {
-    const name=rooms[data.stage].name,tint=data.cleared?gold:rooms[data.stage].accent;
-    const complete=data.complete??data.state?.complete??0,needed=data.needed??2;
-    const value=data.cleared?name+' · 봉인 파괴':name+'  '+complete+'/'+needed;
-    const w=data.stage===2?137:118;
-    card(ctx,x-w/2,y-13,w,26,tint,front?'#20182bee':'#221a30e9');
-    text(ctx,value,x,y,{tint,size:front?14:13});
-  }
-
   function wardHUD(ctx,battle,ward,y){
-    const {sectors,stage,phase}=battle,won=phase==='won'||phase==='finishing';
+    const {sectors,stage}=battle;
     card(ctx,302,y,356,43,ward.tint,'#171425f4');
-    text(ctx,won?'결계 돌파!':ward.title,319,y+14,{size:17,align:'left',tint:ward.tint,weight:900});
-    text(ctx,won?'모든 봉인을 부쉈다':'세 구역의 봉인을 부숴라',319,y+31,{size:12,align:'left',tint:cream});
+    text(ctx,ward.title,319,y+21,{size:17,align:'left',tint:ward.tint,weight:900});
     sectors.forEach((sector,i)=>{
       const x=515+53*i, color=rooms[i].accent;
       text(ctx,rooms[i].name,x,y+13,{size:10,tint:i===stage?cream:color});
@@ -842,11 +875,13 @@
     });
   }
 
-  function forgeHUDSide(ctx){
+  function dialogueBounds(ctx,{left,right,top,bottom}){
     const bubble=ctx.canvas.closest('.demo-room')?.querySelector('.witch-dialogue[data-anchored]:not([hidden])');
-    if(!bubble)return 132;
+    if(!bubble)return null;
     const rect=bubble.getBoundingClientRect(), field=ctx.canvas.getBoundingClientRect();
-    return rect.left+rect.width/2<field.left+field.width/2?828:132;
+    const x=p=>left+(p-field.left)*(right-left)/field.width;
+    const y=p=>top+(p-field.top)*(bottom-top)/field.height;
+    return {left:x(rect.left),right:x(rect.right),top:y(rect.top),bottom:y(rect.bottom)};
   }
 
   function controlDock(ctx,player,prompt,y,{left,right,top,bottom}){
@@ -855,106 +890,97 @@
     const profile=ctx.canvas.closest('.surface')?.querySelector(`.p-${player?'two':'one'} .player-profile`)?.getBoundingClientRect();
     const logicalX=p=>left+(p-field.left)*(right-left)/field.width;
     const logicalY=p=>top+(p-field.top)*(bottom-top)/field.height;
-    const tint=player?mint:gold,inner=player?661:299,rest=player?825:135;
-    const available=profile?(player?Math.min(rest,logicalX(profile.left)-8):Math.max(rest,logicalX(profile.right)+8)):rest;
-    const fits=Math.abs(inner-available)>=102&&(player?available>inner:available<inner);
-    const edge=fits?available:rest,width=Math.abs(inner-edge),x=(inner+edge)/2;
-    if(!fits)y=Math.min(y,logicalY(profile.top)-47);
-    const key=prompt.key+(prompt.hold?' 꾹':'');
-    card(ctx,x-width/2,y,width,39,tint,'#161222f5');
-    text(ctx,`${player+1}P`,x-width/2+17,y+13,{size:12,tint});
-    text(ctx,key,x+13,y+13,{size:14,weight:900,tint,width:width-47});
-    text(ctx,prompt.label,x,y+28,{size:12,tint:prompt.held?tint:cream,width:width-16});
+    const x=player?733:227;
+    if(profile&&(player?logicalX(profile.left)<x+61:logicalX(profile.right)>x-61))y=Math.min(y,logicalY(profile.top)-15);
+    window.HellDemoScenes.keyChip(ctx,x,y,player,prompt);
   }
 
   function cartPrompts(target){
-    const {keys,held,label}=window.HellCartHUD.instructions(target);
-    return keys.map((key,i)=>({key,held:held?.[i],label}));
+    const {keys,held}=window.HellCartHUD.instructions(target);
+    return keys.map((key,i)=>({key,held:held?.[i]}));
   }
 
-  function overlay(ctx,scene,battle,ward,labels,angles,face) {
+  function leader(ctx,anchor,x,y,tint){
+    if(Math.hypot(anchor.x-x,anchor.y-y)<=4)return;
+    ctx.beginPath();
+    ctx.moveTo(anchor.x,anchor.y);
+    ctx.lineTo(x,y);
+    ctx.strokeStyle=tint;ctx.lineWidth=1;
+    ctx.stroke();
+  }
+
+  function boardLabels(ctx,scene,labels,{left,right},top,bottom) {
+    const placed=[];
+    for(const {value,point,tint,size} of labels){
+      const anchor=scene.project(point);
+      if(!anchor.visible)continue;
+      ctx.font='750 '+size+'px "Malgun Gothic", "Noto Sans KR", sans-serif';
+      const width=Math.min(ctx.measureText(value).width,right-left-20),height=size/2+3;
+      const x=clamp(anchor.x,left+width/2+10,right-width/2-10);
+      const row=clamp(anchor.y,top,bottom);
+      const blocked=placed.filter(p=>Math.abs(x-p.x)<(width+p.width)/2+6)
+        .map(p=>[p.y-p.height-height,p.y+p.height+height]);
+      const y=[row,...blocked.flat()].sort((a,b)=>Math.abs(a-row)-Math.abs(b-row))
+        .find(candidate=>candidate>=top&&candidate<=bottom&&blocked.every(([lo,hi])=>candidate<=lo||candidate>=hi));
+      if(y!==undefined)placed.push({value,tint,size,width,height,anchor,x,y});
+    }
+    for(const {anchor,x,y,tint} of placed)leader(ctx,anchor,x,y,tint);
+    for(const {value,x,y,size,tint,width} of placed)text(ctx,value,x,y,{size,tint,width});
+  }
+
+  function overlay(ctx,scene,battle,ward,labels) {
     const {phase,stage,turn,sectors,spell,visitTime,visitLimit}=battle;
     const target=sectors[stage],finished=phase==='won'||phase==='finishing',lost=phase==='lost';
     const tint=finished?gold:lost?pink:turn?rooms[turn.to].accent:rooms[stage].accent;
-    let heading=stage===0?rooms[stage].name+' · '+target.rule:rooms[stage].name;
-    if(finished)heading='마녀가 쓰러졌다!';
-    else if(lost)heading='시간 초과';
-    else if(turn)heading=(turn.direction===1?'왼쪽':'오른쪽')+'으로 회전 · '+rooms[turn.to].name;
+    let heading;
+    if(finished){
+      const {attack,impact}=window.HellDemoTransform3D.victoryTimeline;
+      heading=battle.endTime>=impact?'결계 돌파!':battle.endTime>=attack?'합동 공격!':'원래 모습으로!';
+    }
+    else if(turn)heading=(turn.direction===1?'← ':'→ ')+rooms[turn.to].name;
     else if(phase==='closing')heading=rooms[stage].name+' · 봉인 파괴!';
-    else if(spell)heading=spell.time>=window.HellDemoTransform3D.timeline.bind?
-      (spell.player+1)+'P → '+spell.result.name+' · 계속 협동!':'리버스 인외! · 계속 협동!';
-    else if(ward.hit)heading='결계에 금이 갔다!';
-    const bounds=window.Hell3D.playfieldBounds(ctx),{left,right,top,bottom}=bounds;
+    else if(ward.hit&&!spell)heading='봉인 균열';
+    const bounds=window.Hell3D.playfieldBounds(ctx),{top,bottom}=bounds;
+    const bubble=dialogueBounds(ctx,bounds);
     const y=Math.max(top+10,window.Hell3D.hudFloor(ctx,302,658)+6);
     const ground=Math.min(bottom-40,516);
     const strip=ground-28;
+    const labelTop=y+57,labelBottom=strip-22;
     const playing=phase==='active'&&!target.cleared;
+    if(heading){
+      card(ctx,386,ground,188,31,tint,'#161222ee');
+      text(ctx,heading,480,ground+14,{size:16,tint:ward.hit||finished?gold:cream});
+    }
+    if(finished)return;
     wardHUD(ctx,battle,ward,y);
-    card(ctx,316,ground,328,31,tint,'#161222ee');
-    text(ctx,heading,480,ground+15,{size:16,tint:ward.hit||finished?gold:cream});
     if(phase==='active'&&visitLimit&&visitTime!==undefined){
-      ctx.fillStyle='#593b62';ctx.fillRect(330,ground+27,300,2);
-      ctx.fillStyle=tint;ctx.fillRect(330,ground+27,300*(1-clamp(visitTime/visitLimit)),2);
+      ctx.fillStyle='#593b62';ctx.fillRect(396,ground+26,168,3);
+      ctx.fillStyle=tint;ctx.fillRect(396,ground+26,168*(1-clamp(visitTime/visitLimit)),3);
     }
 
-    for(const {value,point,tint,size,forgeCue} of labels){
-      if(forgeCue)continue;
-      const projection=scene.project(point);
-      if(projection.visible&&projection.x>left&&projection.x<right&&projection.y>109&&projection.y<strip-17)
-        text(ctx,value,projection.x,projection.y,{size,tint});
-    }
-    for(let i=0;i<sectors.length;i++){
-      const front=stage===i&&!turn;
-      if(front){
-        plaque(ctx,playing&&stage===2?374:480,strip,sectors[i],true);
-        continue;
-      }
-      const point=scene.project(polar(6.71,.63,angles[i]));
-      if(!point.visible||point.x<109||point.x>851||point.y<103||point.y>strip-29)continue;
-      if(Math.abs(point.x-480)<104&&point.y<229)continue;
-      const width=i===2?137:118;
-      if(face?.visible&&Math.abs(point.x-face.x)<width/2+67&&Math.abs(point.y-face.y)<51)continue;
-      plaque(ctx,point.x,point.y,sectors[i],false);
-    }
+    boardLabels(ctx,scene,labels,bounds,labelTop,labelBottom);
     if(playing){
       if(stage===1){
-        const x=forgeHUDSide(ctx),y=Math.max(22,window.Hell3D.hudFloor(ctx,x-107,x+107)+19);
+        const x=bubble&&bubble.left+bubble.right<960?828:132;
+        const y=Math.max(22,window.Hell3D.hudFloor(ctx,x-107,x+107)+19);
         const forge=window.HellDemoMineForge3D;
-        forge.forgeLabels(ctx,scene,labels.filter(p=>p.forgeCue).map(p=>({...p,label:p.value,color:p.tint})),
-          {top:110,bottom:strip-25});
         forge.forgeHUD(ctx,target,{x,y});
       }else if(stage===2){
-        ctx.save();
-        ctx.translate(76,0);
         window.HellDemoPrison3D.status(ctx,target,strip,true);
-        ctx.restore();
       }
       const prompts=stage===0?cartPrompts(target):target.prompts;
       const system=window.HellDemoTransform3D;
       prompts.forEach((prompt,i)=>{
         if(system.showPlayer(spell,i,true))
-          controlDock(ctx,i,battle.waiting[i]?{key:i?'ENTER':'SPACE',label:'키 놓기'}:prompt,ground-8,bounds);
+          controlDock(ctx,i,battle.waiting[i]?{key:(i?'ENTER':'SPACE')+' 놓기'}:prompt,ground+15,bounds);
       });
     }
   }
 
-  function camera(battle,lowMotion,finale) {
-    const {turn,closing,stage,sectors}=battle;
-    const wideEye=[.54,11.8,15.5],wideTarget=[.02,1.80,2.5];
-    const players=sectors[stage].actors;
-    const lead=players?.length===2?clamp((players[0].x+players[1].x-1)*1.1,-.42,.42):0;
-    const nearEye=[.33+lead*.23,10.7,14.1],nearTarget=[.04+lead*.27,1.71,2.42];
-    const arc=turn&&!lowMotion?turn.direction*Math.sin(turn.progress*Math.PI):0;
-    const zoom=1-Math.max(turn?Math.sin(turn.progress*Math.PI):0,closing?.23*Math.sin(closing.progress*Math.PI):0);
-    const release=lowMotion?0:smooth(finale);
-    const focus=blend(wideTarget,nearTarget,zoom);
-    const eye=blend(wideEye,nearEye,zoom);
-    eye[0]+=arc*.64;
-    eye[1]-=release*.60;
-    eye[2]-=release*.59;
-    focus[0]+=arc*.15;
-    focus[1]+=release*.12;
-    return {eye,target:focus,fov:interpolate(43,44,zoom)};
+  function camera(stage,focus) {
+    const board=boardFrames[stage];
+    return {eye:blend(overviewFrame.eye,board.eye,focus),target:blend(overviewFrame.target,board.target,focus),
+      fov:interpolate(overviewFrame.fov,board.fov,focus)};
   }
 
   function draw(ctx,battle) {
@@ -962,25 +988,30 @@
       battle={...battle,rotation:Math.round(battle.rotation),turn:null,spell:null};
     }
     const lowMotion=battle.reducedMotion??battle.spell?.reducedMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
-    const {elapsed,rotation,sectors,phase,stage,turn,spell,closing,forms,impact,witchTalk,endTime=0,finaleDuration=1.45}=battle;
+    const {elapsed,rotation,sectors,phase,stage,turn,spell,closing,forms,impact,witchTalk,endTime=0}=battle;
     const {canvas,scene}=window.Hell3D.stage();
-    const cinematic=phase==='won'||phase==='finishing',finale=cinematic?clamp(endTime/finaleDuration):0;
+    const cinematic=phase==='won'||phase==='finishing';
+    const system=window.HellDemoTransform3D, victory=system.victoryTimeline;
     const ward=wardState(battle);
-    scene.begin('witch-rotor',camera(battle,lowMotion,finale),elapsed);
+    const focus=lowMotion?Number(phase!=='countdown'&&!battle.framing.overview):smooth(battle.framing.boardFocus);
+    const wide=camera(stage,focus);
+    const push=cinematic?(lowMotion?Number(endTime>=.30):smooth(clamp((endTime-.14)/.64))):0;
+    scene.begin('witch-rotor',{eye:blend(wide.eye,[.38,5.65,11.8],push),target:blend(wide.target,[0,2.52,1.80],push),
+      fov:interpolate(wide.fov,38,push)},elapsed);
     scene.lightCampaign?.('witch',[0,3.3,1.9],.70+.48*ward.anger+.41*ward.hit);
     machinery(scene,lowMotion?0:elapsed,rotation);
     arcaneSeal(scene,battle,lowMotion,ward);
 
     const angles=sectors.map(data=>(data.stage-rotation)*angleStep),labels=[];
     let toolTarget;
-    const lingering = impact&&(phase==='turn'||phase==='spell'||phase==='closing'||phase==='finishing');
+    const lingering = impact&&(phase==='turn'||phase==='spell'||phase==='closing');
     for(let i=0;i<sectors.length;i++){
       const data=sectors[i],active=i===stage&&phase==='active';
       const incoming=(turn?.to===i&&turn.progress>.28)||(i===stage&&phase==='active'&&battle.visitTime<.38);
       scene.ink.group({ry:angles[i]},()=>{
         const target=buildSector(scene,{...data,forms},{
           active,incoming,closing:closing?.stage===i?closing.progress:0,elapsed:lowMotion?0:elapsed,motion:mineMotion(battle,i,lowMotion),
-          add:(value,point,tint,size,forgeCue)=>labels.push({value,point:scene.ink.point(point),tint,size,forgeCue})
+          add:(value,point,tint,size)=>labels.push({value,point:scene.ink.point(point),tint,size})
         });
         if(active||closing?.stage===1&&i===1||lingering&&i===impact.stage){
           toolTarget=Array.isArray(target[0])?target.map(point=>scene.ink.point(point)):scene.ink.point(target);
@@ -993,36 +1024,39 @@
       else shelves(scene,sectors[i],angles[i],null);
     }
 
-    const witch=centralWitch(scene,battle,finale,ward,lowMotion);
-    breakEffect(scene,witch,battle,ward,angles,lowMotion);
+    const recoil=cinematic?(lowMotion?Number(endTime>=victory.impact):smooth(clamp((endTime-victory.impact)/.43))):0;
+    const witch=centralWitch(scene,battle,recoil,ward,lowMotion);
+    if(!cinematic)breakEffect(scene,witch,battle,ward,angles,lowMotion);
     if((turn||witchTalk?.kind==='turn')&&!spell&&!cinematic)turnEffect(scene,witch,battle,angles,lowMotion);
-    if(cinematic)ending(scene,finale,elapsed,lowMotion,angles);
 
-    const system=window.HellDemoTransform3D;
     const actors=[0,1].map(index=>{
       const pose=actorStage(battle,index,lowMotion);
+      pose.size=window.HellDemoModels3D.chamberSize(forms[index],pose.size);
       if(closing){
         const exit=smooth(clamp(closing.progress*2.1)), angle=angles[closing.stage];
-        const [x,y,z]=orient([index?.57:-.57,floor+.048,7.31],angle);
-        return {...pose,x:interpolate(pose.x,x,exit),y:interpolate(pose.y,y,exit),
-          z:interpolate(pose.z,z,exit),moving:exit>0&&exit<1,ground:true};
+        const lift=lowMotion?Number(closing.progress>0):smooth(clamp(closing.progress*4.4));
+        const [x,y,z]=orient(exitSpot(index),angle);
+        return {...pose,x:interpolate(pose.x,x,exit),y:interpolate(pose.y,y,lift),
+          z:interpolate(pose.z,z,exit),moving:exit>0&&exit<1,ground:!lift};
       }
-      if(!cinematic)return pose;
-      const walk=smooth(clamp(finale/.61));
-      return {...pose,x:interpolate(pose.x,index===0?-1.90:1.90,walk),z:interpolate(pose.z,6.0,walk),
-        moving:walk>0&&walk<1,y:interpolate(pose.y,floor+1.04,walk)+(lowMotion?0:.21*Math.sin(walk*Math.PI)),ground:false};
+      return cinematic?victoryActor(pose,index,endTime,lowMotion):pose;
     });
-    actors.forEach((pose,index)=>drawActor(scene,pose,forms[index],system.showPlayer(spell,index,true)));
+    const markGround=stage!==1||phase!=='active'||sectors[stage].state.phase!=='strike';
+    actors.forEach((pose,index)=>drawActor(scene,pose,forms[index],system.showPlayer(spell,index,true),markGround));
+    if(cinematic){
+      actors.forEach(pose=>system.victoryShift(scene,pose,endTime,lowMotion));
+      victoryAttack(scene,witch,actors,endTime,lowMotion);
+    }
     if(stage===1&&toolTarget&&(phase==='active'||phase==='closing'))
-      window.HellDemoMineForge3D.forgeEffects(scene,sectors[stage],forms,actors,toolTarget,elapsed,closing?closing.progress*.90:0,
+      window.HellDemoMineForge3D.forgeEffects(scene,sectors[stage],actors,toolTarget,elapsed,closing?closing.progress*.90:0,
         {scale:window.HellDemoB.forgeLayout.boardScale,lowMotion});
     if(phase==='active'&&stage===2)
-      window.HellDemoPrison3D.effects(scene,sectors[stage],forms,actors,toolTarget,elapsed,{scale:.56,lowMotion});
+      window.HellDemoPrison3D.effects(scene,sectors[stage],forms,actors,toolTarget,elapsed,{scale:prisonScale,lowMotion});
     if(lingering&&toolTarget&&impact.stage===2){
       const data={...sectors[impact.stage],actors:impact.actors};
       const anchors=impact.actors.map((_,i)=>putActor(actorPose(data,i,impact.at),angles[impact.stage]));
       const faded=impact.tools.map((tool,i)=>({...tool,id:forms[i]?.id??tool.id,engaged:false,progress:0,fired:tool.fired*impact.fade}));
-      window.HellToolEffects3D?.draw(scene,faded,anchors,toolTarget,elapsed,{mode:data.soul?'soul':undefined,scale:.56,lowMotion});
+      window.HellToolEffects3D?.draw(scene,faded,anchors,toolTarget,elapsed,{mode:data.soul?'soul':undefined,scale:prisonScale,lowMotion});
     }
     if(spell){
       if(phase==='active'&&!system.showPlayer(spell,spell.player,true)){
@@ -1043,7 +1077,7 @@
         [system.actorFaceBounds(scene,forms[i],pose)]:[]);
       dialogue.anchor(ctx,head,[dialogue.faceBounds(scene,witch.face),...faces]);
     }
-    overlay(ctx,scene,battle,ward,labels,angles,head);
+    overlay(ctx,scene,battle,ward,labels);
     ctx.restore();
   }
 

@@ -111,7 +111,7 @@ function testJumpWindows(){
 function testOffLaneGap(){
   const game=create(forms,931);
   board(game);
-  const fracture=game.view().hazards.filter(h=>h.type==='pit').at(-1);
+  const fracture=game.view().hazards.find(h=>h.type==='pit'&&h.lanes.length===1);
   const safe=fracture.lane===0?1:fracture.lane-1;
   const near=until(game,'Off-lane gap not reached',v=>fracture.warning&&v.targetLane===safe&&!v.jumpTarget&&v.distance>74,
     v=>both({x:Math.sign(safe-v.targetLane),held:!!v.jumpCue?.ready}),24);
@@ -208,7 +208,7 @@ function control(view,held,noticed,frame,reaction,accelerate=false){
     lane=view.brake.targetLane;
     y=1;
   }else if(view.next?.type==='rock'&&view.next.ahead<20&&view.next.lanes.includes(lane)){
-    lane=lane===0?1:lane-1;
+    lane=[0,1,2].filter(track=>!view.next.lanes.includes(track)).sort((a,b)=>Math.abs(a-lane)-Math.abs(b-lane))[0];
   }
   players.forEach((key,i)=>{
     const req=view.toolRequests[i];
@@ -229,17 +229,32 @@ function testCompleteRides(){
     const game=create(forms,seed), guide=window.HellCartHUD.guide(), held=[false,false], noticed=new Map();
     courses.add(game.view().hazards.map(h=>`${h.type}/${h.lane}/${h.at}`).join());
     let outcome, checkedStop=false, soundAt=0;
-    for(let frame=0;frame<95/dt&&!outcome;frame++){
+    let steerLesson=false,jumpLesson=false,teamLesson=false,lateSwitch=false,lateJump=false;
+    for(let frame=0;frame<(game.duration+3)/dt&&!outcome;frame++){
       const view=game.view();
       const input=control(view,held,noticed,frame,36);
       if(view.phase==='braking')checkedStop=true;
-      const step=dt*guide.advance(view,input,dt);
+      const step=dt*guide.advance(view,dt);
+      const lesson=guide.current;
+      if(lesson?.kind==='rock')steerLesson||=lesson.keys.join('/')==='A/←';
+      if(lesson?.kind==='pit')jumpLesson||=lesson.keys.join('/')==='SPACE/ENTER';
+      if(lesson?.kind==='skeleton')teamLesson||=lesson.keys.join('/')==='SPACE/ENTER'&&lesson.label.includes('두 사람 모두 공격');
+      if(view.progress>=.5)assert.equal(lesson,null,'The second half must not give away key combinations');
+      const previousSerial=view.events.at(-1)?.serial??0;
       outcome=game.tick(step,input,step);
-      soundAt=window.HellCartHUD.sound(game.view(),soundAt,sound=>sounds.add(sound));
+      const after=game.view();
+      if(after.progress>=2/3){
+        const newEvents=after.events.filter(e=>e.serial>previousSerial);
+        lateSwitch||=newEvents.some(e=>e.type==='switch');
+        lateJump||=newEvents.some(e=>e.type==='jump');
+      }
+      soundAt=window.HellCartHUD.sound(after,soundAt,sound=>sounds.add(sound));
     }
     const end=game.view();
     assert.equal(outcome,'win',`Seed ${seed}: a pair peaking at 600 ms reactions should clear`);
     assert.ok(checkedStop&&end.hp>=2&&end.timeLeft>5,`Seed ${seed}: clear lacked margin`);
+    assert.ok(steerLesson&&jumpLesson&&teamLesson,'The first half teaches steering, paired jumping, and two hits on the spectral skeleton');
+    assert.ok(lateSwitch&&lateJump,'A careful pair must steer and jump through the late combinations');
     assert.equal(end.reason,'stopped');
     wins++;
   }
@@ -249,17 +264,30 @@ function testCompleteRides(){
   const idle=create(forms,151);
   board(idle);
   let outcome;
-  for(let i=0;i<96/dt&&!outcome;i++)outcome=tick(idle);
+  for(let i=0;i<(idle.duration+3)/dt&&!outcome;i++)outcome=tick(idle);
   assert.equal(outcome,'lose','An idle pair cannot coast to a clear');
   assert.equal(idle.view().phase,'lost');
   for(const result of ['win','lose']){
     const game=create(forms,151);
     game.setAutopilot(result);
     let actual;
-    for(let i=0;i<95/dt&&!actual;i++)actual=tick(game);
+    for(let i=0;i<(game.duration+3)/dt&&!actual;i++)actual=tick(game);
     assert.equal(actual,result,'Result examples must drive the third-person rules');
   }
   return wins;
+}
+
+function testRockLessonOffersBreak(){
+  for(const [id,gesture] of [['pickaxe',/SPACE.*모아 놓기/],['hammer',/^SPACE$/]]){
+    const game=create([{id},forms[1]],151), guide=window.HellCartHUD.guide();
+    board(game);
+    until(game,'Did not reach the opening boulder',view=>{
+      guide.advance(view,dt);
+      return guide.current?.kind==='rock';
+    });
+    assert.deepEqual(Array.from(guide.current.keys),['A','←'],'The break option must preserve shared steering');
+    assert.match(guide.current.breakKey,gesture,'The opening boulder must show the equipped tool’s break gesture');
+  }
 }
 
 function testBoardRounds(){
@@ -401,6 +429,7 @@ testWarningAndDodge();
 testAttackInputAndForms();
 testCrashesBoostAndShield();
 testStationBraking();
+testRockLessonOffersBreak();
 const manualWins=testCompleteRides();
 testBoardRounds();
 testTransformFaces();

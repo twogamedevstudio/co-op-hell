@@ -200,7 +200,7 @@
   }
 
   function pathMarks(d,path,color,time,point,scale) {
-    let step=.28+(time*.80)%.39;
+    let step=Math.min(.28+(time*.80)%.39,Math.hypot(path[1][0]-path[0][0],path[1][1]-path[0][1])*.5);
     for(let i=1;i<path.length;i++){
       const [x,z]=path[i-1], dx=path[i][0]-x,dz=path[i][1]-z,length=Math.hypot(dx,dz);
       while(step<length-(i===path.length-1?.14:0)){
@@ -400,7 +400,7 @@
 
   const reduced=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
   const unit=value=>limit(Number(value)||0,0,1);
-  const forgeTint=[gold,mint], heatTint=['#ff945a','#9fe8ff'];
+  const forgeTint=[gold,mint];
 
   function strikeAction({state,work,tools},i){
     const tool=tools?.[i], swing=state.swings[i];
@@ -431,9 +431,9 @@
     return forgePose(pose,swing,i,low,tail,{charging});
   }
 
-  function forgeDetail(scene,data,active,add,{scale=1,floor=0,depth=0,guides=true,ending=false,tail=0,chamber=false}={}) {
-    const {state,work}=data, {handles,handleReach,centerRadius,plateRadius}=window.HellDemoB.forgeLayout;
-    const {elapsed,angle}=state, {marks,plateMarks,shape,jobs}=work;
+  function forgeDetail(scene,data,active,{scale=1,floor=0,depth=0,guides=true,ending=false,tail=0,chamber=false}={}) {
+    const {state,work}=data, {handleReach,centerRadius,plateRadius}=window.HellDemoB.forgeLayout;
+    const {elapsed,angle}=state, {handles,marks,strikeMarks,plateMarks,shape}=work;
     const d=scene.ink, low=reduced();
     const point=(x,y,z)=>[x*scale,floor+y*scale,depth+z*scale];
     const block=(x,y,z,w,h,b,color,ry=0)=>d.box(...point(x,y,z),w*scale,h*scale,b*scale,color,0,ry);
@@ -441,10 +441,9 @@
     const ring=(x,y,z,r,w,color)=>d.ring(...point(x,y,z),r*scale,w*scale,color,'xz',24);
     const polar=(a,r,h)=>point(Math.cos(a)*r,h,Math.sin(a)*r);
     const finished=shape.drawn===1, playing=active&&guides&&!ending&&!state.flash, turning=state.phase==='turn';
-    const targets=marks.map(a=>polar(a,.59,1.17));
-    const serviceTargets=jobs.map(job=>point(...job.target));
+    const targets=strikeMarks.map((a,i)=>polar(state.swings[i]?.mark??a,.59,1.17));
     const impacts=state.swings.map(swing=>swingImpact(swing,tail));
-    const impact=Math.max(...impacts.map((v,i)=>state.swings[i]?.hit&&!state.swings[i].job?v:0));
+    const impact=Math.max(...impacts.map((v,i)=>state.swings[i]?.hit?v:0));
 
     if(chamber){
       block(0,.015,.10,11.36,.07,6.96,'#202633');
@@ -457,6 +456,11 @@
         block(x,.12,.45,.25,.024,5.76,glow('#ff773c',.53));
         for(let j=0;j<13;j++)block(x,.18,-2.25+j*.45,.55,.10,.09,'#4a3a43');
       }
+      const x=-4.55,z=3.30;
+      block(x,.32,z,1.57,.59,.98,'#48404b');
+      block(x,.40,z+.49,1.17,.35,.075,glow('#ff7140',.90));
+      for(const dx of [-.43,-.21,0,.21,.43])block(x+dx,.40,z+.54,.047,.39,.094,iron);
+      block(x,.66,z,1.62,.12,.99,'#8e5a52');
     }
     disk(0,.05,0,centerRadius,centerRadius,.12,'#574253');
     disk(0,.17,0,.84,.59,.56,iron);
@@ -467,7 +471,7 @@
       const a=angle+i*Math.PI/6, x=Math.cos(a), z=Math.sin(a);
       block(x*1.13,1.092,z*1.13,.13,.026,.031,i%3?'#7d7b89':brass,-a);
     }
-    handles.forEach(([x,z],i)=>{
+    if(turning&&!ending)handles.forEach(([x,z],i)=>{
       const side=i?1:-1, tint=forgeTint[i], ax=x+side*.72;
       const on=turning&&playing&&data.near[i], moving=state.turn[i];
       block(ax,.46,z,.30,.89,.59,'#404654');
@@ -487,7 +491,6 @@
         d.line([point(ax-.25*dir,1.49,z),point(ax+.24*dir,1.49,z)],.041*scale,glow(tint,1),4);
         d.line([point(ax+.08*dir,1.62,z),point(ax+.24*dir,1.49,z),point(ax+.08*dir,1.36,z)],.041*scale,glow(tint,1),4);
       }
-      add(`${i+1}P 손잡이`,point(ax,.24,z+.53),tint,14,'handle');
     });
 
     const rows=[[-1.20,.35,-1.46,.14],[-.96,.47,-1.20,.15],[-.70,.47,-.74,.15],
@@ -500,98 +503,63 @@
       const bevel=(v,h)=>point(u*c-(v+bend)*s,1.12+h-(low?0:impact*.024),u*s+(v+bend)*c);
       return [bevel(-width,0),bevel(0,.075),bevel(width,0)];
     });
-    const metal=finished?cream:ending?'#b7787c':jobs[1].active?'#ff8763':steel;
+    const metal=finished?cream:ending?'#b7787c':steel;
     for(let i=1;i<blade.length;i++){
       const [l,m,r]=blade[i-1], [l2,m2,r2]=blade[i];
       const guard=i===4&&shape.drawn>.68;
       d.mesh([l,l2,m2,m],[[0,1,2,3]],guard?brass:glow(metal,.41+impact*.47));
-      d.mesh([m,m2,r2,r],[[0,1,2,3]],guard?brass:jobs[1].active?glow('#d64a34',.78):'#6e7e99');
+      d.mesh([m,m2,r2,r],[[0,1,2,3]],guard?brass:'#6e7e99');
       d.line([l,l2],.020*scale,metal);
     }
 
-    jobs.forEach((job,i)=>{
-      const [x,y,z]=job.target, tint=heatTint[i];
-      const pulse=unit(job.pulse-tail), alert=playing&&job.active;
-      const glowLevel=alert?.96:pulse>.16?.65:.36;
-      if(i){
-        block(x,.31,z,1.24,.61,.77,'#445467');
-        block(x,.66,z,1.43,.14,.93,brass);
-        prop(scene,'bucket',x,floor+.68*scale,depth+z*scale,.99*scale,
-          {rz:low?0:-pulse*1.03,ry:-.2});
-        d.ring(...point(x,y+.40,z),.31*scale,.027*scale,glow(tint,glowLevel),'xz',18);
-      }else{
-        block(x,.32,z,1.57,.59,.98,'#48404b');
-        block(x,.40,z+.49,1.17,.35,.075,glow(alert?'#58333d':'#ff7140',alert?.58:.90));
-        for(const dx of [-.43,-.21,0,.21,.43])block(x+dx,.40,z+.54,.047,.39,.094,iron);
-        block(x,.66,z,1.62,.12,.99,'#8e5a52');
-        for(let k=0;k<3;k++){
-          const h=(alert?.13:.30)+pulse*.53+(low?0:.07*Math.sin(elapsed*11+k*2));
-          const fx=x+(k-1)*.30, q=z+.43;
-          d.mesh([point(fx-.135,.55,q),point(fx+.135,.55,q),point(fx+.035,.60+h,q)],
-            [[0,1,2]],glow(k%2?'#ffe59c':'#ff8b43',glowLevel+pulse));
-        }
-      }
-      if(alert)ring(job.pad[0],.10,job.pad[1],job.reach,.048,glow(tint,1));
-      if(playing&&!state.flash&&(alert||chamber&&pulse>.16))
-        add(`${i+1}P · ${alert?job.alert:job.resolved}`,point(x,i?1.90:1.58,z),tint,15,'heat');
-    });
     if(playing){
       data.pads.forEach((pad,i)=>{
-        if(data.near[i])return;
+        if(data.near[i]||!data.prompts[i]?.key)return;
         const a=state.actors[i];
         const path=window.HellDemoB.forgePath([a.x,a.y],pad,a.anvilSide);
         pathMarks(d,path,forgeTint[i],low?0:elapsed,point,scale);
       });
+    }
+    if(playing&&turning){
       marks.forEach((mark,i)=>{
         const tint=forgeTint[i], {tolerance,brake}=work;
-        if(turning){
-          d.line(Array.from({length:9},(_,n)=>polar(mark+tolerance*(n/4-1),plateRadius-.02,1.12)),
-            .085*scale,glow(brake?cream:tint,.92),6);
-          const p=polar(plateMarks[i],plateRadius-.25,1.15);
-          d.line([polar(plateMarks[i],plateRadius-.52,1.23),p],.055*scale,glow(tint,1),5);
-          scene.ball(...p,.105*scale,.085*scale,.105*scale,glow(tint,1),0);
-        }else d.line([polar(plateMarks[i],plateRadius-.60,1.14),polar(mark,plateRadius-.04,1.13)],
-          .044*scale,glow(tint,.64),5);
+        d.line(Array.from({length:9},(_,n)=>polar(mark+tolerance*(n/4-1),plateRadius-.02,1.12)),
+          .085*scale,glow(brake?cream:tint,.92),6);
+        const p=polar(plateMarks[i],plateRadius-.25,1.15);
+        d.line([polar(plateMarks[i],plateRadius-.52,1.23),p],.055*scale,glow(tint,1),5);
+        scene.ball(...p,.105*scale,.085*scale,.105*scale,glow(tint,1),0);
       });
     }
     if(playing&&!turning){
       work.stations.forEach(([x,z],i)=>{
-        const tint=forgeTint[i], a=state.actors[i];
-        const done=work.progress[i]===1, range=work.reach[i], close=Math.hypot(a.x-x,a.y-z)<=range;
-        ring(x,.101,z,range,.055,glow(tint,jobs[i].active?.23:done?.37:close?1:.81));
-        if(jobs[i].active)return;
-        const lines=work.modes[i]==='beat'&&work.beatReady?'#fff6c7':tint;
-        d.line([point(x,.092,z),polar(marks[i],plateRadius,.12)],.036*scale,glow(lines,done?.36:.85),4);
-        d.ring(...targets[i],.14*scale,.037*scale,glow(lines,done?.35:1),'xz',14);
-        add(`${i+1}P ${done?'지원':'타격'}`,point(x,.16,z),tint,14,'strike');
+        const close=data.near[i], pulse=low?0:work.settle[i], done=work.progress[i]===1;
+        const width=.066+(close?.028+.027*pulse:0);
+        ring(x,.102,z,work.reach[i],width+.023,'#292035');
+        ring(x,.131,z,work.reach[i],width,glow(forgeTint[i],close?1:done?.38:.82));
       });
     }
     const effects=window.HellToolEffects3D;
     if((active||data.cleared)&&!ending)impacts.forEach((impact,i)=>{
       if(!impact)return;
       const swing=state.swings[i],actor=state.actors[i];
-      if(swing.job)return;
       const origin=swing.hit?targets[i]:point(actor.x,.23,actor.y);
-      effects.impactBurst(d,origin,impact,{scale,low,heavy:chamber&&swing.hit,tint:swing.hit?forgeTint[i]:rose});
+      effects.impactBurst(d,origin,impact,{scale,low,heavy:chamber&&swing.hit,tint:swing.hit?forgeTint[i]:rose,rings:false});
     });
     if(active||data.cleared){
       const combo=unit(data.combo.pulse-tail*2.8);
-      effects.impactBurst(d,point(0,1.24,0),combo,{scale,low,tint:gold,accent:mint,heavy:true});
-      effects.forgeHeat(scene,serviceTargets.map((p,i)=>({point:p,pulse:unit(jobs[i].pulse-tail)})),{scale,low});
+      effects.impactBurst(d,point(0,1.24,0),combo,{scale,low,tint:gold,accent:mint,heavy:true,rings:false});
     }
-    return targets.map((p,i)=>state.swings[i]?.job||data.contexts?.[i]===jobs[i].id?serviceTargets[i]:p);
+    return targets;
   }
 
-  function forgeHUD(ctx,{state,work,combo},{x=480,y=77}={}) {
-    const [stoke,quench]=work.jobs;
-    const weak=stoke.overdue||quench.overdue, turning=state.phase==='turn', {brake,conflict,recovering}=work;
-    const title=state.flash?'단조 성공':turning?(conflict?'같은 방향 키를 눌러요':brake?'표식 도착 · 함께 놓기':recovering?'표식 지나침 · 천천히 되돌리기':'함께 돌려 색 표식 맞추기'):
-      quench.active?(weak?'2P · 과열로 약화 · 위 물통':'2P · 위 물통으로 냉각'):
-      stoke.active?(weak?'1P · 불씨가 약함 · 아래 화덕':'1P · 아래 화덕에 바람'):
-      combo.pulse>0?'합동 강타!':'내 색 원에서 타격';
+  function forgeHUD(ctx,{state,work,combo,near},{x=480,y=77}={}) {
+    const turning=state.phase==='turn', {brake,conflict,recovering}=work;
+    const beat=work.beatReady&&work.modes.some((mode,i)=>mode==='beat'&&near[i]&&work.progress[i]<1);
+    const title=state.flash?'단조 성공':turning?(conflict?'방향 맞추기':brake?'함께 놓기':recovering?'되돌리기':'돌리기'):
+      combo.pulse>0?'합동 강타!':beat?'지금!':'타격';
     const bars=turning?state.turn.map((p,i)=>[0,Math.abs(p),forgeTint[i]]):
       work.progress.map((p,i)=>[0,p,forgeTint[i]]);
-    statusPill(ctx,title,x,y,weak||conflict?rose:quench.active?heatTint[1]:stoke.active?heatTint[0]:cream,bars);
+    statusPill(ctx,title,x,y,conflict?rose:!turning&&beat?gold:cream,bars);
   }
 
   function forgeLabels(ctx,scene,labels,{top=25,bottom=500}={}){
@@ -612,14 +580,14 @@
     tags(ctx,placed);
   }
 
-  function forgeEffects(scene,data,forms,actors,targets,time,tail=0,{scale=1,lowMotion,chamber=false}={}){
+  function forgeEffects(scene,data,actors,targets,time,tail=0,{scale=1,lowMotion,chamber=false}={}){
     const fx=actors.map((_,i)=>{
       const {swing,tool,charging,charge}=strikeAction(data,i);
       const fired=swing?(swing.hit?swingImpact(swing,tail):0):
         tool?.input==='hold'&&charging?.34:0;
-      return {...tool,id:swing?.job==='stoke'?'bellows':swing?.job==='quench'?'bucket':tool?.id,engaged:charging,progress:charge,fired};
+      return {...tool,engaged:charging,progress:charge,fired};
     });
-    window.HellToolEffects3D.draw(scene,fx,actors,targets,time,{scale,lowMotion,chamber:chamber&&fx.some(t=>t.input==='charge')});
+    window.HellToolEffects3D.draw(scene,fx,actors,targets,time,{scale,lowMotion,mode:'forge',chamber:chamber&&fx.some(t=>t.input==='charge')});
   }
 
   function forge(scene,data,forms,transform,upgrade,result) {
@@ -627,15 +595,14 @@
     const time=state.elapsed, labels=[];
     const anchors=workbench(scene,transform);
     const add=(label,point,color,size)=>labels.push({label,point,color,size});
-    const toolTarget=forgeDetail(scene,data,true,add,{chamber:true,guides:!transform&&!upgrade&&!result,
+    const toolTarget=forgeDetail(scene,data,true,{chamber:true,guides:!transform&&!upgrade&&!result,
       ending:!!(result||upgrade||transform),tail:upgrade?.time??(transform||result?1:0)});
     if(result||transform)add(data.work.shape.drawn===1?'완성된 검':'뒤틀린 미완성 칼날',[0,1.27,-1.98],
       data.work.shape.drawn===1?gold:rose,18);
     const playing=!transform&&!upgrade&&!result, low=reduced();
     const actors=(data.actors??state.actors).map((actor,i)=>{
-      const pose={...actor,x:actor.x,y:.086,z:actor.y,size:2.24,time,
+      const pose={...actor,x:actor.x,y:.086,z:actor.y,size:window.HellDemoModels3D.chamberSize(forms[i],2.24),time,
         action:Math.max(actor.action||0,data.tools?.[i]?.fired??0),ry:i===0?.15:-.18};
-      if(playing)scene.ring(actor.x,.104,actor.y,.37,.025,glow(i?mint:gold,.86),'xz',20);
       if(!playing)return forgePose(pose,null,i,low);
       return forgePlayer(data,pose,i,low);
     });
@@ -644,7 +611,7 @@
   }
 
   function draw(ctx,stage,data) {
-    const {state,mode,forms,needed,mission,prompt,prompts,transform,work,upgrade,result}=data;
+    const {state,mode,forms,needed,mission,prompt,prompts,transform,upgrade,result,showPrompts=true}=data;
     const {canvas,scene}=window.Hell3D.stage(), time=state.elapsed;
     const impact=reduced()?0:state.flash*Math.sin(time*55)*.12;
     const tall=stage===1?limit(-window.Hell3D.playfieldBounds(ctx).top/67.5,0,1):0;
@@ -653,10 +620,10 @@
       {eye:[0,13.35+impact,19.2],target:[0,.38+.19*tall,.25-.62*tall],fov:29.7};
     scene.begin(stage===0?'rail-side':'forge',camera,time);
     if(stage===0)scene.lightCampaign?.('mine',[-4.25,1.05,rails[state.target]]);
-    else scene.lightCampaign?.('forge',[0,1.23,0],.65+.43*Number(work.jobs[1].active)+.56*unit(data.combo.pulse));
+    else scene.lightCampaign?.('forge',[0,1.23,0],.65+.56*unit(data.combo.pulse));
     const layout = stage===0?mine(scene,state,mode,forms,mission,prompt,transform):forge(scene,data,forms,transform,upgrade,result);
     if(transform) window.HellDemoTransform3D?.draw(scene,transform,layout);
-    else if(stage===1&&!result)forgeEffects(scene,data,forms,layout.actors,layout.toolTarget,time,upgrade?.time,{chamber:true});
+    else if(stage===1&&!result)forgeEffects(scene,data,layout.actors,layout.toolTarget,time,upgrade?.time,{chamber:true});
     scene.end();
     window.Hell3D.present(ctx,canvas);
     if(stage===1){
@@ -664,15 +631,15 @@
       const quiet=reduced(), intensity=quiet?1:.93+.07*Math.sin(time*6);
       chamberGlow(ctx,scene,[
         [[-6,1.56,-5.42],2.55,'#ff7e31',.77*intensity],[[6,1.56,-5.42],2.55,'#ff9a3f',.78*intensity],
-        [[0,1.23,0],.81,'#ff8943',result ? .15 : .32+.34*Number(work.jobs[1].active)],
+        [[0,1.23,0],.81,'#ff8943',result ? .15 : .32],
         [[0,1.19,0],1.82,'#ffcb79',.71*state.flash+.26*unit(data.combo?.pulse)]
       ]);
       if(transform||upgrade)return;
       const {top,bottom}=window.Hell3D.playfieldBounds(ctx);
       forgeLabels(ctx,scene,layout.labels,{top:Math.max(25,top+86),bottom:bottom-77});
       if(result)return;
-      forgeHUD(ctx,data,{y:top+53});
-      chamberHUD(ctx,{complete:state.complete,needed,flash:state.flash},prompts,gold);
+      if(showPrompts)forgeHUD(ctx,data,{y:top+53});
+      chamberHUD(ctx,{complete:state.complete,needed,flash:state.flash},showPrompts?prompts:[],gold);
       return;
     }
     if (transform||upgrade) return;

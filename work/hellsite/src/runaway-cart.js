@@ -17,7 +17,7 @@
   const trials = [
     {rule:'광차 제동과 도약', description:'같은 방향으로 조종하고 틈에서 함께 도약하세요. 화살표 선로에서 S와 ↓를 유지해 정차하세요.'},
     {rule:'유령 선로', description:'SPACE와 ENTER로 함께 도약하세요. 유령은 어느 쪽이든 공격할 수 있어요. 화살표에서 함께 정차하세요.'},
-    {rule:'해골 수문장', description:'SPACE와 ENTER로 함께 도약하고, 해골은 두 사람 모두 공격하세요. 화살표에서 함께 정차하세요.'},
+    {rule:'유령 해골 수문장', description:'SPACE와 ENTER로 함께 도약하고, 유령 해골은 두 사람 모두 공격하세요. 화살표에서 함께 정차하세요.'},
   ];
   const clamp = (value,low,high)=>Math.max(low,Math.min(high,value));
   const moveToward = (value,target,step)=>value+clamp(target-value,-step,step);
@@ -28,7 +28,7 @@
   const key = ['SPACE','ENTER'];
   const gapRadius=2.07,jumpLanding=.55,jumpGrace=.36;
   const chaseSpeed=2.55, windupTime=1.35, strikeReach=3.3, rockContact=2.65;
-  const boardingLabels=['D → 탑승','← 탑승'];
+  const boardingLabels=['D','←'];
   const boltSpeed=6.8, boltLaunchRange=31;
   const boostGain=1.35, boostMax=2, comboMax=2.6, boostDecay=.28;
   const exteriorFar=61, exteriorPast=-5;
@@ -82,21 +82,34 @@
     add('rock',93,remainingLanes[0]);
     add('pit',113+Math.floor(random()*3),remainingLanes[1]);
 
-    add('rock',139+Math.floor(random()*7));
+    add('rock',139+Math.floor(random()*5));
     const first=random()<.5?'monster':'ward';
-    add(first,187+Math.floor(random()*7));
-    add(first==='monster'?'ward':'monster',214+Math.floor(random()*5));
-    add('bolt',223,(shelf+1)%3);
-    add('skeleton',263+Math.floor(random()*5));
-    add(random()<.5?'monster':'ward',290);
-    add('skeleton',317);
+    const second=first==='monster'?'ward':'monster';
+    add(first,166+Math.floor(random()*5));
+    add(second,193+Math.floor(random()*5));
+    add('skeleton',211+Math.floor(random()*4));
+    add('bolt',237,(shelf+1)%3);
+
+    add('rock',254,remainingLanes[1]);
+    add('pit',269,1,{lanes});
+    const firstPass=shelf===0?2:0, lastPass=2-firstPass;
+    add('rock',296,1,{lanes:lanes.filter(lane=>lane!==firstPass)});
+    add('pit',309,1,{lanes});
+    add(second,334+Math.floor(random()*4));
+    add('bolt',342,firstPass);
+    add('rock',351,1,{lanes:lanes.filter(lane=>lane!==lastPass)});
+    add('skeleton',373+Math.floor(random()*4));
+    add('pit',385,lastPass);
+    add('rock',393,1);
+    add('pit',402,1,{lanes});
+    add(first,416+Math.floor(random()*4));
     return hazards;
   }
 
   function makeSimulation(forms,mode,random,{trial=false,needed=1}={}) {
-    const duration=92;
+    const duration=trial?92:88;
     const warningRange=trial?boltLaunchRange:39;
-    const tune=configurations[mode],length=trial?43:350,stopZone=trial?14:18;
+    const tune=configurations[mode],length=trial?43:432,stopZone=trial?14:18;
     const melee=form=>tune.melee+1.5+(profile(form).reach??0);
     const reach=form=>tune.reach+(trial?1:0)+(profile(form,1).range??0)*.5;
     const laneHit=form=>profile(form).lane??.49;
@@ -779,7 +792,7 @@
 
     const teamThreat=()=>state.hazards.find(h=>h.dual&&attackable(h)&&h.ahead<=state.wandRange);
     const teamLabel=enemy=>enemy.strikes.some(Boolean)?
-      `${enemy.strikes[0]?2:1}P 남음 · 해골 협동 공격`:'SPACE + ENTER · 해골 협동 공격';
+      `${enemy.strikes[0]?2:1}P 남음 · 유령 해골 협동 공격`:'SPACE + ENTER · 유령 해골 협동 공격';
 
     function view() {
       const actionable=!state.result&&state.phase!=='boarding'&&!state.reset&&!jumpReserved()?targets():[null,null];
@@ -844,7 +857,7 @@
       desired=view.brake.targetLane;
       p1.y=1;
     }else if(hazard?.type==='rock'&&hazard.ahead<=21&&hazard.lanes.includes(desired)){
-      desired=lanes.find(lane=>Math.abs(lane-view.targetLane)===1&&!hazard.lanes.includes(lane))??desired;
+      desired=laneAroundRock(hazard,desired);
     }
     if(desired!==view.targetLane)p1.x=p2.x=Math.sign(desired-view.targetLane);
     p2.y=p1.y;
@@ -876,9 +889,9 @@
         const controls=autoplay?pilot(game.view(),autoplay,pressed):input;
         return game.tick(dt,controls,wall);
       },
-      draw(ctx,result,transform,{upgrade}={}){
+      draw(ctx,result,transform,{upgrade,cartLesson}={}){
         const current={...raw.view(),autopilot:autoplay};
-        window.HellRunawayCart3D.draw(ctx,result?{...current,result}:current,transform,upgrade);
+        return window.HellRunawayCart3D.draw(ctx,result?{...current,result}:current,transform,upgrade,cartLesson);
       },
     };
   }
@@ -887,5 +900,7 @@
     return makeSimulation(rosterFor(forms),mode,random,{trial:true,needed});
   }
 
-  window.HellRunawayCart=Object.freeze({create,createTrial,gapRadius,exteriorFar,exteriorPast});
+  const laneAroundRock=(rock,lane)=>lanes.find(other=>Math.abs(other-lane)===1&&!rock.lanes.includes(other))??
+    lanes.find(other=>!rock.lanes.includes(other))??lane;
+  window.HellRunawayCart=Object.freeze({create,createTrial,laneAroundRock,gapRadius,exteriorFar,exteriorPast});
 })();

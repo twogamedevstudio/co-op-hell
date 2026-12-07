@@ -10,22 +10,8 @@
   let badgeId = 0;
   const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
   const svg = 'http://www.w3.org/2000/svg';
-  const taunts={sword:'칼끝만 믿어 보렴!',wand:'마력만으로 버틸까?',pickaxe:'휘면 찍어서 펴 보렴!',
-    rope:'짝의 몫까지 당겨 보렴!',torch:'짝이 볼 불빛은 남겨 두렴!',bucket:'물 한 통으로 둘을 구할까?',
-    shield:'이번엔 짝까지 막아 보렴!',barrel:'멈출 자리는 보고 굴러야지!',key:'맞는 홈부터 찾아 보렴!',
-    hammer:'그 무게로 모루를 찍어 보렴!',lantern:'어둠 속에서 길을 비춰 보렴!',
-    crystal:'빛이 어디로 튈지 맞혀 보렴!'};
-  const taunt=form=>taunts[typeof form==='string'?form:form.id]??taunts[window.HellFormTools.family(form)];
-
   function line(cue) {
     if (!cue || !Number.isInteger(cue.step) || !Object.hasOwn(lines, cue.kind)) return '';
-    if(cue.form&&cue.kind==='curse'&&cue.step===1){
-      const body=window.HellFormTools.nameOf(cue.form);
-      return '리버스 인외! '+body+' 변신! '+taunt(cue.form);
-    }
-    if(cue.form&&cue.kind==='fail'&&cue.step===2){
-      return '리버스 인외! '+(cue.player+1)+'P, '+taunt(cue.form);
-    }
     return lines[cue.kind][cue.step] ?? '';
   }
 

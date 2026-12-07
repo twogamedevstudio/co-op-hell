@@ -53,7 +53,7 @@
     }
     field.append(section);
   }
-  const motion=1.06, lead=.13, reveal=.24;
+  const motion=.62, lead=.08, reveal=.14;
   let ceremony=null;
 
   function draw(c,t){
@@ -90,7 +90,7 @@
   function play(screen,direction,covered,done){
     if(ceremony)return;
     if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-      try{covered();}finally{done();}
+      try{covered?.();}finally{done();}
       return;
     }
     const canvas=screen.querySelector('canvas'), button=screen.querySelector('button');

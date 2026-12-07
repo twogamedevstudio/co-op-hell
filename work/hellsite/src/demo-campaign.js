@@ -37,7 +37,7 @@
   const shownPortraits=new WeakMap();
   let run, phase='idle', game, remaining=0, ctx, route, opening=0, beatTime=0, lastBeat='';
   let timer, progress, panel, debugButton, skipButton, spellStatus, spell, bossFrame, activePlayer, lastCues=[];
-  let room, track, beat, beatLabel, beatMark, drawnResult, lastTransform;
+  let room, track, beat, beatLabel, beatMark, drawnResult;
   let cardReadRemaining=0, cardPaintPending=false;
   let upgrade,cartHUD,cartGuide,cartAudio;
   let witchDialogue, lastWitchLine='', spellSerial=0, lastSfx=0;
@@ -215,13 +215,13 @@
     clearScene();
     run={variant:'b',stage,practice,scenario,forms:baseForms.map(form=>({...form,level:0})),losses,assisted:!!scenario};
     route=Array(stages.length).fill('');
-    lastCues=[];lastTransform=null;mount();
+    lastCues=[];mount();
   }
 
   function button(label,onClick,{secondary=false,next=false}={}){
     const el=document.createElement('button');
     el.type='button';el.className='pop-action'+(secondary?' secondary':'');
-    if(next)el.dataset.demoNext='';
+    if(next){el.dataset.demoNext='';el.setAttribute('aria-keyshortcuts','Space Enter');}
     el.textContent=label;el.onclick=onClick;
     return el;
   }
@@ -241,17 +241,14 @@
     const crest=document.createElement('span');
     crest.className='demo-crest';crest.innerHTML=icon(brief?chapterIcons[run.stage]:tone==='win'?'check':tone==='lose'?'close':'ward');
     const copy=document.createElement('div');
-    copy.append(part('small',kicker),part('h2',heading));
+    if(!brief)copy.append(part('small',kicker));
+    copy.append(part('h2',heading));
     if(body)copy.append(part('p',body));
-    if(brief&&lastTransform){
-      const tag=part('span',(lastTransform.player+1)+'P → '+lastTransform.name+' 변신');
-      tag.className='demo-transformation';copy.append(tag);
-    }
     head.append(crest,copy);panel.append(head);
     if(brief)panel.append(briefRoles());
     const footer=document.createElement('div');
     footer.className='demo-actions';footer.append(...actions);panel.append(footer);
-    if(actions.some(action=>'demoNext' in action.dataset)){
+    if(!brief&&actions.some(action=>'demoNext' in action.dataset)){
       const shortcuts=document.createElement('span');
       shortcuts.className='demo-shortcuts';
       shortcuts.append(part('kbd','SPACE'),part('span','/'),part('kbd','ENTER'));
@@ -260,43 +257,12 @@
   }
 
   function briefRoles(){
-    const tools=window.HellFormTools;
-    const forms=run.forms;
-    const action=(i,label)=>[actionKeys[i],label,tools.key(i,tools.inputFor(forms[i])).slice(actionKeys[i].length).trim()];
-    const context=(i,verb,fallback)=>{
-      const form=forms[i],name=tools.nameOf(form)+' · ';
-      const label=tools.label(form,verb,fallback);
-      return label.startsWith(name)?label.slice(name.length):label;
-    };
-    const seats=[0,1], movementKeys=['WASD','방향키'];
-    let movement,abilities;
-    if(run.stage===0){
-      movement=['같은 방향으로 함께 조종','같은 방향으로 함께 조종'];
-      abilities=game.view().actionLabels.map(label=>label+' · 함께 도약');
-    }else if(run.stage===1){
-      movement=['손잡이에서 A/D · 함께 놓기','손잡이에서 ←/→ · 함께 놓기'];
-      abilities=[context(0,'forgeHit','타격')+' · 경고 시 아래 화덕 부채질',context(1,'forgeHit','타격')+' · 경고 시 위 물통 원거리 조작'];
-    }else if(run.stage===2){
-      movement=['문 앞 금빛 바닥선을 따라 걷기','문 앞 민트색 바닥선을 따라 걷기'];
-      abilities=['빛난 간수 포획 · 연결된 왼쪽 룬 누르기','간수 밝히기 → 교대 후 선택 · 오른쪽 룬 누르기'];
-    }else{
-      movement=['광차 · 단조 · 감옥','광차 · 단조 · 감옥'];
-      abilities=['정면 시련의 1P 표식','정면 시련의 2P 표식'];
-    }
     const group=document.createElement('div');group.className='demo-roles';
-    for(const i of seats){
-      const row=document.createElement('div'),identity=part('b',(i+1)+'P');
+    for(const [i,move] of ['WASD','↑ ← ↓ →'].entries()){
+      const row=document.createElement('div'), movement=part('kbd',move);
       row.dataset.player=String(i+1);
-      row.append(identity);
-      for(const [key,label,gesture] of [[movementKeys[i],movement[i]],action(i,abilities[i])]){
-        const task=document.createElement('span');task.className='demo-task';
-        const copy=part('span',label);
-        if(gesture){
-          const instruction=part('small',gesture);
-          instruction.className='demo-gesture';copy.append(instruction);
-        }
-        task.append(part('kbd',key),copy);row.append(task);
-      }
+      movement.setAttribute('aria-label',i?'방향키':'WASD');
+      row.append(part('b',(i+1)+'P'),movement,part('kbd',actionKeys[i]));
       group.append(row);
     }
     return group;
@@ -355,15 +321,14 @@
         updateSpell(Math.max(0,end-spell.elapsed));
       }
     };
-    const objective=['같은 방향으로 조종 · 행동 키를 함께 눌러 도약','같은 방향으로 돌려 색 표식에 함께 멈추고, 새로 열린 내 색 원에서 타격','간수 교대 따라가기 · 안개 속 교차를 힌트로 예측해 룬 짝짓기 · 두 색 길 걷기','광차 · 대장간 · 감옥 시련을 돌파'][run.stage];
-    const kicker=(run.practice?'연습':'원정')+'  /  0'+(run.stage+1);
-    card(chapterTitles[run.stage],objective,[button('시작',begin,{next:true})],{layout:'brief',kicker});
-    if(run.practice) practiceForms();
+    const objective=['같은 방향 · 함께 도약','돌리고 놓기 → 타격','열쇠 3개로 철문 열기','세 방의 봉인 파괴'][run.stage];
+    card(chapterTitles[run.stage],objective,[button('시작',begin,{next:true})],{layout:'brief'});
     if(run.scenario)begin();else paint();
     app()?.refreshMusic();
   }
 
   function practiceForms(){
+    if(!run?.practice||phase!=='brief')return null;
     const choices=document.createElement('div');
     choices.className='practice-forms';
     for(const [i,current] of run.forms.entries()){
@@ -373,19 +338,23 @@
       for(const form of forms) select.add(new Option(form.name,form.id,false,form.id===current.id));
       select.onchange=()=>{
         run.forms[i]={...forms.find(form=>form.id===select.value),level:0};
-        if(lastTransform?.player===i)lastTransform=null;
         mount();
-        panel.querySelectorAll('select')[i].focus();
+        suspend(true);
       };
       label.append(select);choices.append(label);
     }
-    panel.append(choices);
+    return choices;
   }
 
   function begin(){
     if(phase!=='brief')return;
-    lastTransform=null;
-    setPhase('play');panel.hidden=true;app()?.clearInput();
+    setPhase('opening');panel.hidden=true;
+    paint();
+    app().openGate(beginPlay);
+  }
+
+  function beginPlay(){
+    setPhase('play');
     if(run.stage===3){
       app()?.sound('boss');
       showBeat('count','최종 관문','3');
@@ -408,10 +377,12 @@
 
   function paint(result,snapshot){
     drawnResult=result;
-    if(run.stage===3&&!snapshot)snapshot=game.view();
+    if(run.stage===3&&!snapshot)snapshot=game.view(result);
     const cue=phase==='transform'?spell.witchTalk:phase==='play'&&run.stage===3?snapshot.witchTalk:null;
     presentWitchLine(cue);
-    window.Hell3D.withPlayfield(ctx,()=>game.draw(ctx,result,spell,{upgrade}),{wide:true});
+    const cartLesson=cartGuide?.current;
+    const showPrompts=phase==='play'&&!opening;
+    const cartPositions=window.Hell3D.withPlayfield(ctx,()=>game.draw(ctx,result,spell,{upgrade,cartLesson,snapshot,showPrompts}),{wide:true});
     const value=Math.round(100*Math.min(1,Math.max(0,game.progress())));
     timer.textContent=Math.max(0,remaining).toFixed(1)+'초';
     timer.parentElement.classList.toggle('low',remaining<5);
@@ -421,7 +392,7 @@
     if(cartHUD){
       const state=snapshot??game.view();
       const visualPhase=opening?'brief':phase;
-      cartHUD.draw(state,cartGuide.current,visualPhase);
+      cartHUD.draw(state,cartLesson,visualPhase,cartPositions);
       if(visualPhase==='play')updatePlayers(state.phase==='boarding'
         ? [0,1].map(i=>state.boardingCues?.[i]?'board':'aboard')
         : ['live','live']);
@@ -482,7 +453,16 @@
       return;
     }
     setPhase('summary');
+    panel.hidden=true;
+    if(win&&!run.practice){
+      app().startOutro();
+      return;
+    }
     paint(outcome);
+    app().closeGate(()=>showBossResult(win));
+  }
+
+  function showBossResult(win){
     if(!win){
       run.forms=game.view().forms;
       setPhase('defeat');
@@ -491,21 +471,13 @@
         button('처음부터 다시',()=>app().startCampaign(run.losses),{secondary:true}),
       ];
       if(run.practice)actions.push(button('관문 선택',()=>app()?.showMinigames(),{secondary:true}));
-      card('결계 봉쇄','현재 형태와 강화를 유지합니다.',actions,{tone:'lose',kicker:'최종 관문  /  실패'});
+      card('결계 봉쇄','시간 초과 · 형태와 강화 유지',actions,{tone:'lose',kicker:'최종 관문  /  실패'});
       return;
     }
-    if(run.practice){
-      card('연습 성공',game.name,[
-        button('다시 연습',mount,{next:true}),
-        button('관문 선택',()=>app()?.showMinigames(),{secondary:true}),
-      ],{tone:'win',kicker:'최종 관문  /  성공'});
-      return;
-    }
-    const names=game.view().forms.map(form=>form.name+(form.level?' +'+form.level:'')).join(' · ');
-    app().closeGate(()=>card('결계 돌파!',names+(run.assisted?' · 디버그 사용':''),[
-      button('다시 플레이',()=>app().startCampaign(),{next:true}),
-      button('타이틀로',()=>app().returnToTitle(),{secondary:true}),
-    ],{tone:'win',kicker:'원정 완료  /  04'}));
+    card('연습 성공',game.name,[
+      button('다시 연습',mount,{next:true}),
+      button('관문 선택',()=>app()?.showMinigames(),{secondary:true}),
+    ],{tone:'win',kicker:'최종 관문  /  성공'});
   }
 
   function practiceActions(){
@@ -550,7 +522,7 @@
     const t=seekSpell(spell,sample?sample.spellTime:spell.elapsed).time;
     const line=spell.victory?t<cast?{kind:'curse',step:0,serial:spell.serial,age:t,duration:cast,progress:t/cast}:
       t<bind?{kind:'curse',step:1,serial:spell.serial,age:t-cast,duration:bind-cast,progress:(t-cast)/(bind-cast)}:null:sample.witchTalk;
-    spell.witchTalk=line&&{...line,form:spell.result,player:spell.player};
+    spell.witchTalk=line&&{...line,player:spell.player};
     if(previous<cast&&t>=cast)app()?.sound('spell');
     if(previous<impact&&t>=impact){
       app()?.sound('hit');updateProfiles(run.forms,spell.player);
@@ -558,16 +530,18 @@
     }
     if(previous<bind&&t>=bind){
       run.forms[spell.player]={...spell.result,level:spell.victory?run.forms[spell.player].level:0};
-      lastTransform={player:spell.player,name:spell.result.name};
       updateProfiles(run.forms);app()?.sound('note2');
       spellStatus.textContent=(spell.player+1)+'P → '+spell.result.name;
     }
     paint();
     if(t<duration)return;
-    app()?.clearInput();
+    skipButton.hidden=true;hideBeat();
+    app().closeGate(finishSpell);
+  }
+
+  function finishSpell(){
     if(run.practice){
-      setPhase('summary');skipButton.hidden=true;
-      hideBeat();
+      setPhase('summary');
       card(spell.victory?'강화와 변신 완료!':'변신 완료',(!spell.victory&&run.stage===1?'뒤틀린 미완성 칼날 · ':'')+(spell.player+1)+'P · '+spell.result.name,run.scenario?practiceActions():[
         button('이 형태로 다시 연습',mount,{next:true}),
         button('관문 선택',()=>app()?.showMinigames(),{secondary:true}),
@@ -578,7 +552,7 @@
   }
 
   function advance(){
-    run.stage++;app()?.clearInput();mount();
+    run.stage++;mount();
   }
 
   function syncBoss(battle){
@@ -635,7 +609,7 @@
       let outcome,snapshot;
       if(run.stage===0){
         const before=game.view();
-        const scale=cartGuide.advance(before,input,elapsed);
+        const scale=cartGuide.advance(before,elapsed);
         outcome=game.tick(dt*scale,input,elapsed*scale);
         snapshot=game.view();
         remaining=snapshot.timeLeft;
@@ -695,8 +669,11 @@
     if(run&&(phase!=='play'||opening||host().hasAttribute('data-demo-paused')))paint(drawnResult);
   }
 
+  const canSealBossBoard=()=>phase==='play'&&run?.stage===3&&game.canSealBoard();
+
   window.HellDemoCampaign=Object.freeze({
     props,stages,start,update,advanceFrame,exit,suspend,redraw,eligibleForms,createSpell,createFailureSpell,seekSpell,
+    practiceForms,canSealBossBoard,sealBossBoard:()=>canSealBossBoard()&&game.sealBoard(),
     get stage(){return run?.stage??0;},
     get cardReadable(){return !!run&&!panel.hidden&&cardReadRemaining<=0;},
     inspect(){

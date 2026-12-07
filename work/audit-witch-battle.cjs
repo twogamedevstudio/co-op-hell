@@ -19,9 +19,9 @@ const snapshot = battle => battle.sectors.map(sector=>({
   clock:sector.state.elapsed, completed:sector.complete, mode:sector.mode,
   lane:sector.state.targetLane??sector.state.lane, target:sector.state.target, progress:sector.progress,
   forgeWork:sector.work&&{phase:sector.state.phase,angle:sector.state.angle,stations:sector.work.stations,shape:sector.work.shape,
-    progress:[...sector.work.progress],jobs:sector.work.jobs.map(({active,overdue,served,pulse})=>({active,overdue,served,pulse})),
+    progress:[...sector.work.progress],handles:sector.work.handles,
     beat:sector.work.beat,swing:sector.state.swing&&{...sector.state.swing}},
-  prisonPuzzle:sector.stage===2?{keys:Array.from(sector.state.keys,k=>k.id),
+  prisonPuzzle:sector.stage===2?{keys:Array.from(sector.state.keys,k=>k.id),active:sector.mission.active?.id,
     runes:{pairs:Array.from(sector.state.seal.pairs,pair=>[...pair]),armed:[...sector.state.seal.armed],retryAt:sector.state.seal.retryAt},
     paths:Array.from(sector.state.trails,({next,off})=>[next,off]),warden:{...sector.state.warden},
     ghosts:Array.from(sector.state.ghosts,({x,y,lit})=>[x,y,lit])}:null,
@@ -37,7 +37,7 @@ const curseSteeringChecks=Object.fromEntries(curseBoards.map(board=>[board,0]));
 const rebound={cart:0,forge:0,prison:0}, heard=new Set();
 const families={anvil:'shield',cart:'barrel',tongs:'rope',chain:'rope'};
 const family=id=>families[id]??id;
-const forgeModes={sword:'mash',wand:'mash',rope:'mash',torch:'hold',bucket:'pour',barrel:'roll',
+const forgeModes={sword:'mash',wand:'mash',rope:'mash',torch:'hold',bucket:'rim',barrel:'roll',
   hammer:'beat',key:'beat',crystal:'charge',pickaxe:'charge',shield:'hold',lantern:'hold'};
 const practice=[['sword','pickaxe','rope','hammer','shield','barrel'],['wand','lantern','crystal','torch','bucket','key']];
 const pairs=new Set(),boundProps=new Set();
@@ -136,8 +136,8 @@ testDialogueKeepsFacesClear();
 function checkTalk(before,after,talks){
   const talk=after.witchTalk;
   if(!talk)return;
-  if(talk.form)assert(talk.text.includes(talk.form.name),'curse command must name the actual new body');
-  else assert.equal(talk.text,witchLines[talk.kind]?.[talk.step]);
+  const expected=talk.kind==='curse'&&talk.step===1?'리버스 인외!':witchLines[talk.kind]?.[talk.step];
+  assert.equal(talk.text,expected);
   assert.ok(Number.isInteger(talk.serial)&&talk.duration>0&&talk.age>=0);
   const heard=talks.get(talk.serial);
   if(!heard){
@@ -348,8 +348,9 @@ function play(seed,incoming=[],{injectHolds=false,curseStage=-1,curses}={}) {
   const battle = before;
   assert.equal(result,'win',`Seed ${seed} failed to clear each task`);
   assert.equal(battle.phase,'won');
-  assert.deepEqual(Array.from(battle.sectors[2].state.keys,k=>k.id).sort(),['chain','seal','warden']);
+  assert.deepEqual(Array.from(battle.sectors[2].state.keys,k=>k.id),['seal','chain','warden']);
   assert.equal(battle.totalDone,6);
+  assert.deepEqual(Array.from(battle.forms,form=>form.id),['sword','wand'],'the winning duo must return to the original weapons');
   assert.equal(battle.endTime,battle.finaleDuration);
   assert.ok(checkFinishing);
   assert.equal(battle.witchTalk,null,'stale dialogue after clearing');
@@ -438,6 +439,7 @@ function testCampaignRewards(){
   const noop=()=>{}, nodes=new Map();
   const element=()=>({children:[],dataset:{},style:{},classList:{add:noop,toggle:noop},
     click(){this.onclick?.();},
+    add(item){this.children.push(item);},
     append(...items){this.children.push(...items);},prepend(...items){this.children.unshift(...items);},replaceChildren(){this.children=[];},
     getContext:noop,setAttribute:noop,removeAttribute:noop,hasAttribute:()=>false});
   const host=element();
@@ -450,14 +452,23 @@ function testCampaignRewards(){
   const doc={getElementById:()=>host,querySelectorAll:()=>[],createElement:element,createElementNS:element,
     createTextNode:text=>({textContent:text}),body:element()};
   const hud=()=>({draw:noop,brief:noop,clear:noop});
-  const assets={HellApp:{passMode:()=>true,clearInput:noop,sound:noop,refreshMusic:noop},
+  let passMode=true,outros=0;
+  const assets={HellApp:{passMode:()=>passMode,clearInput:noop,sound:noop,refreshMusic:noop,startOutro:()=>{outros++;}},
     Hell3D:{withPlayfield:noop},HellCartHUD:{mount:hud,guide:()=>({}),sound:noop}};
   Object.assign(window,assets);
   context.document=doc;context.Math=Object.assign(Object.create(Math),{random:()=>.38});
+  context.Option=function(text,value,defaultSelected,selected){Object.assign(this,{text,value,defaultSelected,selected});};
   const campaign=window.HellDemoCampaign;
   assets.HellApp.startCampaign=losses=>campaign.start(0,false,null,losses);
-  let revealEnding;
-  assets.HellApp.closeGate=show=>{revealEnding=show;};
+  let gate;
+  for(const direction of ['open','close'])assets.HellApp[direction+'Gate']=done=>{
+    assert.equal(gate,undefined,'ceremonies must not overlap');
+    gate={direction,done};
+  };
+  const finishGate=direction=>{
+    assert.equal(gate?.direction,direction,'each room must open to play and close before moving on');
+    const {done}=gate;gate=undefined;done();
+  };
   const click=text=>{
     const action=find(host.querySelector('.demo-card'),el=>el.textContent===text&&el.onclick);
     assert(action,'missing campaign action: '+text);action.onclick();
@@ -475,6 +486,7 @@ function testCampaignRewards(){
       mash(8);
       assert.equal(campaign.inspect().phase,'brief','mashing across a transition must leave the briefing visible');
       advance(.2);confirm();
+      finishGate('open');
       assert.equal(campaign.inspect().phase,'play','the first deliberate press on a readable briefing must start the room');
       outcome('성공 처리');
       if(stage===1)host.querySelector('.spell-skip').onclick();
@@ -491,34 +503,48 @@ function testCampaignRewards(){
       assert(props[stage].some(f=>f.id===changes[0][0]),'victory must bind a prop from the cleared room');
       assert(bound.every(([,level])=>level===stage+1),'binding must keep both upgrades');
       if(stage!==1)advance(timeline.duration);
+      finishGate('close');
       assert.equal(campaign.stage,stage+1);
       assert.deepEqual(roster(campaign.inspect().forms),bound);
       assert.deepEqual([...campaign.inspect().losses],[0,0,0]);
     }
-    click('시작');
+    click('시작');finishGate('open');
     const entry=roster(campaign.inspect().appearance);
     let current=entry;
     for(let n=0;n<90/dt&&current.every(([id],i)=>id===entry[i][0]);n++){
       advance(dt);current=roster(campaign.inspect().appearance);
     }
     assert.notDeepEqual(current,entry,'the retry fixture needs a live boss curse');
-    outcome('실패 처리');mash(24);
+    outcome('실패 처리');finishGate('close');mash(24);
     assert.equal(campaign.inspect().phase,'defeat','a flurry of presses must leave both loss choices visible');
     advance(.4);confirm();
+    finishGate('open');
     const retry=campaign.inspect();
     assert.equal(retry.stage,3);assert.equal(retry.phase,'play');assert.equal(retry.remaining,90);
     assert.deepEqual(roster(retry.appearance),current,'retry must keep the latest curse as well as both levels');
-    outcome('실패 처리');click('처음부터 다시');
+    outcome('실패 처리');finishGate('close');click('처음부터 다시');
     assert.equal(campaign.stage,0);assert.deepEqual(roster(campaign.inspect().forms),[['sword',0],['wand',0]]);
-    campaign.start(3);click('시작');outcome('성공 처리');revealEnding();
-    mash(24);
-    assert.equal(campaign.inspect().phase,'summary','a flurry of presses must leave the ending visible');
-    advance(.4);confirm();
-    assert.equal(campaign.stage,0,'the first deliberate press after the ending must replay');
+    passMode=false;
+    function playBoss(practice){
+      campaign.start(3,practice);click('시작');finishGate('open');
+      for(let board=0;board<3;board++){
+        for(let n=0;n<600&&!campaign.canSealBossBoard();n++)advance(dt);
+        assert.ok(campaign.sealBossBoard(),'the next board must be available to test');
+      }
+      for(let n=0;n<600&&campaign.inspect().phase==='play';n++)advance(dt);
+    }
+    playBoss(false);
+    assert.equal(outros,1,'campaign victory must start the outro');
+    assert.equal(gate,undefined,'campaign victory must not close another gate');
+    playBoss(true);
+    finishGate('close');
+    click('다시 연습');
+    assert.equal(campaign.inspect().phase,'brief');
+    assert.equal(outros,1,'practice victory must keep the practice result');
   }finally{
     campaign.exit();
     for(const key of Object.keys(assets))delete window[key];
-    delete context.document;delete context.Math;
+    delete context.document;delete context.Math;delete context.Option;
   }
 }
 
@@ -623,6 +649,21 @@ function testBossMineControls(){
   assert.fail('No leap cue before the first gap');
 }
 testBossMineControls();
+function testBossCartSingleVisit(){
+  for(const mode of [0,1,2]){
+    const game=window.HellDemoB.create(3,[],9301,[mode,0,0]), held=[false,false];
+    let battle;
+    do {
+      battle=game.view();
+      const input=planInputs(battle,held);
+      if(input.p1.y===-1)input.p1.y=input.p2.y=0;
+      if(battle.sectors[0].cleared||battle.stage!==0||battle.phase==='turn')break;
+      assert.notEqual(game.tick(dt,input,wall),'lose');
+    }while(true);
+    assert.ok(battle.sectors[0].cleared,`Cart course ${mode}: both laps should fit in one visit without boosting`);
+  }
+}
+testBossCartSingleVisit();
 function driveUntil(game,done,input,limit,travel=dt){
   for(let frame=0;frame<limit;frame++){
     const battle=game.view();
@@ -684,10 +725,36 @@ function testBossCartRefractionSound(){
   assert.fail('a crystal ricochet on the boss cart must play its bounce sound');
 }
 testBossCartRefractionSound();
+function testSealBoardsOneAtATime(){
+  const game=window.HellDemoB.create(3,[{id:'hammer',level:2},{id:'torch',level:3}],272,[0,0,0]);
+  assert.equal(game.sealBoard(),false,'a countdown must not accept a seal');
+  const sealed=new Set();
+  for(let i=0;i<3;i++){
+    driveUntil(game,b=>b.phase==='active',neutral,200);
+    const board=game.view().stage;
+    assert.ok(game.sealBoard());
+    assert.equal(game.sealBoard(),false,'a pending seal must not accept another request');
+    driveUntil(game,b=>b.phase==='closing',neutral,200);
+    const closing=game.view();
+    assert.equal(closing.closing.stage,board);
+    assert.equal(closing.sectors[board].sealed,false,'the board must finish closing before it is sealed');
+    sealed.add(board);
+    driveUntil(game,b=>b.sectors[board].sealed,neutral,200);
+    const closed=game.view();
+    assert.deepEqual(Array.from(closed.sectors,sector=>sector.sealed),[0,1,2].map(stage=>sealed.has(stage)));
+  }
+  assert.equal(game.view().phase,'finishing');
+  assert.equal(game.sealBoard(),false);
+  assert.deepEqual(Array.from(game.view().forms,form=>form.id),['hammer','torch']);
+  driveUntil(game,b=>b.phase==='won',neutral,200);
+  const won=game.view();
+  assert.deepEqual(Array.from(won.forms,form=>[form.id,form.level]),[['sword',2],['wand',3]]);
+}
+testSealBoardsOneAtATime();
 testFailureDialogue();
 for(const [kind,step] of [['curse',1],['fail',2]]){
   const text=id=>window.HellWitchDialogue.line({kind,step,player:0,form:props.flat().find(f=>f.id===id)});
-  assert.match(text('bucket'),/물/);assert.match(text('hammer'),/찍/);
+  assert.equal(text('bucket'),'리버스 인외!');assert.equal(text('hammer'),'리버스 인외!');
 }
 assert.equal(window.HellWitchDialogue.line({kind:'fail',step:1,player:0,form:props.flat().find(f=>f.id==='rope')}),witchLines.fail[1]);
 const expedition=window.HellDemoB.create(3,[],272,[1,0,2]);
@@ -702,7 +769,7 @@ assert.deepEqual([...targets].sort(),Array.from(props.flat(),prop=>prop.id).filt
 assert.deepEqual([...boundProps].sort(),[...targets].sort(),'every wearable prop must actually bind in a playing battle');
 assert.equal(pairs.size,36,'every practice pair must enter and solve the boss');
 assert.equal(taskModes.size,7);
-assert.ok(revisits>=count);
+assert.ok(revisits>0,'board resumption lost coverage');
 assert.ok(repeatedDialogues>=count,'repeated board dialogue lost coverage');
 assert.ok(heldSeals>0&&closingSpellFrames>0,'cleared board/curse overlap lost coverage');
 for(const [kind,movement] of Object.entries(whileSpeaking))assert.ok(movement>0,'no accepted player progress during '+kind);

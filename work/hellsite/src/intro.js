@@ -3,15 +3,22 @@
 
   const spellTiming = Object.freeze({charge:200,fire:700,impact:995,spawn:1095,settled:1730});
   const clearedThrone = 'intro-witch-cast-cleared';
-  const shots = [
-    { id:'swordsman', dwell:4800, scene:'성문 앞', who:'검사', role:'sword', art:'intro-swordsman', line:'여기가 마녀의 성이야.', alt:'붉은 목도리를 두른 검사가 검을 어깨에 걸친다.' },
-    { id:'mage', dwell:5150, scene:'성문 앞', who:'마법사', role:'wand', art:'intro-mage', line:'좋아. 내가 뒤를 볼게.', alt:'금발 마법사가 청록색 보석 지팡이를 들고 웃는다.' },
-    { id:'throne', dwell:4150, scene:'왕좌의 방', who:'마녀', role:'witch', art:'intro-witch-throne', line:'어서 와. 둘 다 빈손으론 못 보내지.', alt:'은발 마녀가 왕좌에 앉아 한 손을 내민다.' },
-    { id:'charge', dwell:2000, scene:'왕좌의 방', who:'검사', role:'sword', art:'intro-witch-charge', line:'지금이야!', alt:'검사와 마법사가 마녀를 향해 계단을 뛰어오른다.' },
+  const introShots = [
+    { id:'swordsman', dwell:4800, scene:'성문 앞', who:'검사', role:'sword', art:'intro-swordsman', line:'드디어 마지막 보스만 남았군...', alt:'붉은 목도리를 두른 검사가 검을 어깨에 걸친다.' },
+    { id:'mage', dwell:5150, scene:'성문 앞', who:'마법사', role:'wand', art:'intro-mage', line:'이 앞에 마녀는 내가 마무리하겠어!', alt:'금발 마법사가 청록색 보석 지팡이를 들고 웃는다.' },
+    { id:'throne', dwell:4150, scene:'왕좌의 방', who:'마녀', role:'witch', art:'intro-witch-throne', line:'반가워 용사 듀오! 검사와 마법사라... 강해보이는 조합이네', alt:'은발 마녀가 왕좌에 앉아 한 손을 내민다.' },
+    { id:'charge', dwell:2000, scene:'왕좌의 방', who:'검사 & 마법사', role:'both', art:'intro-witch-charge', line:'닥쳐라 바로 죽여주지!!!', alt:'검사와 마법사가 마녀를 향해 계단을 뛰어오른다.' },
     { id:'cast', dwell:3300, scene:'왕좌의 방', who:'마녀', role:'witch', art:'intro-witch-cast', line:'리버스 인외!', alt:'마녀가 양손에서 두 사람에게 마법을 쏜다.' },
-    { id:'witch-taunt', dwell:5150, scene:'왕좌의 방', who:'마녀', role:'witch', art:'intro-witch-taunt', line:'원래대로 돌아오고 싶어? 관문부터 통과해 봐.', alt:'마녀가 모자챙을 들어 올리며 웃는다.' },
-    { id:'reveal', dwell:4400, scene:'왕좌 아래', who:'검과 지팡이', role:'both', art:'intro-landing', line:'잠깐, 우리 손은 어디 갔어?', alt:'검사와 마법사가 눈과 입이 달린 검과 지팡이로 변한다.' }
+    { id:'witch-taunt', dwell:5150, scene:'왕좌의 방', who:'마녀', role:'witch', art:'intro-witch-taunt', line:'후훗 재밌는 모습이 되었네?\n다시 원래 모습으로 돌아오고싶다면 내 미니게임들을 통과해봐.', alt:'마녀가 모자챙을 들어 올리며 웃는다.' },
+    { id:'reveal', dwell:4400, scene:'왕좌 아래', who:'검 & 지팡이', role:'both', art:'intro-landing', line:'이런 모습으로 어디까지 통과할 수 있을까...', alt:'눈과 입이 달린 검과 지팡이가 서로를 바라본다.' }
   ];
+  const outroShots = [
+    {id:'outro-witch-shock',dwell:6200,scene:'왕좌의 방',who:'마녀',role:'witch',art:'outro-witch-shock',line:'이..이럴수가 어떻게 그 모습으로 여기까지 오다니... 이게 협동의 힘...?',alt:'은발 마녀가 당황한 얼굴로 두 용사를 바라본다.'},
+    {id:'outro-witch-flee',dwell:5300,scene:'왕좌의 방',who:'마녀',role:'witch',art:'outro-witch-flee',line:'다음에는 더 어려운 게임들과 다양한 마법들을 준비해주지...!',alt:'마녀가 왕좌의 방에서 달아난다.'},
+    {id:'outro-title',title:'TO BE CONTINUED...',dwell:0}
+  ];
+  const titleFade=280;
+  let shots=introShots, fadeStart=null;
   let shell = null, page = -1, onDone = null, animationFrame = 0, drawModel = null;
   let auto = true, frozen = false, popupOpen = false, unfocused = false, lifecyclePaused = false;
   let elapsed = 0, remaining = 0, lastTime = 0, lastProgress = -1, lastAutoCut = -Infinity;
@@ -234,7 +241,16 @@
   function paint(shot) {
     drawModel=null;
     const frame = shell.querySelector('.ci-frame');
+    delete frame.dataset.spell;
     frame.replaceChildren();
+    if(shot.title){
+      frame.removeAttribute('role');
+      frame.removeAttribute('aria-label');
+      const title=el('h1','ci-end-title',shot.title);
+      title.lang='en';
+      frame.append(title);
+      return;
+    }
     frame.setAttribute('aria-label',shot.alt);
     const scenery=backdrop(frame,shot);
     if (shot.id === 'reveal') {
@@ -245,29 +261,38 @@
     const plate=el('div','ci-plate');
     plate.append(picture(shot.art,'ci-film'));
     frame.append(plate);
+    if(shots===outroShots){
+      const canvas=el('canvas','ci-outro-models');
+      canvas.setAttribute('aria-hidden','true');
+      plate.append(canvas);
+      frame.setAttribute('aria-label',shot.alt+' 검과 지팡이가 양쪽 아래에서 마녀를 바라본다.');
+      animateModel(canvas,time=>window.Hell3D.poster(canvas,'outro',time));
+    }
     if (shot.id === 'cast') castSpell(frame,plate,scenery);
     drift(frame,shot);
   }
 
   function render() {
     const shot=shots[page];
+    fadeStart=null;
+    delete shell.dataset.fadingOut;
     elapsed=0;
     remaining=shot.dwell;
     lastProgress=-1;
     shell.style.setProperty('--ci-progress','0');
     shell.dataset.art=shot.id;
-    shell.dataset.who=shot.role;
-    shell.querySelector('.ci-place').textContent=shot.scene;
-    shell.querySelector('.ci-speaker').textContent=shot.who;
-    shell.querySelector('.ci-line').textContent=shot.line;
-    shell.querySelector('.ci-continue').textContent=shot.id==='cast'?'변신 보기':page===shots.length-1?'출발':'다음';
+    shell.dataset.who=shot.role??'narrator';
+    shell.querySelector('.ci-place').textContent=shot.scene??'';
+    shell.querySelector('.ci-speaker').textContent=shot.who??'';
+    shell.querySelector('.ci-line').textContent=shot.line??'';
+    shell.querySelector('.ci-continue').textContent=shot.title?'타이틀로':shot.id==='cast'?'변신 보기':page===shots.length-1?'출발':'다음';
     for (const [i,step] of Array.from(shell.querySelectorAll('.ci-step')).entries()) step.classList.toggle('ci-lit',i<=page);
     const dialogue = shell.querySelector('.ci-dialog');
     dialogue.classList.remove('ci-enter-line');
     void dialogue.offsetWidth;
     dialogue.classList.add('ci-enter-line');
     paint(shot);
-    if(page>0) shell.querySelector('.ci-frame').append(el('i','ci-cut-in'));
+    if(page>0&&!shot.title) shell.querySelector('.ci-frame').append(el('i','ci-cut-in'));
     lastTime=performance.now();
   }
 
@@ -287,13 +312,15 @@
     animationFrame=0;
     if(!shell || frozen) return;
     accrue(now);
-    if(auto && remaining===0) {
+    if(fadeStart!==null){
+      if(elapsed-fadeStart>=titleFade)jump();
+    }else if(auto && remaining===0 && !shots[page].title) {
       lastAutoCut=performance.now();
       next('auto');
       if(!shell) return;
     }
     drawModel?.(elapsed);
-    const progress=Math.round((1-remaining/shots[page].dwell)*100);
+    const progress=shots[page].dwell?Math.round((1-remaining/shots[page].dwell)*100):0;
     if(progress!==lastProgress) {
       shell.style.setProperty('--ci-progress',String(progress/100));
       lastProgress=progress;
@@ -330,10 +357,12 @@
     button.querySelector('.ci-auto-state').textContent=auto?'켬':'끔';
   }
 
-  function start(callback) {
+  function start(callback,sequence=introShots) {
     stop();
     const host=document.getElementById('introView');
     if (!host) throw new Error('introView is missing');
+    shots=sequence;
+    host.setAttribute('aria-label',sequence===outroShots?'아웃트로':'인트로');
     onDone=typeof callback==='function' ? callback : null;
     page=0;
     auto=true;popupOpen=false;unfocused=!document.hasFocus();frozen=document.hidden||unfocused||lifecyclePaused;
@@ -363,8 +392,17 @@
   }
 
   function next(reason) {
-    if (page<0) return;
+    if (page<0||fadeStart!==null) return;
     if (page===shots.length-1) { finish(reason); return; }
+    if(shots[page+1].title&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      accrue(performance.now());
+      fadeStart=elapsed;
+      shell.dataset.fadingOut='';
+      return;
+    }
+    jump();
+  }
+  function jump() {
     page++;
     render();
   }
@@ -400,5 +438,6 @@
   document.addEventListener('visibilitychange',syncFocus);
   document.addEventListener('freeze',()=>{lifecyclePaused=true;syncFocus()});
   document.addEventListener('resume',()=>{lifecyclePaused=false;syncFocus()});
-  window.HellIntro=Object.freeze({start,advance,skip:finish,stop,suspend});
+  window.HellIntro=Object.freeze({start,startOutro:callback=>start(callback,outroShots),advance,skip:finish,stop,suspend,
+    get isOutro(){return page>=0&&shots===outroShots;}});
 })();

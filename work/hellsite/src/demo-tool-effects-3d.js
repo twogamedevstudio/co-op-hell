@@ -27,13 +27,15 @@
   const samples=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n,i));
   const gemFaces=[[0,1,2],[0,2,3],[0,3,4],[0,4,1],[5,2,1],[5,3,2],[5,4,3],[5,1,4]];
 
-  function impactBurst(d,origin,pulse,{scale=1,tint,accent=cream,low=false,heavy=false,plane='xz'}={}){
+  function impactBurst(d,origin,pulse,{scale=1,tint,accent=cream,low=false,heavy=false,plane='xz',rings=true}={}){
     if(pulse<=0)return;
     const age=1-pulse, flight=low?0:age, reach=heavy?1.75:1;
     const at=(x,y,z)=>point(origin,x*scale,y*scale,z*scale);
     const bright=glow(tint,.42+.58*pulse), hot=glow(accent,.46+.54*pulse);
-    d.ring(...origin,(.26+reach*flight)*scale,.055*scale*pulse,bright,plane,24);
-    if(heavy)d.ring(...origin,(.42+reach*flight*.75)*scale,.035*scale*pulse,hot,plane,24);
+    if(rings){
+      d.ring(...origin,(.26+reach*flight)*scale,.055*scale*pulse,bright,plane,24);
+      if(heavy)d.ring(...origin,(.42+reach*flight*.75)*scale,.035*scale*pulse,hot,plane,24);
+    }
     const count=low?4:heavy?20:10;
     for(let i=0;i<count;i++){
       const a=i*2.39996, r=(.15+reach*flight*(.65+i%5*.16)), h=.10+Math.sin(flight*Math.PI*.9)*(.42+i%4*.18);
@@ -42,24 +44,6 @@
       const back=plane==='xy'?at((r-trail)*x,(r-trail)*z,h*.12):at((r-trail)*x,h-.16*pulse,(r-trail)*z);
       d.tube(back,tip,0,(.025+i%3*.007)*scale*pulse,i%3?bright:hot,4);
     }
-  }
-
-  function forgeHeat(scene,jobs,{scale,low}){
-    const d=scene.ink;
-    jobs.forEach(({point:origin,pulse},i)=>{
-      if(pulse<=0)return;
-      const age=low?.24:1-pulse;
-      const at=(x,y,z)=>point(origin,x*scale,y*scale,z*scale);
-      const tint=i?'#9fe8ff':'#ff9b4e';
-      d.ring(...at(0,i?-.31:0,i?.20:-.16),(.30+age*.88)*scale,.038*scale*pulse,glow(tint),'xz',20);
-      for(let j=0;j<(low?4:10);j++){
-        const a=j*2.4, span=.16+age*(.52+j%3*.15), x=Math.cos(a)*span, z=Math.sin(a)*span;
-        const h=.20+age*(.72+j%3*.21);
-        const r=(i?.07+age*.18:.066)*scale*pulse;
-        if(i)d.ball(...at(x,h,z),r*1.32,r,r,glow(j%2?'#d7f6ff':'#99c6da',.35+.42*pulse),0);
-        else d.tube(at(x*.70,h-.31,z*.70-.26),at(x,h,z-.26),r,0,glow(j%2?tint:'#fff0ac'),4);
-      }
-    });
   }
 
   function shard(d,p,r,h,angle,tint){
@@ -379,7 +363,8 @@
       const fired=clamp(Number(tool.fired)||0), progress=clamp(Number(tool.progress)||0);
       const engaged=!!tool.engaged;
       if(!engaged&&fired<.025)continue;
-      const [kind,tint] = toolsById[tool.id]??[kindByGesture[tool.gesture]??'magic',i?'#a5eee1':'#ffd690'];
+      const [kind,tint] = opts.mode==='forge'&&tool.id==='bucket'?['slam','#a5eee1']:
+        toolsById[tool.id]??[kindByGesture[tool.gesture]??'magic',i?'#a5eee1':'#ffd690'];
       const dx=to[0]-actor.x, dz=to[2]-actor.z;
       const size=Number(actor.size)||1.6,heading=dx||dz?Math.atan2(dx,dz):Math.PI*.5;
       const forward=[Math.sin(heading),0,Math.cos(heading)],side=[-forward[2],0,forward[0]];
@@ -395,7 +380,7 @@
             shard(d,p,.036+.03*progress,.067+.04*progress,a,glow(tint));
           }
         }
-        if(fired>0)impactBurst(d,to,fired,{tint,scale:.63,low,heavy:['fracture','slam','roll'].includes(kind)});
+        if(fired>0&&opts.mode!=='forge')impactBurst(d,to,fired,{tint,scale:.63,low,heavy:['fracture','slam','roll'].includes(kind)});
       }
       if(scale===1)painters[kind](effect);
       else d.group({x:to[0],y:to[1],z:to[2],sx:scale,sy:scale,sz:scale},()=>{
@@ -476,6 +461,6 @@
     }
   }
 
-  window.HellToolEffects3D = Object.freeze({draw,aegis,lanternCone,prismPath,keyhole,impactBurst,forgeHeat});
+  window.HellToolEffects3D = Object.freeze({draw,aegis,lanternCone,prismPath,keyhole,impactBurst});
   window.HellDemoUpgrade3D = Object.freeze({create:createUpgrade,advance:advanceUpgrade,drawHero:upgradeHero});
 })();

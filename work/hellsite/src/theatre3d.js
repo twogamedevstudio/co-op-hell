@@ -7,20 +7,21 @@
     const s=engine.buffer(width,height).scene;
     const obj=(kind,x,y,z,scale,extra={})=>s.model(kind,{x,y,z,scale,time:t,...extra});
     const hero=(kind,x,y,z,size,extra={})=>s.hero(kind,{x,y,z,size,time:t,...extra});
-    if(mode==='title'||mode==='reveal'||mode==='portraits'){
-      const title=mode==='title',reference=mode==='portraits',portrait=title&&aspect<=4/3;
-      const eye=[Math.sin(t*.28)*.11,2.25,12],target=[0,2.12,0],fov=31;
+    if(mode==='title'||mode==='reveal'||mode==='portraits'||mode==='outro'){
+      const title=mode==='title',reference=mode==='portraits',outro=mode==='outro',portrait=title&&aspect<=4/3;
+      const eye=[outro?0:Math.sin(t*.28)*.11,2.25,12],target=[0,2.12,0],fov=31;
       s.begin('transparent',{eye,target,fov},t);
       const depth=2*12*Math.tan(fov*Math.PI/360);
-      const h=depth*(title?(portrait?.40:.73):.83);
-      const sep=depth*aspect*(title?(portrait?.22:.33):reference?.25:.181);
-      const baseY=title?target[1]-depth*(portrait?.294:.303):target[1]-h*.51;
+      const h=depth*(outro?.43:title?(portrait?.40:.73):.83);
+      const sep=depth*aspect*(outro?.355:title?(portrait?.22:.33):reference?.25:.181);
+      const baseY=outro?target[1]-depth*.44:title?target[1]-depth*(portrait?.294:.303):target[1]-h*.51;
       for(const [i,id] of ['sword','wand'].entries()){
         const side=i?1:-1,dt=t-(i?.12:0);
         const drop=mode==='reveal'?(dt<.47?3.7*(1-Math.min(1,Math.max(0,dt)/.47)**2):.48*Math.abs(Math.sin((dt-.47)*9.7))*Math.exp(-(dt-.47)*3.8)):0;
         const face=o.face||(mode==='reveal'&&dt<.85?'lose':'idle');
         hero(id,sep*side,baseY+drop,0,h,{
-          face,action:o.action||0,shadow:false,ry:-side*(.14+.06*Math.sin(t*.72+i)),rz:side*(title?.14:.09),
+          face,action:o.action||0,shadow:false,ry:-side*((outro?.78:.14)+.06*Math.sin(t*.72+i)),
+          rz:side*(outro?.16:title?.14:.09),rx:outro?-.16:0,
           time:reference?t:t+i*.15
         });
       }

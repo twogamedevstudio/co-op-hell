@@ -143,10 +143,13 @@
         min[i]=Math.min(min[i],value);
         max[i]=Math.max(max[i],value);
       });
-      propBounds.set(asset,{midY:(min[1]+max[1])*.5,span:Math.max(...max.map((value,i)=>value-min[i]))});
+      const [width,height,depth]=max.map((value,i)=>value-min[i]);
+      propBounds.set(asset,{midY:(min[1]+max[1])*.5,span:Math.max(width,height,depth),footprint:Math.max(width,depth)});
     }
     return propBounds.get(asset);
   }
+
+  const chamberSize=(form,size)=>model(idOf(form))?size*Math.min(1,.82/bounds(form).footprint):size;
 
   const ease=n=>{const t=clamp(n,0,1);return t*t*(3-2*t);};
 
@@ -672,5 +675,5 @@
     return true;
   }
 
-  window.HellDemoModels3D=Object.freeze({hero,witch,witchHalo,witchAnchors,prop,face:drawFace,facePoint,faceSize,bounds});
+  window.HellDemoModels3D=Object.freeze({hero,witch,witchHalo,witchAnchors,prop,face:drawFace,facePoint,faceSize,bounds,chamberSize});
 })();

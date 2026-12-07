@@ -16,12 +16,12 @@
     torch:{cart:'불꽃 파동 쏘기',forgeHit:'불꽃을 유지해 단조'},
     lantern:{cart:'탐조광으로 약점 비추기',forgeHit:'빛 집중 · 짝 타격 1.5배'},
     crystal:{cart:'굴절탄 튕기기',forgeHit:'공명을 모아 방출'},
-    bucket:{cart:'물보라 쏘기',forgeHit:'한 번 뿌려 담금질'},
+    bucket:{cart:'물보라 쏘기',forgeHit:'테두리로 내리치기'},
     shield:{cart:'넓게 밀기',forgeHit:'계속 눌러 쇠 펴기'},
     barrel:{cart:'굴러 들이받기',forgeHit:'몸통을 굴려 타격'},
     key:{cart:'봉인 해제탄 발사',forgeHit:'금빛 박자에 더 강하게'},
   };
-  const common={ghost:'빛난 간수 포획 · 왼쪽 룬 누르기',scout:'간수 밝히기 · 교대 후 선택 · 오른쪽 룬 누르기'};
+  const common={ghost:'왼쪽 룬 누르기 → 금빛 간수 잡기',scout:'오른쪽 룬 누르기 → 간수 밝히기 · 따라가서 잡기'};
   const keys=['SPACE','ENTER'];
   function label(form,verb,fallback){
     const action=actions[family(form)]?.[verb]??common[verb];
@@ -39,8 +39,7 @@
   function brief(stage,form,i){
     const use=key(i,inputFor(form));
     if(stage===0)return (i?'방향키':'WASD')+' 같은 방향 함께 · 틈에서 SPACE + ENTER · '+use+' · '+label(form,'cart')+' · 화살표에서 '+(i?'↓':'S')+' 유지';
-    if(stage===1)return (i?'←/→':'A/D')+' · 손잡이에서 같은 방향 · 표식에서 함께 놓기　'+use+' · '+label(form,'forgeHit')+
-      (i?' · 경고 시 위 물통 냉각':' · 경고 시 아래 화덕 부채질');
+    if(stage===1)return (i?'←/→':'A/D')+' · 새 손잡이에서 같은 방향 · 표식에서 함께 놓기　'+use+' · '+label(form,'forgeHit')+' · 옮겨진 원 따라가기';
     return use+' · '+label(form,i?'scout':'ghost');
   }
 
@@ -62,7 +61,7 @@
       });
     }
     function promptFor(p,items){
-      if(!p||!p.ready||!Number.isInteger(p.player)||p.key!==keys[p.player]||p.stopHeat)return p;
+      if(!p||!p.ready||!Number.isInteger(p.player)||p.key!==keys[p.player])return p;
       const tool=items[p.player];
       return tool.request?{...p,key:tool.key,hold:false,label:tool.label??p.label}:p;
     }

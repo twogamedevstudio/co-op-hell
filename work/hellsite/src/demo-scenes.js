@@ -209,28 +209,27 @@
     ctx.restore();
   }
 
+  function keyChip(ctx,x,y,i,prompt){
+    if(!prompt?.key)return;
+    const tint=i?'#92f5df':'#ffce8a';
+    const key=(prompt.key==='방향키'?'↑ ← ↓ →':prompt.key)+(prompt.hold?' 꾹':'');
+    ctx.save();
+    ctx.font='800 14px "Malgun Gothic", sans-serif';
+    const width=Math.max(48,ctx.measureText(key).width+20);
+    ctx.beginPath();ctx.roundRect(x-width/2,y-13,width,26,6);
+    ctx.fillStyle=prompt.held?tint:'#14141df2';ctx.fill();
+    ctx.lineWidth=1;ctx.strokeStyle=tint;ctx.stroke();
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillStyle=prompt.held?'#14141d':tint;ctx.fillText(key,x,y);
+    ctx.restore();
+  }
+
   function chamberHUD(ctx,{complete,needed,flash,keyholes},prompts,accent){
     const {left,right,bottom}=window.Hell3D.playfieldBounds(ctx);
     const cx=(left+right)/2, y=bottom-41;
-    const width=Math.min(282,(right-left)*.33);
     ctx.save();
     ctx.textBaseline='middle';
-    for(let i=0;i<2;i++){
-      const prompt=prompts[i];
-      if(!prompt)continue;
-      const tint=i?'#92f5df':'#ffce8a';
-      const x=cx+(i?1:-1)*(width/2+59);
-      ctx.beginPath();ctx.roundRect(x-width/2,y-18,width,45,8);
-      ctx.fillStyle='#14141df2';ctx.fill();
-      ctx.lineWidth=1;ctx.strokeStyle=tint+'99';ctx.stroke();
-      ctx.fillStyle=tint;ctx.fillRect(x-width/2+8,y-10,3,29);
-      ctx.font='800 12px "Malgun Gothic", sans-serif';ctx.textAlign='center';
-      ctx.fillText(`${i+1}P`,x-width/2+25,y-3);
-      ctx.textAlign='left';ctx.font='800 12px "Malgun Gothic", sans-serif';
-      ctx.fillText((prompt.key??'')+(prompt.hold?' 꾹':''),x-width/2+42,y-3,width-50);
-      ctx.fillStyle='#f7eef0';ctx.font='700 13px "Malgun Gothic", sans-serif';
-      ctx.fillText(prompt.label,x-width/2+17,y+14,width-30);
-    }
+    prompts.forEach((prompt,i)=>keyChip(ctx,cx+(i?1:-1)*128,y+4,i,prompt));
     ctx.beginPath();ctx.roundRect(cx-53,y-18,106,45,8);
     ctx.fillStyle='#14141df2';ctx.fill();
     ctx.strokeStyle=accent+'99';ctx.lineWidth=1;ctx.stroke();
@@ -251,5 +250,5 @@
     ctx.restore();
   }
 
-  window.HellDemoScenes = Object.freeze({defeat,chamberGlow,chamberHUD});
+  window.HellDemoScenes = Object.freeze({defeat,chamberGlow,chamberHUD,keyChip});
 })();

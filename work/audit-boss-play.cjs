@@ -54,3 +54,97 @@ for(let j=0;j<120;j++){
   rows.push(status);
 }
 console.log(JSON.stringify({checks:exact(),wins:rows.filter(r=>r==='win').length,runs:rows.length,fail,winningTime:[short,long].map(x=>+x.toFixed(1))}));
+
+const assert=require('node:assert/strict');
+const witch={};
+const witchContext=vm.createContext({window:witch});
+for(const id of ['demo-transform-3d','witch-dialogue','demo-campaign','demo-form-tools','cart-crossfire','runaway-cart',
+  'demo-b','demo-mine-forge-3d','demo-prison-3d','demo-witch-3d'])
+  vm.runInContext(read(id),witchContext,{filename:id+'.js'});
+
+function auditFraming(reducedMotion){
+  witch.matchMedia=()=>({matches:reducedMotion});
+  let shot;
+  const ready=Symbol();
+  witch.Hell3D={stage:()=>({scene:{begin(theme,view){shot=view;throw ready;}}})};
+  const game=witch.HellDemoB.create(3,[],1);
+  const frame=()=>game.tick(.05,none());
+  function reach(phase){
+    for(let i=0;i<1800;i++){
+      const battle=game.view();
+      if(phase(battle))return;
+      frame();
+    }
+    assert.fail('Boss did not reach the framing checkpoint');
+  }
+  function width(){
+    assert.throws(()=>game.draw(),error=>error===ready);
+    const {eye,target,fov}=shot;
+    const axis=target.map((value,i)=>value-eye[i]),length=Math.hypot(...axis);
+    const depth=[0,.4,5.15].reduce((sum,value,i)=>sum+(value-eye[i])*axis[i]/length,0);
+    return 4/(depth*Math.tan(fov*Math.PI/360));
+  }
+
+  reach(battle=>battle.phase==='active');
+  const play=width();
+  reach(battle=>battle.witchTalk?.kind==='turn'&&battle.witchTalk.step===0);
+  const warning=width();
+  reach(battle=>battle.witchTalk?.age>=.45);
+  const pullback=width();
+  reach(battle=>battle.phase==='turn');
+  const turn=width();
+  reach(battle=>battle.phase==='countdown');
+  const arrival=width();
+  reach(battle=>battle.phase==='active');
+  const resumed=width();
+  assert.ok(turn<play*.85&&resumed>arrival*1.15,'the active board must fill more of the view than the turning platform');
+  if(reducedMotion){
+    assert.equal(warning,turn,'reduced motion must cut to the overview instead of travelling');
+    assert.equal(pullback,turn);
+  }else{
+    assert.ok(play>=warning&&warning>pullback&&pullback>turn,'the warning must ease towards the overview before rotation');
+    assert.ok(Math.abs(arrival-turn)<.02,'changing boards must not cut from overview to close framing');
+  }
+  reach(battle=>battle.witchTalk?.kind==='curse'&&battle.witchTalk.step===0);
+  assert.ok(game.view().visitTime>=.75,'a queued curse must leave time to play the incoming board in close view');
+  reach(battle=>!!battle.spell);
+  assert.ok(width()<resumed*.85,'the curse must use the overview even while the board still accepts input');
+  reach(battle=>battle.result==='lose');
+  assert.equal(width(),turn,'defeat must show the whole arena in either motion setting');
+}
+
+function auditPrisonStatus(){
+  const labels=[];
+  const ctx={save(){},restore(){},beginPath(){},fill(){},stroke(){},fillText:label=>labels.push(label),
+    measureText:()=>({width:190}),roundRect(){}};
+  const state={keys:['seal','chain']},mission={active:{id:'warden',name:'간수 야바위'},detail:'눈으로 따라가기'};
+  witch.HellDemoPrison3D.status(ctx,{state,mission},488,true);
+  assert.ok(labels.some(label=>label.includes('2/3')&&label.includes(mission.detail)),
+    'warden status must show the earned keys and the current instruction together');
+}
+
+function auditUninterruptedWarden(){
+  const {prisonInputs}=require('./audit-prison-keys.cjs');
+  const game=witch.HellDemoB.create(3,[],1),memory={};
+  let started;
+  for(let i=0;i<2600;i++){
+    const battle=game.view(), prison=battle.sectors[2];
+    if(prison.mission.active?.id==='warden'){
+      started??=battle.elapsed;
+      assert.equal(battle.stage,2,'rotation must not move players away from the warden');
+      assert.equal(battle.phase,'active','the warden round must stay playable until its key is awarded');
+      assert.notEqual(battle.witchTalk?.kind,'turn','a turn warning must not overlap the warden round');
+    }
+    if(started!==undefined&&prison.state.keys.length===3)return;
+    const playing=battle.stage===2&&battle.phase==='active';
+    const input=playing&&(started===undefined||battle.elapsed-started>2.2)?prisonInputs(prison,memory):none();
+    if(game.tick(.05,input)==='lose')break;
+  }
+  assert.fail('Players did not finish the warden round and earn its key');
+}
+
+auditFraming(false);
+auditFraming(true);
+auditPrisonStatus();
+auditUninterruptedWarden();
+console.log('Witch boss framing, prison status and uninterrupted warden round passed');

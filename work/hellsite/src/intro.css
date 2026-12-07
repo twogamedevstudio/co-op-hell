@@ -42,7 +42,7 @@
 .ci-shell[data-art="cast"] .ci-scenery-art { filter:brightness(.21) saturate(.72); }
 .ci-plate { position:relative; width:min(100cqw,150cqh); aspect-ratio:3/2; overflow:hidden; box-shadow:0 0 0 1px #dbac7159,0 0 28px 1px #110c148f; }
 .ci-film { display:block; width:100%; height:100%; object-fit:contain; }
-.ci-shell:is([data-art="throne"],[data-art="charge"],[data-art="cast"],[data-art="witch-taunt"]) .ci-plate {
+.ci-shell:is([data-art="throne"],[data-art="charge"],[data-art="cast"],[data-art="witch-taunt"],[data-art^="outro-witch"]) .ci-plate {
   width:min(100cqw,177.78cqh);
   aspect-ratio:16/9;
   box-shadow:0 0 0 1px #b582dc65,0 0 28px 1px #110c148f;
@@ -58,6 +58,7 @@
 .ci-spell { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 .ci-duo { position:relative; width:min(100%,220cqh); height:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:minmax(0,1fr); }
 .ci-reveal-models { display:block; position:absolute; left:0; top:1%; width:100%; height:91%; }
+.ci-outro-models { display:block; position:absolute; inset:0; width:100%; height:100%; pointer-events:none; filter:drop-shadow(0 3px 7px #160b24); }
 .ci-item { position:relative; min-width:0; min-height:0; pointer-events:none; }
 .ci-tag { position:absolute; left:50%; bottom:5%; transform:translateX(-50%); display:flex; align-items:center; gap:7px; padding:3px 10px 4px; background:#211b23ed; color:#f1c58a; border:1px solid #b08865; box-shadow:2px 2px #21171f88; white-space:nowrap; }
 .ci-tag small { font:700 10px/1 ui-monospace,Consolas,monospace; }
@@ -73,12 +74,24 @@
 .ci-step { display:block; width:8px; height:3px; background:#554a46; }
 .ci-step.ci-lit { background:#d29669; }
 .ci-speech { display:flex; align-items:flex-end; justify-content:space-between; gap:18px; min-height:3.1em; }
-.ci-line { color:#f3e7ce; font-weight:700; font-size:clamp(17px,1.85vw,27px); line-height:1.52; letter-spacing:-.045em; word-break:keep-all; overflow-wrap:anywhere; margin:7px 0 0; align-self:center; text-wrap:pretty; }
+.ci-line { color:#f3e7ce; font-weight:700; font-size:clamp(17px,1.85vw,27px); line-height:1.52; letter-spacing:-.045em; white-space:pre-line; word-break:keep-all; overflow-wrap:anywhere; margin:7px 0 0; align-self:center; text-wrap:pretty; }
 .ci-shell[data-art="charge"] .ci-line,.ci-shell[data-art="cast"] .ci-line { font-size:clamp(22px,3.0vw,41px); font-weight:900; }
 .ci-shell .ci-next { display:inline-flex; align-items:center; justify-content:center; flex:none; gap:7px; padding:6px 10px; border:1px solid #7b624d; border-radius:3px; background:#352b2d; color:#efd5a5; font-weight:800; font-size:clamp(12px,1vw,14px); white-space:nowrap; }
 .ci-shell .ci-next:hover { background:#443730; border-color:#d3a777; }
 .ci-next>span:last-child { color:#e9b478; }
 .ci-enter-line .ci-line { animation:ci-dialog-in .22s ease-out both; }
+.ci-shell[data-fading-out]::after { content:""; position:absolute; inset:0; z-index:9; background:#000; pointer-events:none; animation:ci-fade-black .28s ease-in both; }
+.ci-shell[data-art="outro-title"] { position:relative; grid-template-rows:minmax(0,1fr); background:#000; }
+.ci-shell[data-art="outro-title"] .ci-frame { background:#000; }
+.ci-shell[data-art="outro-title"] .ci-header,.ci-shell[data-art="outro-title"] .ci-dialog { position:absolute; inset-inline:0; background:transparent; border:0; box-shadow:none; }
+.ci-shell[data-art="outro-title"] .ci-header { top:0; justify-content:flex-end; }
+.ci-shell[data-art="outro-title"] .ci-dialog { bottom:0; }
+.ci-shell[data-art="outro-title"] .ci-speech { justify-content:center; align-items:center; }
+.ci-shell[data-art="outro-title"] :is(.ci-heading,.ci-auto,.ci-credit,.ci-line) { display:none; }
+.ci-end-title { margin:0; color:#fff; text-align:center; font:800 clamp(21px,5vw,64px)/1.2 var(--retro,monospace); letter-spacing:.06em; animation:ci-title-in .54s ease-out both; }
+.ci-shell[data-fading-out] { position:relative; }
+@keyframes ci-fade-black { from{opacity:0} to{opacity:1} }
+@keyframes ci-title-in { from{opacity:0} to{opacity:1} }
 @keyframes ci-dialog-in { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:none} }
 @keyframes ci-cut-in { from{opacity:.48} to{opacity:0} }
 @keyframes ci-bg-wind { from{transform:scale(1.045) translateX(-.5%)} to{transform:scale(1) translateX(0)} }

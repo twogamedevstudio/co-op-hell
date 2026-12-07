@@ -75,20 +75,20 @@
   function floor(d){
     for(const side of [-1,1]){
       const x=side*4.16;
-      d.box(x,.025,-.02,6.37,.06,8.23,'#232b36');
-      for(let row=0;row<6;row++)for(let tile=0;tile<4;tile++){
+      d.box(x,.025,.49,6.37,.06,9.39,'#232b36');
+      for(let row=0;row<7;row++)for(let tile=0;tile<4;tile++){
         const xx=x-2.35+tile*1.56, z=-3.35+row*1.34;
         const stone=side<0?['#46596b','#455164','#536174']:['#3d5059','#4d5b62','#4c515a'];
         d.box(xx,.064,z,1.51,.025,1.29,stone[(tile+row*7)%3]);
       }
-      for(const z of [-4.12,4.10])d.box(x,.096,z,6.39,.019,.064,colors.brass);
-      for(const edge of [-3.16,3.16])d.box(x+edge,.096,0,.067,.019,8.25,colors.brass);
+      for(const z of [-4.12,5.24])d.box(x,.096,z,6.39,.019,.064,colors.brass);
+      for(const edge of [-3.16,3.16])d.box(x+edge,.096,.56,.067,.019,9.36,colors.brass);
       for(const z of [-3.78,3.74])for(let i=-2;i<=2;i++){
         d.box(x+i*1.17,.087,z,.91,.026,.39,'#303b48');
         for(let j=-1;j<=1;j++)d.box(x+i*1.17+j*.21,.105,z,.059,.023,.36,'#72808a');
       }
-      d.box(side*7.31,.24,.10,.42,.34,8.37,'#443a53');
-      d.box(side*7.31,.44,.10,.58,.10,8.49,colors.bevel);
+      d.box(side*7.31,.24,.55,.42,.34,9.37,'#443a53');
+      d.box(side*7.31,.44,.55,.58,.10,9.49,colors.bevel);
     }
     for(const x of [-7.12,-3.94,3.94,7.12])column(d,x,-4.42,2.82);
     for(const [i,x] of [-5.52,-2.43,2.43,5.52].entries())cage(d,x,-4.72,i);
@@ -177,8 +177,26 @@
     for(const y of [.41,1.45,2.30])if(y+lift<2.68)d.box(0,y+lift,z+.04,1.63,.12,.143,colors.iron);
   }
 
-  function puzzle(scene,data,active,add,{point=map,scale=1,hole=gateHole,compact=false}={}){
-    const {state,plates,signs,rungs,mist,selected}=data;
+  function wardenFace(scene,point,scale,lit){
+    const {x,y,visible,depth}=scene.project(point);
+    if(!visible)return;
+    const r=Math.max(5,.145*scale*scene.viewHeight*scene.lens/depth);
+    scene.overlay(ctx=>{
+      ctx.save();
+      ctx.beginPath();ctx.ellipse(x,y,r,r*.73,0,0,TAU);
+      ctx.fillStyle=lit?colors.gold:'#e1e5fb';
+      ctx.strokeStyle=colors.black;ctx.lineWidth=Math.max(1.5,r*.16);
+      ctx.fill();ctx.stroke();
+      ctx.fillStyle=colors.black;
+      for(const side of [-1,1]){
+        ctx.beginPath();ctx.ellipse(x+side*r*.31,y,r*.115,r*.16,0,0,TAU);ctx.fill();
+      }
+      ctx.restore();
+    });
+  }
+
+  function puzzle(scene,data,active,add,{point=map,scale=1,hole=gateHole}={}){
+    const {state,mission,plates,signs,rungs,selected}=data;
     const {elapsed,ghosts,keys,actors,seal,trails,warden}=state,d=scene.ink,low=reduced();
     const at=(x,y,h=.11)=>{
       const p=point([x,y]);
@@ -187,7 +205,7 @@
     const ring=(p,r,tint,w=.036)=>d.ring(...p,r*scale,w*scale,glow(tint),'xz',19);
     const pad=(p,r,tint)=>d.tube(p,[p[0],p[1]+.11*scale,p[2]],r*scale,r*scale,tint,14);
     const note=(text,p,tint,size)=>{if(active)add?.(text,p,tint,size);};
-    if(warden.phase!=='done')for(const g of ghosts){
+    if(mission.active?.id==='warden')for(const g of ghosts){
       const tint=g.lit?colors.gold:'#b9bee7';
       const aim=selected.some(t=>t?.kind==='warden'&&t.id===g.id);
       const hover=low||warden.phase==='shuffle'?0:Math.sin(elapsed*5)*.065;
@@ -196,7 +214,8 @@
       d.tube([x+.18*scale,y-.63*scale,z-.16*scale],[x,y-.27*scale,z],.033*scale,.31*scale,glow(tint,.48),8);
       d.ball(x,y,z,.39*scale,.46*scale,.34*scale,glow(tint,.55),1);
       d.tube([x,y+.32*scale,z],[x,y+.46*scale,z],.34*scale,.26*scale,colors.iron,10);
-      for(const side of [-1,1])d.ball(x+side*.13*scale,y+.04*scale,z+.30*scale,.049*scale,.066*scale,.038*scale,colors.black,0);
+      if(active)wardenFace(scene,d.point([x,y+.04*scale,z+.30*scale]),scale,g.lit);
+      else for(const side of [-1,1])d.ball(x+side*.13*scale,y+.04*scale,z+.30*scale,.049*scale,.066*scale,.038*scale,colors.black,0);
       if(g.lit){
         ring([x,y-.16*scale,z],.46,colors.mint,.063);
         ring([x,y+.16*scale,z],.42,colors.gold,.047);
@@ -204,60 +223,41 @@
         prop(scene,'key',{x:key[0],y:key[1],z:key[2],size:.45*scale,ry:.3});
       }
     }
-    const rail=(a,b,w,tint,light)=>d.line([at(...a,.14),at(...b,.14)],w*scale,glow(tint,light),5);
-    const sealed=seal.pairs.length===seal.goal, locked=elapsed<seal.retryAt;
-    if(!sealed){
+    if(mission.active?.id==='seal'){
+      const rail=(a,b,w,tint)=>d.line([at(...a,.14),at(...b,.14)],w*scale,glow(tint,.92),5);
       const [left,right]=[plates[0][0][0],plates[1][0][0]];
-      const [edge,y,depth]=at(mist.left,334,.098), far=at(mist.right,334,.098)[0];
-      const mistDepth=at(480,382)[2]-at(480,286)[2];
-      d.box((edge+far)/2,y,depth,far-edge,.019*scale,mistDepth,glow('#211c35',.32));
-      for(const [,y] of plates[0]){
-        rail([left,y],[mist.left,y],.048,'#d3b7ef',.88);
-        rail([mist.left,y],[mist.left+15,y],.035,'#605473',.48);
-        rail([mist.right-15,y],[mist.right,y],.035,'#605473',.48);
-        rail([mist.right,y],[right,y],.048,'#d3b7ef',.88);
-      }
+      for(const [,y] of plates[0])rail([left,y],[right,y],.052,'#cbbaf5');
       for(const {x,row} of rungs){
         const [y,ty]=[plates[0][row][1],plates[0][row+1][1]];
-        rail([x,y],[x,ty],.052,'#d3b7ef',.88);
+        rail([x,y],[x,ty],.061,'#f5c6ed');
+        for(const junction of [y,ty])
+          d.ball(...at(x,junction,.16),.09*scale,.047*scale,.09*scale,glow('#fff2fd'),0);
       }
-      const hint=mist.count===1?`${mist.first?'아래':'위'} 교차 1번`:`${mist.first?'아래':'위'}부터 번갈아 ${mist.count}번`;
-      note(hint,at(480,334,.35),colors.lilac,compact?12:15);
+      const locked=elapsed<seal.retryAt;
+      plates.forEach((bank,i)=>bank.forEach(([x,y],id)=>{
+          const marked=seal.pairs.some(pair=>pair[i]===id);
+          const armed=seal.armed[i]===id;
+          const aimed=selected[i]?.kind==='seal'&&selected[i].id===id;
+          const p=at(x,y), tint=locked&&!marked?'#ff9c8d':roles[i];
+          pad(p,.47,armed?glow(roles[i],.52):marked?'#486958':'#252e43');
+          ring([p[0],p[1]+.11*scale,p[2]],.44,aimed||armed?'#fff4cc':tint,aimed||armed?.074:.035);
+          note(marked?'✓':signs[i][id],at(x,y,.32),armed?'#fff4cc':tint,17);
+        })
+      );
     }
-    plates.forEach((bank,i)=>{
-      bank.forEach(([x,y],id)=>{
-        const marked=seal.pairs.some(pair=>pair[i]===id);
-        const armed=seal.armed[i]===id;
-        const aimed=selected[i]?.kind==='seal'&&selected[i].id===id;
-        const p=at(x,y), tint=sealed&&!marked?'#857b91':locked&&!marked?'#ff9c8d':roles[i];
-        pad(p,.47,armed?glow(roles[i],.52):marked?'#486958':'#252e43');
-        ring([p[0],p[1]+.11*scale,p[2]],.44,aimed||armed?'#fff4cc':tint,aimed||armed?.074:.035);
-        note(marked?'✓':signs[i][id],at(x,y,.32),armed?'#fff4cc':tint,17);
-      });
-      if(!compact){
-        const [x,y]=bank[0];
-        note(`${i+1}P 룬`,at(x,y-20,.33),roles[i],15);
-      }
-    });
-    trails.forEach(({points,next,off},i)=>{
+    if(mission.active?.id==='chain')trails.forEach(({points,next,off},i)=>{
       const color=roles[i], start=at(...points[0],.155), end=at(...points.at(-1),.155);
-      if(!next){
-        pad(start,.33,colors.iron);ring(start,.38,color,.065);
-        if(warden.phase==='reveal'||warden.phase==='done')
-          note(`${i+1}P 출발`,at(points[0][0]+(i?17:-17),points[0][1],.34),color,14);
-        return;
-      }
-      points.forEach((pos,id)=>{
-        if(!id)return;
-        const from=at(...points[id-1],.19), to=at(...pos,.19);
+      pad(start,.33,colors.iron);
+      ring(start,.38,off&&next===1?'#ff9c8d':next?color:'#fff4cc',.065);
+      points.slice(1).forEach((pos,index)=>{
+        const id=index+1, from=at(...points[index],.19), to=at(...pos,.19);
         d.line([from,to],.062*scale,glow(id===next&&!off?'#fff4cc':color,id<next?.44:.93),5);
         if(id===next||off&&id===next-1)
-          ring(to,id<points.length-1?.40:.28,off&&id===next-1?'#ff9c8d':id===next?'#fff4cc':color,.051);
+          ring(to,id<points.length-1?.40:.28,off&&id===next-1?'#ff9c8d':'#fff4cc',.051);
       });
-      if(off&&next===1)ring(start,.32,'#ff9c8d',.058);
       pad(end,.30,next===points.length?glow(color):colors.iron);
       ring(end,.39,color,.043);
-      note(next===points.length?'✓':'도착',at(...points.at(-1),.29),color,14);
+      if(next===points.length)note('✓',at(...points.at(-1),.29),color,14);
     });
     for(const [slot,key] of keys.entries()){
       const age=elapsed-key.at, t=pulse(age/.61), end=hole(slot,3), from=at(...key.point,.78);
@@ -271,7 +271,6 @@
       }
       if(age<1.08){
         window.HellToolEffects3D.impactBurst(d,at(...key.point,.19),1-age/1.08,{scale,tint:colors.gold,accent:colors.mint,heavy:true,low});
-        note('열쇠 획득!',at(...key.point,1.50),colors.gold,19);
       }
     }
     for(const event of state.feedback){
@@ -294,21 +293,15 @@
     window.HellToolEffects3D.draw(scene,items,actors,targets,time,{scale,lowMotion});
   }
 
-  function status(ctx,{state,ghostCue},y=77,boss=false){
-    const {keys,seal,trails}=state;
-    const linked=seal.pairs.length, walked=trails.filter(t=>t.next===t.points.length).length;
-    const labels=[`룬 사다리 ${linked}/${seal.goal}`,ghostCue,`쇠사슬 길 ${walked}/2`];
-    if(keys.length===3)labels[1]='철문 개방!';
+  function status(ctx,{state,mission},y=77,boss=false){
+    const {active,detail}=mission;
     const pill=window.HellDemoMineForge3D.statusPill;
-    if(boss){
-      pill(ctx,`${ghostCue}  |  룬 ${linked}/${seal.goal}  ·  길 ${walked}/2`,480,y,colors.gold);
-      return;
-    }
-    labels.forEach((label,i)=>pill(ctx,label,480+(i-1)*215,y,i===1?colors.gold:colors.lilac));
+    const title=!active?'철문 개방':active.id==='warden'?detail:`${active.name} ${detail}`;
+    pill(ctx,boss?`열쇠 ${state.keys.length}/3 · ${title}`:title,480,y,colors.gold);
   }
 
   function draw(ctx,data){
-    const {state,forms,prompts,transform,upgrade,result}=data,{elapsed,keys}=state;
+    const {state,forms,prompts,transform,upgrade,result,showPrompts=true}=data,{elapsed,keys}=state;
     const {chamberGlow,chamberHUD}=window.HellDemoScenes;
     const effect=transform&&window.HellDemoTransform3D, low=reduced();
     const {canvas,scene}=window.Hell3D.stage();
@@ -324,7 +317,7 @@
     const targets=puzzle(scene,data,playing,(text,point,tint,size)=>labels.push({text,point,tint,size}));
     const poses=state.actors.map((p,i)=>{
       const [x,y,z]=map([p.x,p.y]);
-      return {...p,player:i,x,y:y+.11,z,time:elapsed,size:1.94,ry:i?-.20:.20};
+      return {...p,player:i,x,y:y+.11,z,time:elapsed,size:window.HellDemoModels3D.chamberSize(forms[i],1.94),ry:i?-.20:.20};
     });
     poses.forEach((pose,i)=>{
       if(upgrade)window.HellDemoUpgrade3D.drawHero(scene,upgrade,pose);
@@ -347,8 +340,8 @@
       ctx.fillStyle='#101525ee';ctx.fill();ctx.fillStyle=tint;ctx.fillText(text,p.x,p.y);
     }
     ctx.restore();
-    status(ctx,data,bounds.top+53);
-    chamberHUD(ctx,{complete:keys.length,needed:3,flash:keys.some(k=>elapsed-k.at<.55),keyholes:true},prompts,colors.mint);
+    if(showPrompts)status(ctx,data,bounds.top+53);
+    chamberHUD(ctx,{complete:keys.length,needed:3,flash:keys.some(k=>elapsed-k.at<.55),keyholes:true},showPrompts?prompts:[],colors.mint);
     return true;
   }
 

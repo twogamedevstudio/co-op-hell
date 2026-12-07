@@ -8,7 +8,7 @@
   const damageTint='#ff9c99';
   const railAsset='runaway_rail', brokenAsset='runaway_broken_rail', wheelAsset='runaway_wheel';
   const roleColors=[gold,mint];
-  const names={monster:'runaway_monster',ward:'runaway_ward',skeleton:'runaway_skeleton'};
+  const names={monster:'runaway_monster',ward:'runaway_ward'};
   const templates=[{id:'sword'},{id:'wand'}];
   const clamp=(n,min=0,max=1)=>Math.max(min,Math.min(max,n));
   const lerp=(a,b,t)=>a+(b-a)*t;
@@ -32,7 +32,6 @@
     runaway_monster:{...steelSkin,'#c2b878':'#c6d879','#a6a46c':'#90b354','#776c56':'#545e32','#4e3c4d':'#5e362c',
       '#6c4d4d':'#874734','#9e655a':'#b34e30','#282533':'#192b23'},
     runaway_ward:{'#313e5b':'#254d6b','#5493ad':'#438ec1','#58c6c3':'#56d9f4','#7bcbd0':'#70def4'},
-    runaway_skeleton:{...steelSkin,'#d8d4e4':'#e4dec7','#a997bb':'#929da2','#c69dd5':'#c78c4c'},
     runaway_monster_shield:{...steelSkin,'#6c4d4d':'#4c626a','#604d77':'#435760','#a879b2':'#7dbfc7'},
   };
   const reskinned=new WeakMap();
@@ -545,7 +544,7 @@
   function signals(scene,hazards,target,view,lowMotion,dim) {
     if(dim)return;
     for(const item of hazards){
-      if(!item.warning||item.type in names||['broken','passed','hit'].includes(item.status))continue;
+      if(!item.warning||item.dual||item.type in names||['broken','passed','hit'].includes(item.status))continue;
       const z=Math.max(.70,item.ahead-2.82);
       const danger=item.type==='pit'?gold:item.type==='bolt'?mint:amber;
       const opacity=.56+.32*(lowMotion?1:.5+.5*Math.sin((view.elapsed??0)*5+item.ahead*.17));
@@ -580,7 +579,7 @@
     const size=clamp(405/depth,13,26),height=size*1.65;
     ctx.save();
     ctx.font=`900 ${size}px system-ui,sans-serif`;
-    const width=Math.max(size*4.7,ctx.measureText(label).width+size);
+    const width=Math.max(size*1.65,ctx.measureText(label).width+size);
     ctx.beginPath();
     ctx.roundRect(x-width/2,y-height/2,width,height,7);
     ctx.fillStyle=ready?'#17272d':'#18252b';
@@ -601,10 +600,40 @@
   }
 
   function drawJumpCues(scene,view) {
-    if(!view.jumpCue)return;
-    const {ready,lane,edge:z,grapple}=view.jumpCue,x=laneX(lane);
-    if(ready)scene.line([[x-1.06,.20,z],[x+1.06,.20,z]],.045,glow(gold));
-    scene.overlay(ctx=>gapBillboard(ctx,scene,[x,2.25,z],ready,grapple&&ready?'밧줄 · SPACE + ENTER':'SPACE + ENTER'));
+    if(!view.jumpCue?.ready)return;
+    const {lane,edge}=view.jumpCue,x=laneX(lane);
+    const radius=window.HellRunawayCart.gapRadius;
+    for(const z of [edge-.12,edge+radius*2+.12]){
+      scene.box(x,.212,z,2.42,.09,.22,glow(gold,1));
+      for(const side of [-1,1]){
+        const lamp=x+side*1.19;
+        tube(scene,[lamp,.18,z],[lamp,.92,z],.09,.13,glow(amber,.91),6);
+        scene.ball(lamp,.97,z,.18,.16,.18,glow(cream,1),1);
+      }
+    }
+    scene.overlay(ctx=>{
+      const point=scene.project(x,1.93,edge+radius);
+      if(!point.visible)return;
+      ctx.save();
+      ctx.translate(point.x,point.y);
+      ctx.beginPath();
+      ctx.arc(0,0,26,0,Math.PI*2);
+      ctx.fillStyle='#172028';
+      ctx.fill();
+      ctx.lineWidth=3;
+      ctx.strokeStyle=gold;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-15,12);ctx.lineTo(-9,12);
+      ctx.moveTo(9,12);ctx.lineTo(15,12);
+      ctx.moveTo(-11,5);ctx.quadraticCurveTo(0,-14,11,5);
+      ctx.moveTo(-7,-9);ctx.lineTo(0,-16);ctx.lineTo(7,-9);
+      ctx.lineCap='round';
+      ctx.lineJoin='round';
+      ctx.strokeStyle=cream;
+      ctx.stroke();
+      ctx.restore();
+    });
   }
 
   function rockSignal(scene,x,y,z) {
@@ -664,7 +693,7 @@
       scene.box(0,.86,.281,.38,.12,.06,deep);
       return;
     }
-    const skull=id==='runaway_skeleton',body=skull?'#b4bebd':'#82563c',head=skull?bone:'#bfd17b';
+    const body='#82563c',head='#bfd17b';
     for(const side of [-1,1]){
       tube(scene,[side*.19,.13,0],[side*.15,.62,0],.12,.105,body,6);
       tube(scene,[side*.253,.79,0],[side*.43,.68,.12],.14,.09,body,6);
@@ -672,7 +701,37 @@
     scene.ball(0,.80,0,.33,.32,.24,body,1);
     scene.ball(0,1.24,0,.34,.33,.29,head,1);
     scene.box(0,1.26,.26,.40,.118,.055,deep);
-    if(!skull)for(const side of [-1,1])tube(scene,[side*.24,1.23,0],[side*.55,1.42,.05],.13,.01,head,4);
+    for(const side of [-1,1])tube(scene,[side*.24,1.23,0],[side*.55,1.42,.05],.13,.01,head,4);
+  }
+
+  function drawSpectralSkeleton(scene,{x=0,y=0,z=0,scale=1,rx=0,ry=0,rz=0,dim=false}={}) {
+    const mist=glow('#8860d4',dim?.20:.62), wisp=glow('#bf8ef6',dim?.27:.84);
+    const ivory=glow('#fff0d5',dim?.15:.50), socket='#30184c';
+    scene.ink.group({x,y,z,sx:scale,sy:scale,sz:scale,rx,ry,rz},()=>{
+      tube(scene,[.27,.08,-.46],[-.13,.34,-.25],0,.23,wisp);
+      tube(scene,[-.13,.34,-.25],[0,.86,-.065],.23,.37,mist,10);
+      scene.ball(0,.97,-.07,.37,.29,.26,mist,1);
+      for(const side of [-1,1]){
+        tube(scene,[side*.49,.38,-.31],[side*.36,.79,-.14],0,.14,wisp,6);
+        tube(scene,[side*.36,.79,-.14],[side*.23,1.20,-.07],.14,.21,mist,7);
+        tube(scene,[side*.24,1.08,.09],[side*.52,.96,.12],.075,.065,ivory,6);
+        tube(scene,[side*.52,.96,.12],[side*.54,1.13,.34],.065,.051,ivory,6);
+        for(let i=0;i<3;i++){
+          const height=1.05-i*.105, width=.27-i*.034;
+          scene.ink.line([[0,height-.08,.24],[side*width*.80,height-.035,.21],[side*width,height,.06]],.046,ivory,6);
+        }
+      }
+      scene.ball(0,1.37,-.075,.40,.39,.32,mist,1);
+      scene.ball(0,1.40,.13,.30,.28,.26,ivory,2);
+      scene.box(0,1.22,.26,.30,.14,.15,ivory);
+      for(const side of [-1,1]){
+        scene.ball(side*.129,1.414,.358,.095,.087,.045,socket,1);
+        scene.ball(side*.129,1.411,.390,.035,.040,.02,wisp,1);
+      }
+      scene.ball(0,1.323,.370,.043,.054,.032,socket,0);
+      scene.box(0,1.221,.338,.228,.030,.018,socket);
+      for(let i=-1;i<=1;i++)scene.box(i*.056,1.201,.340,.014,.069,.021,socket);
+    });
   }
 
   function hazardModel(scene,item,dim,lod=false) {
@@ -680,6 +739,10 @@
     if(kind==='rock'||kind==='debris'){
       if(!lod&&drawAsset(scene,'runaway_boulder',{scale,reveal:dim?.52:1,skin:true}))return;
       outcropping(scene,0,0,0,scale,pigment('#a8734d',dim),-.17);
+      return;
+    }
+    if(kind==='skeleton'){
+      drawSpectralSkeleton(scene,{scale,dim});
       return;
     }
     const id=names[kind];
@@ -745,14 +808,14 @@
       else if(item.launched)projectile(scene,center,[0,0,-1],.24,true,lowMotion,time);
       return;
     }
-    const ward=kind==='ward', skeleton=kind==='skeleton', creature=kind in names;
+    const ward=kind==='ward', skeleton=item.dual, creature=skeleton||kind in names;
     const scaleFactor=kind==='rock'?1.28:kind==='debris'?.65:skeleton?1.24:ward?1.0:1.09;
     const spread=creature?[item.lane]:item.lanes??[item.lane];
     const tint=skeleton?lilac:ward?mint:gold;
     for(const lane of spread){
       const x=laneX(lane),wobble=lowMotion?0:Math.sin(time*(ward?3.1:5.3)+ahead*.30)*(item.doused||item.exposed?.4:1);
       const pose=threatPose(item,time,lowMotion);
-      const base=ward?.37+.16*wobble:creature?.052+pose.lift:.08;
+      const base=ward||skeleton?.37+.16*wobble:creature?.052+pose.lift:.08;
       if(shatter){
         if(kind==='rock'){
           crashDebris(scene,x,ahead,impact,lowMotion,dim);
@@ -877,7 +940,7 @@
       const tint=roleColors[pose.player],pulse=lowMotion?1:.8+.2*Math.sin(time*4+pose.player);
       scene.ring(x,.189,z,.31,.022,glow(tint,.53*pulse),'xz',16);
       scene.ring(x,.191,z,.229,.012,glow(tint,.51),'xz',12);
-      scene.overlay(ctx=>gapBillboard(ctx,scene,[cart.x+side*1.52,1.37,z],true,labels[pose.player],tint));
+      scene.overlay(ctx=>gapBillboard(ctx,scene,[pose.x,pose.y+pose.size+.27,pose.z],true,labels[pose.player],tint));
       const dx=x-pose.x,dz=z-pose.z,dist=Math.hypot(dx,dz);
       if(dist<.40)continue;
       const yaw=Math.atan2(dx,dz);
@@ -895,14 +958,15 @@
     const park=ended||transform||view.freeMovement?1:view.result?smooth(clamp(phaseTime/.96)):0;
     const bounce=lowMotion?0:.090*Math.sin((view.distance??0)*5.7)*(view.speed??0)*.09;
     const load=view.phase==='boarding'?smooth(clamp(phaseTime/.42)):1;
+    const boarding=view.phase==='boarding'?1:!lowMotion&&view.phase==='rails'?1-smooth(clamp(phaseTime/.62)):0;
     const rush=lowMotion?0:clamp((view.speed??0)/(view.maxSpeed??10.5))*(1-park);
     // The raised parked camera must stay inside the gallery arches on the outer lanes.
     const pose=[
       lerp(cart.x,clamp(cart.x*.90-1.98,-2.5,2.5),park),
       lerp(3.76,5.12,park)+cart.y*.28+bounce,
-      lerp(lerp(-5.42,-5.15,load),-8.05,park)
+      lerp(lerp(-5.42,-5.15,load)-.35*boarding,-8.05,park)
     ];
-    const target=[lerp(cart.x,cart.x*.79,park),1.18,lerp(4.43,2.32,park)];
+    const target=[lerp(cart.x,cart.x*.79,park),1.18-.24*boarding,lerp(4.43,2.32,park)];
     return {eye:pose,target,fov:lerp(47.4+rush*2.4,49.6,park)};
   }
 
@@ -1103,7 +1167,7 @@
     ctx.restore();
   }
 
-  function draw(ctx,view,transform,upgrade) {
+  function draw(ctx,view,transform,upgrade,cartLesson) {
     const lowMotion=Boolean(view.reducedMotion??transform?.reducedMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
     const time=view.elapsed??0,distance=view.distance??0,dim=Boolean(transform);
     const result=view.result, ended=view.phase==='lost'||view.phase==='won';
@@ -1171,7 +1235,14 @@
     scene.end();
     window.Hell3D.present(ctx,canvas);
     edgeFeedback(ctx,hit,dodge);
+    if(cartLesson&&!view.result&&!transform&&!upgrade){
+      const {left,right,top,bottom}=window.Hell3D.playfieldBounds(ctx);
+      return poses.map(pose=>{
+        const {x,y}=scene.project(pose.x,pose.y-.13,pose.z-.52);
+        return [(x-left)/(right-left),(y-top)/(bottom-top)];
+      });
+    }
   }
 
-  window.HellRunawayCart3D=Object.freeze({draw,drawCart,drawAsset,gapBillboard,threatPose,threatMarks});
+  window.HellRunawayCart3D=Object.freeze({draw,drawCart,drawAsset,drawSpectralSkeleton,gapBillboard,threatPose,threatMarks});
 })();
