@@ -29,11 +29,12 @@
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const idOf=form=>typeof form==='string'?form:form?.id;
   const model=id=>window.HellDemoMeshes?.[id];
+  const playable=new Set('sword wand barrel rope lantern bucket hammer pickaxe shield crystal torch key'.split(' '));
   const levelOf=form=>clamp(Math.floor(Number(form?.level)||0),0,3);
   const faceTile=(player,mood)=>(player===1?4:0)+(moodTiles[mood]??0);
   const faceSize=(form,size=1)=>{
-    const window=faceWindows[idOf(form)];
-    return size*(window?Math.sqrt(window[2]*window[3]):.34);
+    const id=idOf(form),w=faceWindows[id],{sx,sy}=bounds(form);
+    return size*Math.sqrt((w?w[2]*w[3]:id==='wand'?.39*.32/4:.35*.305/4)*sx*sy);
   };
 
   function cut(points,axis,limit,sign){
@@ -135,16 +136,27 @@
     return false;
   }
 
+  function measure(id,min,max){
+    const [w,h,d]=max.map((n,i)=>n-min[i]),foot=Math.max(w,d);
+    const sx=playable.has(id)?clamp(foot,.52,.60)/foot:1,sy=playable.has(id)?.94/h:1;
+    const width=w*sx,height=h*sy,depth=d*sx;
+    return {sx,sy,sz:sx,width,height,depth,bottom:min[1]*sy,midY:(min[1]+max[1])*.5*sy,
+      footprint:Math.max(width,depth),span:Math.max(width,height,depth)};
+  }
+  const starters={
+    sword:measure('sword',[-.374,0,-.053],[.199,1,.055]),
+    wand:measure('wand',[-.142,0,-.072],[.257,1,.072]),
+  };
   function bounds(form){
-    const asset=model(idOf(form));
+    const id=idOf(form),asset=model(id);
+    if(!asset)return starters[id]??starters.sword;
     if(!propBounds.has(asset)){
       const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
       for(const point of asset.vertices)point.forEach((value,i)=>{
         min[i]=Math.min(min[i],value);
         max[i]=Math.max(max[i],value);
       });
-      const [width,height,depth]=max.map((value,i)=>value-min[i]);
-      propBounds.set(asset,{midY:(min[1]+max[1])*.5,span:Math.max(width,height,depth),footprint:Math.max(width,depth)});
+      propBounds.set(asset,measure(id,min,max));
     }
     return propBounds.get(asset);
   }
@@ -213,8 +225,10 @@
   }
 
   function heroPose(scene,id,o){
-    const {player=0,x=0,y=0,z=0,size=1,time=scene.time,moving=0,action=0,held=false,
+    const {player=0,x=0,y=0,z=0,size=1,moving=0,action=0,held=false,
       rx=0,ry=0,rz=0,billboard=true,face=true,pose,anchored=false}=o;
+    const low=o.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
+    const time=low?0:o.time??scene.time??0;
     const movement=o.velocity??o.direction??(typeof moving==='object'?moving:null);
     const heading=facingYaw(o.facing)??facingYaw(movement);
     const motion=o.motion==='walk'?'move':o.motion;
@@ -222,7 +236,7 @@
     const hit=clamp(Number(action)||0,0,1),acting=hit||held||motion&&motion!=='idle'&&motion!=='move';
     const mood=o.mood||(typeof face==='string'?face:acting?'action':'idle');
     const [spring,rock,tempo]=motions[id]||motions[player?'wand':'sword'];
-    const phase=time*(tempo+3*strength)+player*1.65,step=Math.sin(phase),bounce=Math.abs(step);
+    const phase=time*(tempo+3*strength)+player*1.65,step=low?0:Math.sin(phase),bounce=Math.abs(step);
     const [pitch,turn,lean,rise,press,lunge]=anchored?[0,0,0,0,0,0]:actionPose(id,{...o,time},hit,player?1:-1);
     const lift=anchored?0:size*(spring*(.16+bounce*(.17+.7*strength))+rise);
     const squash=anchored?0:(1-bounce)*.11*strength+press;
@@ -232,35 +246,238 @@
     const yaw=ry+cameraYaw+(billboard?clamp(aim+turn,-1.19,1.19):aim+turn);
     const toward=heading??yaw;
     const starter=id==='wand'||id==='sword'?id:player?'wand':'sword';
-    const roll=actions[id]==='roll'&&!anchored&&model(id)?bounds(id).midY*size:0;
-    const transform={x:x+lunge*size*Math.sin(toward),y:y+lift+roll,z:z+lunge*size*Math.cos(toward),
+    const parts=partsOf(o,player),stance=o.stanceParts??parts,assembled=stance.includes('torso')||parts.includes('torso')||o.humanHead===true;
+    const frame=assembled?bodyFrame:partFrame(model(id)?id:starter);
+    const roll=actions[id]==='roll'&&!anchored&&model(id)?(assembled?frame.torso.y:bounds(id).midY)*size:0;
+    const stand=stance.some(id=>id==='leftLeg'||id==='rightLeg')?frame.stand*size*(o.boarded?.55:1):0;
+    const transform={x:x+lunge*size*Math.sin(toward),y:y+lift+roll+stand,z:z+lunge*size*Math.cos(toward),
       rx:rx+pitch+(anchored?0:.08*step*strength),ry:yaw,
       rz:rz+lean+(anchored?0:rock*step*(.15+.85*strength)),sx:1+squash,sy:1-squash,sz:1+squash};
     const weapon={size,billboard:false,face:mood,inkFace:face!==false,shadow:false,action:hit,held,pose,time,player};
-    return {transform,starter,weapon,player,size,face,mood,lift,roll};
+    const limbs={player,frame,time,phase,strength:anchored?0:strength,action:hit,held,motion,heldWeapon:o.heldWeapon,
+      actionPhase:o.actionPhase,lowMotion:low,jump:o.jump??o.hop??o.airborne,boarded:o.boarded};
+    const head=o.humanHead?{y:collarY+(player?.193:.190)}:assembled?(id==='wand'?wandOnCollar:objectOnCollar):{};
+    return {transform,starter,weapon,player,size,face,mood,lift,roll,parts,limbs,assembled,head};
   }
 
   function scalePose(transform,size){
     return {...transform,sx:transform.sx*size,sy:transform.sy*size,sz:transform.sz*size};
   }
 
+  function inRig(d,{transform,size,roll},draw){
+    d.group(scalePose(transform,size),()=>d.group({y:-roll/size},draw));
+  }
+
+  function inJoints(d,asset,{starter,weapon,assembled},draw){
+    if(assembled||asset||!window.HellModels?.facePoint){draw();return;}
+    const {sx,sy,sz}=bounds(starter);
+    // Procedural weapons pose inside scene.hero. Use the face rig's own group
+    // so their sockets inherit that secondary rotation without duplicating it.
+    window.HellModels.facePoint({group(p,locate){
+      d.group({sx,sy,sz},()=>d.group({...p,y:(p.y??0)*.5},()=>
+        d.group({sx:1/sx,sy:1/sy,sz:1/sz},locate)));
+    },point:draw},starter,weapon);
+  }
+
+  const playerRims=[[1,.81,.44],[.46,.95,.85]];
+  function rimLight(scene,start,player){
+    const data=scene.ink.data,[r,g,b]=playerRims[player];
+    // Sculpt vertices carry world normals; grazing facets catch the rim without outlining internal seams.
+    const [fx,fy,fz]=scene.f;
+    for(let i=start;i<data.length;i+=12){
+      const edge=Math.max(0,1-Math.abs(data[i+3]*fx+data[i+4]*fy+data[i+5]*fz));
+      const gain=.40*edge*edge*edge;
+      data[i+6]+=(r-data[i+6])*gain;data[i+7]+=(g-data[i+7])*gain;data[i+8]+=(b-data[i+8])*gain;
+      data[i+9]=Math.max(data[i+9],gain);
+    }
+  }
+
   function hero(scene,form,o={}){
     const id=idOf(form),asset=model(id),level=levelOf(form);
-    const {transform,starter,weapon,player,size,face,mood,lift,roll}=heroPose(scene,id,o);
+    const rig=heroPose(scene,id,o),{transform,starter,weapon,player,size,face,mood,lift,parts,limbs}=rig;
     if(!(size>0))return;
-    if(o.shadow!==false&&!scene.canShadow)scene.shadow(transform.x,transform.z,size*.24,size*.15,(o.y??0)+lift);
-    const d=scene.ink;
-    if(asset){
-      d.group(scalePose(transform,size),()=>{
-        d.group({y:-roll/size},()=>{
-          d.asset(asset);
-          if(level>0)formTrim(d,asset,id,level,player);
-          if(face!==false)d.decal(surfaceFace(id,asset).vertices,faceTile(player,mood));
+    const onlyHead=o.onlyHead||o.hideBody;
+    if(!onlyHead&&o.shadow!==false&&!scene.canShadow)scene.shadow(transform.x,transform.z,size*.24,size*.15,(o.y??0)+lift);
+    const d=scene.ink,start=d.data?.length;
+    inRig(d,rig,()=>{
+      if(!o.hideHead)d.group(rig.head,()=>{
+        if(o.humanHead)drawHumanHead(scene,player,mood,face!==false);
+        else d.group(bounds(asset?id:starter),()=>{
+          if(asset){
+            d.asset(asset);
+            if(level>0)formTrim(d,asset,id,level,player);
+            if(face!==false)d.decal(surfaceFace(id,asset).vertices,faceTile(player,mood));
+          }else scene.hero(starter,{...weapon,size:1,level});
         });
       });
-    }else{
-      d.group(transform,()=>scene.hero(starter,{...weapon,level}));
+      if(!onlyHead&&parts.length)inJoints(d,asset,rig,()=>bodyParts(d,parts,limbs));
+    });
+    if(start!==undefined)rimLight(scene,start,player);
+  }
+
+  const aura={color:'#ffd36b',emissive:.92};
+  const fullSet=parts=>(window.HellBodyParts?.ORDER??['leftArm','rightArm','leftLeg','rightLeg','torso']).every(id=>parts.includes(id));
+  function partsOf(o,player){
+    const list=o.hideParts?[]:(o.parts??window.HellBodyParts?.activeState.get()?.parts?.[player]??[]);
+    return Array.isArray(list)?list:[];
+  }
+
+  // Intersect the mesh sides rather than attaching to a distant handle, flame or rim.
+  function section(asset,b,y,fallback){
+    if(!asset)return [-fallback,fallback,-.04,.04];
+    let left=Infinity,right=-Infinity,back=Infinity,front=-Infinity;
+    for(const face of asset.faces){
+      let a=asset.vertices[face.at(-1)];
+      for(const index of face){
+        const p=asset.vertices[index],ay=a[1]*b.sy,py=p[1]*b.sy;
+        if((ay<y)!==(py<y)){
+          const t=(y-ay)/(py-ay),x=(a[0]+(p[0]-a[0])*t)*b.sx,z=(a[2]+(p[2]-a[2])*t)*b.sz;
+          left=Math.min(left,x);right=Math.max(right,x);back=Math.min(back,z);front=Math.max(front,z);
+        }
+        a=p;
+      }
     }
+    return left<=right?[left,right,back,front]:[-fallback,fallback,-.04,.04];
+  }
+  const partFrames=new WeakMap();
+  const torsoScale=.9,bootScale=.80,hipY=.048;
+  const bodyFrame={
+    torso:{x:0,y:.20,z:0,sx:torsoScale,sy:torsoScale,sz:torsoScale},
+    rx:.19,rz:.132,stand:.38*bootScale-hipY,
+  };
+  for(const [name,side] of [['left',1],['right',-1]]){
+    bodyFrame[name+'Arm']={x:side*.145,y:.296,z:0,sx:.94,sy:.94,sz:.94};
+    bodyFrame[name+'Leg']={x:side*.079,y:hipY,z:0,sx:bootScale,sy:bootScale,sz:bootScale};
+  }
+  const collarY=.416;
+  const objectOnCollar={y:collarY+.008,sx:.72,sy:.66,sz:.72};
+  // The wand shaft sinks into the capelet so the ribbon tails (model height .98,
+  // drawn at half size by scene.hero) rest on the collar under the crystal head.
+  const wandOnCollar={...objectOnCollar,y:objectOnCollar.y-.98*.5*starters.wand.sy*objectOnCollar.sy};
+  const headId=player=>player?'mage_head':'swordsman_head';
+  const headInk=[
+    {y:-.07714,z:.103883+.003,size:.14364},
+    {y:-.0922905,z:.093109+.003,size:.128743},
+  ];
+  function drawHumanHead(scene,player,mood,face){
+    const d=scene.ink,mesh=model(headId(player)),stamp=headInk[player];
+    if(mesh)d.asset(mesh);
+    else{
+      d.box(0,-.05,0,.24,.28,2*(stamp.z-.003),player?'#ffe0c1':'#f4c29a');
+      d.ball(0,.082,-.014,.143,.115,.112,player?'#efc050':'#30222c',1);
+    }
+    if(face)drawFace(scene,{...stamp,player,mood,billboard:false});
+  }
+  function humanHead(scene,player,o={}){
+    const {x=0,y=0,z=0,size=1,rx=0,ry=0,rz=0,face=true,mood=typeof face==='string'?face:'idle',billboard=true}=o;
+    const yaw=billboard?Math.atan2(scene.eye[0]-x,scene.eye[2]-z):0;
+    scene.ink.group({x,y,z,rx,ry:ry+yaw,rz,sx:size,sy:size,sz:size},()=>drawHumanHead(scene,player,mood,face!==false));
+  }
+  function partFrame(id){
+    const asset=model(id),b=bounds(id),saved=partFrames.get(b);
+    if(saved)return saved;
+    const shoulder=b.bottom+b.height*(asset?.46:.33),hip=b.bottom+.04;
+    const [l,r,z0,z1]=section(asset,b,shoulder,.058);
+    const [hl,hr,hb,hf]=section(asset,b,hip,.065);
+    const leg=.66,arm=.72,frame={stand:.38*leg-hip,torso:bodyFrame.torso};
+    for(const [name,s] of [['left',1],['right',-1]]){
+      frame[name+'Arm']={x:s>0?r:l,y:shoulder,z:(z0+z1)*.5,sx:arm,sy:arm,sz:arm};
+      frame[name+'Leg']={x:(hl+hr)*.5+s*Math.max(.045,(hr-hl)*.24),y:hip,z:(hb+hf)*.5,sx:leg,sy:leg,sz:leg};
+    }
+    partFrames.set(b,frame);
+    return frame;
+  }
+
+  function bodyPart(d,id,player){
+    const mesh=model((player?'mage_':'swordsman_')+id);
+    if(id==='torso')d.tube([0,.19,0],[0,.277,0],.066,.045,player?'#67416c':'#673642',10);
+    if(mesh){d.asset(mesh);return;}
+    const cloth=player?'#327c87':'#a53847',metal=player?'#bbdae6':'#e4b76a';
+    if(id==='torso'){
+      d.ball(0,0,0,.20,.22,.14,cloth,1);
+      d.ball(0,.06,.115,.046,.059,.026,metal,0);
+    }else{
+      const leg=id.endsWith('Leg'),side=id.startsWith('left')?1:-1;
+      const joint=[leg?0:side*.12,-.17,.008],tip=[leg?0:side*.20,leg?-.33:-.28,.027];
+      d.ball(0,0,0,.068,.06,.063,metal,0);
+      d.tube([0,0,0],joint,.060,.044,cloth,7);
+      d.tube(joint,tip,.052,.044,metal,7);
+      d.ball(tip[0],tip[1],tip[2]+(leg?.036:0),.058,.05,leg?.095:.055,cloth,0);
+    }
+  }
+
+  const partThumbs=new Map();
+  function partThumb(player,id,size=160){
+    const key=player+'/'+id+'/'+size;
+    if(partThumbs.has(key))return partThumbs.get(key);
+    const engine=window.Hell3D;
+    if(!engine?.buffer||typeof document==='undefined')return '';
+    const scale=Math.min(2,window.devicePixelRatio||1);
+    const {scene,canvas}=engine.buffer(size,size,scale),d=scene.ink;
+    const side=id.startsWith('left')?1:id.startsWith('right')?-1:0;
+    const turn={rx:.16,ry:side?-.5*side:.38*(player?-1:1),rz:side*.1};
+    const draw=fit=>{
+      scene.begin('transparent',{eye:[0,.42,3.7],target:[0,0,0],fov:32},0);
+      d.group(fit,()=>d.group(turn,()=>bodyPart(d,id,player)));
+    };
+    draw({});
+    const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+    for(let k=0;k<d.data.length;k+=12)for(let j=0;j<3;j++){
+      lo[j]=Math.min(lo[j],d.data[k+j]);hi[j]=Math.max(hi[j],d.data[k+j]);
+    }
+    const reach=Math.max(hi[0]-lo[0],hi[1]-lo[1],(hi[2]-lo[2])*.6)*.5;
+    if(!(reach>0))return '';
+    const k=.84/reach;
+    draw({x:-k*(lo[0]+hi[0])*.5,y:-k*(lo[1]+hi[1])*.5,z:-k*(lo[2]+hi[2])*.5,sx:k,sy:k,sz:k});
+    scene.end();
+    const out=document.createElement('canvas');
+    out.width=canvas.width;out.height=canvas.height;
+    out.getContext('2d').drawImage(canvas,0,0);
+    const url=out.toDataURL('image/png');
+    if(model((player?'mage_':'swordsman_')+id))partThumbs.set(key,url);
+    return url;
+  }
+
+  function socketPose(id,opt){
+    const f=opt.frame[id];
+    if(id==='torso'||!f)return f;
+    const t=opt.time??0,side=id.startsWith('left')?1:-1;
+    const stride=opt.lowMotion?0:side*Math.sin(opt.phase??t*9)*(opt.strength??0);
+    const idle=opt.lowMotion?0:.075*Math.sin(t*2.4+side);
+    const motion=opt.motion,tuck=opt.boarded?1:clamp(Number(opt.jump)||0,0,1);
+    if(id.endsWith('Leg'))return {...f,rx:.85*stride-1.05*tuck,rz:side*.04};
+    const busy=Number.isFinite(opt.actionPhase)?Math.sin(Math.PI*clamp(opt.actionPhase,0,1))
+      :Math.max(clamp(Number(opt.action)||0,0,1),opt.held||['charge','fill','guard','crank','strike','pour','whip','roll'].includes(motion)?.7:0);
+    return {...f,rx:idle-.64*stride-(side<0?1.3:.7)*busy,ry:side*.26*busy,rz:side*(.06+.64*busy)};
+  }
+
+  function bodyParts(d,parts,opt={}){
+    if(!parts?.length)return;
+    const frame=opt.frame??(parts.includes('torso')?bodyFrame:partFrame(idOf(opt.form)??(opt.player?'wand':'sword')));
+    for(const id of parts){
+      const joint=socketPose(id,{...opt,frame});
+      if(joint)d.group(joint,()=>{
+        bodyPart(d,id,opt.player);
+        if(id==='rightArm'&&(opt.heldWeapon==='sword'||opt.heldWeapon==='wand')){
+          const x=opt.player?-.151:-.143,z=opt.player?.043:.079;
+          d.group({x,y:-.257,z,rx:.28,rz:.37,sx:.46,sy:.46,sz:.46},()=>
+            d.group({y:-.32},()=>window.HellModels.draw(d,opt.heldWeapon,{time:0,inkFace:false})));
+        }
+      });
+    }
+    if(fullSet(parts)){
+      const {x,y,z}=frame.torso,t=opt.lowMotion?0:opt.time??0;
+      d.group({x,y:y+.018*Math.sin(t*3),z,sx:frame.rx,sz:frame.rz},()=>{
+        d.ring(0,0,0,1.25,.012,aura,'xz',24);
+      });
+    }
+  }
+
+  function withPartSocket(scene,form,o,id,draw){
+    const rig=heroPose(scene,idOf(form),o);
+    if(id==='head'){inRig(scene.ink,rig,()=>scene.ink.group(rig.head,draw));return;}
+    const socket=socketPose(id,rig.limbs);
+    if(socket)inRig(scene.ink,rig,()=>inJoints(scene.ink,model(idOf(form)),rig,()=>scene.ink.group(socket,draw)));
   }
 
   const trimAnchors=new WeakMap();
@@ -288,14 +505,15 @@
 
   function facePoint(scene,form,o={}){
     const id=idOf(form),asset=model(id),d=scene.ink;
-    const {transform,starter,weapon,size,roll}=heroPose(scene,id,o);
+    const rig=heroPose(scene,id,o),{starter,weapon,size}=rig;
     let point;
-    d.group(scalePose(transform,asset?size:size/2),()=>{
-      if(asset){
-        const [x,y,z]=surfaceFace(id,asset).point;
-        point=d.point([x,y-roll/size,z]);
-      }else point=window.HellModels.facePoint(d,starter,weapon);
-    });
+    inRig(d,rig,()=>d.group(rig.head,()=>{
+      if(o.humanHead){const {y,z}=headInk[rig.player];point=d.point([0,y,z]);}
+      else d.group(bounds(asset?id:starter),()=>{
+        if(asset)point=d.point(surfaceFace(id,asset).point);
+        else d.group({sx:.5,sy:.5,sz:.5},()=>{point=window.HellModels.facePoint(d,starter,weapon);});
+      });
+    }));
     const ray=point.map((value,i)=>value-scene.eye[i]);
     const length=Math.hypot(...ray)||1;
     const inset=Math.min(length*.1,.025*size)/length;
@@ -675,5 +893,5 @@
     return true;
   }
 
-  window.HellDemoModels3D=Object.freeze({hero,witch,witchHalo,witchAnchors,prop,face:drawFace,facePoint,faceSize,bounds,chamberSize});
+  window.HellDemoModels3D=Object.freeze({hero,humanHead,witch,witchHalo,witchAnchors,prop,face:drawFace,facePoint,faceSize,bounds,chamberSize,bodyParts,bodyPart,partThumb,withPartSocket});
 })();

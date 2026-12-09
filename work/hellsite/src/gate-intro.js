@@ -64,7 +64,11 @@
     const opacity=opening?1:1-Math.min(1,Math.max(0,(t-motion)/reveal));
     screen.style.opacity=String(opacity);
     screen.style.setProperty('--gate-fill',Math.max(0,1-open*1.15));
-    if(window.Hell3D.fit(canvas,1120))window.Hell3D.poster(canvas,'portal',0,{open});
+    if(window.Hell3D.fit(canvas,1120))still(canvas,open);
+  }
+
+  function still(canvas,open=0){
+    window.Hell3D.poster(canvas,'portal',0,{open});
   }
 
   function cover(c){
@@ -112,5 +116,5 @@
     }
   }
 
-  window.HellGateIntro={mount,play,update,skip,get active(){return !!ceremony;}};
+  window.HellGateIntro={mount,play,update,skip,still,get active(){return !!ceremony;}};
 })();

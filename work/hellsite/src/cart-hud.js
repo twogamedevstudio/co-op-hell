@@ -22,24 +22,44 @@
     crystal:'<path d="m12 2 7 5 2 8-9 7-9-7 2-8Zm0 0 4 8-4 12-4-12Zm-7 5 3 3h8l3-3M3 15l5-5m8 0 5 5"/>',
     key:'<path d="M12 8a5 5 0 1 0-5 5l-4 4v4h4v-3h3v-3l3-3a5 5 0 0 0-1-4Z"/><circle cx="8" cy="8" r="1.4"/><path d="M17 3h4v4m-1 7v4m-2-2h4"/>',
     bolt:'<path d="m14 2-9 12h6l-1 8 9-12h-6Z"/>',
-    shield:'<path d="m12 3 8 3v5c0 5-4 8-8 11-4-3-8-6-8-11V6Z"/>'
+    shield:'<path d="m12 3 8 3v5c0 5-4 8-8 11-4-3-8-6-8-11V6Z"/>',
+    hourglass:'<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/>'
   };
   const picture=id=>'<svg aria-hidden="true" viewBox="0 0 24 24" class="cart-glyph" fill="none" stroke="currentColor" stroke-width="1.6">'+shapes[id]+'</svg>';
   const heart='<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-heart"/></svg>';
   const cap=key=>'<kbd>'+key+'</kbd>';
-  const combos={shatter:'유령 해골 분쇄',tether:'올가미 당기기',ignition:'점화 폭발',quenchSteam:'증기 폭발',critical:'조명 치명타'};
+  const combos={sequence:'연속 격파',shatter:'유령 해골 분쇄',tether:'올가미 당기기',ignition:'점화 폭발',quenchSteam:'증기 폭발',critical:'조명 치명타'};
   const boosts={defeat:'격파 · 가속!',dodge:'회피 · 가속!',jump:'도약 성공 · 가속!',
     rock:'바위 분쇄 · 가속!',ram:'통 돌진 · 가속!',shockwave:'망치 충격파 · 가속!',unlock:'봉인 해제 · 가속!'};
   const impacts={rock:'바위 충돌',pit:'끊어진 선로에 추락',monster:'고블린 공격에 맞음',
     ward:'유령 공격에 맞음',skeleton:'유령 해골 공격에 맞음',bolt:'마법탄 피격'};
   const guardText=guard=>guard?.pulse>.08?'이지스 · 방어 성공!':guard?.ready?'이지스 · 준비':guard?'이지스 · '+Math.ceil(guard.cooldown)+'초':'';
+  const freezeText=freeze=>freeze?.active?'시간 정지 · '+Math.ceil(freeze.remaining)+'초':'';
+  function bodyBadges(state){
+    const parts=state.parts, freeze=state.timeFreeze;
+    const charges=freeze?.charges.reduce((sum,n)=>sum+n,0)??0;
+    if(!parts?.some(p=>p.parts.length||p.mutation)&&!charges&&!freeze?.active)return null;
+    const clock=freeze?.active?'active':charges?'ready':null;
+    const seconds=clock==='active'?Math.ceil(freeze.remaining):charges;
+    const signature=[clock,seconds,...(parts??[]).map(p=>p.parts.join(',')+':'+p.mutation)].join('|');
+    const total=window.HellBodyParts?.ORDER.length??5;
+    const seats=[0,1].map(i=>{
+      const p=parts?.[i]??{parts:[],mutation:null};
+      return '<span class="cart-body-seat cart-p'+(i+1)+'" aria-label="'+(i+1)+'P 신체 '+p.parts.length+'/'+total+'">'+
+        Array.from({length:total},(_,n)=>'<i'+(n<p.parts.length?' class="on"':'')+'></i>').join('')+
+        (p.mutation?'<b class="cart-mutation">'+picture(p.mutation)+(window.HellBodyParts?.MUTATIONS[p.mutation]?.badge??'')+'</b>':'')+'</span>';
+    });
+    const badge=clock?'<span class="cart-freeze '+clock+'" aria-label="'+(clock==='active'?'시간 정지 '+seconds+'초 남음':'시간 정지 '+seconds+'회 준비')+'">'+
+      picture('hourglass')+(clock==='active'?seconds+'s':'×'+seconds)+'</span>':'';
+    return {signature,html:seats[0]+badge+seats[1]};
+  }
   const comboText=cue=>cue?'협동 콤보 · '+combos[cue.kind]+'!':'';
   const profiles={
     rock:{icon:'lane',label:'함께 피하기'},
     pit:{icon:'gap',label:'함께 도약',keys:['SPACE','ENTER']},
-    monster:{icon:'sword',label:'어느 쪽이든 공격'},
-    ward:{icon:'ghost',label:'어느 쪽이든 공격'},
-    skeleton:{icon:'skeleton',label:'유령 해골 · 두 사람 모두 공격'},
+    monster:{icon:'sword',label:'1P 검 공격',player:0},
+    ward:{icon:'wand',label:'2P 지팡이 공격',player:1},
+    skeleton:{icon:'skeleton',label:'왼쪽 표식부터 순서대로 공격'},
     bolt:{icon:'bolt',label:'마법탄 요격'},
   };
   const rideKeys=[['WASD','A','D','W','S','SPACE'],['방향키','←','→','↑','↓','ENTER']];
@@ -55,47 +75,63 @@
     if(!wait&&!braking&&state.jumpCue?.reserved)return {keys:rideKeys.map(keys=>keys[5]),held:[a.jump,b.jump],mode:'jump',
       label:a.jump!==b.jump?'짝 기다리는 중 · 도약 준비':'틈 접근 · 함께 도약 준비'};
     if(!wait&&!braking&&(state.team||state.enemyWindup||state.toolRequests?.some(Boolean))){
-      const keys=state.tools.map((tool,i)=>tool.request?tool.key:rideKeys[i][5]);
-      const label=state.team?state.team.label.replace('SPACE + ENTER · ',''):state.enemyWindup?'공격 예고 · 공격하거나 피하기':'각자 공격 · 어느 쪽이든 격파';
-      return {keys,held:state.team?.strikes,label,mode:state.enemyWindup?'danger':'ride'};
+      const keys=state.tools.map((tool,i)=>state.team?(state.team.player===i?actionKey(tool,i):null):tool.request?tool.key:null);
+      const label=state.team?.label??(state.enemyWindup?'공격 예고 · 표식에 맞춰 공격':'마법탄 요격');
+      return {keys,label,mode:state.enemyWindup?'danger':'ride'};
     }
     const keys=[a,b].map((dir,i)=>driveKeys(dir,i)||
       (alignedBrake?rideKeys[i][4]:braking?i?'←/→':'A/D':rideKeys[i][0]));
     const held=[a,b].map(({x,y})=>!!(x||y));
     return {keys,held,mode:wait?'wait':aligned?'linked':'ride',
       label:wait?(held.every(Boolean)?'방향 맞추기':'짝 기다리는 중'):braking?
-        alignedBrake?(state.brake.buffered?'둘 다 감속 키를 눌러 정차 마무리':'둘 다 감속 키 유지'):'같은 방향으로 화살표 선로에 맞추기':
+        alignedBrake?'둘 다 감속 키 유지':'같은 방향으로 화살표 선로에 맞추기':
         aligned?'함께 조작 중':'같은 방향 키를 함께 누르세요'};
   }
   const rideLabels={boarding:'탑승',rails:'폭주',ambush:'몬스터 습격',braking:'정차',
     resolving:'도착',won:'도착',lost:'운행 종료'};
   const finished=h=>['hit','broken','passed'].includes(h.status);
   const actionKey=(tool,i)=>window.HellFormTools.key(i,tool.request==='letGo'?'letGo':tool.input);
+  function guideStyle([x,y],player,width,lesson){
+    const size=lesson?Math.max(20,Math.min(30,width*.025)):Math.max(17,Math.min(23,width*.021));
+    return {left:player?x*100+'%':'auto',right:player?'auto':(1-x)*100+'%',top:y*100+'%',fontSize:size+'px'};
+  }
   function guide(){
     const seen=new Set();
     let cue=null;
     return {
       get current(){return cue;},
+      // First-half first encounters slow time briefly as a lesson; every later hazard gets a compact badge at full speed.
       advance(state,wall){
-        if(state.result||state.distance>=state.length/2||!['rails','ambush'].includes(state.phase)){cue=null;return 1;}
+        if(state.result||!['rails','ambush'].includes(state.phase)){cue=null;return 1;}
         const eligible=h=>h.warning&&!finished(h)&&(h.type==='rock'?h.ahead<=21&&h.lanes.includes(state.targetLane):
           h.type==='pit'?state.jumpCue?.id===h.id&&state.jumpCue.edge<=12&&!state.jumpTarget:
           h.dual?h.armed&&!state.jumpCue?.reserved&&!state.jumpTarget:
-          h.armed&&state.toolRequests.some(Boolean));
+          h.armed&&state.toolRequests[profiles[h.type]?.player??1]);
         if(cue&&!state.hazards.some(h=>h.id===cue.hazardId&&eligible(h)))cue=null;
         if(!cue){
-          const hazard=state.hazards.find(h=>profiles[h.type]&&!seen.has(h.type)&&eligible(h));
+          const teaching=state.distance<state.length/2;
+          const candidates=state.hazards.filter(h=>profiles[h.type]&&eligible(h));
+          const hazard=(teaching&&candidates.find(h=>!seen.has(h.type)))||candidates[0];
           if(!hazard)return 1;
-          const kind=hazard.type, profile=profiles[kind];
+          const kind=hazard.type, profile=profiles[kind], lesson=teaching&&!seen.has(kind);
           const direction=kind==='rock'?window.HellRunawayCart.laneAroundRock(hazard,state.targetLane)-state.targetLane:0;
           const keys=kind==='rock'?rideKeys.map(set=>set[direction<0?1:2]):profile.keys;
-          cue={...profile,kind,keys,elapsed:0,hazardId:hazard.id};
-          seen.add(kind);
+          cue={...profile,kind,keys,elapsed:0,hazardId:hazard.id,lesson};
+          if(lesson)seen.add(kind);
         }
         if(cue.kind==='rock'&&window.HellCartCrossfire.breaksRock(state.formIds[0]))cue.breakKey=actionKey(state.tools[0],0);
-        else if(cue.kind==='skeleton')cue.keys=state.tools.map(actionKey);
-        else if(cue.kind!=='rock'&&cue.kind!=='pit')cue.keys=state.tools.map(tool=>tool.request?tool.key:null);
+        else if(cue.kind!=='rock'&&cue.kind!=='pit'){
+          const h=state.hazards.find(h=>h.id===cue.hazardId);
+          const player=h.dual?h.sequence[h.seqIndex]:cue.player??1;
+          cue.keys=state.tools.map((tool,i)=>i===player?actionKey(tool,i):null);
+          if(h.dual){
+            cue.icon=player?'wand':'sword';
+            cue.label=`${h.seqIndex+1}/${h.sequence.length} · ${player+1}P 차례`;
+          }
+        }
         cue.elapsed+=wall;
+        if(state.distance>=state.length/2)cue.lesson=false;
+        if(!cue.lesson)return 1;
         const duration=cue.kind==='pit'?2.5:1.85;
         const ease=t=>{const x=Math.max(0,Math.min(1,t));return x*x*(3-2*x);};
         const ramp=ease(cue.elapsed/.20)*ease((duration-cue.elapsed)/.36);
@@ -109,7 +145,7 @@
     dash.innerHTML='<div class="cart-vitals"><b class="cart-ride"></b><span class="cart-clock" role="timer">'+picture('timer')+
       '<span>남은 시간</span><b>0:00</b></span><span class="cart-hearts" role="img"></span></div>'+
       '<div class="cart-journey" role="progressbar" aria-label="출발역에서 도착역까지 주행 거리" aria-valuemin="0" aria-valuemax="100"><i></i></div>'+
-      '<div class="cart-feedback" role="status"></div>';
+      '<div class="cart-body" hidden></div><div class="cart-feedback" role="status"></div>';
     const hints=rideKeys.map((_,i)=>{
       const hint=document.createElement('div');
       hint.className='cart-lesson cart-p'+(i+1);
@@ -117,11 +153,12 @@
       hint.setAttribute('role','status');
       return hint;
     });
-    room.querySelector('.demo-stage').append(...hints);
+    const stage=room.querySelector('.demo-stage');
+    stage.append(...hints);
     room.append(dash);
     const clock=dash.querySelector('.cart-clock b'), rideLabel=dash.querySelector('.cart-ride');
     const hearts=dash.querySelector('.cart-hearts'),meter=dash.querySelector('.cart-journey'),route=meter.firstElementChild;
-    const feedback=dash.querySelector('.cart-feedback');
+    const feedback=dash.querySelector('.cart-feedback'), bodyRow=dash.querySelector('.cart-body');
     let previousHp=null,previousRide='';
     return {
       clear(){dash.hidden=true;hints.forEach(hint=>{hint.hidden=true;});},
@@ -147,9 +184,16 @@
         const hit=live&&state.events.findLast(event=>event.type==='hit'&&state.elapsed-event.at<1.25);
         const cue=live&&state.boostCue?.kind;
         const guardMessage=live&&state.shieldGuard?.pulse>.08?guardText(state.shieldGuard):'';
+        const bodyMessage=live?freezeText(state.timeFreeze):'';
+        dash.classList.toggle('frozen',live&&!!state.timeFreeze?.active);
+        const badges=bodyBadges(state);
+        bodyRow.hidden=!badges;
+        if(badges&&bodyRow.dataset.signature!==badges.signature){
+          bodyRow.dataset.signature=badges.signature;
+          bodyRow.innerHTML=badges.html;
+        }
         const message=hit?(impacts[hit.hazard]??'정차 실패')+' · 체력 −1':
-          guardMessage||comboText(live&&state.comboCue)||(cue&&boosts[cue])||
-          (live&&state.reason==='overrun'?'정차 실패':'');
+          bodyMessage||guardMessage||comboText(live&&state.comboCue)||(cue&&boosts[cue])||'';
         if(feedback.textContent!==message)feedback.textContent=message;
         dash.classList.toggle('damaged',live&&state.hit>.03);
         feedback.classList.toggle('danger',Boolean(hit));
@@ -158,17 +202,17 @@
         if(meter.getAttribute('aria-valuenow')!==String(percent))meter.setAttribute('aria-valuenow',String(percent));
         hints.forEach((hint,i)=>{
           const keyboard=lesson?.keys[i], position=positions?.[i];
-          hint.hidden=!live||state.distance>=state.length/2||!position||!keyboard||Boolean(hit);
+          hint.hidden=!live||!position||!keyboard;
           if(hint.hidden)return;
+          hint.classList.toggle('cart-cue',!lesson.lesson);
           const cue=window.HellTouchControls?.cue, key=cue?.(keyboard)??keyboard;
           const breakCode=i===0?lesson?.breakKey:null, breakKey=breakCode&&(cue?.(breakCode)??breakCode);
-          const [x,y]=position;
-          hint.style.left=x*100+'%';hint.style.top=y*100+'%';
-          const signature=[lesson.kind,key,breakKey].join('|');
+          Object.assign(hint.style,guideStyle(position,i,stage.clientWidth,lesson.lesson));
+          const signature=[lesson.label,key,breakKey].join('|');
           if(hint.dataset.cue!==signature){
             hint.dataset.cue=signature;
             hint.setAttribute('aria-label',(i+1)+'P '+key+' · '+lesson.label+(breakKey?' / '+breakKey+' · 가까이서 혼자 분쇄':''));
-            hint.innerHTML=picture(lesson.icon)+cap(key)+(breakKey?' / '+cap(breakKey):'');
+            hint.innerHTML=picture(lesson.icon)+cap(key)+(breakKey?'<small>또는 '+cap(breakKey)+'</small>':'');
           }
         });
       }
@@ -184,6 +228,7 @@
       intercept:'cartParry',dodge:'cartParry',hostileShot:'cartHostileShot',windup:'cartHostileShot',
       ambush:'cartAmbush',braking:'cartBrake',rails:'cartDepart',
       rockBreak:'rockBreak',shieldBlock:'shieldBlock',coopCombo:'coopCombo',quenchSteam:'quenchSteam',grapple:'formRope',
+      timeFreeze:'spell',snare:'formRope',shockwave:'rockBreak',
       formHammer:'formHammer',formLantern:'formLantern',formCrystal:'formCrystal',formKey:'formKey',prismBounce:'prismBounce',lanternBeam:'lanternBeam'};
     for(const e of events){
       if(e.serial<=last)continue;
@@ -194,5 +239,5 @@
     }
     return newest;
   }
-  window.HellCartHUD=Object.freeze({mount,guide,sound,shapes,guardText,comboText,instructions});
+  window.HellCartHUD=Object.freeze({mount,guide,guideStyle,sound,shapes,guardText,comboText,instructions,bodyBadges});
 })();

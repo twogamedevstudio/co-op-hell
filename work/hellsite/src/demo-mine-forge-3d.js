@@ -549,7 +549,31 @@
       const combo=unit(data.combo.pulse-tail*2.8);
       effects.impactBurst(d,point(0,1.24,0),combo,{scale,low,tint:gold,accent:mint,heavy:true,rings:false});
     }
+    if(!ending)forgeTwists(scene,state,point,scale,low);
     return targets;
+  }
+
+  // Failure-mutation gimmicks on the anvil floor: cinders, red-hot plate, steam, ram shockwave and rope snare.
+  function forgeTwists(scene,state,point,scale,low){
+    const fx=window.HellRunawayCart3D;
+    if(!fx)return;
+    const {elapsed}=state, {plateRadius}=window.HellDemoB.forgeLayout;
+    for(const c of state.cinders??[]){
+      const fade=limit((6-(elapsed-c.at))/1.2,0,1);
+      fx.heatGlow(scene,point(c.x,.12,c.y),.38*scale*fade,elapsed+c.id,low);
+      scene.ink.tube(point(c.x,.10,c.y),point(c.x,.30,c.y),.16*scale*fade,0,glow('#ff8a3a',1),6);
+    }
+    if(state.overheat>0)fx.heatGlow(scene,point(0,1.13,0),(plateRadius+.12)*scale,elapsed,low);
+    if(state.steam)fx.steamBurst(scene,state.steam.point?point(state.steam.point[0],.3,state.steam.point[1]):point(0,1.25,0),
+      (elapsed-state.steam.at)/.9,low,scale);
+    if(state.shockwave){
+      const [x,y]=state.shockwave.point;
+      fx.shockRing(scene,point(x,.14,y),(elapsed-state.shockwave.at)/.7,low,scale);
+    }
+    if(state.snare?.until>elapsed){
+      const a=state.actors[state.snare.player];
+      fx.ropeSnare(scene,point(a.x,1.0,a.y),point(0,1.28,0),scale);
+    }
   }
 
   function forgeHUD(ctx,{state,work,combo,near},{x=480,y=77}={}) {
@@ -624,6 +648,8 @@
     const layout = stage===0?mine(scene,state,mode,forms,mission,prompt,transform):forge(scene,data,forms,transform,upgrade,result);
     if(transform) window.HellDemoTransform3D?.draw(scene,transform,layout);
     else if(stage===1&&!result)forgeEffects(scene,data,layout.actors,layout.toolTarget,time,upgrade?.time,{chamber:true});
+    const live=stage===1&&!transform&&!upgrade&&!result, fx=window.HellRunawayCart3D;
+    if(live)fx?.freezeAura(scene,[0,.14,0],2.6,data.timeFreeze,time,reduced());
     scene.end();
     window.Hell3D.present(ctx,canvas);
     if(stage===1){
@@ -632,8 +658,16 @@
       chamberGlow(ctx,scene,[
         [[-6,1.56,-5.42],2.55,'#ff7e31',.77*intensity],[[6,1.56,-5.42],2.55,'#ff9a3f',.78*intensity],
         [[0,1.23,0],.81,'#ff8943',result ? .15 : .32],
-        [[0,1.19,0],1.82,'#ffcb79',.71*state.flash+.26*unit(data.combo?.pulse)]
+        [[0,1.19,0],1.82,'#ffcb79',.71*state.flash+.26*unit(data.combo?.pulse)],
+        ...(state.overheat>0?[[[0,1.19,0],1.6,'#ff3a1f',quiet?.5:.42+.12*Math.sin(time*9)]]:[])
       ]);
+      if(live&&state.mutations?.[1]==='lantern'&&fx){
+        const [a0,a1]=state.actors;
+        const lights=[[0,1.2,0,120],[a1.x,1.0,a1.y,110],[a0.x,1.0,a0.y,75]]
+          .map(([x,y,z,r])=>({...scene.project(x,y,z),r})).filter(p=>p.visible);
+        fx.darkVeil(ctx,lights,.4);
+      }
+      if(live)fx?.timeFreezeOverlay(ctx,data.timeFreeze,time,reduced());
       if(transform||upgrade)return;
       const {top,bottom}=window.Hell3D.playfieldBounds(ctx);
       forgeLabels(ctx,scene,layout.labels,{top:Math.max(25,top+86),bottom:bottom-77});

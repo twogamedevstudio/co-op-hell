@@ -2,9 +2,10 @@
   'use strict';
 
   const lines = {
-    fail: ['둘이 손발이 영 안 맞는군.', '어디, 누굴 벌줄까?', '리버스 인외!'],
+    fail: ['또 삐끗했네?', '넌 다른 물건이 어울리겠어.', '리버스 인외!'],
     turn: ['너무 쉬운가?', '다른 게임으로!'],
-    curse: ['제법인데? 그럼 이건 어때?', '리버스 인외!'],
+    curse: ['뭐야, 몸을 되찾았어?!', '리버스 인외!'],
+    restore: ['잠깐, 그게 왜 붙어?!', '내 저주가 풀리고 있어!'],
   };
   const anchors = new WeakMap();
   let badgeId = 0;
@@ -16,6 +17,7 @@
   }
 
   function expression(cue) {
+    if (cue.kind === 'restore') return 'shock';
     if (cue.kind === 'fail') return ['smirk', 'scan', 'cast'][cue.step] ?? 'smirk';
     if (cue.step === 1) return 'cast';
     return cue.kind === 'curse' ? 'shock' : 'smirk';

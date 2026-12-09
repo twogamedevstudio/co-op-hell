@@ -77,6 +77,8 @@
     bind('touchAction1', ['Space'], false);
     bind('touchStick2', ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'], true);
     bind('touchAction2', ['Enter'], false);
+    bind('touchFreeze1', ['KeyQ'], false);
+    bind('touchFreeze2', ['Slash'], false);
 
     const clear = () => {
       pads.forEach(reset => reset());
@@ -91,7 +93,7 @@
       sync();
       if (mobile && portrait.matches) pause();
     }
-    const menuButton = node => node.closest('#optionsBtn, #popup button');
+    const menuButton = node => node.closest('#optionsBtn, #popup button, .part-choice');
     document.addEventListener('pointerdown', event => {
       if (!mobile || event.pointerType !== 'touch') return;
       const button = menuButton(event.target);

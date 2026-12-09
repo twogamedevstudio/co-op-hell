@@ -22,6 +22,40 @@
   const gateHole=(slot,count)=>[(slot-(count-1)/2)*.61,2.93,gateDepth+.41];
   const reduced=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
   const pulse=value=>clamp(Number(value)||0,0,1);
+  const smooth=t=>t*t*(3-2*t);
+  const actionKeys=['SPACE','ENTER'];
+  const zones=[[150,216,478,412],[482,216,810,412]];
+  const bridgeTop=.30, bridgeLift=.20;
+
+  function chevrons(d,path,color,time,y,scale){
+    const gap=.52*scale, s=1.35*scale;
+    let step=.18*scale+(time*1.1*scale)%gap;
+    for(let k=1;k<path.length;k++){
+      const [x,,z]=path[k-1], dx=path[k][0]-x, dz=path[k][2]-z, length=Math.hypot(dx,dz);
+      if(length<1e-6)continue;
+      const ux=dx/length, uz=dz/length;
+      while(step<length-(k===path.length-1?.15*scale:0)){
+        const px=x+ux*step, pz=z+uz*step;
+        d.line([[px-.12*s*ux-.11*s*uz,y,pz-.12*s*uz+.11*s*ux],[px+.12*s*ux,y,pz+.12*s*uz],
+          [px-.12*s*ux+.11*s*uz,y,pz-.12*s*uz-.11*s*ux]],.03*scale,glow(color,.9),4);
+        step+=gap;
+      }
+      step-=length;
+    }
+  }
+
+  function offsetPath(path,side,r){
+    const normal=(a,b)=>{
+      const dx=b[0]-a[0], dz=b[2]-a[2], l=Math.hypot(dx,dz)||1;
+      return [-dz/l,dx/l];
+    };
+    return path.map((p,k)=>{
+      const prev=k>0?normal(path[k-1],p):null, next=k<path.length-1?normal(p,path[k+1]):null;
+      const [nx,nz]=prev&&next?[prev[0]+next[0],prev[1]+next[1]]:(prev||next);
+      const f=side*r/(prev&&next?1+prev[0]*next[0]+prev[1]*next[1]:1);
+      return [p[0]+nx*f,p[1],p[2]+nz*f];
+    });
+  }
 
   function beam(d,a,b,r,color){
     d.tube(a,b,r,r,color,5);
@@ -245,19 +279,78 @@
         })
       );
     }
-    if(mission.active?.id==='chain')trails.forEach(({points,next,off},i)=>{
-      const color=roles[i], start=at(...points[0],.155), end=at(...points.at(-1),.155);
-      pad(start,.33,colors.iron);
-      ring(start,.38,off&&next===1?'#ff9c8d':next?color:'#fff4cc',.065);
-      points.slice(1).forEach((pos,index)=>{
-        const id=index+1, from=at(...points[index],.19), to=at(...pos,.19);
-        d.line([from,to],.062*scale,glow(id===next&&!off?'#fff4cc':color,id<next?.44:.93),5);
-        if(id===next||off&&id===next-1)
-          ring(to,id<points.length-1?.40:.28,off&&id===next-1?'#ff9c8d':'#fff4cc',.051);
+    const slab=(x0,y0,x1,y1,h,thick,tint)=>{
+      const p=at(x0,y0,h), q=at(x1,y1,h);
+      d.box((p[0]+q[0])/2,p[1]-thick*scale/2,(p[2]+q[2])/2,Math.abs(q[0]-p[0]),thick*scale,Math.abs(q[2]-p[2]),tint);
+    };
+    const outline=(x0,y0,x1,y1,h,w,tint)=>
+      d.line([at(x0,y0,h),at(x1,y0,h),at(x1,y1,h),at(x0,y1,h),at(x0,y0,h)],w*scale,tint,4);
+    function abyss(i,points,grow){
+      const xs=points.map(p=>p[0]), ys=points.map(p=>p[1]);
+      const core=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+      const [x0,y0,x1,y1]=zones[i].map((v,k)=>core[k]+(v-core[k])*grow);
+      const cx=(x0+x1)/2, cy=(y0+y1)/2, flicker=low?0:Math.sin(elapsed*5+i)*.12;
+      slab(x0,y0,x1,y1,.15,.07,'#07030d');
+      ['#3d1a63','#2a1147','#1b0b30'].forEach((tint,k)=>{
+        const f=(k+1)*.2;
+        outline(x0+(cx-x0)*f,y0+(cy-y0)*f,x1-(x1-cx)*f,y1-(y1-cy)*f,.155,.024,glow(tint,.5-k*.12));
       });
-      pad(end,.30,next===points.length?glow(color):colors.iron);
+      outline(x0,y0,x1,y1,.165,.05,glow('#b27dff',.82+flicker));
+      outline(x0-4,y0-2,x1+4,y1+2,.16,.026,glow('#5b2b8c',.6));
+      if(low)return;
+      for(let m=0;m<10;m++){
+        const life=(elapsed*.5+m*.37)%1, u=(m*.618)%1, edge=u*4, side=Math.floor(edge), f=edge-side;
+        const [ex,ey]=[[x0+(x1-x0)*f,y0],[x1,y0+(y1-y0)*f],[x1-(x1-x0)*f,y1],[x0,y1-(y1-y0)*f]][side];
+        const p=at(ex+(cx-ex)*life*.7,ey+(cy-ey)*life*.7,.2-life*.04), r=.07*(1-life)*scale;
+        d.ball(...p,r,r,r,glow(m%3?'#9a63e8':'#e0b8ff',.9-life*.6),0);
+      }
+    }
+    function bridge(world,color){
+      const w=.74*scale, base=.15*scale, top=bridgeTop*scale, floorY=world[0][1];
+      for(let k=1;k<world.length;k++){
+        const p=world[k-1], q=world[k], cx=(p[0]+q[0])/2, cz=(p[2]+q[2])/2;
+        const lx=Math.abs(q[0]-p[0])+w, lz=Math.abs(q[2]-p[2])+w;
+        d.box(cx,floorY+(base+top)/2,cz,lx,top-base,lz,'#3b4053');
+        d.box(cx,floorY+top+.012*scale,cz,lx-.08*scale,.024*scale,lz-.08*scale,'#6d7389');
+      }
+      for(const side of [-1,1]){
+        const edge=offsetPath(world,side,w/2-.03*scale);
+        d.line(edge.map(p=>[p[0],floorY+top+.03*scale,p[2]]),.018*scale,glow(color,.7),4);
+        d.line(edge.map(p=>[p[0],floorY+top+.20*scale,p[2]]),.022*scale,colors.iron,5);
+        d.line(edge.map(p=>[p[0],floorY+top+.36*scale,p[2]]),.028*scale,glow(color,.62),5);
+        for(const p of edge)d.box(p[0],floorY+top+.19*scale,p[2],.07*scale,.38*scale,.07*scale,colors.iron);
+      }
+    }
+    if(mission.active?.id==='chain')trails.forEach((trail,i)=>{
+      const {points,next,active,done}=trail, a=actors[i], color=roles[i];
+      const world=points.map(p=>at(...p,0)), t=low?0:elapsed, beat=low?0:Math.sin(elapsed*6);
+      const goalHeight=active?bridgeTop+.01:.155, end=at(...points.at(-1),goalHeight);
+      if(active){
+        abyss(i,points,low?1:smooth(pulse((elapsed-trail.startedAt)/.45)));
+        bridge(world,color);
+        chevrons(d,[world[Math.max(0,next-1)],...world.slice(next)],color,t,world[0][1]+(bridgeTop+.06)*scale,scale);
+        ring(end,.46+.05*beat,'#fff4cc',.05);
+      }else if(!done){
+        const start=at(...points[0],.155), here=at(a.x,a.y,.13);
+        d.line(world.map(p=>[p[0],p[1]+.12*scale,p[2]]),.022*scale,glow(color,.3),4);
+        pad(start,.36,colors.iron);
+        ring(start,.42+.07*beat,'#fff4cc',.06);
+        ring(start,.52+.07*beat,color,.035);
+        if(Math.hypot(here[0]-start[0],here[2]-start[2])>.5*scale)
+          chevrons(d,[here,start],color,t,here[1],scale);
+        note(`${actionKeys[i]} 출발`,at(...points[0],.62),color,14);
+      }
+      pad(end,.30,done?glow(color):colors.iron);
       ring(end,.39,color,.043);
-      if(next===points.length)note('✓',at(...points.at(-1),.29),color,14);
+      if(done)note('✓',at(...points.at(-1),.29),color,14);
+      const fall=trail.fallPoint&&elapsed-trail.fallenAt;
+      if(fall!==null&&fall>=0&&fall<.45){
+        const f=fall/.45, hole=at(...trail.fallPoint,.14), sink=at(...trail.fallPoint,.85-f*.8), r=.34*(1-f)*scale;
+        d.tube(hole,[hole[0],hole[1]+.012*scale,hole[2]],.62*scale,.62*scale,'#07030c',16);
+        ring(hole,.66-.2*f,'#b27dff',.05);
+        ring(hole,.8-.3*f,'#ff9c8d',.04);
+        if(r>0)d.ball(...sink,r,r,r,glow(color,.7),1);
+      }
     });
     for(const [slot,key] of keys.entries()){
       const age=elapsed-key.at, t=pulse(age/.61), end=hole(slot,3), from=at(...key.point,.78);
@@ -271,6 +364,28 @@
       }
       if(age<1.08){
         window.HellToolEffects3D.impactBurst(d,at(...key.point,.19),1-age/1.08,{scale,tint:colors.gold,accent:colors.mint,heavy:true,low});
+      }
+    }
+    const fx=window.HellRunawayCart3D;
+    if(fx&&active){
+      const lantern=data.lantern;
+      if(lantern){
+        if(mission.active?.id==='seal')plates.forEach((bank,i)=>bank.forEach(([x,y],id)=>{
+          if(lantern.plates[i][id])ring(at(x,y,.24),.56,'#ffd98a',.05);
+        }));
+        if(mission.active?.id==='warden')ghosts.forEach((g,i)=>{
+          if(lantern.ghosts[i])ring(at(g.x,g.y,.16),.72,'#cfe8ff',.045);
+        });
+      }
+      if(seal.hot&&mission.active?.id==='seal'){
+        const [x,y]=plates[1][seal.hot.id];
+        fx.heatGlow(scene,at(x,y,.13),.62*scale,elapsed,low);
+      }
+      if(state.steam)fx.steamBurst(scene,at(...state.steam.point,.3),(elapsed-state.steam.at)/.9,low,scale);
+      if(state.shockwave)fx.shockRing(scene,at(...state.shockwave.point,.14),(elapsed-state.shockwave.at)/.7,low,scale);
+      if(mission.active?.id==='warden'){
+        const a=actors[0];
+        for(const g of ghosts)if(g.snaredUntil>elapsed)fx.ropeSnare(scene,at(a.x,a.y,.9),at(g.x,g.y,.8),scale);
       }
     }
     for(const event of state.feedback){
@@ -315,20 +430,32 @@
     portcullis(scene,{complete:keys.length,opening:low?Number(opening>0):opening});
     const playing=!transform&&!upgrade&&!result, labels=[];
     const targets=puzzle(scene,data,playing,(text,point,tint,size)=>labels.push({text,point,tint,size}));
+    const lift=state.trails.map(t=>data.mission.active?.id==='chain'&&t.active?bridgeLift:0);
     const poses=state.actors.map((p,i)=>{
       const [x,y,z]=map([p.x,p.y]);
-      return {...p,player:i,x,y:y+.11,z,time:elapsed,size:window.HellDemoModels3D.chamberSize(forms[i],1.94),ry:i?-.20:.20};
+      return {...p,player:i,x,y:y+.11+lift[i],z,time:elapsed,size:window.HellDemoModels3D.chamberSize(forms[i],1.94),ry:i?-.20:.20};
     });
     poses.forEach((pose,i)=>{
       if(upgrade)window.HellDemoUpgrade3D.drawHero(scene,upgrade,pose);
       else if(!effect||effect.showPlayer(transform,i))window.HellDemoModels3D.hero(scene,forms[i],pose);
-      if(playing)scene.ring(pose.x,.112,pose.z,.42,.030,glow(roles[i]),'xz',18);
+      if(playing)scene.ring(pose.x,.112+lift[i],pose.z,.42,.030,glow(roles[i]),'xz',18);
     });
     if(effect)effect.draw(scene,transform,{actors:poses,anchors:candidateAnchors,witch:{x:0,y:1.23,z:-2.62,size:2.55}});
     if(playing)effects(scene,data,forms,poses,targets,elapsed,{lowMotion:low});
+    const fx=window.HellRunawayCart3D;
+    if(playing)fx?.freezeAura(scene,[0,.13,.4],3.4,data.timeFreeze,elapsed,low);
     scene.end();
     window.Hell3D.present(ctx,canvas);
     chamberGlow(ctx,scene,torchX.map((x,i)=>[[x,1.94,-3.97],1.47,i<2?'#54bffc':'#ff8d47',.55]));
+    if(playing&&data.lantern&&fx){
+      const [from,to]=[poses[1],poses[0]], lights=[];
+      for(let k=0;k<=4;k++){
+        const t=k/4*1.1, p=scene.project(from.x+(to.x-from.x)*t,1.0,from.z+(to.z-from.z)*t);
+        if(p.visible)lights.push({x:p.x,y:p.y,r:k?90:110});
+      }
+      fx.darkVeil(ctx,lights,.62);
+    }
+    if(playing)fx?.timeFreezeOverlay(ctx,data.timeFreeze,elapsed,low);
     if(!playing)return true;
     ctx.save();ctx.textBaseline='middle';ctx.textAlign='center';
     for(const {text,point,tint,size} of labels){

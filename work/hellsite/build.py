@@ -44,10 +44,13 @@ def build():
     code.extend(read(file) for file in ("lessons.js","intro.js","gate-intro.js","run.js"))
     meshes = json.loads((ART / "models" / "demo-meshes.json").read_text(encoding="utf-8"))
     meshes.update(json.loads((ART / "models" / "hero-upgrades-meshes.json").read_text(encoding="utf-8")))
+    body_meshes = ART / "models" / "body-parts-meshes.json"
+    if body_meshes.exists():
+        meshes.update(json.loads(body_meshes.read_text(encoding="utf-8")))
     cart_meshes = json.loads((ART / "models" / "runaway-cart-meshes.json").read_text(encoding="utf-8"))
     code.append("window.HellRunawayCartMeshes=" + json.dumps(cart_meshes, separators=(",", ":")) + ";")
     code.append("window.HellDemoMeshes=" + json.dumps(meshes, separators=(",", ":")) + ";")
-    code.extend(read(file) for file in ("demo-art.js","demo-scenes.js","demo-models-3d.js","demo-transform-3d.js","demo-form-tools.js","demo-tool-effects-3d.js","demo-mine-forge-3d.js","demo-prison-3d.js","demo-witch-3d.js","runaway-cart-3d.js","cart-crossfire.js","runaway-cart.js","cart-hud.js","witch-dialogue.js","witch-failure.js","demo-b.js","demo-campaign.js"))
+    code.extend(read(file) for file in ("demo-art.js","demo-scenes.js","body-parts.js","demo-models-3d.js","demo-transform-3d.js","demo-combine-3d.js","demo-form-tools.js","demo-tool-effects-3d.js","demo-mine-forge-3d.js","demo-prison-3d.js","demo-witch-3d.js","runaway-cart-3d.js","cart-crossfire.js","runaway-cart.js","cart-hud.js","witch-dialogue.js","witch-failure.js","branch-minigames-3d.js","branch-minigames.js","demo-b.js","stage-demo.js","demo-campaign.js"))
     if not DRAFT:
         music = read("music.js")
         for key, file in [("MUSIC_THEME_URI", "castle.ogg"), ("MUSIC_BATTLE_URI", "battle.ogg")]:

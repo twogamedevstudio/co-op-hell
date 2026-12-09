@@ -16,14 +16,15 @@
   ];
   const trials = [
     {rule:'광차 제동과 도약', description:'같은 방향으로 조종하고 틈에서 함께 도약하세요. 화살표 선로에서 S와 ↓를 유지해 정차하세요.'},
-    {rule:'유령 선로', description:'SPACE와 ENTER로 함께 도약하세요. 유령은 어느 쪽이든 공격할 수 있어요. 화살표에서 함께 정차하세요.'},
-    {rule:'유령 해골 수문장', description:'SPACE와 ENTER로 함께 도약하고, 유령 해골은 두 사람 모두 공격하세요. 화살표에서 함께 정차하세요.'},
+    {rule:'유령 선로', description:'SPACE와 ENTER로 함께 도약하세요. 유령은 2P가 지팡이로 공격하세요. 화살표에서 함께 정차하세요.'},
+    {rule:'유령 해골 수문장', description:'SPACE와 ENTER로 함께 도약하고, 해골의 검과 지팡이 표식을 왼쪽부터 순서대로 공격하세요. 화살표에서 함께 정차하세요.'},
   ];
   const clamp = (value,low,high)=>Math.max(low,Math.min(high,value));
   const moveToward = (value,target,step)=>value+clamp(target-value,-step,step);
   const randomLane = random=>Math.floor(random()*3);
   const resolved = hazard=>hazard.status==='broken'||hazard.status==='passed'||hazard.status==='hit';
   const creature=hazard=>['monster','ward','skeleton'].includes(hazard.type);
+  const owner=h=>h.dual?h.sequence[h.seqIndex]:h.type==='monster'?0:h.type==='ward'?1:null;
   const attackable = hazard=>hazard.status==='windup'||hazard.type==='bolt'&&hazard.launched&&!resolved(hazard);
   const key = ['SPACE','ENTER'];
   const gapRadius=2.07,jumpLanding=.55,jumpGrace=.36;
@@ -47,6 +48,51 @@
     action:!!input?.action,held:!!input?.held,
     left:!!input?.left,right:!!input?.right,up:!!input?.up,down:!!input?.down,
   });
+  const plainBuffs=Object.freeze({arms:0,legs:0,actionSpeed:1,cooldownScale:1,speedScale:1,dodgeScale:1,
+    timeFreeze:false,timeFreezeDuration:0});
+  const mutationSeats=[['barrel','rope'],['lantern','bucket']];
+  const freezeSeconds=5;
+
+  // One stop of the stage clock per torso owner; a seat earns its charge the first time it owns the torso.
+  function timeFreeze(owners,{auto=15}={}){
+    const granted=[false,false];
+    const clock={active:false,remaining:0,total:freezeSeconds,charges:[0,0],owner:null};
+    const grant=list=>list.forEach((own,i)=>{if(own&&!granted[i]){granted[i]=true;clock.charges[i]++;}});
+    grant(owners);
+    return {
+      grant,
+      step(wall,{requests=[],timeLeft=Infinity,playing=true}={}){
+        let started=null;
+        if(playing&&!clock.active){
+          const seat=[0,1].find(i=>requests[i]&&clock.charges[i])??
+            (timeLeft<=auto?[0,1].find(i=>clock.charges[i]):undefined);
+          if(seat!==undefined){
+            clock.charges[seat]--;
+            Object.assign(clock,{active:true,remaining:freezeSeconds,owner:seat});
+            started=seat;
+          }
+        }
+        let held=0;
+        if(clock.active){
+          held=Math.min(wall,clock.remaining);
+          clock.remaining=Math.max(0,clock.remaining-wall);
+          if(!clock.remaining)Object.assign(clock,{active:false,owner:null});
+        }
+        return {started,held};
+      },
+      view:()=>({active:clock.active,remaining:clock.remaining,total:freezeSeconds,charges:clock.charges.slice(),owner:clock.owner}),
+    };
+  }
+
+  // Body-part buffs and the failure mutation a seat carries; a mutation counts only while that seat still wears its form.
+  function loadout(roster){
+    const body=window.HellBodyParts, record=body?.activeState.get();
+    return [0,1].map(i=>{
+      const form=roster?.[i], id=typeof form==='string'?form:form?.id;
+      const mutation=mutationSeats[i].includes(id)&&record?.mutations?.[i]===id?id:null;
+      return Object.freeze({...(body?body.buffs(null,i):plainBuffs),mutation,parts:Object.freeze(record?.parts?.[i]?.slice()??[])});
+    });
+  }
 
   function seeded(seed) {
     let word=(Number(seed)>>>0)||0xf33893a1;
@@ -56,14 +102,16 @@
     };
   }
 
-  function route(random,mode,trial,round) {
+  function route(random,mode,trial,round,trialRoll) {
     const hazards=[];
     function add(type,at,lane=randomLane(random),options={}){
       const {lanes:footprint}=options;
       const enemy=creature({type}),dual=type==='skeleton';
+      const steps=trial?2:at<300?3:4;
+      const pattern=dual?1+Math.floor((trialRoll??random())*((1<<steps)-2)):0;
       hazards.push({
         id:`${round}-${hazards.length}-${type}`,type,at,ahead:at,lane,lanes:footprint??[lane],dual,
-        ...(dual&&{strikes:[false,false]}),
+        ...(dual&&{sequence:Array.from({length:steps},(_,i)=>(pattern>>i)&1),seqIndex:0}),
         status:enemy?'hidden':'ahead',windup:0,attackMotion:0,armed:false,inRange:false,pending:false,warning:false,hit:0,
       });
     }
@@ -93,32 +141,56 @@
     add('rock',254,remainingLanes[1]);
     add('pit',269,1,{lanes});
     const firstPass=shelf===0?2:0, lastPass=2-firstPass;
-    add('rock',296,1,{lanes:lanes.filter(lane=>lane!==firstPass)});
-    add('pit',309,1,{lanes});
-    add(second,334+Math.floor(random()*4));
-    add('bolt',342,firstPass);
-    add('rock',351,1,{lanes:lanes.filter(lane=>lane!==lastPass)});
-    add('skeleton',373+Math.floor(random()*4));
-    add('pit',385,lastPass);
-    add('rock',393,1);
-    add('pit',402,1,{lanes});
-    add(first,416+Math.floor(random()*4));
+    const gate=(at,safe)=>add('rock',at,1,{lanes:lanes.filter(lane=>lane!==safe)});
+    gate(278,firstPass);
+    gate(289,lastPass);
+    add('pit',296,1,{lanes});
+    add('skeleton',319);
+    add(first,343);
+    add(second,354);
+    gate(366,firstPass);
+    add('pit',374,1,{lanes});
+    add('bolt',382,firstPass);
+    add('skeleton',401+Math.floor(random()*4));
+    gate(419,lastPass);
+    add('pit',428,1,{lanes});
+    add(second,448);
+    add(first,459);
+    gate(471,firstPass);
+    gate(482,lastPass);
+    add('pit',490,1,{lanes});
+    add('bolt',498,lastPass);
+    add('skeleton',514);
+    gate(535,firstPass);
+    add('bolt',548,firstPass);
+    add(first,558);
+    add(second,569);
+    gate(579,lastPass);
+    add('pit',587,1,{lanes});
+    add('skeleton',612);
     return hazards;
   }
 
   function makeSimulation(forms,mode,random,{trial=false,needed=1}={}) {
-    const duration=trial?92:88;
+    const duration=trial?92:108;
     const warningRange=trial?boltLaunchRange:39;
-    const tune=configurations[mode],length=trial?43:432,stopZone=trial?14:18;
+    const tune=configurations[mode],length=trial?43:640,stopZone=trial?14:18;
+    let parts=loadout(forms);
+    const team=key=>(parts[0][key]+parts[1][key])/2;
+    const shortRange={lantern:.75,bucket:.70};
     const melee=form=>tune.melee+1.5+(profile(form).reach??0);
-    const reach=form=>tune.reach+(trial?1:0)+(profile(form,1).range??0)*.5;
+    const reach=form=>(tune.reach+(trial?1:0)+(profile(form,1).range??0)*.5)*
+      (form===parts[1].mutation?shortRange[form]??1:1);
     const laneHit=form=>profile(form).lane??.49;
+    const smashes=form=>breaksRock(form)||form==='barrel'&&parts[0].mutation==='barrel';
+    const snared=hazard=>hazard.snaredUntil>state.elapsed;
+    const matches=(h,i)=>owner(h)===null||owner(h)===i||i===1&&snared(h);
     const ids=forms.map(formId);
     const actionLabels=()=>ids.map(id=>profile(id).label);
     const minimum=3.15, hopDuration=.30;
     const maxHp=trial?3:5, cooldown=[0,0];
     const stopRoll=random(), retryRandom=trial?seeded(stopRoll*0x100000000):null;
-    const brake={targetLane:Math.floor(stopRoll*3),distance:length,hold:0,required:.65,speed:4.10,buffered:false};
+    const brake={targetLane:Math.floor(stopRoll*3),distance:length,hold:0,required:.65,speed:4.10};
     const brakeConfirmed=()=>brake.hold>=brake.required;
     const state={
       phase:trial?'rails':'boarding',phaseTime:0,elapsed:0,timeLeft:duration,complete:0,flash:0,reset:0,
@@ -126,12 +198,14 @@
       maxSpeed:tune.max,boostedMaxSpeed:tune.max+comboMax,
       attackRange:reach(ids[1]),wandRange:reach(ids[1]),meleeRange:melee(ids[0]),hit:0,jump:0,turn:0,
       boost:0,boostCue:null,shieldGuard:{ready:ids.includes('shield'),cooldown:0,pulse:0},comboCue:null,ram:0,
+      parts,shockwave:0,
       throttle:0,acceleration:0,drive:0,braking:0,laneHop:0,hopProgress:0,hopTime:0,landing:0,
       jumpAge:0,jumpTarget:null,targetLane:1,lane:1,target:1,laneWait:0,result:null,reason:null,trialJump:false,cooperation:null,
       actors:trial?base.map((_,i)=>({...slot(seatX(i),seatZ),boarded:true,boarding:1})):[slot(-1.64,1.16),slot(1.64,1.16)],
-      attack:[0,0],pulse:[0,0],combat:[null,null],hazards:route(random,mode,trial,0),brake,events:[],controls:[sample(),sample()],
+      attack:[0,0],pulse:[0,0],combat:[null,null],hazards:route(random,mode,trial,0,trial?stopRoll:undefined),brake,events:[],controls:[sample(),sample()],
     };
-    let originalInput=null, originalElapsed=null, serial=0;
+    let originalInput=null, originalElapsed=null, serial=0, heated=0;
+    const freeze=trial?null:timeFreeze(parts.map(p=>p.timeFreeze));
     const jumpInputs=base.map(()=>({held:false,spent:false,blocked:false,until:-Infinity}));
 
     function setForms(roster) {
@@ -139,6 +213,12 @@
         forms[i]=form;
         ids[i]=formId(forms[i],i);
       }
+      refreshParts();
+    }
+
+    function refreshParts() {
+      parts=state.parts=loadout(forms);
+      freeze?.grant(parts.map(p=>p.timeFreeze));
       state.attackRange=state.wandRange=reach(ids[1]);
       state.meleeRange=melee(ids[0]);
       state.shieldGuard.ready=ids.includes('shield')&&!state.shieldGuard.cooldown;
@@ -182,7 +262,7 @@
       for(const hazard of state.hazards){
         hazard.ahead=hazard.at-state.distance;
         hazard.warning=hazard.status!=='hidden'&&!resolved(hazard)&&hazard.ahead<=warningRange&&hazard.ahead>=-.65;
-        const rock=hazard.type==='rock'&&breaksRock(ids[0])&&!resolved(hazard);
+        const rock=hazard.type==='rock'&&smashes(ids[0])&&!resolved(hazard);
         const valid=(attackable(hazard)||rock)&&hazard.ahead>=-.12;
         const closing=state.speed+(creature(hazard)?chaseSpeed:0);
         hazard.burning=hazard.burnUntil>state.elapsed;
@@ -245,12 +325,12 @@
     function targets() {
       const [blade,wand]=ids;
       const pool=state.hazards.filter(h=>h.armed).sort((a,b)=>a.ahead-b.ahead);
-      const close=pool.find(h=>(creature(h)&&!h.strikes?.[0]||h.type==='rock'&&breaksRock(blade))&&
+      const close=pool.find(h=>(creature(h)&&matches(h,0)&&!snared(h)||h.type==='rock'&&smashes(blade))&&
         h.ahead<=melee(blade)+(h.doused?2.4:0)+(state.speed+chaseSpeed)*.18&&aligned(h,blade));
-      if(wand==='lantern')return [close??null,pool.find(h=>!h.strikes?.[1]&&inLight(h,state.lane))??null];
+      if(wand==='lantern')return [close??null,pool.find(h=>matches(h,1)&&inLight(h,state.lane))??null];
       const spread=Math.max(.60,profile(wand,1).lane??0);
       const ranged=pool.find(h=>h.type==='bolt'&&Math.abs(h.lane-state.lane)<=spread)
-        ??pool.find(h=>attackable(h)&&!h.strikes?.[1]&&Math.abs(h.lane-state.lane)<=spread);
+        ??pool.find(h=>attackable(h)&&matches(h,1)&&Math.abs(h.lane-state.lane)<=spread);
       return [close??null,ranged??null];
     }
 
@@ -259,9 +339,18 @@
       hazard.ahead<=reach('lantern')&&Math.abs(hazard.lane-lane)<=.40+Math.max(0,hazard.ahead)*.095;
 
     function impact(enemy,player,form) {
+      if(!matches(enemy,player)||resolved(enemy))return;
       enemy.hit=1;
       enemy.pending=false;
       event('impact',enemy,player);
+      const quenched=enemy.overheated&&player===1&&form==='bucket';
+      if(quenched)Object.assign(enemy,{overheated:false,quenchedAt:state.elapsed});
+      if(player===0&&form==='rope'&&parts[0].mutation==='rope'&&creature(enemy)&&!enemy.dual&&!enemy.snared){
+        Object.assign(enemy,{snared:true,snaredUntil:state.elapsed+2.4,snareAhead:Math.max(1.65,enemy.at-state.distance)});
+        mark(enemy,'rope',state.elapsed);
+        event('snare',enemy,player);
+        return;
+      }
       if(enemy.type==='rock'){
         enemy.status='broken';
         enemy.armed=false;
@@ -278,21 +367,26 @@
         return;
       }
       if(enemy.dual){
-        if(enemy.strikes[player])return;
         if(player===1&&form!=='lantern')mark(enemy,form,state.elapsed);
-        enemy.strikes[player]=true;
+        enemy.seqIndex++;
         event('teamHit',enemy,player);
-        if(!enemy.strikes.every(Boolean))return;
+        if(enemy.seqIndex<enemy.sequence.length){
+          enemy.windup=0;
+          enemy.at+=.8;
+          return;
+        }
       }
-      const team=enemy.dual&&combo(enemy,form,state.elapsed);
+      const bonus=quenched?'quenchSteam':player===1&&snared(enemy)?'tether':null;
+      const team=enemy.dual&&(combo(enemy,form,state.elapsed)||'sequence')||bonus;
       enemy.status='broken';
       enemy.armed=false;
+      if(enemy.snared)enemy.snaredUntil=0;
       if(form==='barrel'){
         enemy.knockback=1;
         enemy.at+=1.25;
       }
       event('break',enemy,player);
-      boost('defeat');
+      boost('defeat',(bonus?2:1)*boostGain);
       if(team){
         rewardCombo(team);
         event(team==='quenchSteam'?'quenchSteam':'coopCombo',enemy,player,{combo:team});
@@ -308,7 +402,8 @@
         if(active==='windup'||active==='flight'||active==='beam')continue;
         const enemy=wanted[i];
         if(!enemy&&jumpCue())continue;
-        cooldown[i]=profile(ids[i]).cooldown??(ids[i]==='barrel'?.85:.21);
+        const recoil={rope:.80,bucket:.90}[parts[i].mutation]??0;
+        cooldown[i]=Math.max(profile(ids[i]).cooldown??(ids[i]==='barrel'?.85:.21),recoil)*parts[i].cooldownScale;
         state.attack[i]=state.pulse[i]=1;
         const fromLane=state.lane,targetLane=enemy?.lane??fromLane;
         const common={age:0,targetId:enemy?.id??null,targetAt:enemy?.at??null,targetLane,fromLane,connected:false};
@@ -317,6 +412,7 @@
           state.combat[i]={...common,ahead:enemy?.ahead??tune.melee*.56,duration:.51,phase:'windup',form:blade};
           event('swing',enemy,i,{fromLane,form:blade});
           if(blade==='barrel'){ram();event('barrelRam',enemy,i);}
+          if(parts[0].mutation==='barrel'){state.shockwave=1;event('shockwave',enemy,i);}
         }else if(wand==='lantern'){
           const fromAt=state.distance+.66,toAt=state.distance+state.wandRange;
           state.combat[i]={...common,fromAt,toAt,at:fromAt,lane:fromLane,ahead:.66,duration:lightDuration,travel:0,phase:'beam',form:wand};
@@ -327,7 +423,7 @@
           const fromAhead=enemy?Math.min(.66,enemy.ahead*.40):.66;
           const fromAt=state.distance+fromAhead,toAt=enemy?.at??state.distance+state.wandRange;
           const closing=enemy?.type==='bolt'?boltSpeed:enemy&&creature(enemy)?chaseSpeed:0;
-          const duration=Math.max(wand==='key'?.018:.10,(toAt-fromAt)/(34*(profile(wand,1).speed??1)+closing));
+          const duration=Math.max(wand==='key'?.018:.10,(toAt-fromAt)/(34*(profile(wand,1).speed??1)+closing))*parts[1].cooldownScale;
           state.combat[i]={...common,fromAt,toAt,at:fromAt,lane:fromLane,ahead:fromAhead,fromAhead,duration,
             travel:0,impactAge:null,phase:'flight',form:wand};
           event('shot',enemy,i,{fromAt,fromLane,toAt,duration,form:wand});
@@ -341,17 +437,17 @@
       const swipe=state.combat[0],bolt=state.combat[1];
       if(swipe){
         swipe.age+=dt;
-        if(swipe.phase==='windup'&&swipe.age>=(swipe.form==='hammer'?hammerWindup:.080)){
+        if(swipe.phase==='windup'&&swipe.age>=(swipe.form==='hammer'?hammerWindup:.080)*parts[0].cooldownScale){
           const enemy=state.hazards.find(hazard=>hazard.id===swipe.targetId);
           const {form}=swipe;
-          const rock=enemy?.type==='rock'&&breaksRock(form);
+          const rock=enemy?.type==='rock'&&smashes(form);
           const valid=enemy&&(attackable(enemy)||rock&&!resolved(enemy));
           const reachable=h=>!resolved(h)&&aligned(h,form)&&h.ahead<=melee(form)+(h.doused?2.4:0)&&h.ahead>=-.12;
           const clearsBolts=form==='barrel'||form==='bucket';
           const bolts=clearsBolts?state.hazards.filter(h=>h.type==='bolt'&&reachable(h)):[];
           if(form==='hammer'){
             const rock=state.hazards.find(h=>h.type==='rock'&&reachable(h));
-            const enemies=state.hazards.filter(h=>creature(h)&&attackable(h)&&reachable(h)).slice(0,2);
+            const enemies=state.hazards.filter(h=>creature(h)&&matches(h,0)&&attackable(h)&&reachable(h)).slice(0,2);
             const hits=[rock,...enemies].filter(Boolean);
             if(hits.length||!valid||swipe.age>=.44){
               if(enemy)enemy.pending=false;
@@ -364,7 +460,7 @@
             }
           }else if(valid&&reachable(enemy)){
             swipe.phase='strike';swipe.connected=true;swipe.strikeAge=swipe.age;
-            const second=state.hazards.find(h=>h!==enemy&&creature(h)&&attackable(h)&&h.ahead>=-.12&&(
+            const second=state.hazards.find(h=>h!==enemy&&creature(h)&&matches(h,0)&&attackable(h)&&h.ahead>=-.12&&(
               form==='barrel'?h.lane===enemy.lane&&h.ahead>=enemy.ahead-2&&h.ahead-enemy.ahead<=7:
                 (form==='torch'||form==='bucket')&&h.ahead<=melee(form)&&Math.abs(h.lane-state.lane)<=laneHit(form)));
             impact(enemy,0,form);
@@ -387,8 +483,11 @@
         const lightStep=Math.min(dt,Math.max(0,bolt.duration-bolt.age+dt));
         bolt.travel=clamp(bolt.age/bolt.duration,0,1);
         for(const hazard of state.hazards){
-          if(hazard.strikes?.[1]||!inLight(hazard,bolt.fromLane))continue;
-          if(illuminate(hazard,state.elapsed,lightStep))impact(hazard,1,'lantern');
+          if(bolt.lit?.includes(hazard.id)||!matches(hazard,1)||!inLight(hazard,bolt.fromLane))continue;
+          if(illuminate(hazard,state.elapsed,lightStep)){
+            (bolt.lit??=[]).push(hazard.id);
+            impact(hazard,1,'lantern');
+          }
         }
         if(bolt.travel===1)state.combat[1]=null;
         return;
@@ -402,10 +501,10 @@
         if(bolt.travel===1){
           if(enemy)enemy.pending=false;
           const wide=bolt.form==='torch'||bolt.form==='bucket';
-          const hit=enemy&&attackable(enemy)?enemy:null;
-          const others=wide?state.hazards.filter(h=>h!==enemy&&attackable(h)&&
+          const hit=enemy&&attackable(enemy)&&matches(enemy,1)?enemy:null;
+          const others=wide?state.hazards.filter(h=>h!==enemy&&matches(h,1)&&attackable(h)&&
             h.at>=bolt.fromAt-.12&&h.at<=bolt.fromAt+reach(bolt.form)&&Math.abs(h.lane-bolt.targetLane)<=1&&Math.abs(h.at-bolt.toAt)<=7):[];
-          const hits=bolt.form==='crystal'?prismChain(hit,state.hazards.filter(h=>attackable(h)&&
+          const hits=bolt.form==='crystal'?prismChain(hit,state.hazards.filter(h=>attackable(h)&&matches(h,1)&&
             h.ahead>=-.12&&h.at<=bolt.fromAt+reach(bolt.form)),(a,b)=>Math.hypot((a.lane-b.lane)*3,a.at-b.at)):
             [hit,...others].filter(h=>h&&(bolt.form!=='bucket'||h.type!=='bolt')).slice(0,2);
           if(bolt.form==='bucket')hits.push(...[hit,...others].filter(h=>h?.type==='bolt'));
@@ -448,6 +547,7 @@
     }
 
     function steer(dt,intent) {
+      const agility=team('speedScale')*(parts[0].mutation==='barrel'?.82:1);
       if(!intent)state.laneWait=0;
       else if(state.laneWait===0){
         const next=clamp(state.targetLane+intent,0,2);
@@ -458,11 +558,11 @@
           state.hopProgress=0;
           event('switch',null,trial?1:0,{fromLane});
         }
-        state.laneWait=.48;
+        state.laneWait=.48/agility;
       }
       const difference=state.targetLane-state.lane;
       state.turn=moveToward(state.turn,clamp(difference*1.2,-1,1),dt*6);
-      state.lane=moveToward(state.lane,state.targetLane,tune.steering*dt);
+      state.lane=moveToward(state.lane,state.targetLane,tune.steering*agility*dt);
     }
 
     function occupies(hazard,atLane=state.lane) {
@@ -480,7 +580,7 @@
       const edge=pit.ahead-gapRadius;
       const lane=pit.lanes.includes(state.targetLane)?state.targetLane:
         pit.lanes.reduce((a,b)=>Math.abs(b-state.lane)<Math.abs(a-state.lane)?b:a);
-      const time=pit.lanes.length===3||grapple?1.15:.86;
+      const time=(pit.lanes.length===3||grapple?1.15:.86)*team('dodgeScale');
       const eta=edge/Math.max(state.speed,minimum);
       return {id:pit.id,lane,edge,grapple,ready:!state.jumpTarget&&eta<=time,reserved:eta<=time+jumpGrace};
     }
@@ -512,7 +612,7 @@
         const jump=jumpInputs[i],held=heldAction(input);
         const tap=!held&&(input.jump||input.action&&!input.release);
         if((held&&!jump.held)||tap){
-          jump.until=state.elapsed+jumpGrace;
+          jump.until=state.elapsed+jumpGrace*team('dodgeScale');
           jump.spent=false;
           jump.blocked=false;
         }
@@ -586,7 +686,7 @@
       if(state.complete>=needed)return 'win';
       const complete=state.complete;
       for(const jump of jumpInputs)Object.assign(jump,{until:-Infinity,spent:true,blocked:true});
-      Object.assign(brake,{targetLane:randomLane(retryRandom),hold:0,distance:length,buffered:false});
+      Object.assign(brake,{targetLane:randomLane(retryRandom),hold:0,distance:length});
       Object.assign(state,{distance:0,length,speed:tune.cruise,hp:maxHp,hit:0,jump:0,jumpAge:0,jumpTarget:null,trialJump:false,boost:0,boostCue:null,
         laneHop:0,hopProgress:0,hopTime:0,landing:0,combat:[null,null],ram:0,comboCue:null,
         shieldGuard:{ready:ids.includes('shield'),cooldown:0,pulse:0},
@@ -603,19 +703,8 @@
       state.distance=length;
       brake.distance=0;
       if(trial&&!state.trialJump)return resetTrial(false);
-      if(brakeConfirmed()){
-        if(trial)return resetTrial(true);
-        finish('win','stopped');
-      }else if(!brake.buffered){
-        brake.buffered=true;
-        state.speed=0;
-        damage(null);
-        event('overrun');
-        if(state.hp===0){
-          if(trial)return resetTrial(false);
-          finish('lose','overrun');
-        }
-      }
+      if(trial)return resetTrial(true);
+      finish('win','stopped');
     }
 
     function moveThreats(dt) {
@@ -629,22 +718,31 @@
           hazard.at-=boltSpeed*dt*approachScale(hazard,state.elapsed);
         }
         if(!creature(hazard))continue;
+        if(snared(hazard)){
+          hazard.at=state.distance+state.speed*dt+hazard.snareAhead;
+          continue;
+        }
+        if(hazard.snared){
+          impact(hazard,0,'rope');
+          continue;
+        }
         if(hazard.status==='hidden'){
           if(hazard.ahead>(trial?22:35))continue;
           hazard.status='ahead';
+          if(parts[1].mutation==='bucket'&&hazard.type==='ward')hazard.overheated=heated++%2===0;
           event('approach',hazard);
         }
         if(hazard.status==='ahead'){
           const speed=chaseSpeed*approachScale(hazard,state.elapsed);
           hazard.at-=speed*dt;
           if(hazard.ahead<=22)hazard.lane=moveToward(hazard.lane,state.lane,dt*speed*.56);
-          if(hazard.at-state.distance>strikeReach+(state.speed+chaseSpeed)*.95)continue;
+          if(hazard.at-state.distance>strikeReach+(state.speed+chaseSpeed)*(hazard.dual?1.2:.95))continue;
           hazard.status='windup';
           hazard.strikeLane=Math.round(state.lane);
           event('windup',hazard);
         }
         if(hazard.status==='windup'){
-          hazard.windup=Math.min(1,hazard.windup+dt/windupTime);
+          hazard.windup=Math.min(1,hazard.windup+dt/(hazard.dual?2:windupTime));
           hazard.lane=moveToward(hazard.lane,hazard.strikeLane,dt*3);
           hazard.at=Math.max(state.distance+state.speed*dt+1.65,hazard.at-chaseSpeed*dt);
         }
@@ -653,7 +751,7 @@
 
     function strikeThreats() {
       for(const hazard of state.hazards){
-        if(hazard.status!=='windup'||hazard.windup<1)continue;
+        if(hazard.status!=='windup'||hazard.windup<1||snared(hazard))continue;
         hazard.attackMotion=1;
         event('enemyStrike',hazard);
         if(hazard.at-state.distance<=strikeReach&&Math.abs(state.lane-hazard.strikeLane)<.54&&!state.jumpTarget){
@@ -672,12 +770,13 @@
       const {steering,accelerate}=rideInput(p1,p2);
       const settling=state.phase==='braking'&&brakeConfirmed();
       const bonus=state.phase==='braking'?0:Math.max(state.boost,state.ram>0?1.25:0);
-      const target=settling||accelerate<0?minimum:(accelerate>0?tune.max:tune.cruise)+bonus;
+      const cruise=tune.cruise*(1+(trial?0:.14*clamp((state.distance-280)/340,0,1)));
+      const target=settling||accelerate<0?minimum:(accelerate>0?tune.max:cruise)+bonus;
       const rolling=!trial&&state.phase==='rails'&&state.phaseTime<=.62;
       const motor=rolling?tune.cruise*ease(state.phaseTime/.62):target;
       const stationBrake=state.phase==='braking'&&(settling||accelerate<0);
       const rate=rolling?9.5:stationBrake?tune.acceleration*1.6:accelerate||bonus&&state.speed<target?tune.acceleration:1.95;
-      state.speed=brake.buffered?0:moveToward(state.speed,Math.min(target,motor),dt*rate);
+      state.speed=moveToward(state.speed,Math.min(target,motor),dt*rate);
       const fromLane=state.lane;
       steer(dt,settling?0:steering);
       moveThreats(dt);
@@ -731,6 +830,7 @@
       guard.cooldown=Math.max(0,guard.cooldown-dt);
       guard.pulse=Math.max(0,guard.pulse-dt*2.25);
       guard.ready=ids.includes('shield')&&!guard.cooldown;
+      state.shockwave=Math.max(0,state.shockwave-dt*2.4);
       const previousHop=state.hopTime;
       state.hopTime=Math.max(0,state.hopTime-dt);
       state.landing=Math.max(0,state.landing-dt*4.4);
@@ -767,7 +867,11 @@
         return;
       }
       if(trial&&state.reset>0){state.reset=Math.max(0,state.reset-dt);return;}
-      if(!trial)state.timeLeft=Math.max(0,state.timeLeft-wall);
+      if(!trial){
+        const {started,held}=freeze.step(wall,{requests:[physical.p1?.freeze,physical.p2?.freeze],timeLeft:state.timeLeft});
+        if(started!==null)event('timeFreeze',null,started);
+        state.timeLeft=Math.max(0,state.timeLeft-(wall-held));
+      }
       if(state.phase==='boarding')boarding(dt,physical);
       else {
         const result=driving(dt,input);
@@ -791,8 +895,7 @@
     }
 
     const teamThreat=()=>state.hazards.find(h=>h.dual&&attackable(h)&&h.ahead<=state.wandRange);
-    const teamLabel=enemy=>enemy.strikes.some(Boolean)?
-      `${enemy.strikes[0]?2:1}P 남음 · 유령 해골 협동 공격`:'SPACE + ENTER · 유령 해골 협동 공격';
+    const teamLabel=enemy=>`${enemy.seqIndex+1}/${enemy.sequence.length} · ${owner(enemy)+1}P ${owner(enemy)?'지팡이':'검'} 차례`;
 
     function view() {
       const actionable=!state.result&&state.phase!=='boarding'&&!state.reset&&!jumpReserved()?targets():[null,null];
@@ -806,9 +909,9 @@
         :enemy?{player,key:key[player],label:enemy.dual?teamLabel(enemy):actions[player],anchor:'target',ready:true}:null;
       const next=state.hazards.find(hazard=>hazard.warning&&!resolved(hazard)&&hazard.ahead>=-.12)??null;
       return {...state,state,mode,forms:forms.slice(),formIds:ids.slice(),duration,needed,mission:trials[mode],prompt,jumpCue:cue,toolRequests,next,actionLabels:actions,
-        team:team?{label:teamLabel(team),strikes:team.strikes}:null,enemyWindup:!!alert,
+        team:team?{label:teamLabel(team),player:owner(team)}:null,enemyWindup:!!alert,
         boardingCues:state.phase==='boarding'?boardingCues():null,
-        shieldGuard:{...state.shieldGuard},
+        shieldGuard:{...state.shieldGuard},timeFreeze:freeze?.view()??null,
         progress:trial?state.complete/needed:state.result==='win'?1:Math.min(.99,state.distance/length),
       };
     }
@@ -817,7 +920,7 @@
       name:'미친 폭주 광차',rule:trials[mode].rule,verb:'같은 방향으로 광차를 몰고, 틈을 함께 뛰어넘고, 화살표 선로에서 정차하세요.',
       get sword(){return 'WASD · 2P와 같은 방향 / SPACE · '+actionLabels()[0]+' / 함께 도약';},
       get wand(){return '방향키 · 1P와 같은 방향 / ENTER · '+actionLabels()[1]+' / 함께 도약';},
-      duration,view,tick,cues,setForms,progress:()=>view().progress,
+      duration,view,tick,cues,setForms,refreshParts,progress:()=>view().progress,
       finishAs(outcome){
         if(trial||outcome!=='win'&&outcome!=='lose')return;
         Object.assign(state,{result:outcome,reason:'debug',speed:0,jump:0,jumpAge:0,jumpTarget:null,turn:0,
@@ -902,5 +1005,5 @@
 
   const laneAroundRock=(rock,lane)=>lanes.find(other=>Math.abs(other-lane)===1&&!rock.lanes.includes(other))??
     lanes.find(other=>!rock.lanes.includes(other))??lane;
-  window.HellRunawayCart=Object.freeze({create,createTrial,laneAroundRock,gapRadius,exteriorFar,exteriorPast});
+  window.HellRunawayCart=Object.freeze({create,createTrial,laneAroundRock,loadout,timeFreeze,gapRadius,exteriorFar,exteriorPast});
 })();

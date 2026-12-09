@@ -19,6 +19,19 @@
       tool(form){const id=family(form);this.emit('form'+id[0].toUpperCase()+id.slice(1));}};
   }
 
+  const plainParts = Object.freeze([0,1].map(()=>Object.freeze({arms:0,legs:0,actionSpeed:1,cooldownScale:1,speedScale:1,
+    dodgeScale:1,timeFreeze:false,timeFreezeDuration:0,mutation:null,parts:Object.freeze([])})));
+  const partsFor = forms => window.HellRunawayCart?.loadout?.(forms) ?? plainParts;
+  const stageClock = (forms,auto) => window.HellRunawayCart?.timeFreeze?.(partsFor(forms).map(p=>p.timeFreeze),{auto}) ?? null;
+  // Heavy barrels keep a little momentum after the stick is released.
+  function drift(velocity,input,dt){
+    const k=Math.min(1,dt*4);
+    velocity.x+=((input.x||0)-velocity.x)*k;
+    velocity.y+=((input.y||0)-velocity.y)*k;
+    if(Math.hypot(velocity.x,velocity.y)<.03)velocity.x=velocity.y=0;
+    return {...input,x:velocity.x,y:velocity.y};
+  }
+
   const moveKeys = ['WASD','방향키'], actionKeys = ['SPACE','ENTER'];
   const forgeLayout = Object.freeze({
     handleReach:.62, centerRadius:1.46, plateRadius:1.24,
@@ -80,8 +93,13 @@
     const {handleReach,centerRadius,edge,swingTime}=forgeLayout;
     const duration=60, shiftAt=.50, power=boss?1.32:1.12;
     const tolerance=boss?.27:.25, turnSpeed=boss?1:.88, brakeRate=4.2;
+    let parts=partsFor(forms);
+    const freeze=boss?null:stageClock(forms,15);
+    const mutated=(i,id)=>parts[i].mutation===id;
     const state={phase:'turn',angle:0,spin:0,turn:[0,0],complete:0,elapsed:0,flash:0,
-      actors:[],swings:[null,null],swing:null};
+      actors:[],swings:[null,null],swing:null,timeLeft:duration,frozen:0,timeFreeze:freeze?.view()??null,
+      mutations:parts.map(p=>p.mutation),drift:[{x:0,y:0},{x:0,y:0}],dash:[null,null],cinders:[],cinderSerial:0,
+      overheat:0,heatClock:0,steam:null,shockwave:null,snare:null};
     let levels=forms.map(strength), ids=forms.map(family);
     const modeFor=id=>({hammer:'beat',key:'beat',barrel:'roll',bucket:'rim'}[id]??(gesture(id)==='tap'?'mash':gesture(id)));
     const fresh=()=>({pressed:false,at:false,settle:0,charge:0,hitAt:-Infinity,next:0});
@@ -89,7 +107,7 @@
     const spots=bothSides([[2.42,-1.62],[2.57,-1.57],[2.43,1.57],[2.55,1.53]]);
     const handleSites=bothSides([[.68,-2.56],[.70,2.55],[3.91,-.02],[4.15,.18]]);
     const unusedHandles=handleSites.map(list=>list.slice());
-    const reach=i=>.57+levels[i]*.027+({rope:.68,pickaxe:.10,barrel:.29,wand:.21}[ids[i]]??0);
+    const reach=i=>(.57+levels[i]*.027+({rope:.68,pickaxe:.10,barrel:.29,wand:.21}[ids[i]]??0))*(mutated(i,'bucket')?.9:1);
     const inRange=(i,[x,y],r)=>Math.hypot(state.actors[i].x-x,state.actors[i].y-y)<=r;
     const beat=()=>state.elapsed/.92%1, beatReady=()=>beat()<.38;
     const choose=list=>list[Math.floor(random()*list.length)];
@@ -118,7 +136,7 @@
       progress=[0,0];
       shifted=[false,false];
       tools=[fresh(),fresh()];
-      Object.assign(state,{phase:'turn',spin:0,turn:[0,0]});
+      Object.assign(state,{phase:'turn',spin:0,turn:[0,0],dash:[null,null],cinders:[],overheat:0,heatClock:0,snare:null});
     }
     newStock();
     state.actors=handles.map(actor);
@@ -158,12 +176,16 @@
         }
         const helping=progress[i]===1;
         if(helping&&!canAssist(1-i))return {player:i,label:'짝 타격 대기'};
+        if(!on&&mutated(i,'barrel')&&progress[i]<1)return {player:i,key:actionKeys[i],label:'굴러 돌진 · 내 원으로'};
+        if(!on&&i===1&&state.cinders.length)return {player:i,key:actionKeys[i],label:'불똥 가까이서 끄기'};
         if(!on)return {player:i,key:moveKeys[i],label:shifted[i]?'옮겨진 내 색 원으로':'내 색 타격 원으로'};
-        contexts[i]=helping?null:'forgeHit';
+        const twist=mutated(i,'bucket')&&state.overheat>0?'달군 모루 식히기!':twin(i)>1?'묶인 칼날 · 2배 타격!':null;
+        contexts[i]=helping||twist?null:'forgeHit';
         toolRequests[i]=gesture(forms[i]);
-        return {player:i,key:actionKeys[i],label:helping?'짝 단조 돕기':'단조하기',ready:true};
+        return {player:i,key:actionKeys[i],label:twist??(helping?'짝 단조 돕기':'단조하기'),ready:true};
       });
       return {mode,state,needed,mission,pads,near,contexts,toolRequests,prompts,prompt:prompts.find(p=>p?.ready),
+        timeFreeze:state.timeFreeze,
         combo:{...combo},
         work:{handles,stations,strikeMarks:stations.map(angleAt),marks,brake,direction,tolerance,conflict,recovering,
           plateMarks:marks.map(mark=>mark-gap()),reach:forms.map((_,i)=>reach(i)),settle:tools.map(t=>t.settle),
@@ -191,8 +213,14 @@
       t.charge=input.toolCharge;
       const tap=input.toolAction||inputKind==='tap'&&input.held&&(!wasHeld||at!==atBefore);
       const a=state.actors[i];
+      if(i===1&&input.action)clearCinder(a);
       if(!at){
         t.hitAt=-Infinity;
+        if(mutated(i,'barrel')&&input.action&&!state.dash[i]&&progress[i]<1){
+          state.dash[i]={age:0};
+          audio.emit('formBarrel');
+          return false;
+        }
         if(input.action&&clock>=t.next&&!a.moving){
           state.swings[i]={player:i,motion:'strike',hit:false,age:swingTime};
           t.next=clock+.18;
@@ -210,17 +238,68 @@
           audio.tool(forms[i]);
           if(id==='lantern')audio.emit('lanternBeam');
         }
-        give(i,power*dt*(.23+levels[i]*.018));
+        give(i,power*dt*(.23+levels[i]*.018)*parts[i].actionSpeed*(mutated(i,'lantern')?.85:1)*twin(i));
         return true;
       }
       if(clock<t.next)return false;
-      t.next=clock+(kind==='mash'?.29:.40);
+      const recoil={rope:.70,bucket:.62}[parts[i].mutation]??0;
+      t.next=clock+Math.max(kind==='mash'?.29:.40,recoil)*parts[i].cooldownScale;
       const strong=kind==='beat'&&beatReady(), motion=kind==='roll'?'roll':id==='rope'?'whip':'strike';
       state.swing=state.swings[i]={player:i,motion,mark,hit:true,age:swingTime};
-      give(i,power*(strong?.30:kind==='mash'?.115:.225)*(1+levels[i]*.065)*(focus&&i===0?1.5:1));
+      give(i,power*(strong?.30:kind==='mash'?.115:.225)*(1+levels[i]*.065)*(focus&&i===0?1.5:1)*twin(i));
       audio.tool(forms[i]);
       audio.emit(strong?'rhythmHit':id==='pickaxe'?'rockBreak':'forgeClang');
+      if(mutated(i,'rope')){
+        state.snare={at:clock,until:clock+2.2,player:i};
+        audio.emit('formRope');
+      }
+      if(mutated(i,'bucket')&&state.overheat>0)quench(clock);
       return true;
+    }
+
+    // While the rope holds the blade, the partner's strikes count double.
+    const twin=i=>state.snare&&state.snare.player!==i&&state.snare.until>state.elapsed?2:1;
+
+    function quench(clock){
+      state.overheat=0;
+      state.steam={at:clock};
+      give(0,power*.12);give(1,power*.12);
+      audio.emit('quenchSteam');
+    }
+
+    function clearCinder(a){
+      const near=state.cinders.find(c=>Math.hypot(c.x-a.x,c.y-a.y)<=1.45);
+      if(!near)return false;
+      state.cinders=state.cinders.filter(c=>c!==near);
+      state.steam={at:state.elapsed,point:[near.x,near.y]};
+      audio.emit('quenchSteam');
+      return true;
+    }
+
+    function ram(i){
+      const [x,y]=stations[i];
+      give(i,power*.32);
+      state.shockwave={at:state.elapsed,point:[x,y],player:i};
+      state.swing=state.swings[i]={player:i,motion:'roll',mark:angleAt(stations[i]),hit:true,age:swingTime};
+      audio.emit('rockBreak');
+      if(state.cinders.length<3){
+        const angle=random()*Math.PI*2, r=.9+random()*.6;
+        state.cinders.push({id:++state.cinderSerial,x:bounds(x+Math.cos(angle)*r,-4.2,4.2),y:bounds(y+Math.sin(angle)*r,-edge+.3,edge-.3),at:state.elapsed});
+      }
+    }
+
+    function twists(dt){
+      state.cinders=state.cinders.filter(c=>state.elapsed-c.at<6);
+      state.dash.forEach((dash,i)=>{
+        if(!dash)return;
+        dash.age+=dt;
+        if(state.phase==='strike'&&onRing(i)){state.dash[i]=null;ram(i);}
+        else if(dash.age>1.1||state.phase!=='strike')state.dash[i]=null;
+      });
+      if(parts.some(p=>p.mutation==='bucket')&&state.phase==='strike'){
+        if(state.overheat>0)state.overheat=Math.max(0,state.overheat-dt);
+        else if((state.heatClock+=dt)>=5){state.heatClock=0;state.overheat=4;}
+      }
     }
 
     return {
@@ -243,19 +322,35 @@
           if(!state.flash||boss)return 'win';
           return;
         }
-        if(!boss&&state.elapsed>duration)return 'lose';
+        parts=partsFor(forms);
+        state.mutations=parts.map(p=>p.mutation);
+        if(freeze){
+          freeze.grant(parts.map(p=>p.timeFreeze));
+          const {started,held}=freeze.step(dt,{requests:[p1.freeze,p2.freeze],timeLeft:state.timeLeft});
+          if(started!==null)audio.emit('spell');
+          state.frozen+=held;
+          state.timeFreeze=freeze.view();
+        }
+        state.timeLeft=Math.max(0,duration-(state.elapsed-state.frozen));
+        if(!boss&&state.elapsed-state.frozen>duration)return 'lose';
         const inputs=[p1,p2];
         const turning=state.phase==='turn', wheels=wheelsNear();
         state.turn=inputs.map((input,i)=>turning&&wheels[i]&&!input.y?Math.sign(input.x||0):0);
         inputs.forEach((input,i)=>{
           const a=state.actors[i], [x,y]=[a.x,a.y];
-          const gripping=state.turn[i];
-          walk(a,gripping?empty:input,dt*(4.85+levels[i]*.14),dt,[-4.55,4.55],[-edge,edge]);
+          const gripping=state.turn[i], dash=state.dash[i];
+          const target=dash&&stations[i], gap=target&&Math.hypot(target[0]-x,target[1]-y);
+          const steer=dash?{...input,x:(target[0]-x)/(gap||1),y:(target[1]-y)/(gap||1)}:
+            mutated(i,'barrel')?drift(state.drift[i],input,dt):input;
+          const cinder=i===0&&state.cinders.some(c=>Math.hypot(c.x-x,c.y-y)<=.55)?.72:1;
+          walk(a,gripping?empty:steer,dt*(4.85+levels[i]*.14)*parts[i].speedScale*(dash?2.2:cinder),dt,[-4.55,4.55],[-edge,edge]);
+          if(dash)a.motion='roll';
           if(gripping){
             const [hx,hz]=handles[i];
             a.facing=[hx+(i?.72:-.72)-x,hz-y];a.motion='crank';
           }
           const dx=a.x-x,dy=a.y-y, hit=anvilEntry(x,y,dx,dy,centerRadius);
+          if(dash&&!gap)state.dash[i]=null;
           if(hit!==null){
             a.anvilSide||=aroundAnvil(x,y,dx,dy);
             const angle=Math.atan2(y+dy*hit,x+dx*hit);
@@ -269,6 +364,7 @@
           if(!state.flash)newStock();
           return;
         }
+        twists(dt);
         if(turning){turn(dt,inputs);return;}
         const clock=state.elapsed;
         const focus=ids[1]==='lantern'&&p2.held&&onRing(1);
@@ -298,7 +394,7 @@
 
   function buildPrison(mode,forms,random,needed,boss,audio){
     const duration=60, rule='룬 사다리 → 쇠사슬 길 → 간수 야바위';
-    const verb='이어진 룬을 누르고, 문 앞 색 선을 걸은 뒤, 떠도는 간수를 따라가요.';
+    const verb='이어진 룬을 누르고, 출발점에서 문까지 다리를 건넌 뒤, 섞이는 간수를 따라가요.';
     const steps=[{id:'seal',name:'룬 사다리'},{id:'chain',name:'쇠사슬 길'},{id:'warden',name:'간수 야바위'}];
     const [wanderSeed,...rungRolls]=Array.from({length:5},()=>random());
     const wander=seeded(Math.floor(wanderSeed*0x100000000));
@@ -313,19 +409,36 @@
       return row;
     });
     const seal={armed:[null,null],pairs:[],goal:boss?2:rows.length,retryAt:0};
-    const route=boss?[[448,222],[448,282],[370,282],[370,369],[283,369]]:
-      [[448,222],[448,282],[370,282],[370,351],[298,351],[298,397],[225,397]];
-    const trails=[false,true].map(mirror=>({points:route.map(([x,y])=>[mirror?960-x:x,y]),next:0,off:false}));
-    const ghostCount=boss?4:5;
-    const keeperId=Math.floor(random()*ghostCount), watch=boss?.65:.85, mix=boss?1.48:2.45;
-    const ghosts=[], destinations=[], warden={phase:'waiting',age:0,round:0};
+    const route=boss?[[283,369],[370,369],[370,282],[448,282],[448,222]]:
+      [[225,397],[298,397],[298,351],[370,351],[370,282],[448,282],[448,222]];
+    const trails=[false,true].map(mirror=>({points:route.map(([x,y])=>[mirror?960-x:x,y]),next:0,off:false,
+      active:false,done:false,startedAt:0,fallenAt:0,fallPoint:null}));
+    const ghostCount=boss?5:7;
+    const keeperId=Math.floor(random()*ghostCount), watch=boss?.65:.95;
+    const tempo=boss?[.56,.30,.28,.50,.30,.32]:[.62,.32,.30,.28,.34,.52,.32,.28,.30,.34];
+    const slots=Array.from({length:ghostCount},(_,k)=>[190+k*580/(ghostCount-1),k%2?302:248]);
+    const ghosts=[], warden={phase:'waiting',age:0,round:0,sway:0,beats:[],beat:0};
+    let parts=partsFor(forms);
+    const freeze=boss?null:stageClock(forms,15);
+    const mutated=(i,id)=>parts[i].mutation===id;
     const state={complete:0,elapsed:0,timeLeft:duration,lost:false,keys:[],ghosts,trails,seal,warden,
       opening:null,feedback:[null,null],strikes:[null,null],
-      actors:[actor([250,374],0),actor([710,374],1)]};
+      actors:[actor([250,374],0),actor([710,374],1)],
+      timeFreeze:freeze?.view()??null,mutations:parts.map(p=>p.mutation),drift:[{x:0,y:0},{x:0,y:0}],
+      lantern:null,recoil:[0,0],heatClock:0,steam:null,shockwave:null};
     const used=[false,false], current=()=>steps[state.keys.length]?.id;
-    const depthScale=1.75, pathRadius=23, turnRadius=54;
+    const depthScale=1.75, pathRadius=26, cornerRadius=38, padRadius=30, lanternRadius=95;
     const distance=(a,x,y)=>Math.hypot(a.x-x,(a.y-y)*depthScale);
-    const reach=i=>52+strength(forms[i])*2+({rope:15,pickaxe:8,crystal:8,wand:8,lantern:8}[family(forms[i])]??0);
+    const reach=i=>(52+strength(forms[i])*2+({rope:15,pickaxe:8,crystal:8,wand:8,lantern:8}[family(forms[i])]??0))*
+      (mutated(i,'lantern')?.85:1);
+    // The lantern beam runs from 2P to just past 1P, so whatever 1P works on stays lit.
+    function lit(x,y){
+      const beam=state.lantern;
+      if(!beam)return false;
+      const [fx,fy]=beam.from,[tx,ty]=beam.to, dx=tx-fx, dy=(ty-fy)*depthScale;
+      const t=bounds(((x-fx)*dx+(y-fy)*depthScale*dy)/Math.max(1,dx*dx+dy*dy),0,1.15);
+      return Math.hypot(x-(fx+dx*t),(y-fy)*depthScale-dy*t)<=lanternRadius;
+    }
     const done=()=>state.opening!==null;
     const runeLocked=()=>state.elapsed<seal.retryAt;
     const matched=(i,id)=>seal.pairs.some(pair=>pair[i]===id);
@@ -341,10 +454,7 @@
       state.complete=Math.floor(state.keys.length*needed/3);
       audio.emit('coopCombo');
       if(current()==='warden'){
-        for(let id=0;id<ghostCount;id++){
-          ghosts.push({id,x:244+id*472/(ghostCount-1),y:257+(id%2)*39+wander()*16,lit:false});
-          destinations.push(wanderPoint());
-        }
+        for(let id=0;id<ghostCount;id++)ghosts.push({id,slot:id,x:slots[id][0],y:slots[id][1],lit:false,swap:null});
         phase('reveal');
       }
       if(state.keys.length===3){
@@ -362,9 +472,17 @@
       if(current()==='warden'&&(i?(warden.phase==='reveal'||warden.phase==='guess'):warden.phase==='catch')){
         for(const g of i?ghosts:[ghosts[keeperId]])offer('warden',g.x,g.y,g.id,ghostCue().slice(5),reach(i));
       }
+      if(current()==='warden'&&!i&&mutated(0,'rope')&&['watch','shuffle','guess'].includes(warden.phase)){
+        for(const g of ghosts)if(!(g.snaredUntil>state.elapsed))offer('snare',g.x,g.y,g.id,'올가미로 묶기',reach(0)+20);
+      }
+      const trail=trails[i];
+      if(current()==='chain'&&!trail.active&&!trail.done)
+        offer('chainStart',...trail.points[0],i,'출발 · 낭떠러지 열기',padRadius);
       if(current()==='seal'&&!runeLocked())
         plates[i].forEach(([x,y],id)=>{
-          if(!matched(i,id)&&seal.armed[i]!==id)offer('seal',x,y,id,signs[i][id]+' 룬 누르기',32);
+          if(matched(i,id)||seal.armed[i]===id)return;
+          const hot=i===1&&seal.hot?.id===id;
+          offer('seal',x,y,id,hot?'달군 룬 식히기!':signs[i][id]+' 룬 누르기',hot||!i&&lit(x,y)?42:32);
         });
       return best;
     }
@@ -381,40 +499,107 @@
           return {player,label:ghostCue()};
         const label=task==='seal'?(runeLocked()?'룬 잠김 · 잠시 뒤 재시도':
           seal.armed[player]!==null?'룬 선택 완료 · 짝이 누를 차례':'사다리로 이어진 내 쪽 룬으로'):
-          task==='chain'?(trail.next===trail.points.length?'내 길 완료 · 짝을 기다리기':
-            !trail.next?'문 앞 내 색 출발점으로':trail.off?'마지막 마디로 돌아가기':'내 색 선을 따라 걷기'):
+          task==='chain'?(trail.done?'문 도착 · 짝을 기다리기':
+            trail.active?'다리를 따라 문까지':'아래 내 색 출발점으로'):
           warden.phase==='catch'?'금빛 간수에게 접근':warden.phase==='guess'?'따라간 간수에게 접근':'아무 간수에게 접근';
         return {player,key:moveKeys[player],label};
       });
       const detail=task==='seal'?`${seal.pairs.length}/${seal.goal}`:
-        task==='chain'?`${trails.filter(t=>t.next===t.points.length).length}/2`:ghostCue();
-      return {mode,state,needed,mission:{rule,tip:verb,active,next,detail},signs,plates,rungs,selected,prompts,toolRequests};
+        task==='chain'?`${trails.filter(t=>t.done).length}/2`:ghostCue();
+      const lantern=state.lantern&&{...state.lantern,radius:lanternRadius,
+        plates:plates.map(bank=>bank.map(([x,y])=>lit(x,y))),ghosts:ghosts.map(g=>lit(g.x,g.y))};
+      return {mode,state,needed,mission:{rule,tip:verb,active,next,detail},signs,plates,rungs,selected,prompts,toolRequests,
+        timeFreeze:state.timeFreeze,lantern};
     }
-    function wanderPoint(){
-      return [214+wander()*532,237+wander()*146];
-    }
-    function wanderGhosts(dt){
-      const speed=warden.phase==='shuffle'?113:67;
-      for(const g of ghosts){
-        const [tx,ty]=destinations[g.id], gap=distance(g,tx,ty);
-        const step=(speed+g.id*4)*dt;
-        if(gap<=step){destinations[g.id]=wanderPoint();continue;}
-        const x=g.x+(tx-g.x)*step/gap, y=g.y+(ty-g.y)*step/gap;
-        if(ghosts.some(other=>other!==g&&distance(other,x,y)<64&&distance(other,x,y)<distance(other,g.x,g.y))){
-          destinations[g.id]=wanderPoint();
-          continue;
+    // Slow opener, fast bursts, one slow feint, fast finish; the keeper swaps on every other beat and never ends where it began.
+    function shuffleBeats(){
+      const start=ghosts[keeperId].slot, pick=list=>list[Math.floor(wander()*list.length)];
+      const near=(slot,span)=>slots.map((_,k)=>k).filter(k=>k!==slot&&Math.abs(k-slot)<=span);
+      let keeper=start, at=0;
+      return tempo.map((duration,b)=>{
+        const slow=duration>.45, last=b===tempo.length-1;
+        const focus=b%2===0||last?keeper:Math.floor(wander()*ghostCount);
+        const swaps=[[focus,pick(last?near(focus,2).filter(k=>k!==start):near(focus,slow?2:1))]];
+        if(!slow&&wander()<.65){
+          const lo=Math.min(...swaps[0]), hi=Math.max(...swaps[0]);
+          const pairs=slots.slice(1).map((_,k)=>[k,k+1]).filter(([p,q])=>q<lo||p>hi);
+          if(pairs.length)swaps.push(pick(pairs));
         }
-        g.x=x;g.y=y;
-      }
+        for(const [p,q] of swaps)if(keeper===p||keeper===q)keeper=p+q-keeper;
+        const beat={start:at,end:at+duration,swaps};
+        at+=duration;
+        return beat;
+      });
+    }
+    const ease=t=>t*t*(3-2*t);
+    // Swapping partners bow to opposite sides of their shared line, so they never meet mid-swap.
+    function glide(g){
+      const {from:[x0,y0],to:[x1,y1],start,end}=g.swap;
+      const s=ease(bounds((warden.age-start)/(end-start),0,1));
+      const dx=x1-x0, dy=(y1-y0)*depthScale, length=Math.max(1,Math.hypot(dx,dy));
+      const bow=bounds(length*.32,22,46)*Math.sin(Math.PI*s);
+      g.x=x0+dx*s-dy/length*bow;
+      g.y=y0+(dy*s+dx/length*bow)/depthScale;
+      if(warden.age>=end)g.swap=null;
+    }
+    function moveGhosts(dt){
       warden.age+=dt;
+      const roam=warden.phase==='reveal'||warden.phase==='catch';
+      warden.sway=bounds(warden.sway+(roam?dt:-dt)*2,0,1);
+      if(warden.phase==='shuffle'){
+        const {beats}=warden;
+        while(warden.beat<beats.length&&warden.age>=beats[warden.beat].start){
+          const {start,end,swaps}=beats[warden.beat++];
+          for(const pair of swaps){
+            const pairGhosts=pair.map(slot=>ghosts.find(g=>g.slot===slot));
+            if(pairGhosts.some(g=>g.snaredUntil>state.elapsed))continue;
+            pairGhosts.forEach((g,k)=>{g.swap={from:slots[g.slot],to:slots[pair[1-k]],start,end};g.slot=pair[1-k];});
+          }
+        }
+      }
+      for(const g of ghosts){
+        if(g.swap){glide(g);continue;}
+        const [x,y]=slots[g.slot], t=state.elapsed;
+        g.x=x+Math.cos(t*1.7+g.id*1.3)*16*warden.sway;
+        g.y=y+Math.sin(t*1.3+g.id*2.1)*9*warden.sway;
+      }
       if(warden.phase==='watch'&&warden.age>=watch){
         ghosts[keeperId].lit=false;
         phase('shuffle');
-      }else if(warden.phase==='shuffle'&&warden.age>=mix)phase('guess');
+        Object.assign(warden,{sway:0,beats:shuffleBeats(),beat:0});
+      }else if(warden.phase==='shuffle'&&warden.age>=warden.beats.at(-1).end)phase('guess');
     }
     function use(i,{kind,id,point}){
       audio.tool(forms[i]);
       state.strikes[i]={point,at:state.elapsed};
+      const recoil={rope:.8,bucket:.6}[parts[i].mutation];
+      if(recoil)state.recoil[i]=state.elapsed+recoil;
+      if(mutated(i,'barrel'))state.shockwave={at:state.elapsed,point};
+      if(kind==='snare'){
+        ghosts[id].snaredUntil=state.elapsed+2.4;
+        audio.emit('formRope');
+        return;
+      }
+      if(kind==='chainStart'){
+        Object.assign(trails[i],{active:true,next:1,off:false,fallenAt:0,startedAt:state.elapsed});
+        audio.emit('boltWarn');
+        notice(i,'낭떠러지! 다리만 밟아요',point);
+        return;
+      }
+      if(kind==='seal'&&i===1&&seal.hot?.id===id){
+        const left=links.indexOf(id);
+        seal.hot=null;
+        state.steam={at:state.elapsed,point};
+        audio.emit('quenchSteam');
+        if(!matched(0,left)){
+          seal.armed.fill(null);
+          seal.pairs.push([left,id]);
+          audio.emit('pinLock');
+          if(seal.pairs.length===seal.goal)award(kind,point);
+          else plates.forEach((bank,j)=>notice(j,'냉각 · 룬 자동 연결!',bank[j?id:left]));
+          return;
+        }
+      }
       if(kind==='warden'){
         const keeper=ghosts[keeperId];
         audio.emit('ghostTag');
@@ -434,7 +619,7 @@
       if(left===null||right===null)return;
       seal.armed.fill(null);
       if(links[left]!==right){
-        seal.retryAt=state.elapsed+(boss?.75:1.35);
+        seal.retryAt=state.elapsed+(boss?.75:1.35)*(parts[0].cooldownScale+parts[1].cooldownScale)/2;
         plates.forEach((bank,j)=>notice(j,'짝 불일치 · 룬 잠김',bank[j?right:left],false));
         return;
       }
@@ -443,28 +628,53 @@
       if(seal.pairs.length===seal.goal)award(kind,point);
       else plates.forEach((bank,j)=>notice(j,'룬 연결!',bank[j?right:left]));
     }
+    // A bucket-carrying 2P sees one of their runes glow red-hot now and then; quenching it links the pair for free.
+    function heatRunes(dt){
+      if(seal.hot&&(seal.hot.until<=state.elapsed||current()!=='seal'))seal.hot=null;
+      if(!mutated(1,'bucket')||current()!=='seal'||seal.hot)return;
+      state.heatClock+=dt;
+      if(state.heatClock<4)return;
+      state.heatClock=0;
+      const open=plates[1].map((_,id)=>id).filter(id=>!matched(1,id));
+      if(open.length)seal.hot={id:open[Math.floor(wander()*open.length)],until:state.elapsed+5};
+    }
+    function pathGap(a,points){
+      let gap=Infinity;
+      for(let k=1;k<points.length;k++){
+        const [x0,y0]=points[k-1],[x1,y1]=points[k];
+        const dx=x1-x0, dy=(y1-y0)*depthScale, px=a.x-x0, py=(a.y-y0)*depthScale;
+        const t=bounds((px*dx+py*dy)/Math.max(1,dx*dx+dy*dy),0,1);
+        gap=Math.min(gap,Math.hypot(px-dx*t,py-dy*t));
+      }
+      return gap;
+    }
     function followPaths(){
       trails.forEach((trail,i)=>{
-        const {points,next,off}=trail, a=state.actors[i];
-        if(next===points.length)return;
-        const goal=points[next], anchor=points[Math.max(0,next-1)];
-        if(off){
-          if(distance(a,...anchor)<=pathRadius)trail.off=false;
-          return;
+        const {points}=trail, a=state.actors[i];
+        if(!trail.active)return;
+        let reach=trail.next;
+        for(let k=trail.next;k<points.length;k++){
+          if(distance(a,...points[k])<=pathRadius)reach=k+1;
         }
-        if(distance(a,...goal)<=pathRadius){
-          trail.next++;
+        if(reach>trail.next){
+          trail.next=reach;
           audio.emit('soulLatch');
+        }
+        if(trail.next===points.length){
+          Object.assign(trail,{active:false,done:true});
+          audio.emit('pinLock');
+          notice(i,'문 도착!',points.at(-1));
           return;
         }
-        if(!next)return;
-        const [x,y]=goal,[px,py]=anchor;
-        const nearest=x===px?[x,bounds(a.y,Math.min(y,py),Math.max(y,py))]:
-          [bounds(a.x,Math.min(x,px),Math.max(x,px)),y];
-        const turning=next>1&&distance(a,...anchor)<=turnRadius;
-        if(!turning&&distance(a,...nearest)>pathRadius)trail.off=true;
+        if(pathGap(a,points)<=pathRadius||points.some(p=>distance(a,...p)<=cornerRadius))return;
+        const [x,y]=points[0];
+        Object.assign(trail,{active:false,next:0,off:false,fallenAt:state.elapsed,fallPoint:[a.x,a.y]});
+        Object.assign(a,{x:x+(i?14:-14),y,moving:false,motion:'idle'});
+        Object.assign(state.drift[i],{x:0,y:0});
+        audio.emit('cartHit');
+        notice(i,'추락! 바닥 복구 · 재도전',[x,y],false);
       });
-      if(trails.every(t=>t.next===t.points.length))award('chain',trails[1].points.at(-1));
+      if(trails.every(t=>t.done))award('chain',trails[1].points.at(-1));
     }
     return {rule,verb,duration,progress:()=>state.complete/needed,view,
       setForms(next,changed){changed.forEach((change,i)=>{if(change)used[i]=false;});},
@@ -475,27 +685,41 @@
           if(boss||state.elapsed-state.opening>=1.10)return 'win';
           return;
         }
+        parts=partsFor(forms);
+        state.mutations=parts.map(p=>p.mutation);
         if(!boss){
           dt=Math.min(dt,state.timeLeft);
-          state.timeLeft=Math.max(0,state.timeLeft-dt);
+          let held=0;
+          if(freeze){
+            freeze.grant(parts.map(p=>p.timeFreeze));
+            const step=freeze.step(dt,{requests:[p1.freeze,p2.freeze],timeLeft:state.timeLeft});
+            if(step.started!==null)audio.emit('spell');
+            held=step.held;
+            state.timeFreeze=freeze.view();
+          }
+          state.timeLeft=Math.max(0,state.timeLeft-(dt-held));
         }
         const inputs=[p1,p2];
         for(const [i,input] of inputs.entries())if(!input.held)used[i]=false;
+        const [a0,a1]=state.actors;
+        state.lantern=mutated(1,'lantern')?{from:[a1.x,a1.y],to:[a0.x,a0.y]}:null;
+        heatRunes(dt);
         const selection=inputs.map((_,i)=>target(i));
         state.elapsed+=dt;
         inputs.forEach((input,i)=>{
-          if(!selection[i]||!input.toolAction||used[i])return;
+          if(!selection[i]||!input.toolAction||used[i]||state.elapsed<state.recoil[i])return;
           if(gesture(forms[i])==='hold')used[i]=true;
           use(i,selection[i]);
         });
         if(!done()){
           inputs.forEach((input,i)=>{
-            const x=input.x||0, y=input.y||0, norm=Math.max(1,Math.hypot(x,y));
-            walk(state.actors[i],{...input,x:x/norm,y:y/(norm*depthScale)},
-              dt*((boss?263:224)+strength(forms[i])*8),dt,[153,807],[218,405]);
+            const raw=mutated(i,'barrel')?drift(state.drift[i],input,dt):input;
+            const x=raw.x||0, y=raw.y||0, norm=Math.max(1,Math.hypot(x,y));
+            walk(state.actors[i],{...raw,x:x/norm,y:y/(norm*depthScale)},
+              dt*((boss?263:224)+strength(forms[i])*8)*parts[i].speedScale,dt,[153,807],[218,405]);
           });
           if(current()==='chain')followPaths();
-          else if(current()==='warden')wanderGhosts(dt);
+          else if(current()==='warden')moveGhosts(dt);
         }
         if(done()&&boss)return 'win';
         if(!done()&&!boss&&!state.timeLeft){state.lost=true;return 'lose';}
@@ -533,12 +757,19 @@
     };
   }
 
-  function bossBattle(forms, seed, recipes) {
+  // True-ending finale beats (seconds): grab the dropped sword and wand, co-op strike, heads fly home and swap, victory pose.
+  const trueFinale = Object.freeze({grab:1.2, attack:1.5, impact:2.6, launch:3.1, swap:4.2, pose:4.9, duration:6.2});
+
+  function bossBattle(forms, seed, recipes, options) {
+    const rewards=!!options?.boardRewards;
+    const freeze=stageClock(forms,20);
+    let pendingReward=null;
     const random=seeded(seed), costumeRandom=seeded((Number(seed)>>>0)^0x64afd21b);
     const spotlightRandom=seeded((Number(seed)>>>0)^0xa9d840c7);
     const audio=soundFeed();
     const victory=window.HellDemoTransform3D.victoryTimeline;
-    const duration=90, turnDuration=1.34, finaleDuration=victory.duration, impactDuration=.28;
+    const duration=90, turnDuration=1.34, impactDuration=.28;
+    let finaleDuration=victory.duration, trueEnding=null;
     const countDuration=1.2, closeDuration=.90, turnWarning=1.82, curseWarning=1.76;
     const closePlayBeforeCurse=1, pullbackDuration=.96;
     const needed = 2, totalNeeded = builders.length * needed;
@@ -561,7 +792,7 @@
     let lastSpellAt = 0, nextSpellAt = 27;
     let visitTime = 0, visitUnits = 0;
     let boardFocus = 0;
-    const overview = () => !!(turn||closing||spell||talk?.step===0||phase==='finishing'||phase==='won'||phase==='lost');
+    const overview = () => !!(turn||closing||spell||talk?.step===0||phase==='finishing'||phase==='reward'||phase==='won'||phase==='lost');
     const sectors = builders.map((_,index)=>{
       const recorded = recipes?.[index];
       const chosen=Math.floor(random()*tasks[index].length);
@@ -673,6 +904,7 @@
     }
 
     function spellReady(done){
+      if(rewards)return false;
       if(visitTime<closePlayBeforeCurse||spellCount>=3||isCleared(sectors[stage])||
         timeLeft<=curseWarning+window.HellDemoTransform3D.timeline.duration)return false;
       const activeTime=duration-timeLeft;
@@ -702,12 +934,13 @@
         framing:{boardFocus:result==='lose'?0:Math.min(boardFocus,timeLeft/pullbackDuration),overview:terminal||overview()},
         rotation:rotation+(turn?turn.direction*turn.progress:0),turn:turn&&{...turn},
         spell:terminal?null:spell&&{...spell},witchTalk:terminal?null:viewTalk(),visitTime,visitLimit:visitLimit(),waiting:[false,false],
+        timeFreeze:freeze?.view()??null,pendingReward:pendingReward&&{...pendingReward},
         holdingSeal:phase==='active'&&isCleared(sectors[stage]),
         countdown:phase==='countdown'?Math.max(1,Math.ceil(3*countdownLeft/countDuration-1e-8)):null,
         countdownProgress:phase==='countdown'?1-countdownLeft/countDuration:0,
         closing:closing&&{...closing},
         impact:impact&&elapsed-impact.at<impactDuration?{...impact,fade:1-(elapsed-impact.at)/impactDuration}:null,
-        endTime:result==='win'?finaleDuration:endTime,finaleDuration,
+        endTime:result==='win'?finaleDuration:endTime,finaleDuration,trueEnding:trueEnding&&{...trueEnding},
         result:result??(phase==='won'?'win':phase==='lost'?'lose':undefined),
         sectors:sectors.map(sector=>{
           const frame=sector.challenge.view(), prison=sector.index===2;
@@ -739,6 +972,26 @@
         testSeal=true;
         return true;
       },
+      get pendingReward(){return pendingReward&&{...pendingReward};},
+      resumeAfterReward({bonusTime=0}={}){
+        if(phase!=='reward')return false;
+        timeLeft+=Math.max(0,Number(bonusTime)||0);
+        freeze?.grant(partsFor(forms).map(p=>p.timeFreeze));
+        for(const sector of sectors)sector.challenge.refreshParts?.();
+        pendingReward=null;
+        if(sectors.every(sector=>sector.sealed)){
+          if(window.HellBodyParts?.isComplete?.()){
+            trueEnding={timeline:trueFinale,heads:forms.map(form=>form.id)};
+            finaleDuration=trueFinale.duration;
+          }
+          phase='finishing';
+          return true;
+        }
+        announceTurn(closeDuration);
+        if(talk?.kind==='turn'&&talk.step===0)startTurn();
+        else{phase='countdown';countdownLeft=countDuration;}
+        return true;
+      },
       tick(dt,input={},wallElapsed=dt){
         audio.begin();
         if(phase==='won')return 'win';
@@ -747,17 +1000,21 @@
         boardFocus=bounds(boardFocus+(overview()?-wall/pullbackDuration:wall/countDuration),0,1);
         elapsed+=wall;
         if(talk?.step===1&&elapsed-talk.start>=talk.duration)talk=null;
+        if(phase==='reward')return;
 
         if(phase==='finishing'){
           const previous=endTime;
           endTime=Math.min(finaleDuration,endTime+wall);
-          if(previous<victory.bind&&endTime>=victory.bind){
+          const cue=trueEnding?.timeline??victory, reached=at=>previous<at&&endTime>=at;
+          if(trueEnding&&reached(cue.grab))audio.emit('coopCombo');
+          if(reached(trueEnding?cue.swap:cue.bind)){
             forms.forEach((form,i)=>{forms[i]={...weapons[i],level:form.level??0};});
             for(const sector of sectors)sector.challenge.setForms(forms);
+            if(trueEnding)audio.emit('cartUpgrade');
             audio.emit('note2');
           }
-          if(previous<victory.attack&&endTime>=victory.attack)audio.emit('spell');
-          if(previous<victory.impact&&endTime>=victory.impact)audio.emit('hit');
+          if(reached(cue.attack))audio.emit('spell');
+          if(reached(cue.impact))audio.emit('hit');
           if(endTime<finaleDuration)return;
           phase='won';
           return 'win';
@@ -783,6 +1040,13 @@
           closing.progress=Math.min(1,closing.progress+wall/closeDuration);
           if(closing.progress<1||spell)return;
           sectors[closing.stage].sealed=true;
+          if(rewards){
+            pendingReward={stage:closing.stage,sealedCount:sectors.filter(sector=>sector.sealed).length,totalBoards:sectors.length};
+            closing=null;
+            talk=null;
+            phase='reward';
+            return;
+          }
           closing=null;
           if(sectors.every(sector=>sector.sealed)){
             talk=null;
@@ -795,7 +1059,13 @@
         const earned=testSeal||isCleared(sector);
         const step=Math.max(0,earned?dt:Math.min(dt,timeLeft));
         if(!earned){
-          timeLeft=Math.max(0,timeLeft-wall);
+          let held=0;
+          if(freeze){
+            const freezing=freeze.step(wall,{requests:[input.p1?.freeze,input.p2?.freeze],timeLeft});
+            if(freezing.started!==null)audio.emit('spell');
+            held=freezing.held;
+          }
+          timeLeft=Math.max(0,timeLeft-(wall-held));
           visitTime+=wall;
         }
 
@@ -850,18 +1120,146 @@
     };
   }
 
-  function create(stage, incoming, seed, playedModes) {
+  // Presenter autoplay: 'win' follows the room's public prompts, 'lose' fumbles without ever earning progress.
+  const seats=['p1','p2'];
+  function forgeIntents(view){
+    const {state,tools,pads,near}=view, inputs=[{},{}];
+    for(let i=0;i<2;i++){
+      if(state.flash||state.complete>=view.needed)continue;
+      if(!near[i]&&view.prompts[i]?.key){
+        const a=state.actors[i], [,[tx,ty]]=forgePath([a.x,a.y],pads[i],a.anvilSide);
+        const dx=tx-a.x, dy=ty-a.y, x=Math.abs(dx)>.1?Math.sign(dx):0, y=Math.abs(dy)>.1?Math.sign(dy):0;
+        const divisor=x&&y?Math.SQRT2:1;
+        Object.assign(inputs[i],{x:x/divisor,y:y/divisor});
+      }
+      if(near[i]){
+        if(state.phase==='turn'&&!view.work.brake&&near.every(Boolean))inputs[i].x=view.work.direction;
+        const request=tools[i].request;
+        Object.assign(inputs[i],{held:request==='hold',tap:request==='tap'});
+      }
+    }
+    return inputs;
+  }
+  // The two handles are always cranked in opposite directions, so the turntable never reaches its mark.
+  function forgeFumble(view){
+    const t=view.state.elapsed;
+    return [1,-1].map((sign,i)=>({x:sign*Math.sin(t*1.4+.6),y:.7*Math.cos(t*(1+.3*i)),tap:Math.sin(t*3+i*1.7)>.85}));
+  }
+  function runePairs(view){
+    const rows=Array.from(view.rungs).sort((a,b)=>b.x-a.x).map(r=>r.row);
+    return view.plates[1].map((_,right)=>{
+      let left=right;
+      for(const row of rows){
+        if(left===row)left++;
+        else if(left===row+1)left--;
+      }
+      return [left,right];
+    });
+  }
+  function approach(input,actor,[x,y],selection,kind,id,tool){
+    const dx=x-actor.x, dy=(y-actor.y)*1.75, d=Math.hypot(dx,dy);
+    if(kind&&selection?.kind===kind&&selection.id===id)Object.assign(input,{held:tool.request==='hold',tap:tool.request==='tap'});
+    else if(d>.001)Object.assign(input,{x:dx/Math.max(d,3),y:dy/Math.max(d,3)});
+  }
+  function prisonIntents(view,memory){
+    const {state,mission,plates,selected,tools}=view, {actors,trails,seal,ghosts,warden}=state;
+    const task=mission.active?.id, inputs=[{},{}];
+    const tell=ghosts.find(g=>g.lit);
+    if(tell)memory.keeper=tell.id;
+    const correct=ghosts.find(g=>g.id===memory.keeper);
+    const pair=task==='seal'&&runePairs(view).find(([left,right])=>
+      !seal.pairs.some(([l,r])=>l===left||r===right)&&
+      (seal.armed[0]===null||seal.armed[0]===left)&&(seal.armed[1]===null||seal.armed[1]===right));
+    if(state.lost||state.opening!==null)return inputs;
+    inputs.forEach((input,i)=>{
+      const trail=trails[i];
+      let target, kind, id;
+      if(task==='warden'){
+        const g=warden.phase==='reveal'&&i?(ghosts[selected[i]?.id]??ghosts.at(-1)):
+          warden.phase==='catch'&&!i?correct:warden.phase==='guess'&&i?correct:null;
+        if(g){target=[g.x,g.y];kind=task;id=g.id;}
+      }else if(task==='seal'&&seal.armed[i]===null&&pair){
+        id=pair[i];target=plates[i][id];kind=task;
+      }else if(task==='chain'&&trail.active){
+        target=trail.points[trail.next];
+      }else if(task==='chain'&&trail.next<trail.points.length){
+        target=trail.points[0];kind='chainStart';id=i;
+      }
+      if(target)approach(input,actors[i],target,selected[i],kind,id,tools[i]);
+    });
+    return inputs;
+  }
+  // Both seats keep pressing runes that are never ladder partners, so the seal only ever locks.
+  function prisonFumble(view){
+    const {state,mission,plates,selected,tools}=view, {actors,seal}=state, inputs=[{},{}];
+    if(state.lost||state.opening!==null)return inputs;
+    if(mission.active?.id!=='seal'){
+      const t=state.elapsed;
+      return inputs.map((_,i)=>({x:Math.sin(t*1.2+i*2),y:Math.cos(t*.9+i)}));
+    }
+    const pairs=runePairs(view), k=Math.floor(state.elapsed/4)%pairs.length;
+    let right=pairs[(k+1)%pairs.length][1];
+    if(seal.hot?.id===right)right=pairs[(k+2)%pairs.length][1];
+    const ids=[pairs[k][0],right];
+    inputs.forEach((input,i)=>{
+      if(seal.armed[i]===null)approach(input,actors[i],plates[i][ids[i]],selected[i],'seal',ids[i],tools[i]);
+    });
+    return inputs;
+  }
+  function cartIntents(sector){
+    const {state}=sector;
+    if(state.phase==='braking'){
+      const x=Math.sign(state.brake.targetLane-state.targetLane);
+      return [{x,y:1},{x,y:1}];
+    }
+    if(sector.jumpCue?.ready)return [{y:-1,held:true},{y:-1,held:true}];
+    const requests=sector.tools?.map(tool=>tool.request)??sector.toolRequests;
+    const inputs=[0,1].map(i=>({y:-1,held:requests[i]==='hold',tap:requests[i]==='tap'}));
+    const hazard=sector.next;
+    if(hazard?.type==='rock'&&hazard.lanes.includes(state.targetLane))for(const input of inputs)input.x=state.targetLane===0?1:-1;
+    return inputs;
+  }
+  function roomIntents(stage,view,lose,memory){
+    if(stage===1)return lose?forgeFumble(view):forgeIntents(view);
+    if(stage===2)return lose?prisonFumble(view):prisonIntents(view,memory);
+    return lose?[{},{}]:cartIntents(view);
+  }
+  function autopilot(stage,read){
+    const held=[false,false], memory={};
+    return mode=>{
+      const view=read(), lose=mode!=='win';
+      let intents=[{},{}];
+      if(stage!==3)intents=roomIntents(stage,view,lose,memory);
+      else if(view.phase==='active'){
+        const sector=view.sectors[view.stage];
+        if(!sector.state.flash&&!sector.state.reset)intents=roomIntents(sector.stage,sector,lose,memory);
+      }
+      return Object.fromEntries(intents.map(({tap,...controls},i)=>{
+        const active=!!(controls.held||tap&&!held[i]), input={...controls,held:active,action:active&&!held[i]};
+        held[i]=active;
+        return [seats[i],input];
+      }));
+    };
+  }
+
+  function create(stage, incoming, seed, playedModes, options) {
     const forms = weapons.map((weapon,i)=>{
       const item=incoming?.[i]??weapon,form=typeof item==='string'?{id:item}:{id:weapon.id,...item};
       return {...form,name:window.HellFormTools.nameOf(form)};
     });
+    if(options?.branchId&&window.HellBranchGames?.get(options.branchId))return window.HellBranchGames.create(options.branchId,forms,seed);
     if(stage===0)return window.HellRunawayCart.create(forms,seed);
     const random = seeded(seed);
-    if (stage===3) return bossBattle(forms,seed,playedModes);
+    if (stage===3) {
+      const battle=bossBattle(forms,seed,playedModes,options);
+      battle.autoInput=autopilot(3,()=>battle.view());
+      return battle;
+    }
     const mode = 0;
     const challenge = builders[stage](mode,forms,random,requirements[stage],false);
     return {
       ...challenge,
+      autoInput:autopilot(stage,()=>challenge.view()),
       name: rooms[stage] + ' · ' + challenge.rule,
       get briefRoles(){return challenge.briefRoles;},
       get sword(){return challenge.briefRoles[0];},get wand(){return challenge.briefRoles[1];},
@@ -876,5 +1274,5 @@
     };
   }
 
-  window.HellDemoB = {create,forgeLayout,forgePath};
+  window.HellDemoB = {create,forgeLayout,forgePath,trueFinale};
 })();

@@ -476,6 +476,9 @@ function testCampaignRewards(){
   const outcome=text=>{host.querySelector('.demo-debug').onclick();click(text);};
   const advance=elapsed=>campaign.update(dt,neutral(),elapsed,false);
   const confirm=(elapsed=.025)=>campaign.update(dt,{p1:{action:true},p2:{action:true}},elapsed);
+  const holdOpen=()=>{
+    for(let n=0;n<120&&!gate;n++)campaign.update(dt,{p1:{held:true,action:n===0},p2:{held:true,action:n===0}},dt);
+  };
   const mash=presses=>{for(let i=0;i<presses;i++)confirm();};
   const roster=forms=>Array.from(forms,f=>[f.id,f.level]);
   try{
@@ -485,9 +488,9 @@ function testCampaignRewards(){
       confirm(.25);
       mash(8);
       assert.equal(campaign.inspect().phase,'brief','mashing across a transition must leave the briefing visible');
-      advance(.2);confirm();
+      advance(.2);holdOpen();
       finishGate('open');
-      assert.equal(campaign.inspect().phase,'play','the first deliberate press on a readable briefing must start the room');
+      assert.equal(campaign.inspect().phase,'play','holding both interaction keys on the briefing must unlock and open the gate');
       outcome('성공 처리');
       if(stage===1)host.querySelector('.spell-skip').onclick();
       else advance(2.2);
@@ -508,7 +511,7 @@ function testCampaignRewards(){
       assert.deepEqual(roster(campaign.inspect().forms),bound);
       assert.deepEqual([...campaign.inspect().losses],[0,0,0]);
     }
-    click('시작');finishGate('open');
+    holdOpen();finishGate('open');
     const entry=roster(campaign.inspect().appearance);
     let current=entry;
     for(let n=0;n<90/dt&&current.every(([id],i)=>id===entry[i][0]);n++){
@@ -526,7 +529,7 @@ function testCampaignRewards(){
     assert.equal(campaign.stage,0);assert.deepEqual(roster(campaign.inspect().forms),[['sword',0],['wand',0]]);
     passMode=false;
     function playBoss(practice){
-      campaign.start(3,practice);click('시작');finishGate('open');
+      campaign.start(3,practice);holdOpen();finishGate('open');
       for(let board=0;board<3;board++){
         for(let n=0;n<600&&!campaign.canSealBossBoard();n++)advance(dt);
         assert.ok(campaign.sealBossBoard(),'the next board must be available to test');
@@ -602,7 +605,7 @@ testCampaignRewards();
 testGateCallbackRecovery();
 const curseTargetCases=testCurseTargets();
 const count=512;
-const prisonCurseSeed=5;
+const prisonCurseSeed=3;
 for (let seed=1;seed<=count;seed++) {
   const base=practice.map((pool,i)=>({id:pool[Math.floor((seed-1)/(i?6:1))%pool.length],level:seed%4}));
   pairs.add(base.map(f=>f.id).join('/'));
@@ -704,10 +707,9 @@ function testBossCartStopAfterRotation(){
   const returned=driveUntil(game,cartActive,neutral,850,0);
   assert.equal(returned.distance,distance);
   assert.equal(returned.hp,hp);
-  const buffer=driveUntil(game,(b,v)=>v.events.some(e=>e.type==='overrun'),neutral,28);
-  assert.equal(buffer.complete,complete,'A delayed brake on return must not reset the round');
-  assert.equal(buffer.hp,hp-1);
-  driveUntil(game,(b,v)=>v.complete===complete+1,b=>planInputs(b,held),80);
+  const serial=returned.events.at(-1)?.serial??0;
+  const arrived=driveUntil(game,(b,v)=>v.complete===complete+1,neutral,28);
+  assert.ok(!arrived.events.some(e=>e.serial>serial&&e.type==='hit'),'Arriving on return without braking must clear the round, not cost a heart');
 }
 testBossCartStopAfterRotation();
 function testBossCartRefractionSound(){

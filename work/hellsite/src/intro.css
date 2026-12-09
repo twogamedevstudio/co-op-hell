@@ -42,7 +42,33 @@
 .ci-shell[data-art="cast"] .ci-scenery-art { filter:brightness(.21) saturate(.72); }
 .ci-plate { position:relative; width:min(100cqw,150cqh); aspect-ratio:3/2; overflow:hidden; box-shadow:0 0 0 1px #dbac7159,0 0 28px 1px #110c148f; }
 .ci-film { display:block; width:100%; height:100%; object-fit:contain; }
-.ci-shell:is([data-art="throne"],[data-art="charge"],[data-art="cast"],[data-art="witch-taunt"],[data-art^="outro-witch"]) .ci-plate {
+.ci-shell[data-art="true-ending-ambush"] .ci-scenery { background:#110e1b; }
+.ci-shell[data-art="true-ending-ambush"] .ci-scenery-art { visibility:hidden; }
+.ci-ambush-mist { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+.ci-mist-bank {
+  position:absolute; top:-19%; left:-25%; width:89%; height:88%; overflow:hidden;
+  background:#110c1c;
+  mask-image:linear-gradient(to bottom,#000 68%,#000b 80%,transparent 92%),linear-gradient(to right,#000 72%,transparent);
+  mask-composite:intersect;
+  animation:ci-mist-part 2.25s 1.35s cubic-bezier(.42,0,.38,1) both;
+  --drift:-57%; --curl:-9deg;
+}
+.ci-mist-bank:nth-child(2) {
+  left:auto; right:-25%; --drift:57%; --curl:9deg;
+  mask-image:linear-gradient(to bottom,#000 68%,#000b 80%,transparent 92%),linear-gradient(to left,#000 72%,transparent);
+}
+.ci-mist-bank::before,.ci-mist-bank::after {
+  content:""; position:absolute; inset:-39%; border-radius:50%;
+  background:repeating-conic-gradient(from 28deg at 56% 58%,#191222 0deg,#382641 42deg,#211629 68deg,#110c1c 98deg,#191222 120deg);
+  filter:blur(2.3cqh); animation:ci-mist-curl 3.6s ease-in-out both;
+}
+.ci-mist-bank::after { inset:12% -18% -24%; opacity:.58; animation-direction:reverse; }
+.ci-mist-eye { position:absolute; width:1.45%; height:.66%; border-radius:50%; background:#fffbdc; box-shadow:0 0 .45cqh .22cqh currentColor,0 0 1.7cqh .65cqh currentColor; transform:translate(-50%,-50%) rotate(var(--angle)); animation:ci-eye-wake 2.2s 1.16s ease-out both; }
+@keyframes ci-mist-part { from { transform:none; opacity:1; } to { transform:translate(var(--drift),-40%) rotate(var(--curl)); opacity:0; } }
+@keyframes ci-mist-curl { from { transform:rotate(-19deg) scale(1.05,.85); } to { transform:rotate(24deg) scale(1.14,.98); } }
+@keyframes ci-eye-wake { 0%,100% { opacity:0; } 18%,48% { opacity:1; } }
+@media(prefers-reduced-motion:reduce) { .ci-ambush-mist { display:none; } }
+.ci-shell:is([data-art="throne"],[data-art="charge"],[data-art="cast"],[data-art="witch-taunt"],[data-art^="outro-witch"],[data-art="true-ending-victory"],[data-art="true-ending-ambush"]) .ci-plate {
   width:min(100cqw,177.78cqh);
   aspect-ratio:16/9;
   box-shadow:0 0 0 1px #b582dc65,0 0 28px 1px #110c148f;
@@ -80,7 +106,7 @@
 .ci-shell .ci-next:hover { background:#443730; border-color:#d3a777; }
 .ci-next>span:last-child { color:#e9b478; }
 .ci-enter-line .ci-line { animation:ci-dialog-in .22s ease-out both; }
-.ci-shell[data-fading-out]::after { content:""; position:absolute; inset:0; z-index:9; background:#000; pointer-events:none; animation:ci-fade-black .28s ease-in both; }
+.ci-shell[data-fading-out]::after { content:""; position:absolute; inset:0; z-index:9; background:#000; pointer-events:none; animation:ci-fade-black var(--ci-fade-time,.28s) ease-in both; }
 .ci-shell[data-art="outro-title"] { position:relative; grid-template-rows:minmax(0,1fr); background:#000; }
 .ci-shell[data-art="outro-title"] .ci-frame { background:#000; }
 .ci-shell[data-art="outro-title"] .ci-header,.ci-shell[data-art="outro-title"] .ci-dialog { position:absolute; inset-inline:0; background:transparent; border:0; box-shadow:none; }
@@ -89,6 +115,12 @@
 .ci-shell[data-art="outro-title"] .ci-speech { justify-content:center; align-items:center; }
 .ci-shell[data-art="outro-title"] :is(.ci-heading,.ci-auto,.ci-credit,.ci-line) { display:none; }
 .ci-end-title { margin:0; color:#fff; text-align:center; font:800 clamp(21px,5vw,64px)/1.2 var(--retro,monospace); letter-spacing:.06em; animation:ci-title-in .54s ease-out both; }
+.ci-end-card { padding:1rem; text-align:center; }
+.ci-end-subtitle { margin:.9em auto 0; color:#c5bacb; font-size:clamp(13px,2vw,21px); line-height:1.55; word-break:keep-all; }
+.ci-shell[data-art="outro-true-end"] { grid-template-rows:minmax(0,1fr); background:#000; }
+.ci-shell[data-art="outro-true-end"] .ci-frame { background:#000; }
+.ci-shell[data-art="outro-true-end"] :is(.ci-header,.ci-dialog) { display:none; }
+.ci-shell .ci-end-return { border:0; padding:.4em; background:none; color:inherit; font:inherit; letter-spacing:inherit; }
 .ci-shell[data-fading-out] { position:relative; }
 @keyframes ci-fade-black { from{opacity:0} to{opacity:1} }
 @keyframes ci-title-in { from{opacity:0} to{opacity:1} }

@@ -17,6 +17,13 @@
     {id:'outro-witch-flee',dwell:5300,scene:'왕좌의 방',who:'마녀',role:'witch',art:'outro-witch-flee',line:'다음에는 더 어려운 게임들과 다양한 마법들을 준비해주지...!',alt:'마녀가 왕좌의 방에서 달아난다.'},
     {id:'outro-title',title:'TO BE CONTINUED...',dwell:0}
   ];
+  const restoredShots=[
+    {id:'outro-true-victory',art:'true-ending-victory',scene:'왕좌의 방',who:'검사 & 마법사',role:'both',dwell:4200,
+      line:'해냈다! 원래 몸과 머리까지 전부 되찾았어!',alt:'쓰러진 마녀 앞에서 원래 모습을 되찾은 검사와 마법사가 승리의 포즈를 취한다.'},
+    {id:'outro-true-ambush',art:'true-ending-ambush',scene:'그들의 등 뒤',who:'???',role:'narrator',dwell:5600,fadeOut:1150,
+      line:'…아직 끝나지 않았다.',alt:'기뻐하는 두 용사의 등 뒤에서 사물 머리를 한 두 보스가 조용히 그들을 노려본다.'},
+    {id:'outro-true-end',title:'END',dwell:0}
+  ];
   const titleFade=280;
   let shots=introShots, fadeStart=null;
   let shell = null, page = -1, onDone = null, animationFrame = 0, drawModel = null;
@@ -78,6 +85,18 @@
       drift.append(spark);
     }
     frame.append(drift);
+  }
+
+  function ambushMist(plate){
+    const mist=el('div','ci-ambush-mist');
+    mist.setAttribute('aria-hidden','true');
+    mist.append(el('i','ci-mist-bank'),el('i','ci-mist-bank'));
+    for(const [x,y,angle,color] of [[34.5,17.9,33,'#ffbd4f'],[36.9,19,-30,'#ffbd4f'],[66.4,15.4,30,'#55faff'],[69.2,14.7,-42,'#55faff']]){
+      const eye=el('i','ci-mist-eye');
+      eye.style.left=x+'%';eye.style.top=y+'%';eye.style.color=color;eye.style.setProperty('--angle',angle+'deg');
+      mist.append(eye);
+    }
+    plate.append(mist);
   }
 
   function reveal(frame) {
@@ -248,7 +267,16 @@
       frame.removeAttribute('aria-label');
       const title=el('h1','ci-end-title',shot.title);
       title.lang='en';
-      frame.append(title);
+      const card=el('div','ci-end-card');
+      card.append(title);
+      if(shot.subtitle)card.append(el('p','ci-end-subtitle',shot.subtitle));
+      else{
+        const back=el('button','ci-end-return',shot.title);
+        back.type='button';back.setAttribute('aria-label','END · 타이틀로');
+        back.onclick=advance;
+        title.replaceChildren(back);
+      }
+      frame.append(card);
       return;
     }
     frame.setAttribute('aria-label',shot.alt);
@@ -260,8 +288,9 @@
     }
     const plate=el('div','ci-plate');
     plate.append(picture(shot.art,'ci-film'));
+    if(shot.id==='outro-true-ambush')ambushMist(plate);
     frame.append(plate);
-    if(shots===outroShots){
+    if(shot.id.startsWith('outro-witch')){
       const canvas=el('canvas','ci-outro-models');
       canvas.setAttribute('aria-hidden','true');
       plate.append(canvas);
@@ -280,7 +309,9 @@
     remaining=shot.dwell;
     lastProgress=-1;
     shell.style.setProperty('--ci-progress','0');
-    shell.dataset.art=shot.id;
+    shell.dataset.shot=shot.id;
+    shell.dataset.art=shots===restoredShots&&shot.art?shot.art:shot.id;
+    shell.style.setProperty('--ci-fade-time',(shot.fadeOut??titleFade)+'ms');
     shell.dataset.who=shot.role??'narrator';
     shell.querySelector('.ci-place').textContent=shot.scene??'';
     shell.querySelector('.ci-speaker').textContent=shot.who??'';
@@ -313,7 +344,7 @@
     if(!shell || frozen) return;
     accrue(now);
     if(fadeStart!==null){
-      if(elapsed-fadeStart>=titleFade)jump();
+      if(elapsed-fadeStart>=(shots[page].fadeOut??titleFade))jump();
     }else if(auto && remaining===0 && !shots[page].title) {
       lastAutoCut=performance.now();
       next('auto');
@@ -362,7 +393,7 @@
     const host=document.getElementById('introView');
     if (!host) throw new Error('introView is missing');
     shots=sequence;
-    host.setAttribute('aria-label',sequence===outroShots?'아웃트로':'인트로');
+    host.setAttribute('aria-label',sequence===introShots?'인트로':'아웃트로');
     onDone=typeof callback==='function' ? callback : null;
     page=0;
     auto=true;popupOpen=false;unfocused=!document.hasFocus();frozen=document.hidden||unfocused||lifecyclePaused;
@@ -438,6 +469,13 @@
   document.addEventListener('visibilitychange',syncFocus);
   document.addEventListener('freeze',()=>{lifecyclePaused=true;syncFocus()});
   document.addEventListener('resume',()=>{lifecyclePaused=false;syncFocus()});
-  window.HellIntro=Object.freeze({start,startOutro:callback=>start(callback,outroShots),advance,skip:finish,stop,suspend,
-    get isOutro(){return page>=0&&shots===outroShots;}});
+  function startOutro(callback,options={}){
+    const {trueEnding=false,total=10,collected=0}=options;
+    if(trueEnding===true){start(callback,restoredShots);return;}
+    const count=Math.min(total,Math.max(0,Math.floor(collected)));
+    const subtitle=`신체 부위 ${count} / ${total} 회수 · 머리를 되찾지 못했다!`;
+    start(callback,[...outroShots.slice(0,-1),{...outroShots.at(-1),subtitle}]);
+  }
+  window.HellIntro=Object.freeze({start,startOutro,advance,skip:finish,stop,suspend,
+    get isOutro(){return page>=0&&shots!==introShots;}});
 })();

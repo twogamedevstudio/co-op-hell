@@ -141,25 +141,29 @@ function testWarningAndDodge(){
   }
 }
 
-function fight(mode,order,roster=forms){
-  const game=window.HellFormTools.wrap(0,mode,roster,createTrial(mode,roster,()=>.5,1),undefined,true);
+function fight(mode,roll,roster=forms){
+  const game=window.HellFormTools.wrap(0,mode,roster,createTrial(mode,roster,()=>roll,1),undefined,true);
   const h=game.view().hazards.at(-1);
+  const order=h.dual?h.sequence:[mode];
+  if(h.dual)assert.ok(order.length>=2&&order.length<=3&&new Set(order).size===2);
   for(const [index,player] of order.entries()){
-    until(game,'The requested player never came in attack range',v=>v.toolRequests[player],v=>both({held:!!v.jumpCue?.ready}));
+    const ready=until(game,'The requested player never came in attack range',v=>v.toolRequests[player],v=>both({held:!!v.jumpCue?.ready}));
+    assert.equal(ready.toolRequests[1-player],null,'Only the owner of the displayed weapon should be prompted');
+    if(roster===forms){
+      tick(game,{[players[1-player]]:{action:true,held:true}});
+      until(game,'Wrong-order swing or shot never finished',v=>!v.combat[1-player]);
+      assert.ok(isLive(h),'The wrong weapon must not break a single or dual enemy');
+      if(h.dual)assert.equal(h.seqIndex,index,'An out-of-order hit must preserve progress');
+    }
+    const serial=game.view().events.at(-1)?.serial??0;
     const input={[players[player]]:{action:true,held:true}};
     const form=roster[player].id;
     if(['pickaxe','crystal'].includes(form)){frames(game,16,input);tick(game);}
     else if(['shield','lantern','torch'].includes(form))frames(game,21,input);
     else tick(game,input);
     const event=mode===2?'teamHit':'break';
-    const hit=until(game,'An in-range attack missed',v=>v.events.some(e=>e.type===event&&e.id===h.id&&e.player===player),neutral,2);
-    if(mode===2&&index===0){
-      assert.ok(isLive(h),'One player must not defeat a cooperative enemy');
-      assert.match(hit.team.label,new RegExp(`${2-player}P 남음`));
-      tick(game,input);
-      frames(game,4);
-      assert.ok(isLive(h),'More attacks from the same rider must not remove the other marker');
-    }
+    until(game,`${h.type} step ${index+1}: ${form} missed`,v=>v.events.some(e=>e.serial>serial&&e.type===event&&e.id===h.id&&e.player===player),neutral,2);
+    if(h.dual)assert.equal(h.seqIndex,index+1);
   }
   const end=game.view();
   assert.ok(last(end,'break',h.id),'The cooperative enemy must fall once both players hit it');
@@ -168,13 +172,12 @@ function fight(mode,order,roster=forms){
 }
 
 function testAttackInputAndForms(){
-  for(const mode of [0,1])for(const player of [0,1])fight(mode,[player]);
-  fight(2,[0,1]);
-  fight(2,[1,0]);
-  const team=fight(2,[1,0],[{id:'rope'},{id:'bucket'}]);
+  for(const mode of [0,1,2])fight(mode,.5);
+  fight(2,.25);
+  const team=fight(2,.25,[{id:'rope'},{id:'bucket'}]);
   assert.ok(last(team,'quenchSteam'),'Water plus rope must keep its shared combo');
   for(const [close,range] of [['hammer','lantern'],['pickaxe','crystal'],['barrel','torch'],['shield','key']]){
-    fight(2,[1,0],[{id:close},{id:range}]);
+    fight(2,.25,[{id:close},{id:range}]);
   }
 }
 
@@ -212,7 +215,7 @@ function control(view,held,noticed,frame,reaction,accelerate=false){
   }
   players.forEach((key,i)=>{
     const req=view.toolRequests[i];
-    const cue=view.jumpCue?.ready?view.jumpCue.id:!view.jumpTarget&&req?`${i}:${view.next?.id}`:null;
+    const cue=view.jumpCue?.ready?view.jumpCue.id:!view.jumpTarget&&req?`${i}:${view.next?.id}:${view.team?.label??''}`:null;
     if(cue&&!noticed.has(cue))noticed.set(cue,frame);
     const reacted=cue&&frame-noticed.get(cue)>=reaction;
     const active=!!(reacted&&(view.jumpCue?.ready||req==='hold'||req==='tap'&&!held[i]));
@@ -223,13 +226,26 @@ function control(view,held,noticed,frame,reaction,accelerate=false){
 }
 
 function testCompleteRides(){
-  const courses=new Set(), sounds=new Set();
+  const courses=new Set(), patterns=new Set(), sounds=new Set();
   let wins=0;
   for(const seed of [151,271,431,701,931,1031,1691,3001,3833,12221,31939,45093]){
     const game=create(forms,seed), guide=window.HellCartHUD.guide(), held=[false,false], noticed=new Map();
-    courses.add(game.view().hazards.map(h=>`${h.type}/${h.lane}/${h.at}`).join());
+    const {length,hazards}=game.view();
+    assert.equal(length,640);
+    const late=hazards.filter(h=>h.at>=320&&h.at<length);
+    assert.ok(late.filter(h=>['monster','ward','skeleton','bolt'].includes(h.type)).length>=10);
+    assert.ok(late.filter(h=>['rock','pit'].includes(h.type)).length>=9);
+    const duals=hazards.filter(h=>h.dual);
+    assert.ok(duals.length>=4);
+    for(const h of duals){
+      assert.equal(h.sequence.length,h.at<300?3:4);
+      assert.deepEqual([...new Set(h.sequence)].sort(),[0,1]);
+      patterns.add(h.sequence.join(''));
+    }
+    courses.add(hazards.map(h=>`${h.type}/${h.lane}/${h.at}`).join());
+    const hitsByEnemy=new Map(duals.map(h=>[h.id,[]])),wrongTried=new Set();
     let outcome, checkedStop=false, soundAt=0;
-    let steerLesson=false,jumpLesson=false,teamLesson=false,lateSwitch=false,lateJump=false;
+    let steerLesson=false,jumpLesson=false,teamLesson=false,lateSwitch=false,lateJump=false,lateCue=false;
     for(let frame=0;frame<(game.duration+3)/dt&&!outcome;frame++){
       const view=game.view();
       const input=control(view,held,noticed,frame,36);
@@ -238,13 +254,27 @@ function testCompleteRides(){
       const lesson=guide.current;
       if(lesson?.kind==='rock')steerLesson||=lesson.keys.join('/')==='A/←';
       if(lesson?.kind==='pit')jumpLesson||=lesson.keys.join('/')==='SPACE/ENTER';
-      if(lesson?.kind==='skeleton')teamLesson||=lesson.keys.join('/')==='SPACE/ENTER'&&lesson.label.includes('두 사람 모두 공격');
-      if(view.progress>=.5)assert.equal(lesson,null,'The second half must not give away key combinations');
+      if(lesson?.kind==='skeleton'){
+        const h=duals.find(h=>h.id===lesson.hazardId),player=h.sequence[h.seqIndex];
+        assert.deepEqual(Array.from(lesson.keys),player?[null,'ENTER']:['SPACE',null]);
+        assert.equal(lesson.icon,player?'wand':'sword');
+        if(view.toolRequests[player]&&!wrongTried.has(h.id)){
+          assert.equal(h.seqIndex,0);
+          wrongTried.add(h.id);
+          input[players[1-player]].held=input[players[1-player]].action=true;
+        }
+        teamLesson=true;
+      }
+      if(view.progress>=.5){
+        assert.ok(!lesson?.lesson&&step===dt,'Second-half key badges must never slow the ride');
+        lateCue||=!!lesson;
+      }
       const previousSerial=view.events.at(-1)?.serial??0;
       outcome=game.tick(step,input,step);
       const after=game.view();
+      const newEvents=after.events.filter(e=>e.serial>previousSerial);
+      for(const e of newEvents)if(e.type==='teamHit')hitsByEnemy.get(e.id).push(e.player);
       if(after.progress>=2/3){
-        const newEvents=after.events.filter(e=>e.serial>previousSerial);
         lateSwitch||=newEvents.some(e=>e.type==='switch');
         lateJump||=newEvents.some(e=>e.type==='jump');
       }
@@ -255,10 +285,18 @@ function testCompleteRides(){
     assert.ok(checkedStop&&end.hp>=2&&end.timeLeft>5,`Seed ${seed}: clear lacked margin`);
     assert.ok(steerLesson&&jumpLesson&&teamLesson,'The first half teaches steering, paired jumping, and two hits on the spectral skeleton');
     assert.ok(lateSwitch&&lateJump,'A careful pair must steer and jump through the late combinations');
+    assert.ok(lateCue,`Seed ${seed}: approaching hazards in the second half must still show key badges`);
     assert.equal(end.reason,'stopped');
+    for(const h of duals){
+      assert.equal(h.status,'broken',`Seed ${seed}: ${h.id} did not allow enough time for its sequence`);
+      assert.equal(h.seqIndex,h.sequence.length);
+      assert.ok(wrongTried.has(h.id),'Test the rejected weapon before attacking in order');
+      assert.deepEqual(hitsByEnemy.get(h.id),Array.from(h.sequence),'Only matching attacks should count, in badge order');
+    }
     wins++;
   }
   assert.ok(courses.size>8,'Different seeds should still vary the route');
+  assert.ok(patterns.size>4,'Riders should encounter varied weapon orders');
   for(const name of ['cartDepart','cartSwitch','cartJump','cartLand','cartAmbush','cartBreak','cartBrake'])assert.ok(sounds.has(name),`${name} not heard`);
 
   const idle=create(forms,151);
@@ -267,12 +305,15 @@ function testCompleteRides(){
   for(let i=0;i<(idle.duration+3)/dt&&!outcome;i++)outcome=tick(idle);
   assert.equal(outcome,'lose','An idle pair cannot coast to a clear');
   assert.equal(idle.view().phase,'lost');
-  for(const result of ['win','lose']){
-    const game=create(forms,151);
+  for(const seed of [151,701,12221,31939,45093])for(const result of ['win','lose']){
+    const game=create(forms,seed);
     game.setAutopilot(result);
     let actual;
-    for(let i=0;i<(game.duration+3)/dt&&!actual;i++)actual=tick(game);
-    assert.equal(actual,result,'Result examples must drive the third-person rules');
+    for(let i=0;i<game.duration/dt&&!actual;i++)actual=tick(game);
+    const end=game.view();
+    assert.equal(actual,result,`Seed ${seed}: ${result} autopilot must finish within ${game.duration}s`);
+    assert.equal(end.reason,result==='win'?'stopped':'crash');
+    if(result==='win')assert.equal(end.hp,end.maxHp,`Seed ${seed}: win autopilot took damage`);
   }
   return wins;
 }
@@ -301,7 +342,6 @@ function testBoardRounds(){
       const view=game.view();
       if(view.complete===0)assert.ok(view.elapsed-elapsed<10.8,'A cruising pair needs room to finish before the board turns');
       result=tick(game,control(view,held,noticed,i,12,accelerate));
-      assert.ok(!last(game.view(),'overrun'),'Braking at the station cue must work even at full throttle');
     }
     assert.equal(result,'win','Boss route must remain solvable after a missed stop');
     assert.equal(game.progress(),1);
@@ -313,16 +353,19 @@ function testStationBraking(){
     const game=create(forms,151), held=[false,false], noticed=new Map();
     let frame=0;
     const input=v=>control(v,held,noticed,frame++,20);
-    const station=until(game,'The cart did not reach the station',v=>v.phase==='braking',input,80);
+    const station=until(game,'The cart did not reach the station',v=>v.phase==='braking',input,game.duration);
     if(miss){
-      const buffered=until(game,'A missed stop discarded the run',v=>!!last(v,'overrun'),v=>{
-        const command=input(v);
-        command.p2.y=0;
-        return command;
-      },8);
-      assert.equal(buffered.hp,station.hp-1,'A missed stop costs one heart');
-      frames(game,30);
-      assert.equal(game.view().hp,buffered.hp,'Waiting at the buffer must not cost more hearts');
+      let result;
+      for(let i=0;i<8/dt&&!result;i++){
+        const command=input(game.view());
+        for(const player of players)if(command[player])command[player].y=0;
+        result=tick(game,command);
+      }
+      const end=game.view();
+      assert.equal(result,'win','Arriving at the finish without holding the brake must still win');
+      assert.equal(end.reason,'stopped');
+      assert.equal(end.hp,station.hp,'Arriving without the brake must not cost a heart');
+      continue;
     }else{
       const confirmed=until(game,'The station did not confirm both players braking',v=>v.brake.hold>=v.brake.required,input,8);
       game.tick(0,{},confirmed.timeLeft);
@@ -421,6 +464,23 @@ function testTransformFaces(){
   assert.equal(upgradeAPI.advance(upgrade,2).done,true);
 }
 
+function testGuideFlanks(){
+  const riders=[.84,-.84].map(x=>({x,y:.72,z:-.13,size:1.68}));
+  for(const [width,height] of [[1280,720],[844,390]]){
+    const scene=window.Hell3D.view({width,height,getContext:()=>null});
+    scene.begin('cart',{eye:[0,3.76,-5.15],target:[0,1.18,4.43],fov:48},0);
+    const positions=window.HellRunawayCart3D.guidePositions(scene,riders,{left:0,right:width,top:0,bottom:height});
+    for(const lesson of [true,false])positions.forEach((pos,i)=>{
+      const style=window.HellCartHUD.guideStyle(pos,i,width,lesson);
+      const edge=i?parseFloat(style.left)*width/100:(1-parseFloat(style.right)/100)*width;
+      const chest=scene.project(riders[i].x,1.5,-.13);
+      assert.ok((i?1:-1)*(edge-chest.x)>height*.1,'The entire keycap must sit outside its rider');
+      assert.ok(Math.abs(parseFloat(style.top)*height/100-chest.y)<height*.05);
+      assert.ok(parseFloat(style.fontSize)>=(lesson?20:17),'Key labels must remain readable on a short viewport');
+    });
+  }
+}
+
 testBoardingAndTimeout();
 testDirections();
 testJumpWindows();
@@ -433,4 +493,5 @@ testRockLessonOffersBreak();
 const manualWins=testCompleteRides();
 testBoardRounds();
 testTransformFaces();
+testGuideFlanks();
 console.log(JSON.stringify({manualWins,bossModes:3,cooperativeJump:true,telegraphedAttacks:true,cooperativeEnemy:true,stopLane:true,transform:true}));

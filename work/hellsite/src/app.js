@@ -28,17 +28,37 @@
     }
     const best=mode==='title'&&currentHUD?.best?'<p class="option-record">최고 기록 '+currentHUD.best.toLocaleString('ko-KR')+'</p>':'';
     pop('options','옵션','<label class="pass-option"><input type="checkbox" id="passCheck"'+(passMode?' checked':'')+'><span><b>결과 테스트</b><small>마녀 원정: 성공·실패 선택 / 기존 원정: 실패해도 통과</small></span></label>'+best,buttons);
-    const scenarios=document.createElement('section');
-    scenarios.className='cart-tryout';
-    scenarios.innerHTML='<strong>미친 폭주 광차</strong><div><button id="cartScenarioWin" type="button">성공 예시</button><button id="cartScenarioLose" type="button">실패 예시</button></div>';
-    $('popBody').prepend(scenarios);
-    const forms=mode==='demo'&&window.HellDemoCampaign.practiceForms();
-    if(forms)$('popBody').prepend(forms);
-    for(const [id,outcome] of [['cartScenarioWin','win'],['cartScenarioLose','lose']]){
-      $(id).onclick=()=>selectMinigame(()=>{
-        activateAudio();sound('confirm');view('demo');window.HellDemoCampaign.start(0,true,outcome);
-      },()=>options(id));
+    const campaign=window.HellDemoCampaign;
+    const launchDemo=(stage,state,extra)=>selectMinigame(()=>{
+      activateAudio();sound('confirm');view('demo');campaign.start(stage,false,null,undefined,state,extra);
+    },()=>options());
+    const setup=campaign.presenter?.(launchDemo);
+    if(setup)$('popBody').prepend(setup);
+    const tests=document.createElement('section');
+    tests.className='minigame-tests';
+    tests.innerHTML='<strong>현재 미니게임 테스트</strong><div>'+
+      '<button id="debugForceWin" type="button" data-outcome="win">성공 처리</button>'+
+      '<button id="debugForceLose" type="button" data-outcome="lose">실패 처리</button>'+
+      '<button id="debugAutoWin" type="button" data-outcome="win">성공 자동 플레이</button>'+
+      '<button id="debugAutoLose" type="button" data-outcome="lose">실패 자동 플레이</button>'+
+      (mode==='demo'&&campaign.autoplay?'<button id="debugAutoStop" type="button" class="wide">자동 플레이 끄기</button>':'')+'</div>';
+    $('popBody').prepend(tests);
+    const live=mode==='demo'&&!!campaign.canControlCurrent?.();
+    for(const [id,auto,outcome] of [['debugForceWin',false,'win'],['debugForceLose',false,'lose'],['debugAutoWin',true,'win'],['debugAutoLose',true,'lose']]){
+      const control=$(id);
+      control.disabled=mode!=='title'&&!live;
+      control.onclick=()=>{
+        if(mode==='demo'){
+          closePopup();
+          if(auto)campaign.startAutoplay(outcome);else campaign.forceOutcome(outcome);
+          return;
+        }
+        const extra=auto?{autoplay:outcome}:{outcome};
+        if(setup)setup.launchWith(extra);else launchDemo(0,undefined,extra);
+      };
     }
+    const stop=$('debugAutoStop');
+    if(stop)stop.onclick=()=>{closePopup();campaign.stopAutoplay();};
     $('passCheck').onchange=e=>{passMode=e.target.checked;try{localStorage.setItem('hell.test.pass',passMode?'on':'off');}catch{}optionButton();};
     if(focusId)$(focusId)?.focus({preventScroll:true});
   }
@@ -46,7 +66,8 @@
   const keys = new Set(), touchKeys = new Set(), edges = new Set();
   const swordKeys = ['KeyA','KeyD','KeyW','KeyS','Space'];
   const wandKeys = ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter','NumpadEnter'];
-  const controls = new Set([...swordKeys,...wandKeys,'Digit1','Digit2','Numpad1','Numpad2']);
+  const freezeKeys=[['KeyQ','ShiftLeft'],['ShiftRight','Slash']];
+  const controls = new Set([...swordKeys,...wandKeys,...freezeKeys.flat(),'Digit1','Digit2','Numpad1','Numpad2']);
   const isActionKey = code => code==='Space'||code==='Enter'||code==='NumpadEnter';
   const keycaps = new Map([...document.querySelectorAll('.player-hud kbd')].map(cap=>[cap.dataset.key,cap]));
   const inputCode = code => code==='NumpadEnter'?'Enter':code;
@@ -347,7 +368,7 @@
     menuBackground.forEach(item=>{item.inert=true;});
     window.HellGateIntro.play($('campaignGate'),direction,covered,()=>{
       menuBackground.forEach(item=>{item.inert=false;});
-      if(!carryHolds)clearInput();
+      if(playing())edges.clear();else clearInput();
       const pause=pauseAfterGate;pauseAfterGate=false;
       done?.();
       if(pause&&playing()&&!modal)pauseMenu();
@@ -355,21 +376,22 @@
     if(window.HellGateIntro.active)sound('door');
   }
   function startCampaign(losses) {
+    window.HellBodyParts?.nextCycle();
     window.HellDemoCampaign.start(0,false,null,losses);
   }
-  function startOutro() {
+  function startOutro(options={}) {
     view('intro');
-    window.HellIntro.startOutro(title);
+    window.HellIntro.startOutro(title,{...options,trueEnding:window.HellBodyParts?.isComplete?.()??false,collected:window.HellBodyParts?.count?.()??0,total:10});
   }
   function openGate(done) {
     gate('open',null,done);
   }
-  function closeGate(covered) {
-    gate('close',covered);
+  function closeGate(covered,done) {
+    gate('close',covered,done);
   }
   function leaveDemo(done) {
     const phase=window.HellDemoCampaign.inspect()?.phase;
-    if(['play','result','upgrade','transform'].includes(phase))gate('close',title,done);
+    if(['play','result','parts','combine','transform'].includes(phase))gate('close',title,done);
     else{title();done?.();}
   }
   function returnToTitle() {
@@ -539,7 +561,7 @@
     if(x&&y){x*=Math.SQRT1_2;y*=Math.SQRT1_2}
     return {x,y,jump:n===1&&edges.has('Space'),movementHeld:[left,right,up,down].some(held),lens:n===1&&(edges.has('Digit1')||edges.has('Numpad1')),frost:n===1&&(edges.has('Digit2')||edges.has('Numpad2')),
       left:edges.has(left),right:edges.has(right),up:edges.has(up),down:edges.has(down),
-      action:actions.some(code=>edges.has(code)),held:actions.some(held)};
+      freeze:freezeKeys[n-1].some(code=>edges.has(code)),action:actions.some(code=>edges.has(code)),held:actions.some(held)};
   }
   function hold(code, source=keys) {
     const fresh=!held(inputCode(code));
@@ -587,7 +609,7 @@
     if(e.target.closest?.('select'))return;
     if(isActionKey(e.code)){
       if(mode==='intro'&&e.repeat){e.preventDefault();return;}
-      const control=e.target.closest?.('button,a,summary,input,label');
+      const control=e.target.closest?.('.part-choice')?null:e.target.closest?.('button,a,summary,input,label');
       if(mode==='demo'&&control?.closest('.demo-card')&&(!window.HellDemoCampaign.cardReadable||e.repeat)){
         e.preventDefault();return;
       }
@@ -634,12 +656,12 @@
   $('titleView').querySelector('.title-actions').append(coopBadge);
   const wind=document.querySelector('.embers');
   for(let i=0;i<17;i++){const el=document.createElement('i');el.style.cssText='--x:'+((i*61+7)%100)+'%;--dur:'+(7+i%6)+'s;--delay:-'+(i*1.21)+'s';wind.append(el)}
-  let last=performance.now(),titleTime=0,lastTitleFrame=-100;
+  let last=performance.now(),titleTime=0;
   function frame(now) {
     const elapsed=Math.max(0,(now-last)/1000),dt=Math.min(.05,elapsed);last=now;
     try{
-      if(mode==='title'&&!modal&&!document.hidden && now-lastTitleFrame>=40){
-        lastTitleFrame=now;titleTime+=.04;const canvas=$('titleModels');
+      if(mode==='title'&&!modal&&!document.hidden){
+        titleTime+=dt;const canvas=$('titleModels');
         if(Hell3D.fit(canvas,1150))Hell3D.poster(canvas,'title',titleTime);
       }
       if(window.HellGateIntro.active){

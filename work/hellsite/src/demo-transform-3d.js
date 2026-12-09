@@ -24,6 +24,11 @@
     return live&&(transform.time<timeline.impact||transform.time>=timeline.bind);
   }
 
+  // slots: a room's [id,pose] pairs. A spell with its own shelf puts its candidates on those poses in order.
+  function restock(transform,slots) {
+    return transform?.restock?slots.map(([,pose],i)=>[id(transform.restock[i]),pose]):slots;
+  }
+
   function showProp(transform,form) {
     return !transform || id(form)!==id(transform.result) || transform.time<timeline.bind;
   }
@@ -460,7 +465,7 @@
   }
 
   window.HellDemoTransform3D=Object.freeze({
-    timeline,victoryTimeline,victoryShift,showPlayer,showProp,propLook,witchHands,witchGesture,handGlints,resultText,actorFaceBounds,
+    timeline,victoryTimeline,victoryShift,showPlayer,showProp,propLook,restock,witchHands,witchGesture,handGlints,resultText,actorFaceBounds,
     propReveal:(transform,form)=>propLook(transform,form).reveal,
     propOutline:(transform,form)=>propLook(transform,form).outline,
     draw
