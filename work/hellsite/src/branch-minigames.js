@@ -28,7 +28,26 @@
   const get=branchId=>byId[branchId]??null;
 
   const empty=Object.freeze({});
-  const duration=75, needed=3, celebrate=1.1, finale=1.25;
+  const duration=75, celebrate=1.1, finale=1.25;
+  // Seat-by-seat forms each board accepts; the first entry is the one the witch curses a mismatched seat into.
+  const required=Object.freeze({
+    barrelBlast:[['barrel'],['wand']],
+    lanternLabyrinth:[['sword'],['lantern']],
+    bellPulley:[['rope','barrel'],['wand']],
+    steamSluice:[['sword'],['bucket','lantern']],
+  });
+  const primarySeat={barrelBlast:0,lanternLabyrinth:1,bellPulley:0,steamSluice:1};
+  const requiredForms=branchId=>required[branchId]?.map(list=>list.slice())??null;
+  function matchForms(branchId,forms){
+    const seats=required[branchId];
+    if(!seats)return null;
+    const first=primarySeat[branchId];
+    for(const player of [first,1-first]){
+      const item=forms?.[player], id=typeof item==='string'?item:item?.id;
+      if(!seats[player].includes(id))return {player,targetId:seats[player][0]};
+    }
+    return null;
+  }
   const moveKeys=['WASD','방향키'], actionKeys=['SPACE','ENTER'];
   const names={sword:'검',wand:'지팡이',rope:'밧줄',barrel:'나무통',lantern:'랜턴',bucket:'양동이'};
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -312,7 +331,7 @@
     }
     return {rule:'화약통 볼링 공방',verb:'2P가 지팡이로 나무통에 불을 붙이고, 기둥이 막으면 반사 발판에서 ENTER를 꾹 눌러 반사벽을 세워요. 1P는 화살표 발사대에서 SPACE를 꾹 모았다 놓아 금빛 금고문으로 돌진해요.',
       step,prompts,auto,nextRound:layout,
-      detail:()=>`금고문 ${state.complete}/${needed}`,
+      detail:()=>`금고문 ${state.complete}/${state.needed}`,
       tools:()=>[{input:'hold',engaged:state.barrel.charge>0,progress:state.barrel.charge},
         {input:'tap',engaged:state.mirror.raise>0,progress:state.mirror.raise}]};
   }
@@ -475,22 +494,23 @@
       return out;
     }
     return {rule:'암흑 거울 미궁',verb:'2P가 ENTER를 꾹 눌러 랜턴 빛 원뿔로 어둠을 비추면 함정과 진짜 금빛 핵이 드러나요. 1P는 빛 속 금빛 화살표를 따라가 SPACE로 핵을 세 번 베어요.',
-      step,prompts,auto,nextRound:layout,detail:()=>`그림자 핵 ${state.complete}/${needed}`,
+      step,prompts,auto,nextRound:layout,detail:()=>`그림자 핵 ${state.complete}/${state.needed}`,
       tools:()=>[{input:'tap',engaged:false,progress:0},{input:'hold',engaged:state.beam.on,progress:state.beam.on?1:0}]};
   }
 
   // ───────────────────────── 종탑 도르래 협주 ─────────────────────────
   function bellPulley(g){
     const {state,random,audio}=g;
-    const zone=[.52,.86], stationReach=46, runeReach=48, zapReach=220, swell=1.6, perfect=.35;
-    const ghostRange=190, ghostSpeed=72, ghostRise=.5, ghostWarn=160, ghostBump=38;
+    const zone=[.52,.86], stationReach=46, runeReach=48, swell=1.6, perfect=.35;
+    const ghostRange=190, ghostSpeed=72, ghostRise=.5, ghostWarn=160, ghostBump=38, ghostHp=3, knockback=28, ghostStagger=.35;
     const stations=shuffle([[205,262],[180,390],[318,446]],random);
     const runes=shuffle([[690,300],[765,415],[600,430]],random);
     Object.assign(state,{bell:{x:480,y:236,h:0,v:0,ringAt:null,inZone:false,swing:0},stations,zone,ghostWarn,
       pulley:{x:stations[0][0],y:stations[0][1],jamUntil:0,pulling:false},runes,rune:runes[0],resonance:0,runeLit:false,runeLitAt:null,
-      ghost:{x:arena.left,y:arena.top,active:false,respawnAt:Infinity,bornAt:null,warnAt:null,near:false,zapAt:null,zapFrom:null,bumpAt:null},
+      ghost:{x:arena.left,y:arena.top,active:false,respawnAt:Infinity,bornAt:null,warnAt:null,near:false,zapAt:null,zapFrom:null,bumpAt:null,
+        hp:ghostHp,maxHp:ghostHp,hitAt:null,banishedAt:-99,bolt:null},
       chime:null,cool:0,velocity:{x:0,y:0}});
-    // The ghost rises on the pulley's far (west) side, out of zap reach from any rune, so 2P must leave the rune to stop it.
+    // The ghost rises on the pulley's far (west) side, giving 2P clear room to banish it from range with repeated wand bolts.
     function spawnPoint(){
       const p=[state.pulley.x,state.pulley.y];
       let best=[arena.left+10,arena.top+10],score=-1;
@@ -541,12 +561,12 @@
       if(state.runeLit&&!was){state.runeLitAt=state.elapsed;audio.emit('soulLatch');}
       if(!ghost.active&&state.elapsed>=ghost.respawnAt){
         const [x,y]=spawnPoint();
-        Object.assign(ghost,{active:true,x,y,respawnAt:Infinity,bornAt:state.elapsed,warnAt:null,near:false});
+        Object.assign(ghost,{active:true,x,y,respawnAt:Infinity,bornAt:state.elapsed,warnAt:null,near:false,hp:ghostHp,hitAt:null});
         audio.emit('ghostTag');
       }
       if(!ghost.active)ghost.near=false;
       else if(!celebrating){
-        if(state.elapsed-ghost.bornAt>=ghostRise){
+        if(state.elapsed-ghost.bornAt>=ghostRise&&state.elapsed-(ghost.hitAt??-Infinity)>=ghostStagger){
           const [ux,uy]=unit(pulley.x-ghost.x,pulley.y-ghost.y);
           ghost.x+=ux*ghostSpeed*dt;ghost.y+=uy*ghostSpeed*dt+Math.sin(state.elapsed*4)*14*dt;
         }
@@ -574,13 +594,26 @@
           g.score([bell.x,bell.y]);
           return;
         }
-        if(ghost.active&&Math.hypot(ghost.x-w.x,ghost.y-w.y)<=zapReach){
+        if(ghost.active){
+          // A wand bolt reaches the ghost from anywhere in the room; three hits banish it.
           w.facing=[ghost.x-w.x,ghost.y-w.y];
-          Object.assign(ghost,{active:false,near:false,zapAt:state.elapsed,zapFrom:at(w),respawnAt:state.elapsed+5});
-          audio.emit('cartBolt');audio.emit('ghostTag');
-          g.notice(1,'유령 퇴치!',[ghost.x,ghost.y]);
+          ghost.bolt={at:state.elapsed,from:at(w),to:[ghost.x,ghost.y]};
+          ghost.hp--;ghost.hitAt=state.elapsed;
+          if(ghost.hp<=0){
+            Object.assign(ghost,{active:false,near:false,zapAt:state.elapsed,zapFrom:at(w),banishedAt:state.elapsed,respawnAt:state.elapsed+5});
+            audio.emit('ghostTag');
+            g.notice(1,'유령 퇴치!',[ghost.x,ghost.y]);
+            return;
+          }
+          const [ux,uy]=unit(ghost.x-pulley.x||.01,ghost.y-pulley.y);
+          ghost.x=clamp(ghost.x+ux*knockback,arena.left+10,arena.right-10);
+          ghost.y=clamp(ghost.y+uy*knockback,arena.top+10,arena.bottom-10);
+          ghost.near=Math.hypot(pulley.x-ghost.x,pulley.y-ghost.y)<=ghostWarn;
+          audio.emit('cartBolt');
           return;
         }
+        // Absorb an extra mash tap right after banishing the ghost so players aren't locked out of chiming.
+        if(state.elapsed-(ghost.banishedAt??-99)<.45)return;
         state.cool=state.elapsed+.6*parts[1].cooldownScale;
         if(onRune()){
           state.chime={at:state.elapsed,from:state.rune.slice(),miss:true};
@@ -590,13 +623,12 @@
       }
     }
     function prompts(){
-      const bell=state.bell, ghost=state.ghost, near=ghost.active&&gap(at(state.actors[1]),[ghost.x,ghost.y])<=zapReach;
+      const bell=state.bell, ghost=state.ghost;
       const jammed=state.elapsed<state.pulley.jamUntil;
       const ringNow=onRune()&&state.runeLit;
       const p1=!onStation()?{player:0,key:moveKeys[0],label:'빛나는 도르래로'}:jammed?{player:0,label:'도르래 흔들림'}:
         {player:0,key:actionKeys[0],hold:true,label:ghost.near?'유령 접근!':bell.inZone?'금빛 띠 유지!':'꾹 당겨 종 내리기',ready:true};
-      const p2=near&&!ringNow?{player:1,key:actionKeys[1],label:'유령 퇴치',ready:true}:
-        ghost.active&&!ringNow?{player:1,key:moveKeys[1],label:'유령 쫓기!'}:
+      const p2=ghost.active&&!ringNow?{player:1,key:actionKeys[1],mash:true,label:'연타 · 유령 격퇴',ready:true}:
         !onRune()?{player:1,key:moveKeys[1],label:'공명 룬으로'}:
         state.runeLit?{player:1,key:actionKeys[1],label:'종 울리기!',ready:true}:
         {player:1,label:bell.inZone?'공명 차오르는 중':'종이 금빛 띠에 올 때까지'};
@@ -610,14 +642,10 @@
       const throttle=()=>{if(state.elapsed-(mem.tapAt??-1)<.25)return false;mem.tapAt=state.elapsed;return true;};
       if(mode==='win'){
         out[0].hold=after('station'+state.complete,d<=stationReach-6,.6);
-        if(ghost.active&&after('ghost',true,.3)){
-          Object.assign(out[1],steer(w,[ghost.x,ghost.y],150,60));
-          if(Math.hypot(ghost.x-w.x,ghost.y-w.y)<zapReach-40&&throttle())out[1].tap=true;
-        }else{
-          if(!ghost.active)after('ghost',false);
-          Object.assign(out[1],steer(w,state.rune,6,40));
-          if(after('lit',onRune()&&state.runeLit,.25)&&throttle())out[1].tap=true;
-        }
+        // 2P never leaves the rune: a lit rune is chimed first, otherwise a ghost is shot down from range.
+        Object.assign(out[1],steer(w,state.rune,6,40));
+        const ring=after('lit',onRune()&&state.runeLit,.25), shoot=after('ghost',ghost.active,.3);
+        if((ring||shoot)&&throttle())out[1].tap=true;
       }else{
         if(d<=stationReach){
           mem.pulse??=0;
@@ -630,7 +658,7 @@
       return out;
     }
     return {rule:'종탑 도르래 협주',verb:'1P가 빛나는 도르래에서 SPACE를 꾹 눌러 봉인 종을 금빛 띠에 붙잡아 두면 공명이 차올라 2P 쪽 룬이 빛나요. 2P는 그 룬 위에서 ENTER로 종을 울리고, 유령이 도르래로 오면 ENTER로 먼저 쫓아내요.',
-      step,prompts,auto,nextRound:layout,detail:()=>`공명 ${state.complete}/${needed}`,
+      step,prompts,auto,nextRound:layout,detail:()=>`공명 ${state.complete}/${state.needed}`,
       tools:()=>[{input:'hold',engaged:state.pulley.pulling,progress:state.bell.h},{input:'tap',engaged:false,progress:state.resonance}]};
   }
 
@@ -807,7 +835,7 @@
     return {rule:'용암 증기 수문',verb:frost()?
         '2P가 랜턴 서리 빛을 용암 건널목과 냉각관에 ENTER 꾹 비춰 흑요석 다리와 빗장을 식혀요. 1P는 다리를 건너 식은 빗장을 SPACE로 두 번 베어요.':
         '2P가 우물에서 물을 채워 용암 건널목과 냉각관에 ENTER로 부어 흑요석 다리와 빗장을 식혀요. 1P는 다리를 건너 식은 빗장을 SPACE로 두 번 베어요.',
-      step,prompts,auto,nextRound:layout,detail:()=>`빗장 ${state.complete}/${needed}`,
+      step,prompts,auto,nextRound:layout,detail:()=>`빗장 ${state.complete}/${state.needed}`,
       tools:()=>[{input:'tap',engaged:false,progress:0},{input:frost()?'hold':'tap',engaged:frost()&&state.charge>0,progress:state.charge}]};
   }
 
@@ -822,13 +850,15 @@
     });
   }
 
-  function create(branchId,incomingForms,seed){
+  function create(branchId,incomingForms,seed,options){
     const info=get(branchId);
     if(!info)return null;
     const forms=normalize(incomingForms,info.forms);
-    const random=seeded(seed), audio=soundFeed();
+    // A boss sector shares the boss's sound feed and clock: the boss clears the feed each frame and owns time-outs.
+    const boss=!!options?.boss, needed=options?.needed??(boss?2:3), ownAudio=!options?.audio;
+    const random=seeded(seed), audio=options?.audio??soundFeed();
     let parts=partsFor(forms);
-    const freeze=root.HellRunawayCart?.timeFreeze?.(parts.map(p=>p.timeFreeze),{auto:15})??null;
+    const freeze=boss?null:root.HellRunawayCart?.timeFreeze?.(parts.map(p=>p.timeFreeze),{auto:15})??null;
     const state={branchId,complete:0,needed,round:0,elapsed:0,frozen:0,timeLeft:duration,flash:0,done:null,lost:false,
       scoredAt:null,scorePoint:null,timeFreeze:freeze?.view()??null,mutations:parts.map(p=>p.mutation),
       feedback:[null,null],actors:[]};
@@ -869,7 +899,7 @@
         toolRequests:list.map(p=>p?.ready?(p.hold?'hold':'tap'):null),tools:tools(),
         timeFreeze:state.timeFreeze,sfxEvents:audio.events,arena};
     }
-    const cue=p=>p?(p.key?p.key+(p.hold?' 꾹':'')+' · ':'')+p.label:'';
+    const cue=p=>p?(p.key?p.key+(p.hold?' 꾹 · ':p.mash?' ':' · '):'')+p.label:'';
 
     return {
       branchId,name:info.routeName+' · '+info.title,rule:game.rule,verb:game.verb,duration,
@@ -886,7 +916,7 @@
       releaseInputs(){heldBefore.fill(false);pilot.held.fill(false);},
       cues(){return prompts().map(cue);},
       tick(dt,input={}){
-        audio.begin();
+        if(ownAudio)audio.begin();
         dt=Math.max(0,Number(dt)||0);
         if(state.lost)return 'lose';
         const inputs=['p1','p2'].map((key,i)=>{
@@ -902,7 +932,7 @@
         }
         parts=partsFor(forms);
         state.mutations=parts.map(p=>p.mutation);
-        dt=Math.min(dt,state.timeLeft);
+        if(!boss)dt=Math.min(dt,state.timeLeft);
         let held=0;
         if(freeze){
           freeze.grant(parts.map(p=>p.timeFreeze));
@@ -912,7 +942,7 @@
           state.frozen+=held;
           state.timeFreeze=freeze.view();
         }
-        state.timeLeft=Math.max(0,state.timeLeft-(dt-held));
+        if(!boss)state.timeLeft=Math.max(0,state.timeLeft-(dt-held));
         state.elapsed+=dt;
         inputs.forEach((p,i)=>{if(p.action)state.actors[i].firedAt=state.elapsed;});
         if(state.flash>0){
@@ -921,7 +951,7 @@
           if(!state.flash&&state.done===null)game.nextRound();
         }else game.step(dt,inputs,false);
         if(state.done!==null)return state.elapsed-state.done>=finale?'win':undefined;
-        if(!state.timeLeft){state.lost=true;audio.emit('lose');return 'lose';}
+        if(!boss&&!state.timeLeft){state.lost=true;audio.emit('lose');return 'lose';}
       },
       autoInput(mode='win'){
         const intents=state.done!==null||state.lost?[{},{}]:game.auto(mode==='lose'?'lose':'win',pilot.mem,after);
@@ -942,5 +972,5 @@
     };
   }
 
-  root.HellBranchGames=Object.freeze({LIST,pick,get,create});
+  root.HellBranchGames=Object.freeze({LIST,pick,get,create,requiredForms,matchForms});
 })();

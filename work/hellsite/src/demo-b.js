@@ -4,6 +4,7 @@
   const empty = Object.freeze({});
   const weapons = [{id:'sword', name:'검'}, {id:'wand', name:'지팡이'}];
   const rooms = ['광산', '대장간', '지하 감옥'];
+  const routeNames = ['광차', '대장간', '감옥'];
   const requirements = [3, 3, 3];
   const bounds = (value, lower, upper) => Math.max(lower, Math.min(upper, value));
   const strength = form => bounds(Number(form.level) || 0, 0, 3);
@@ -762,6 +763,10 @@
 
   function bossBattle(forms, seed, recipes, options) {
     const rewards=!!options?.boardRewards;
+    const branchIds=[0,1,2].map(index=>{
+      const id=options?.bossBranches?.[index];
+      return index&&id&&window.HellBranchGames.get(id)?id:null;
+    });
     const freeze=stageClock(forms,20);
     let pendingReward=null;
     const random=seeded(seed), costumeRandom=seeded((Number(seed)>>>0)^0x64afd21b);
@@ -785,6 +790,7 @@
         const {complete,brake,trialJump}=sectors[0].state;
         if(complete===1||trialJump&&brake.hold>=brake.required)return 22;
       }
+      if(sectors[stage].branchId)return 20;
       return stage===1?17:11.5;
     };
     let turn=null, spell=null, impact=null, closing=null, spellCount=0, endTime=0, testSeal=false;
@@ -794,6 +800,13 @@
     let boardFocus = 0;
     const overview = () => !!(turn||closing||spell||talk?.step===0||phase==='finishing'||phase==='reward'||phase==='won'||phase==='lost');
     const sectors = builders.map((_,index)=>{
+      const branchId=branchIds[index];
+      if(branchId){
+        const challenge=window.HellBranchGames.create(branchId,forms.slice(),seed+index*97,{boss:true,needed,audio});
+        const state=challenge.view().state;
+        return {index,mode:0,branchId,shortName:window.HellBranchGames.get(branchId).routeName,challenge,state,
+          visits:Number(index===stage),actors:actorTargets(index,state,branchId),sealed:false};
+      }
       const recorded = recipes?.[index];
       const chosen=Math.floor(random()*tasks[index].length);
       const mode = Number.isInteger(recorded)&&recorded>=0&&recorded<tasks[index].length
@@ -809,7 +822,11 @@
     const totalDone = () => sectors.reduce((sum,sector)=>sum+sector.state.complete,0);
     const canSealBoard = () => phase==='active'&&!testSeal&&!isCleared(sectors[stage]);
 
-    function actorTargets(index,state) {
+    function actorTargets(index,state,branchId) {
+      // Branch boards keep their 960×540 arena; its walkable span fills the open wedge floor.
+      if(branchId)return state.actors.map(({x,y,moving,action,motion,facing})=>({
+        x:bounds((x-165)/630,0,1),y:bounds((y-180)/275,0,1),moving,action,motion,facing
+      }));
       if(index===2)return state.actors.map(({x,y,moving,action,motion,facing})=>({
         x:bounds((x-153)/654,0,1),y:bounds((y-218)/187,0,1),moving,action,motion,facing
       }));
@@ -821,7 +838,7 @@
     }
 
     function placeActors(sector,dt,input,tools) {
-      const targets = actorTargets(sector.index,sector.state);
+      const targets = actorTargets(sector.index,sector.state,sector.branchId);
       sector.actors = targets.map((want,i)=>{
         const tool = tools?.[i];
         const windup = tool?.engaged ? .15+.5*tool.progress : 0;
@@ -876,6 +893,29 @@
       visitTime=0;
       visitUnits=sectors[stage].state.complete;
       sectors[stage].challenge.releaseInputs();
+      fixForms();
+    }
+
+    // A branch board only plays with its own pair of forms, so the witch curses a mismatched seat into the one it needs.
+    function fixForms(){
+      const sector=sectors[stage];
+      if(!sector.branchId||isCleared(sector)||spell||turn||closing)return false;
+      const fix=window.HellBranchGames.matchForms(sector.branchId,forms);
+      if(fix)startFormFixSpell(fix.player,fix.targetId);
+      return !!fix;
+    }
+
+    const formRoles={sword:['1P','cut'],wand:['2P','cast']};
+    function startFormFixSpell(player,targetId){
+      const prop=window.HellDemoCampaign.props.flat().find(item=>item.id===targetId);
+      const [role,ability]=prop?[prop.role,prop.ability]:formRoles[targetId];
+      const result={id:targetId,name:window.HellFormTools.nameOf(targetId),role,ability};
+      talk={kind:'curse',step:1,serial:++talkSerial,start:elapsed,duration:1.22,player,form:result};
+      spell={player,forms:forms.map(form=>({...form})),props:[result],result,eligibleIds:[targetId],
+        reducedMotion:!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+        order:[targetId],focusId:null,time:0,fix:true};
+      window.HellDemoCampaign.seekSpell(spell,Math.max(0,(window.HellDemoTransform3D.timeline.cast??1.04)-.32));
+      spell.actors=sectors[stage].actors.map(actor=>({...actor}));
     }
 
     function startClosing(){
@@ -904,7 +944,7 @@
     }
 
     function spellReady(done){
-      if(rewards)return false;
+      if(rewards||sectors[stage].branchId)return false;
       if(visitTime<closePlayBeforeCurse||spellCount>=3||isCleared(sectors[stage])||
         timeLeft<=curseWarning+window.HellDemoTransform3D.timeline.duration)return false;
       const activeTime=duration-timeLeft;
@@ -943,9 +983,11 @@
         endTime:result==='win'?finaleDuration:endTime,finaleDuration,trueEnding:trueEnding&&{...trueEnding},
         result:result??(phase==='won'?'win':phase==='lost'?'lose':undefined),
         sectors:sectors.map(sector=>{
-          const frame=sector.challenge.view(), prison=sector.index===2;
-          return {...frame,stage:sector.index,name:rooms[sector.index],
-            taskId:tasks[sector.index][frame.mode],rule:prison?frame.mission.rule:sector.challenge.rule,
+          const frame=sector.challenge.view(), prison=sector.index===2&&!sector.branchId;
+          const branch=sector.branchId&&{autoInput:sector.challenge.autoInput};
+          return {...frame,...branch,stage:sector.index,name:sector.branchId?sector.challenge.name:rooms[sector.index],
+            shortName:sector.shortName??routeNames[sector.index],
+            taskId:sector.branchId??tasks[sector.index][frame.mode],rule:prison?frame.mission.rule:sector.challenge.rule,
             complete:sector.state.complete,cleared:isCleared(sector),progress:sector.challenge.progress(),
             visits:sector.visits,sealed:sector.sealed,
             actors:sector.actors.map(actor=>phase==='active'&&stage===sector.index?actor:{...actor,moving:false,action:0}),
@@ -1057,8 +1099,10 @@
 
         const sector=sectors[stage];
         const earned=testSeal||isCleared(sector);
-        const step=Math.max(0,earned?dt:Math.min(dt,timeLeft));
-        if(!earned){
+        // The board and the clock hold while the witch reshapes a seat for this branch board.
+        const holding=!!spell?.fix&&spell.time<window.HellDemoTransform3D.timeline.bind;
+        const step=holding?0:Math.max(0,earned?dt:Math.min(dt,timeLeft));
+        if(!earned&&!holding){
           let held=0;
           if(freeze){
             const freezing=freeze.step(wall,{requests:[input.p1?.freeze,input.p2?.freeze],timeLeft});
@@ -1075,7 +1119,9 @@
         if(testSeal){
           sector.state.complete=needed;
           testSeal=false;
-        }else if(earned&&sector.index!==1)sector.state.elapsed+=step;
+        }else if(holding){
+          sector.challenge.releaseInputs();
+        }else if(earned&&(sector.index!==1||sector.branchId))sector.state.elapsed+=step;
         else sector.challenge.tick(step,input,sector.index===0?wall:step);
         const {tools,mission}=sector.challenge.view();
         placeActors(sector,step,input,tools);
@@ -1097,6 +1143,7 @@
           if(isCleared(sector)&&spell.time>=window.HellDemoTransform3D.timeline.bind)startClosing();
           return;
         }
+        if(fixForms())return;
         if(talk?.kind==='curse'&&talk.step===0){
           if(elapsed-talk.start>=talk.duration)startSpell();
           return;
@@ -1220,6 +1267,10 @@
     return inputs;
   }
   function roomIntents(stage,view,lose,memory){
+    if(view.branchId){
+      const {p1,p2}=view.autoInput(lose?'lose':'win');
+      return [p1,p2];
+    }
     if(stage===1)return lose?forgeFumble(view):forgeIntents(view);
     if(stage===2)return lose?prisonFumble(view):prisonIntents(view,memory);
     return lose?[{},{}]:cartIntents(view);

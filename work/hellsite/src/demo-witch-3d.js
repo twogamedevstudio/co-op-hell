@@ -561,7 +561,9 @@
   function buildSector(scene,data,{active=false,incoming=false,elapsed=0,closing=0,motion=null,add=()=>{}}={}) {
     wedge(scene,data,active,incoming,elapsed);
     const poseMotion=data.stage===1&&closing>0?{tail:closing*.90}:motion;
-    const target=data.sealed?[0,floor+1.14,5.10]:hardware[data.stage](scene,data,active,elapsed,add,poseMotion);
+    const branch=data.branchId&&window.HellBranchGames3D?.drawSector;
+    const target=data.sealed?[0,floor+1.14,5.10]:branch?branch(scene,data.branchId,data,active,elapsed,add):
+      hardware[data.stage](scene,data,active,elapsed,add,poseMotion);
     if(data.sealed||closing>0)sealShutter(scene,data,data.sealed?1:closing);
     return target;
   }
@@ -572,11 +574,12 @@
     const cart=data.stage===0?cartPose(data.state??{},motion):null;
     const rider=cart?riderPose(cart,player):null;
     const seat=rider&&offRails([rider.x,rider.y,rider.z]);
-    const x=seat?.[0]??(actor.x-.50)*(data.stage===2?654/87:6.8);
-    const z=seat?.[2]??(data.stage===2?4.29+actor.y*2.10:4.66+actor.y*2.05);
+    const open=data.stage===2||!!data.branchId;
+    const x=seat?.[0]??(actor.x-.50)*(open?654/87:6.8);
+    const z=seat?.[2]??(open?4.29+actor.y*2.10:4.66+actor.y*2.05);
     const action=Number(actor.action)||0, reported=actor.motion??raw?.motion, gesture=reported==='walk'?'move':reported;
     const pose={
-      x,y:rider?.y??floor+.043,z,rz:rider?.rz??0,size:cart?riderSize:data.stage===1?1.08:1.49,player,time,action,
+      x,y:rider?.y??floor+.043,z,rz:rider?.rz??0,size:cart?riderSize:data.branchId?1.35:data.stage===1?1.08:1.49,player,time,action,
       mood:mood==='idle'&&(action>0||gesture&&gesture!=='move'&&gesture!=='idle')?'action':mood,
       moving:actor.moving,motion:gesture,facing:actor.facing??raw?.facing??(cart?Math.PI/2+railFrame.ry:undefined),
       velocity:actor.velocity??raw?.velocity,ry:player===0?.10:-.10,ground:!cart
@@ -595,7 +598,7 @@
       const actionPhase=player===0?(age<.08?.35*age/.08:.35+.65*(age-.08)/(combat.duration-.08)):age/.39;
       return {...pose,actionPhase:clamp(actionPhase),lowMotion:motion.lowMotion};
     }
-    if(data.stage!==1||data.sealed)return pose;
+    if(data.stage!==1||data.sealed||data.branchId)return pose;
     return window.HellDemoMineForge3D.forgePlayer(data,pose,player,motion?.lowMotion,motion?.tail);
   }
 
@@ -994,7 +997,7 @@
     text(ctx,ward.title,319,y+21,{size:17,align:'left',tint:ward.tint,weight:900});
     sectors.forEach((sector,i)=>{
       const x=515+53*i, color=rooms[i].accent;
-      text(ctx,rooms[i].name,x,y+13,{size:10,tint:i===stage?cream:color});
+      text(ctx,sector.shortName||rooms[i].name,x,y+13,{size:10,tint:i===stage?cream:color});
       for(let j=0;j<sector.needed;j++){
         const px=x+(j-(sector.needed-1)/2)*15,py=y+33,gone=j<sector.complete;
         ctx.beginPath();
@@ -1045,9 +1048,9 @@
 
   function boardLabels(ctx,scene,labels,{left,right},top,bottom) {
     const placed=[];
-    for(const {value,point,tint,size} of labels){
+    for(const {value,point,tint,size,alpha=1,pop=false} of labels){
       const anchor=scene.project(point);
-      if(!anchor.visible)continue;
+      if(!anchor.visible||alpha<=.02)continue;
       ctx.font='750 '+size+'px "Malgun Gothic", "Noto Sans KR", sans-serif';
       const width=Math.min(ctx.measureText(value).width,right-left-20),height=size/2+3;
       const x=clamp(anchor.x,left+width/2+10,right-width/2-10);
@@ -1056,11 +1059,18 @@
         .map(p=>[p.y-p.height-height,p.y+p.height+height]);
       const y=[row,...blocked.flat()].sort((a,b)=>Math.abs(a-row)-Math.abs(b-row))
         .find(candidate=>candidate>=top&&candidate<=bottom&&blocked.every(([lo,hi])=>candidate<=lo||candidate>=hi));
-      if(y!==undefined)placed.push({value,tint,size,width,height,anchor,x,y});
+      if(y!==undefined)placed.push({value,tint,size,alpha,pop,width,height,anchor,x,y});
     }
-    for(const {anchor,x,y,tint} of placed)leader(ctx,anchor,x,y,tint);
-    for(const {value,x,y,size,tint,width} of placed)text(ctx,value,x,y,{size,tint,width});
+    for(const {anchor,x,y,tint,alpha,pop} of placed){
+      if(pop)continue;
+      ctx.save();if(alpha<1)ctx.globalAlpha*=alpha;leader(ctx,anchor,x,y,tint);ctx.restore();
+    }
+    for(const {value,x,y,size,tint,width,alpha} of placed){
+      ctx.save();if(alpha<1)ctx.globalAlpha*=alpha;text(ctx,value,x,y,{size,tint,width});ctx.restore();
+    }
   }
+
+  const roomName=(sectors,i)=>sectors[i].branchId?sectors[i].shortName:rooms[i].name;
 
   function overlay(ctx,scene,battle,ward,labels) {
     const {phase,stage,turn,sectors,spell,visitTime,visitLimit}=battle;
@@ -1074,8 +1084,8 @@
       const {attack,impact}=window.HellDemoTransform3D.victoryTimeline;
       heading=battle.endTime>=impact?'결계 돌파!':battle.endTime>=attack?'합동 공격!':'원래 모습으로!';
     }
-    else if(turn)heading=(turn.direction===1?'← ':'→ ')+rooms[turn.to].name;
-    else if(phase==='closing')heading=rooms[stage].name+' · 봉인 파괴!';
+    else if(turn)heading=(turn.direction===1?'← ':'→ ')+roomName(sectors,turn.to);
+    else if(phase==='closing')heading=roomName(sectors,stage)+' · 봉인 파괴!';
     else if(phase==='reward')heading='봉인 보상!';
     else if(ward.hit&&!spell)heading='봉인 균열';
     const bounds=window.Hell3D.playfieldBounds(ctx),{top,bottom}=bounds;
@@ -1098,7 +1108,10 @@
 
     boardLabels(ctx,scene,labels,bounds,labelTop,labelBottom);
     if(playing){
-      if(stage===1){
+      if(target.branchId){
+        card(ctx,318,strip-15,324,28,rooms[stage].accent,'#161222ee');
+        text(ctx,`${target.rule} · ${target.mission?.detail??''}`,480,strip-1,{size:13,tint:cream,width:310});
+      }else if(stage===1){
         const x=bubble&&bubble.left+bubble.right<960?828:132;
         const y=Math.max(22,window.Hell3D.hudFloor(ctx,x-107,x+107)+19);
         const forge=window.HellDemoMineForge3D;
@@ -1154,7 +1167,7 @@
       scene.ink.group({ry:angles[i]},()=>{
         const target=buildSector(scene,{...data,forms},{
           active,incoming,closing:closing?.stage===i?closing.progress:0,elapsed:lowMotion?0:elapsed,motion:mineMotion(battle,i,lowMotion),
-          add:(value,point,tint,size)=>labels.push({value,point:scene.ink.point(point),tint,size})
+          add:(value,point,tint,size,opts)=>labels.push({value,point:scene.ink.point(point),tint,size,alpha:opts?.alpha??1,pop:!!opts?.pop})
         });
         if(active||closing?.stage===1&&i===1||lingering&&i===impact.stage){
           toolTarget=Array.isArray(target[0])?target.map(point=>scene.ink.point(point)):scene.ink.point(target);
@@ -1197,12 +1210,13 @@
     }
     const fx=window.HellRunawayCart3D;
     if(!cinematic)fx?.freezeAura(scene,[0,floor+.06,0],inner+.3,battle.timeFreeze,elapsed,lowMotion);
-    if(stage===1&&toolTarget&&(phase==='active'||phase==='closing'))
+    const branchBoard=!!sectors[stage].branchId;
+    if(stage===1&&!branchBoard&&toolTarget&&(phase==='active'||phase==='closing'))
       window.HellDemoMineForge3D.forgeEffects(scene,sectors[stage],actors,toolTarget,elapsed,closing?closing.progress*.90:0,
         {scale:window.HellDemoB.forgeLayout.boardScale,lowMotion});
-    if(phase==='active'&&stage===2)
+    if(phase==='active'&&stage===2&&!branchBoard)
       window.HellDemoPrison3D.effects(scene,sectors[stage],forms,actors,toolTarget,elapsed,{scale:prisonScale,lowMotion});
-    if(lingering&&toolTarget&&impact.stage===2){
+    if(lingering&&toolTarget&&impact.stage===2&&!sectors[2].branchId){
       const data={...sectors[impact.stage],actors:impact.actors};
       const anchors=impact.actors.map((_,i)=>putActor(actorPose(data,i,impact.at),angles[impact.stage]));
       const faded=impact.tools.map((tool,i)=>({...tool,id:forms[i]?.id??tool.id,engaged:false,progress:0,fired:tool.fired*impact.fade}));
@@ -1228,7 +1242,12 @@
       dialogue.anchor(ctx,head,[dialogue.faceBounds(scene,witch.face),...faces]);
     }
     const board=sectors[stage];
-    if(phase==='active'&&fx&&(board.parts?.[1]?.mutation??board.state?.mutations?.[1])==='lantern'){
+    if(phase==='active'&&fx&&board.branchId==='lanternLabyrinth'&&!board.cleared&&window.HellBranchGames3D?.sectorLights){
+      // A lighter veil than the standalone room: the lantern's pools stay readable while the witch stays lit.
+      const lights=window.HellBranchGames3D.sectorLights(scene,{...board,forms},angles[stage]);
+      if(head.visible)lights.push({x:head.x,y:head.y+40,r:120});
+      fx.darkVeil(ctx,lights,.5);
+    }else if(phase==='active'&&fx&&!board.branchId&&(board.parts?.[1]?.mutation??board.state?.mutations?.[1])==='lantern'){
       const lights=[...actors.map((pose,i)=>[pose.x,pose.y+.5,pose.z,i?95:70]),[...orient([0,floor+.4,5.0],angles[stage]),110]]
         .map(([x,y,z,r])=>({...scene.project(x,y,z),r})).filter(p=>p.visible);
       fx.darkVeil(ctx,lights,.35);

@@ -236,28 +236,61 @@
     const hit=clamp(Number(action)||0,0,1),acting=hit||held||motion&&motion!=='idle'&&motion!=='move';
     const mood=o.mood||(typeof face==='string'?face:acting?'action':'idle');
     const [spring,rock,tempo]=motions[id]||motions[player?'wand':'sword'];
+    const starter=id==='wand'||id==='sword'?id:player?'wand':'sword';
+    const parts=partsOf(o,player),target=stanceOf(id,starter,o.stanceParts??parts,parts,o,size,player);
+    const from=Array.isArray(o.stanceFrom)?stanceOf(id,starter,o.stanceFrom,parts,o,size,player):null;
+    const settle=from?clamp(Number(o.stanceMix??1)||0,0,1):1;
+    const stance=settle<1?{assembled:settle<.5?from.assembled:target.assembled,frame:blend(from.frame,target.frame,settle),
+      stand:blend(from.stand,target.stand,settle),head:blend(from.head,target.head,settle)}:target;
+    const {assembled,frame,stand}=stance;
     const phase=time*(tempo+3*strength)+player*1.65,step=low?0:Math.sin(phase),bounce=Math.abs(step);
+    const arc=Math.pow(bounce,.72),land=Math.pow(1-bounce,3);
     const [pitch,turn,lean,rise,press,lunge]=anchored?[0,0,0,0,0,0]:actionPose(id,{...o,time},hit,player?1:-1);
-    const lift=anchored?0:size*(spring*(.16+bounce*(.17+.7*strength))+rise);
-    const squash=anchored?0:(1-bounce)*.11*strength+press;
+    // Limbs and a torso make the body taller, so its hop needs a higher floor to read as the same bounce.
+    const lively=parts.length>0&&!anchored;
+    const springy=lively?Math.max(spring,.15)*(assembled?1.3:1.15):spring,sway=lively?Math.max(rock,.17):rock;
+    const hop=low?0:clamp(Number(o.hop)||0,0,1),jolt=low?0:clamp(Number(o.squash)||0,-.5,.5);
+    const lift=anchored?size*.34*hop:size*(springy*((lively?.08:.16)+arc*(.17+.7*strength))+rise);
+    const squash=jolt+(anchored?0:strength*(.13*land-.05*arc*arc)+press);
     const cameraYaw=billboard?Math.atan2(scene.eye[0]-x,scene.eye[2]-z):0;
     const delta=(heading??cameraYaw)-cameraYaw;
     const aim=billboard?Math.atan2(.70*Math.sin(delta),1+.70*Math.cos(delta)):delta;
     const yaw=ry+cameraYaw+(billboard?clamp(aim+turn,-1.19,1.19):aim+turn);
     const toward=heading??yaw;
-    const starter=id==='wand'||id==='sword'?id:player?'wand':'sword';
-    const parts=partsOf(o,player),stance=o.stanceParts??parts,assembled=stance.includes('torso')||parts.includes('torso')||o.humanHead===true;
-    const frame=assembled?bodyFrame:partFrame(model(id)?id:starter);
     const roll=actions[id]==='roll'&&!anchored&&model(id)?(assembled?frame.torso.y:bounds(id).midY)*size:0;
-    const stand=stance.some(id=>id==='leftLeg'||id==='rightLeg')?frame.stand*size*(o.boarded?.55:1):0;
     const transform={x:x+lunge*size*Math.sin(toward),y:y+lift+roll+stand,z:z+lunge*size*Math.cos(toward),
       rx:rx+pitch+(anchored?0:.08*step*strength),ry:yaw,
-      rz:rz+lean+(anchored?0:rock*step*(.15+.85*strength)),sx:1+squash,sy:1-squash,sz:1+squash};
+      rz:rz+lean+(anchored?0:sway*step*(.15+.85*strength)),sx:1+squash,sy:1-squash,sz:1+squash};
     const weapon={size,billboard:false,face:mood,inkFace:face!==false,shadow:false,action:hit,held,pose,time,player};
     const limbs={player,frame,time,phase,strength:anchored?0:strength,action:hit,held,motion,heldWeapon:o.heldWeapon,
-      actionPhase:o.actionPhase,lowMotion:low,jump:o.jump??o.hop??o.airborne,boarded:o.boarded};
-    const head=o.humanHead?{y:collarY+(player?.193:.190)}:assembled?(id==='wand'?wandOnCollar:objectOnCollar):{};
+      actionPhase:o.actionPhase,lowMotion:low,jump:o.jump??o.hop??o.airborne,boarded:o.boarded,dockFlex:flexOf(o,low)};
+    const bob=assembled&&!low&&!anchored?strength:0,nod=assembled?jolt:0,rest=stance.head;
+    const head=bob||nod?{...rest,y:(rest.y??0)+(.014*arc-.03*land)*bob-.04*nod,
+      rx:(rest.rx??0)+.10*Math.cos(phase)*bob+.12*nod,rz:(rest.rz??0)-.11*step*bob}:rest;
     return {transform,starter,weapon,player,size,face,mood,lift,roll,parts,limbs,assembled,head};
+  }
+
+  const restPose={x:0,y:0,z:0,rx:0,ry:0,rz:0,sx:1,sy:1,sz:1};
+  function blend(a,b,t){
+    if(typeof a==='number'&&typeof b==='number')return a+(b-a)*t;
+    if(!a||!b||typeof a!=='object'||typeof b!=='object')return t<.5?a:b;
+    const out={};
+    for(const k of new Set([...Object.keys(a),...Object.keys(b)]))out[k]=blend(a[k]??restPose[k],b[k]??restPose[k],t);
+    return out;
+  }
+
+  function stanceOf(id,starter,list,parts,o,size,player){
+    const assembled=list.includes('torso')||parts.includes('torso')||o.humanHead===true;
+    const frame=assembled?bodyFrame:partFrame(model(id)?id:starter);
+    const stand=list.some(p=>p==='leftLeg'||p==='rightLeg')?frame.stand*size*(o.boarded?.55:1):0;
+    const head=o.humanHead?{y:collarY+(player?.193:.190)}:assembled?(id==='wand'?wandOnCollar:objectOnCollar):{};
+    return {assembled,frame,stand,head};
+  }
+
+  function flexOf(o,low){
+    const flex=o.dockFlex??(o.recentPart?{id:o.recentPart,power:o.dockPulse??1}:null);
+    const power=low||!flex?.id?0:clamp(Number(flex.power)||0,0,1);
+    return power>0?{id:flex.id,power}:null;
   }
 
   function scalePose(transform,size){
@@ -440,15 +473,29 @@
 
   function socketPose(id,opt){
     const f=opt.frame[id];
-    if(id==='torso'||!f)return f;
-    const t=opt.time??0,side=id.startsWith('left')?1:-1;
-    const stride=opt.lowMotion?0:side*Math.sin(opt.phase??t*9)*(opt.strength??0);
-    const idle=opt.lowMotion?0:.075*Math.sin(t*2.4+side);
+    if(!f)return f;
+    const t=opt.time??0,low=opt.lowMotion;
+    const own=opt.dockFlex?.id===id?opt.dockFlex.power:0,pump=low?0:Math.sin(t*15);
+    if(id==='torso'){
+      if(!own)return f;
+      const puff=1+own*(.10+.05*pump);
+      return {...f,sx:f.sx*puff,sy:f.sy*(1+.05*own),sz:f.sz*puff};
+    }
+    const side=id.startsWith('left')?1:-1,swing=Math.sin(opt.phase??t*9);
+    const stride=low?0:side*swing*(opt.strength??0);
+    const idle=low?0:.075*Math.sin(t*2.4+side);
     const motion=opt.motion,tuck=opt.boarded?1:clamp(Number(opt.jump)||0,0,1);
-    if(id.endsWith('Leg'))return {...f,rx:.85*stride-1.05*tuck,rz:side*.04};
+    const move=low||opt.boarded?0:opt.strength??0,bounce=Math.abs(swing);
+    const arc=Math.pow(bounce,.72)*move,land=Math.pow(1-bounce,3)*move;
+    if(id.endsWith('Leg')){
+      const kick=own*(.35+.75*Math.max(0,pump));
+      return {...f,rx:.95*stride-1.05*tuck-.30*arc-kick,rz:side*(.04+.13*arc+.05*land+.16*own)};
+    }
     const busy=Number.isFinite(opt.actionPhase)?Math.sin(Math.PI*clamp(opt.actionPhase,0,1))
       :Math.max(clamp(Number(opt.action)||0,0,1),opt.held||['charge','fill','guard','crank','strike','pour','whip','roll'].includes(motion)?.7:0);
-    return {...f,rx:idle-.64*stride-(side<0?1.3:.7)*busy,ry:side*.26*busy,rz:side*(.06+.64*busy)};
+    const free=1-.8*busy,flap=(.30*arc-.12*land)*free;
+    return {...f,rx:idle-.78*stride-(side<0?1.3:.7)*busy-.14*arc*free-own*(.35+.30*pump),ry:side*.26*busy,
+      rz:side*(.06+.64*busy+flap+own*(.85+.35*pump))};
   }
 
   function bodyParts(d,parts,opt={}){
@@ -469,6 +516,14 @@
       const {x,y,z}=frame.torso,t=opt.lowMotion?0:opt.time??0;
       d.group({x,y:y+.018*Math.sin(t*3),z,sx:frame.rx,sz:frame.rz},()=>{
         d.ring(0,0,0,1.25,.012,aura,'xz',24);
+      });
+    }
+    const flex=opt.dockFlex;
+    if(flex?.id==='torso'&&parts.includes('torso')){
+      const {x,y,z}=frame.torso,p=flex.power,wave=(opt.time??0)*2.6%1;
+      d.group({x,y,z},()=>{
+        d.ring(0,0,0,.20+.16*wave,.012*p*(1-wave),{color:'#fff1b8',emissive:p},'xz',24);
+        d.ring(0,0,0,.24+.04*p,.008*p,aura,'xy',24);
       });
     }
   }

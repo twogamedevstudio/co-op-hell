@@ -386,8 +386,7 @@ check('bellPulley: an ignored ghost warns within 160px, then jams the pulley and
   const start=[state.ghost.x,state.ghost.y];
   let warnDistance=null;
   for(let f=0;f<6/dt&&state.ghost.bumpAt===null;f++){
-    const tap=f%20===0&&!state.runeLit;
-    game.tick(dt,{p1:{held:true},p2:{action:tap,held:tap}});
+    game.tick(dt,{p1:{held:true}});
     heard.push(...game.view().sfxEvents.map(e=>e.sound));
     if(state.ghost.near&&warnDistance===null)warnDistance=Math.hypot(state.ghost.x-state.pulley.x,state.ghost.y-state.pulley.y);
   }
@@ -395,21 +394,49 @@ check('bellPulley: an ignored ghost warns within 160px, then jams the pulley and
   assert.ok(heard.includes('boltWarn'),'warning sound');
   assert.ok(state.ghost.bumpAt!==null,'ghost reached the pulley while 2P stayed on the rune');
   assert.ok(state.ghost.bumpAt>2,'ghost gives at least 2s to react');
-  assert.equal(state.ghost.zapAt,null,'tapping on the rune cannot zap a far ghost');
+  assert.equal(state.ghost.zapAt,null,'an untouched ghost is never banished');
   assert.equal(state.resonance,0);
   assert.ok(state.pulley.jamUntil>state.elapsed);
   assert.ok(Math.hypot(start[0]-state.pulley.x,start[1]-state.pulley.y)>150);
 });
-check('bellPulley: 2P who walks toward the ghost zaps it before it reaches the pulley',()=>{
-  const {game,state}=bellRound(32);
+check('bellPulley: 2P banishes the ghost from the rune with three ENTER taps',()=>{
+  const {game,state}=bellRound(32), ghost=state.ghost;
   Object.assign(state.actors[1],{x:state.rune[0],y:state.rune[1]});
-  for(let f=0;f<4/dt&&state.ghost.active;f++){
-    const w=state.actors[1], dx=state.ghost.x-w.x, dy=state.ghost.y-w.y, l=Math.hypot(dx,dy)||1, near=l<=200;
-    game.tick(dt,{p2:{x:near?0:dx/l,y:near?0:dy/l,action:near,held:near}});
+  for(let f=0;f<.6/dt;f++)game.tick(dt,{});
+  assert.ok(ghost.active&&ghost.hp===3&&ghost.maxHp===3,'ghost spawns with 3 hp');
+  const far=Math.hypot(ghost.x-state.actors[1].x,ghost.y-state.actors[1].y);
+  assert.ok(far>220,`ghost starts out of the old zap reach (${far.toFixed(0)}px)`);
+  assert.equal(game.cues()[1],'ENTER 연타 · 유령 격퇴');
+  assert.equal(game.view().prompts[1].ready,true);
+  const pulley=[state.pulley.x,state.pulley.y];
+  for(const left of [2,1]){
+    const before=Math.hypot(ghost.x-pulley[0],ghost.y-pulley[1]);
+    game.tick(dt,{p2:{action:true,held:true}});
+    const sounds=game.view().sfxEvents.map(e=>e.sound);
+    for(let f=0;f<.3/dt;f++)game.tick(dt,{});
+    assert.equal(ghost.hp,left,'each tap chips one hp');
+    assert.ok(ghost.active,'still haunting before the third hit');
+    const after=Math.hypot(ghost.x-pulley[0],ghost.y-pulley[1]);
+    assert.ok(after>=before,`bolt staggers the ghost away from the pulley (${before.toFixed(1)} → ${after.toFixed(1)})`);
+    assert.deepEqual([...ghost.bolt.from],[state.actors[1].x,state.actors[1].y],'bolt fires from 2P');
+    assert.ok(sounds.includes('cartBolt'),`hit sound (${sounds})`);
   }
-  assert.ok(state.ghost.zapAt!==null,'zapped');
-  assert.equal(state.ghost.bumpAt,null);
-  assert.ok(state.ghost.respawnAt>state.elapsed+4);
+  assert.ok(Math.hypot(state.actors[1].x-state.rune[0],state.actors[1].y-state.rune[1])<1,'2P never left the rune');
+  game.tick(dt,{p2:{action:true,held:true}});
+  assert.ok(!ghost.active&&ghost.zapAt===state.elapsed,'third tap banishes');
+  assert.ok(game.view().sfxEvents.some(e=>e.sound==='ghostTag'));
+  assert.equal(ghost.bumpAt,null);
+  assert.ok(ghost.respawnAt>state.elapsed+4);
+});
+check('bellPulley: a lit rune chimes before any ghost bolt',()=>{
+  const game=games.create('bellPulley',['rope','wand'],34), {state}=game.view();
+  Object.assign(state.actors[0],{x:state.pulley.x,y:state.pulley.y});
+  Object.assign(state.actors[1],{x:state.rune[0],y:state.rune[1]});
+  for(let f=0;f<6/dt&&!state.runeLit;f++)game.tick(dt,{p1:{held:true}});
+  Object.assign(state.ghost,{active:true,x:arena().left+20,y:arena().top+20,bornAt:state.elapsed,hp:3});
+  game.tick(dt,{p1:{held:true},p2:{action:true,held:true}});
+  assert.equal(state.complete,1,'chime scored');
+  assert.equal(state.ghost.hp,3,'ghost untouched by the chime tap');
 });
 check('bellPulley: resonance ticks at each quarter and a chime right after lighting is perfect',()=>{
   const game=games.create('bellPulley',['rope','wand'],33), {state}=game.view(), heard=[];
@@ -511,6 +538,154 @@ for(const [id,list] of Object.entries(variants))for(const forms of list){
     assert.ok(calls()>200,`only ${calls()} draw calls`);
   });
 }
+
+check('requiredForms / matchForms name the seat the witch must reshape',()=>{
+  const list=id=>JSON.parse(JSON.stringify(games.requiredForms(id)));
+  assert.deepEqual(list('barrelBlast'),[['barrel'],['wand']]);
+  assert.deepEqual(list('lanternLabyrinth'),[['sword'],['lantern']]);
+  assert.deepEqual(list('bellPulley'),[['rope','barrel'],['wand']]);
+  assert.deepEqual(list('steamSluice'),[['sword'],['bucket','lantern']]);
+  const fix=(id,forms)=>JSON.parse(JSON.stringify(games.matchForms(id,forms)));
+  assert.deepEqual(fix('barrelBlast',['rope','wand']),{player:0,targetId:'barrel'});
+  assert.deepEqual(fix('barrelBlast',['rope','lantern']),{player:0,targetId:'barrel'},'primary seat first');
+  assert.deepEqual(fix('barrelBlast',['barrel','lantern']),{player:1,targetId:'wand'});
+  assert.deepEqual(fix('lanternLabyrinth',['rope','bucket']),{player:1,targetId:'lantern'},'primary seat first');
+  assert.deepEqual(fix('bellPulley',['sword','wand']),{player:0,targetId:'rope'});
+  assert.deepEqual(fix('steamSluice',['sword','wand']),{player:1,targetId:'bucket'});
+  for(const [id,forms] of [['bellPulley',['barrel','wand']],['steamSluice',[{id:'sword'},{id:'lantern'}]],['lanternLabyrinth',['sword','lantern']]])
+    assert.equal(games.matchForms(id,forms),null,`${id} accepts ${JSON.stringify(forms)}`);
+});
+check('boss sectors share the boss audio feed and never time out on their own',()=>{
+  const feed={events:[],begin(){this.events=[];},emit(sound){this.events.push({sound});}};
+  const game=games.create('bellPulley',['rope','wand'],3,{boss:true,audio:feed});
+  assert.equal(game.view().needed,2);
+  feed.events.push({sound:'spell'});
+  let result;
+  for(let f=0;f<100/dt&&!result;f++)result=game.tick(dt,{});
+  assert.equal(result,undefined,'no solo defeat while the boss owns the clock');
+  assert.equal(feed.events[0].sound,'spell','the boss clears its own feed');
+  const solo=games.create('bellPulley',['rope','wand'],3,{boss:true,needed:1});
+  for(let f=0;f<30/dt&&!result;f++)result=solo.tick(dt,solo.autoInput('win'));
+  assert.equal(result,'win');
+  assert.equal(solo.view().state.complete,1);
+});
+
+// Witch boss with played branch boards, drawn through the real witch renderer against recording stubs.
+const bossWindow={matchMedia:()=>({matches:false})};
+const bossContext=vm.createContext({window:bossWindow,console});
+for(const name of ['body-parts','models3d','demo-models-3d','demo-transform-3d','witch-dialogue','demo-campaign','demo-form-tools',
+  'cart-crossfire','runaway-cart','runaway-cart-3d','demo-tool-effects-3d','demo-scenes','cart-hud','demo-mine-forge-3d','demo-prison-3d',
+  'branch-minigames','branch-minigames-3d','demo-b','demo-witch-3d']){
+  vm.runInContext(fs.readFileSync(path.join(src,name+'.js'),'utf8'),bossContext,{filename:name+'.js'});
+}
+function bossStage(){
+  let calls=0;
+  const record=name=>(...args)=>{calls++;args.forEach(a=>numbers(a,name));};
+  const ink={point:p=>p,group:(o,fn)=>{numbers(Object.values(o).filter(v=>typeof v==='number'),'group');fn();},
+    box:record('box'),ball:record('ball'),tube:record('tube'),line:record('line'),ring:record('ring'),mesh:record('mesh'),
+    worldMesh:record('worldMesh'),decal:record('decal')};
+  const base={ink,viewHeight:540,viewWidth:960,fieldHeight:540,lens:1.6,eye:[0,13,18],r:[1,0,0],up:[0,1,0],f:[0,0,-1],time:0,
+    begin:record('begin'),end(){},overlay(){},
+    box:ink.box,ball:ink.ball,ring:ink.ring,line:(a,b,r,c)=>ink.line([a,b],r,c),
+    project(x,y,z){const p=Array.isArray(x)?x:[x,y,z];numbers(p,'project');return {x:480+p[0]*40,y:300+p[2]*30-p[1]*30,visible:true,depth:14};}};
+  const scene=new Proxy(base,{get:(target,key)=>key in target?target[key]:record('scene.'+String(key))});
+  const gradient={addColorStop(){}};
+  const ctx=new Proxy({canvas:{width:960,height:540,closest:()=>null,getBoundingClientRect:()=>({width:960,height:540,left:0,top:0})}},{
+    get(target,key){
+      if(key in target)return target[key];
+      if(key==='measureText')return text=>({width:String(text).length*8});
+      if(/Gradient$/.test(String(key)))return ()=>gradient;
+      return (...args)=>{args.forEach(a=>numbers(a,'ctx.'+String(key)));};
+    },
+    set(target,key,value){target[key]=value;return true;}
+  });
+  bossWindow.Hell3D={stage:()=>({canvas:{},scene}),present(){},playfieldBounds:()=>({left:0,right:960,top:0,bottom:540}),hudFloor:()=>0};
+  return {ctx,calls:()=>calls};
+}
+function playBoss(bossBranches,start,seed){
+  const {ctx,calls}=bossStage();
+  const battle=bossWindow.HellDemoB.create(3,start,seed,null,{bossBranches,boardRewards:true});
+  const fixes=[], drawn={}, sounds=new Set();
+  let result;
+  for(let f=0;f<240/dt&&!result;f++){
+    result=battle.tick(dt,battle.autoInput('win'));
+    const view=battle.view();
+    if(view.sectors[view.stage].branchId&&view.phase==='active')
+      for(const e of view.sfxEvents)assert.ok(knownSounds.has(e.sound),`boss branch board: unknown sound ${e.sound}`),sounds.add(e.sound);
+    if(view.spell?.fix&&view.witchTalk&&!fixes.some(x=>x.serial===view.witchTalk.serial)){
+      fixes.push({serial:view.witchTalk.serial,player:view.spell.player,target:view.spell.result.id,stage:view.stage,
+        branch:view.sectors[view.stage].branchId,talk:view.witchTalk.kind,text:view.witchTalk.text,form:view.witchTalk.form?.id,
+        before:view.forms[view.spell.player].id});
+    }
+    const fix=fixes.at(-1);
+    if(fix&&!fix.bound&&view.forms[fix.player].id===fix.target){
+      fix.bound=true;
+      fix.synced=view.sectors.filter(s=>s.branchId).every(s=>s.forms[fix.player].id===fix.target);
+      fix.result=view.forms[fix.player];
+    }
+    const sector=view.sectors[view.stage];
+    if(f%9===0||view.spell){
+      bossWindow.HellDemoWitch3D.draw(ctx,view);
+      if(sector.branchId&&view.phase==='active')drawn[sector.branchId]=(drawn[sector.branchId]??0)+1;
+    }
+    if(view.phase==='reward')battle.resumeAfterReward();
+  }
+  return {battle,view:battle.view(),result,fixes,drawn,sounds,calls:calls()};
+}
+check('boss [cart, barrelBlast, bellPulley] curses 1P into the barrel and clears every board',()=>{
+  const {view,result,fixes,drawn,sounds,calls}=playBoss([null,'barrelBlast','bellPulley'],['rope','wand'],7);
+  assert.equal(result,'win');
+  assert.ok(sounds.has('rockBreak')&&sounds.has('rhythmHit'),`branch sounds reach the boss feed (${[...sounds]})`);
+  assert.deepEqual(Array.from(view.sectors,s=>s.branchId??null),[null,'barrelBlast','bellPulley']);
+  assert.deepEqual(Array.from(view.sectors,s=>s.shortName),['광차','공방','종탑']);
+  assert.ok(view.sectors.every(s=>s.complete===2&&s.sealed),'all three boards sealed');
+  assert.equal(fixes.length,1,`fixes ${JSON.stringify(fixes)}`);
+  const [fix]=fixes;
+  assert.equal(fix.branch,'barrelBlast');
+  assert.equal(fix.player,0);
+  assert.equal(fix.before,'rope');
+  assert.equal(fix.target,'barrel');
+  assert.equal(fix.talk,'curse');
+  assert.equal(fix.text,'리버스 인외!');
+  assert.equal(fix.form,'barrel');
+  assert.ok(fix.bound&&fix.synced,'bound form reaches every branch board');
+  assert.equal(fix.result.name,'나무통');
+  assert.ok(fix.result.role&&fix.result.ability,'bound form carries role and ability');
+  assert.ok(drawn.barrelBlast>20&&drawn.bellPulley>20,`branch sectors drawn ${JSON.stringify(drawn)}`);
+  assert.ok(calls>10000,`only ${calls} draw calls`);
+});
+check('boss [cart, lanternLabyrinth, steamSluice] curses 2P into the lantern and clears every board',()=>{
+  const {view,result,fixes,drawn}=playBoss([null,'lanternLabyrinth','steamSluice'],['sword','bucket'],11);
+  assert.equal(result,'win');
+  assert.deepEqual(Array.from(view.sectors,s=>s.shortName),['광차','미궁','수문']);
+  assert.ok(view.sectors.every(s=>s.complete===2&&s.sealed),'all three boards sealed');
+  assert.equal(fixes.length,1,`fixes ${JSON.stringify(fixes)}`);
+  const [fix]=fixes;
+  assert.deepEqual([fix.branch,fix.player,fix.before,fix.target,fix.text],['lanternLabyrinth',1,'bucket','lantern','리버스 인외!']);
+  assert.ok(fix.bound&&fix.synced);
+  assert.ok(drawn.lanternLabyrinth>20&&drawn.steamSluice>20,`branch sectors drawn ${JSON.stringify(drawn)}`);
+});
+check('boss fixes both seats one after the other',()=>{
+  const {result,fixes}=playBoss([null,'barrelBlast','bellPulley'],['sword','lantern'],5);
+  assert.equal(result,'win');
+  const [first,second]=fixes, need=id=>games.requiredForms(id).map(list=>list[0]);
+  assert.ok(second,`fixes ${JSON.stringify(fixes)}`);
+  assert.equal(first.branch,second.branch,'the second seat is fixed on the same board');
+  assert.deepEqual([first.player,second.player].sort(),[0,1]);
+  for(const fix of [first,second]){
+    assert.equal(fix.target,need(fix.branch)[fix.player]);
+    assert.ok(fix.bound&&fix.synced);
+  }
+});
+check('boss without bossBranches keeps the classic cart, forge and prison boards',()=>{
+  for(const options of [undefined,{},{bossBranches:[null,null,null]},{bossBranches:[]}]){
+    const battle=bossWindow.HellDemoB.create(3,[],1,null,options);
+    const view=battle.view();
+    assert.deepEqual(Array.from(view.sectors,s=>s.branchId??null),[null,null,null]);
+    assert.equal(view.sectors[1].taskId,'forge-anvil');
+    assert.equal(view.visitLimit,11.5);
+  }
+});
 
 const failed=checks.filter(c=>!c.ok);
 console.log('Branch minigame audit');

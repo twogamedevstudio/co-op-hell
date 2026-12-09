@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const svg = id => '<svg aria-hidden="true"><use href="#ic-' + id + '"/></svg>';
   const menuBackground = document.querySelectorAll('.header-tools, #runStatus, #surface > :not(#popup,#campaignGate,#touchControls)');
-  let mode = 'title', modal = '', returnFocus = null, onPopupBack, currentHUD;
+  let mode = 'title', modal = '', returnFocus = null, onPopupBack, currentHUD, branchOverlay;
   let pauseAfterGate = false;
   let audio = null, master = null, muted = false, passMode=false;
   try {passMode=localStorage.getItem('hell.test.pass')==='on';} catch {}
@@ -16,6 +16,7 @@
   function options(focusId){
     const buttons = [
       {id:'minigameBtn',name:'미니게임 선택',fn:()=>minigamePicker(undefined,()=>options('minigameBtn')),secondary:true},
+      {id:'branchMapBtn',name:'분기 마인드맵',fn:openBranchMap,secondary:true},
       {id:'helpBtn',name:'조작법',fn:()=>help(()=>options('helpBtn')),secondary:true},
       {id:'creditsBtn',name:'음악 · 글꼴',fn:()=>credits(()=>options('creditsBtn')),secondary:true},
       ...okay(),
@@ -31,7 +32,15 @@
     const campaign=window.HellDemoCampaign;
     const launchDemo=(stage,state,extra)=>selectMinigame(()=>{
       activateAudio();sound('confirm');view('demo');campaign.start(stage,false,null,undefined,state,extra);
-    },()=>options());
+    },()=>options(),modal==='branchmap');
+    function openBranchMap(){
+      const back=()=>options('branchMapBtn');
+      branchOverlay=campaign.branchMap(launchDemo,back,closePopup);
+      modal='branchmap';onPopupBack=back;
+      $('popup').hidden=true;
+      document.body.append(branchOverlay);
+      branchOverlay.showModal();
+    }
     const setup=campaign.presenter?.(launchDemo);
     if(setup)$('popBody').prepend(setup);
     const tests=document.createElement('section');
@@ -414,7 +423,12 @@
     },()=>window.HellIntro.suspend(false));
     else intro();
   }
+  function dismissBranchMap(){
+    if(!branchOverlay)return;
+    branchOverlay.close();branchOverlay.remove();branchOverlay=null;
+  }
   function pop(name,heading,body,buttons,back=closePopup) {
+    dismissBranchMap();
     stopWitchLine();
     if(!modal){
       returnFocus=document.activeElement;
@@ -434,6 +448,7 @@
   }
   function closePopup() {
     if(!modal)return;
+    dismissBranchMap();
     modal='';onPopupBack=null;clearInput();$('popup').hidden=true;
     $('popBody').replaceChildren();$('popFoot').replaceChildren();
     menuBackground.forEach(item=>{item.inert=false;});
@@ -450,14 +465,14 @@
     $('optionsBtn').focus({preventScroll:true});
     minigamePicker(previousId);
   }
-  function selectMinigame(launch,back){
+  function selectMinigame(launch,back,direct=false){
     const begin=()=>{
-      if(mode==='demo'){leaveDemo(launch);return;}
+      if(mode==='demo'&&!direct){leaveDemo(launch);return;}
       if(mode==='run'||mode==='minigame')window.HellRun.menu();
       else if(mode!=='title')title();
       closePopup();launch();
     };
-    if(mode==='run'||(mode==='demo'&&!window.HellDemoCampaign.inspect()?.practice)){
+    if(!direct&&(mode==='run'||(mode==='demo'&&!window.HellDemoCampaign.inspect()?.practice))){
       pop('switch-minigame','미니게임으로 이동할까요?','<p>현재 원정이 종료됩니다.</p>',[
         {name:'돌아가기',fn:back,secondary:true},{name:'이동하기',fn:begin},
       ],back);

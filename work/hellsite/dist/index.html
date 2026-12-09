@@ -1139,6 +1139,112 @@ body[data-view="title"] .surface::after,body[data-view="demo"] .surface::after{d
 }
 .mutation-cue span{color:#e6d4df;font:650 clamp(11px,1.15cqw,14px)/1.3 var(--ui);word-break:keep-all}
 
+.branch-map[open]{
+  position:fixed;inset:0;z-index:100;box-sizing:border-box;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:0;border:0;overflow:hidden;
+  color:#fff1db;background:#191522;text-align:left;font:500 13px/1.45 system-ui,sans-serif;
+  word-break:keep-all;overflow-wrap:anywhere;--win:#81dfb5;--loss:#ffa89e;--next:#ccb6ed
+}
+.branch-map::backdrop{background:#17121d}
+.branch-map>header{
+  display:flex;flex-wrap:wrap;align-items:center;gap:5px 18px;padding:9px max(16px,env(safe-area-inset-right)) 8px max(16px,env(safe-area-inset-left));
+  background:linear-gradient(110deg,#402e44,#241d30 70%);border-bottom:1px solid #70586f
+}
+.branch-map h2{font:800 clamp(15px,1.6vw,23px)/1.2 system-ui,sans-serif;margin:0;color:#ffe6bc}
+.branch-map header p,.branch-map header small{margin:0;color:#cbb9ca;font-size:12px}
+.branch-map header p{flex:1 0 65%}
+.bm-tools{display:flex;align-items:center;gap:4px;margin-left:auto}
+.bm-tools button,.bm-start{
+  min-height:38px;padding:4px 10px;border:1px solid #836e82;border-radius:6px;
+  background:#352a40;color:#f2e6f0;font-weight:750
+}
+.bm-tools button:nth-child(-n+2){min-width:36px;font-size:18px}
+.branch-map button{font-family:inherit;cursor:pointer;white-space:normal}
+.bm-tabs{display:inline-flex;max-width:100%;padding:4px;background:#191322;border:1px solid #756078;border-radius:10px;gap:4px}
+.bm-tab{
+  flex:1 1 auto;border:1px solid transparent;border-radius:6px;min-height:40px;padding:5px 14px;
+  background:transparent;color:#cfbed1;font-weight:750
+}
+.bm-tab[aria-pressed="true"]{background:#483b32;color:var(--p1);border-color:#97794e}
+.bm-tab:last-child[aria-pressed="true"]{background:#25423e;color:var(--p2);border-color:#508b80}
+.bm-viewport{
+  position:relative;overflow:clip;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+  background-color:#191622;background-image:radial-gradient(#68567185 1.25px,transparent 1.25px);background-size:22px 22px
+}
+.bm-viewport.dragging,.bm-viewport.dragging *{cursor:grabbing}
+.bm-grid{
+  position:absolute;left:0;top:0;width:1480px;box-sizing:border-box;padding:12px;transform-origin:0 0;
+  isolation:isolate;display:grid;align-items:center;
+  grid-template-columns:1fr 1fr 1fr 1.35fr;grid-template-rows:1fr 1fr;gap:32px 60px
+}
+.bm-lines{position:absolute;inset:0;z-index:-1;width:100%;height:100%;pointer-events:none}
+.bm-lines path{fill:none;stroke:currentColor;stroke-width:2}
+.bm-lines path{stroke-linecap:round;stroke-linejoin:round}
+.branch-map .win{color:var(--win)}.branch-map .loss{color:var(--loss)}.branch-map .next{color:var(--next)}
+.bm-node{
+  min-width:0;padding:9px;border:1px solid #846d85;border-radius:10px;background:linear-gradient(145deg,#3b2f45,#251d31);
+  box-shadow:0 4px 10px #130b1b66
+}
+.bm-node:is([data-node="first"],[data-node="second"]){border-color:#ab7879;background:linear-gradient(145deg,#48313d,#2b202e)}
+.bm-node[data-node="cart"]{grid-area:1/1/3/2}
+.bm-node[data-node="forge"]{grid-area:1/2}.bm-node[data-node="first"]{grid-area:2/2}
+.bm-node[data-node="prison"]{grid-area:1/3}.bm-node[data-node="second"]{grid-area:2/3}
+.bm-final{grid-area:1/4/3/5;min-width:0}
+.bm-ends{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:24px;align-items:start}
+.bm-node[aria-current]{outline:2px solid #ffe49f;box-shadow:0 0 18px #ffc76b66}
+.bm-node[data-selected]{border-color:#96ffe2;box-shadow:0 0 0 3px #70e4c986,0 0 20px #6ef4cc50}
+.bm-main{width:100%;display:grid;gap:4px;border:0;padding:0 0 7px;text-align:left;background:transparent;color:inherit}
+.bm-main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-content:start}
+.bm-main small{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:3px;color:#debfa3;font-weight:800;letter-spacing:.05em}
+.bm-main .bm-shot{grid-column:1;grid-row:2/4;align-self:start}
+.bm-shot{display:grid;place-items:center;aspect-ratio:16/9;border-radius:5px;overflow:hidden;background:#15121d;color:#bbabbd}
+.bm-shot img{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.bm-ends .bm-main{grid-template-columns:1fr}
+.bm-ends .bm-main .bm-shot{grid-row:auto}
+.bm-main em{font:750 10px/1.4 system-ui;color:#281e2a;background:#ffe49f;padding:2px 5px;border-radius:4px}
+.bm-main strong{font-size:18px;line-height:1.2}
+.bm-main span{color:#dfcfdc;font-size:12px}
+.bm-pair{
+  display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:2px 4px;width:100%;min-height:36px;margin-top:3px;
+  border:1px solid #816c7b;border-radius:6px;padding:3px;background:#211925;color:var(--p1);font-weight:750;font-size:12px
+}
+.bm-pair span{display:inline-flex;align-items:center;gap:2px}.bm-pair span:last-child{color:var(--p2)}
+.bm-node[data-selected] .bm-pair[aria-pressed="true"],.bm-choices .bm-pair[aria-pressed="true"]{border-color:#85d9c3;background:#293c39}
+.bm-pair img{width:24px;height:24px;object-fit:contain}.bm-pair i{color:#c1abba;font-style:normal}
+.bm-ports:not(:empty){display:grid;gap:4px;margin-top:8px}
+.bm-port{
+  padding:3px 7px;min-height:26px;text-align:right;border-radius:5px;border:1px solid color-mix(in srgb,currentColor 40%,transparent);
+  background:#1c1922;font-size:11px;font-weight:750
+}
+.bm-node[data-node="boss"] .bm-ports{grid-template-columns:repeat(2,minmax(0,1fr))}
+.bm-node[data-node="boss"] .bm-port{text-align:center}
+.branch-map button:hover{filter:brightness(1.17)}.bm-main:hover strong{text-decoration:underline}
+.branch-map button:focus-visible{outline:2px solid #fff0bd;outline-offset:2px}
+.bm-dock{
+  display:grid;grid-template-columns:minmax(90px,140px) minmax(0,1fr) auto auto;align-items:center;
+  gap:12px;padding:8px max(16px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+  border-top:1px solid #84697c;background:linear-gradient(100deg,#392c3c,#201b2a)
+}
+.bm-copy{display:grid;gap:2px}.bm-copy small{color:#e7c291;font-weight:750}.bm-copy strong{font-size:18px}
+.bm-copy span{color:#dccddd}.bm-choices{display:flex;gap:6px}
+.bm-choices .bm-pair{width:auto;padding:4px 7px;min-height:42px}
+.bm-start{min-height:44px;background:#ffcf83;color:#301d22;border-color:#ffe5b0;padding-inline:18px}
+@media(max-width:950px){
+  .branch-map>header{gap:3px 9px;padding-block:4px}
+  .bm-tab{min-height:36px;font-size:12px;padding-inline:6px}
+  .bm-dock{grid-template-columns:84px minmax(0,1fr) auto auto;gap:7px}
+  .bm-choices{flex-direction:column;gap:2px}
+  .bm-choices .bm-pair{margin:0;min-height:32px}
+  .bm-copy strong{font-size:16px}
+}
+@media(max-width:600px){
+  .branch-map>header{padding-inline:8px}
+  .bm-tabs{order:2}.bm-tools{flex-wrap:wrap}.bm-tools button{padding-inline:6px}
+  .branch-map header p{order:3}.branch-map header small{display:none}
+  .bm-dock{grid-template-columns:80px minmax(0,1fr) auto;padding-inline:8px}
+  .bm-choices{grid-column:1/3;flex-direction:row;flex-wrap:wrap}.bm-start{grid-column:3;grid-row:1/3}
+}
+
 /* Portrait and landscape layouts keep the logo and the two real models in separate space. */
 #titleView {
   background: #1b1531;
@@ -12198,28 +12304,61 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     const hit=clamp(Number(action)||0,0,1),acting=hit||held||motion&&motion!=='idle'&&motion!=='move';
     const mood=o.mood||(typeof face==='string'?face:acting?'action':'idle');
     const [spring,rock,tempo]=motions[id]||motions[player?'wand':'sword'];
+    const starter=id==='wand'||id==='sword'?id:player?'wand':'sword';
+    const parts=partsOf(o,player),target=stanceOf(id,starter,o.stanceParts??parts,parts,o,size,player);
+    const from=Array.isArray(o.stanceFrom)?stanceOf(id,starter,o.stanceFrom,parts,o,size,player):null;
+    const settle=from?clamp(Number(o.stanceMix??1)||0,0,1):1;
+    const stance=settle<1?{assembled:settle<.5?from.assembled:target.assembled,frame:blend(from.frame,target.frame,settle),
+      stand:blend(from.stand,target.stand,settle),head:blend(from.head,target.head,settle)}:target;
+    const {assembled,frame,stand}=stance;
     const phase=time*(tempo+3*strength)+player*1.65,step=low?0:Math.sin(phase),bounce=Math.abs(step);
+    const arc=Math.pow(bounce,.72),land=Math.pow(1-bounce,3);
     const [pitch,turn,lean,rise,press,lunge]=anchored?[0,0,0,0,0,0]:actionPose(id,{...o,time},hit,player?1:-1);
-    const lift=anchored?0:size*(spring*(.16+bounce*(.17+.7*strength))+rise);
-    const squash=anchored?0:(1-bounce)*.11*strength+press;
+    // Limbs and a torso make the body taller, so its hop needs a higher floor to read as the same bounce.
+    const lively=parts.length>0&&!anchored;
+    const springy=lively?Math.max(spring,.15)*(assembled?1.3:1.15):spring,sway=lively?Math.max(rock,.17):rock;
+    const hop=low?0:clamp(Number(o.hop)||0,0,1),jolt=low?0:clamp(Number(o.squash)||0,-.5,.5);
+    const lift=anchored?size*.34*hop:size*(springy*((lively?.08:.16)+arc*(.17+.7*strength))+rise);
+    const squash=jolt+(anchored?0:strength*(.13*land-.05*arc*arc)+press);
     const cameraYaw=billboard?Math.atan2(scene.eye[0]-x,scene.eye[2]-z):0;
     const delta=(heading??cameraYaw)-cameraYaw;
     const aim=billboard?Math.atan2(.70*Math.sin(delta),1+.70*Math.cos(delta)):delta;
     const yaw=ry+cameraYaw+(billboard?clamp(aim+turn,-1.19,1.19):aim+turn);
     const toward=heading??yaw;
-    const starter=id==='wand'||id==='sword'?id:player?'wand':'sword';
-    const parts=partsOf(o,player),stance=o.stanceParts??parts,assembled=stance.includes('torso')||parts.includes('torso')||o.humanHead===true;
-    const frame=assembled?bodyFrame:partFrame(model(id)?id:starter);
     const roll=actions[id]==='roll'&&!anchored&&model(id)?(assembled?frame.torso.y:bounds(id).midY)*size:0;
-    const stand=stance.some(id=>id==='leftLeg'||id==='rightLeg')?frame.stand*size*(o.boarded?.55:1):0;
     const transform={x:x+lunge*size*Math.sin(toward),y:y+lift+roll+stand,z:z+lunge*size*Math.cos(toward),
       rx:rx+pitch+(anchored?0:.08*step*strength),ry:yaw,
-      rz:rz+lean+(anchored?0:rock*step*(.15+.85*strength)),sx:1+squash,sy:1-squash,sz:1+squash};
+      rz:rz+lean+(anchored?0:sway*step*(.15+.85*strength)),sx:1+squash,sy:1-squash,sz:1+squash};
     const weapon={size,billboard:false,face:mood,inkFace:face!==false,shadow:false,action:hit,held,pose,time,player};
     const limbs={player,frame,time,phase,strength:anchored?0:strength,action:hit,held,motion,heldWeapon:o.heldWeapon,
-      actionPhase:o.actionPhase,lowMotion:low,jump:o.jump??o.hop??o.airborne,boarded:o.boarded};
-    const head=o.humanHead?{y:collarY+(player?.193:.190)}:assembled?(id==='wand'?wandOnCollar:objectOnCollar):{};
+      actionPhase:o.actionPhase,lowMotion:low,jump:o.jump??o.hop??o.airborne,boarded:o.boarded,dockFlex:flexOf(o,low)};
+    const bob=assembled&&!low&&!anchored?strength:0,nod=assembled?jolt:0,rest=stance.head;
+    const head=bob||nod?{...rest,y:(rest.y??0)+(.014*arc-.03*land)*bob-.04*nod,
+      rx:(rest.rx??0)+.10*Math.cos(phase)*bob+.12*nod,rz:(rest.rz??0)-.11*step*bob}:rest;
     return {transform,starter,weapon,player,size,face,mood,lift,roll,parts,limbs,assembled,head};
+  }
+
+  const restPose={x:0,y:0,z:0,rx:0,ry:0,rz:0,sx:1,sy:1,sz:1};
+  function blend(a,b,t){
+    if(typeof a==='number'&&typeof b==='number')return a+(b-a)*t;
+    if(!a||!b||typeof a!=='object'||typeof b!=='object')return t<.5?a:b;
+    const out={};
+    for(const k of new Set([...Object.keys(a),...Object.keys(b)]))out[k]=blend(a[k]??restPose[k],b[k]??restPose[k],t);
+    return out;
+  }
+
+  function stanceOf(id,starter,list,parts,o,size,player){
+    const assembled=list.includes('torso')||parts.includes('torso')||o.humanHead===true;
+    const frame=assembled?bodyFrame:partFrame(model(id)?id:starter);
+    const stand=list.some(p=>p==='leftLeg'||p==='rightLeg')?frame.stand*size*(o.boarded?.55:1):0;
+    const head=o.humanHead?{y:collarY+(player?.193:.190)}:assembled?(id==='wand'?wandOnCollar:objectOnCollar):{};
+    return {assembled,frame,stand,head};
+  }
+
+  function flexOf(o,low){
+    const flex=o.dockFlex??(o.recentPart?{id:o.recentPart,power:o.dockPulse??1}:null);
+    const power=low||!flex?.id?0:clamp(Number(flex.power)||0,0,1);
+    return power>0?{id:flex.id,power}:null;
   }
 
   function scalePose(transform,size){
@@ -12402,15 +12541,29 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
 
   function socketPose(id,opt){
     const f=opt.frame[id];
-    if(id==='torso'||!f)return f;
-    const t=opt.time??0,side=id.startsWith('left')?1:-1;
-    const stride=opt.lowMotion?0:side*Math.sin(opt.phase??t*9)*(opt.strength??0);
-    const idle=opt.lowMotion?0:.075*Math.sin(t*2.4+side);
+    if(!f)return f;
+    const t=opt.time??0,low=opt.lowMotion;
+    const own=opt.dockFlex?.id===id?opt.dockFlex.power:0,pump=low?0:Math.sin(t*15);
+    if(id==='torso'){
+      if(!own)return f;
+      const puff=1+own*(.10+.05*pump);
+      return {...f,sx:f.sx*puff,sy:f.sy*(1+.05*own),sz:f.sz*puff};
+    }
+    const side=id.startsWith('left')?1:-1,swing=Math.sin(opt.phase??t*9);
+    const stride=low?0:side*swing*(opt.strength??0);
+    const idle=low?0:.075*Math.sin(t*2.4+side);
     const motion=opt.motion,tuck=opt.boarded?1:clamp(Number(opt.jump)||0,0,1);
-    if(id.endsWith('Leg'))return {...f,rx:.85*stride-1.05*tuck,rz:side*.04};
+    const move=low||opt.boarded?0:opt.strength??0,bounce=Math.abs(swing);
+    const arc=Math.pow(bounce,.72)*move,land=Math.pow(1-bounce,3)*move;
+    if(id.endsWith('Leg')){
+      const kick=own*(.35+.75*Math.max(0,pump));
+      return {...f,rx:.95*stride-1.05*tuck-.30*arc-kick,rz:side*(.04+.13*arc+.05*land+.16*own)};
+    }
     const busy=Number.isFinite(opt.actionPhase)?Math.sin(Math.PI*clamp(opt.actionPhase,0,1))
       :Math.max(clamp(Number(opt.action)||0,0,1),opt.held||['charge','fill','guard','crank','strike','pour','whip','roll'].includes(motion)?.7:0);
-    return {...f,rx:idle-.64*stride-(side<0?1.3:.7)*busy,ry:side*.26*busy,rz:side*(.06+.64*busy)};
+    const free=1-.8*busy,flap=(.30*arc-.12*land)*free;
+    return {...f,rx:idle-.78*stride-(side<0?1.3:.7)*busy-.14*arc*free-own*(.35+.30*pump),ry:side*.26*busy,
+      rz:side*(.06+.64*busy+flap+own*(.85+.35*pump))};
   }
 
   function bodyParts(d,parts,opt={}){
@@ -12431,6 +12584,14 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
       const {x,y,z}=frame.torso,t=opt.lowMotion?0:opt.time??0;
       d.group({x,y:y+.018*Math.sin(t*3),z,sx:frame.rx,sz:frame.rz},()=>{
         d.ring(0,0,0,1.25,.012,aura,'xz',24);
+      });
+    }
+    const flex=opt.dockFlex;
+    if(flex?.id==='torso'&&parts.includes('torso')){
+      const {x,y,z}=frame.torso,p=flex.power,wave=(opt.time??0)*2.6%1;
+      d.group({x,y,z},()=>{
+        d.ring(0,0,0,.20+.16*wave,.012*p*(1-wave),{color:'#fff1b8',emissive:p},'xz',24);
+        d.ring(0,0,0,.24+.04*p,.008*p,aura,'xy',24);
       });
     }
   }
@@ -13335,12 +13496,20 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
 (() => {
   'use strict';
 
-  const timeline=Object.freeze({approach:.45,dock:1.22,pose:1.48,duration:2.45});
+  const timeline=Object.freeze({approach:.45,align:.92,dock:1.18,recoil:1.38,pose:1.50,duration:2.6});
   const names={torso:'몸통',leftArm:'왼팔',rightArm:'오른팔',leftLeg:'왼다리',rightLeg:'오른다리'};
   const seats=[0,1],colors=['#ffcc69','#72ede9'],edges=['#fff0bd','#c49cff'];
   const tau=2*Math.PI,glow=color=>({color,emissive:.95});
   const clamp=t=>Math.min(1,Math.max(0,t)),phase=(t,a,b)=>clamp((t-a)/(b-a));
-  const ease=t=>t*t*(3-2*t),mix=(a,b,t)=>a+(b-a)*t;
+  const ease=t=>t*t*(3-2*t),mix=(a,b,t)=>a+(b-a)*t,lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+  const backOut=t=>1+2.70158*Math.pow(t-1,3)+1.70158*Math.pow(t-1,2);
+  const brake=u=>1-Math.pow(1-clamp(u/.8),3);
+  // Socket-local insertion direction, hover distance, seam radius and the plane across the seam.
+  const sockets={
+    leftArm:{axis:[1,0,0],reach:.40,r:.083,plane:'yz'},rightArm:{axis:[-1,0,0],reach:.40,r:.083,plane:'yz'},
+    leftLeg:{axis:[0,-1,0],reach:.38,r:.085,plane:'xz'},rightLeg:{axis:[0,-1,0],reach:.38,r:.085,plane:'xz'},
+    torso:{axis:[0,-.5,.87],reach:.46,r:.214,plane:'xz'},
+  };
   const snapshot=parts=>seats.map(i=>Object.keys(names).filter(id=>parts?.[i]?.includes(id)));
 
   function create(forms,picks,beforeParts,afterParts){
@@ -13361,11 +13530,12 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     return p.map((v,i)=>v+x*scene.r[i]+y*scene.up[i]+z*scene.f[i]);
   }
 
-  function platform(scene,pose,time,color,edge){
+  function platform(scene,pose,time,color,edge,pulse){
     const {x,y,z,size}=pose,d=scene.ink;
     d.group({x,y,z,sx:size,sy:size,sz:size,ry:time*1.7},()=>{
       d.ring(0,.008,0,.48,.013,glow(color),'xz',24);
       d.ring(0,.012,0,.38,.007,glow(edge),'xz',24);
+      if(pulse>.01)d.ring(0,.016,0,.48+.32*(1-pulse),.022*pulse,glow('#fff5ce'),'xz',28);
       for(let i=0;i<6;i++)d.group({ry:i*tau/6},()=>{
         d.line([[-.055,.024,.42],[0,.024,.50],[.055,.024,.42]],.012,glow(edge),4);
       });
@@ -13379,40 +13549,142 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     }
   }
 
-  function flight(scene,models,form,pose,id,socket,q,color,edge,height){
-    const d=scene.ink,side=pose.player?1:-1;
-    const path=u=>{
-      const k=1-u*u,arc=Math.sin(Math.PI*u);
-      return offset(scene,socket,side*height*(1.45*k+.28*arc),height*(2.35*k+.57*arc),height*(-.22*k+.32*arc));
-    };
-    const head=path(q),delta=head.map((v,i)=>v-socket[i]);
+  // Per-seat hero motion for the four beats; every term settles to zero by the end so lowMotion matches the last frame.
+  function rhythm(t,pick,low){
+    const T=timeline,out={hop:0,squash:0,tilt:0,recoil:0,flex:0,pulse:0,blend:1};
+    if(low)return out;
+    const bounce=(u,n)=>Math.abs(Math.sin(Math.PI*u*n));
+    if(pick)out.blend=ease(phase(t,mix(T.align,T.dock,.35),T.dock));
+    if(t<T.approach){
+      const s=bounce(t/T.approach,2);
+      out.hop=.40*Math.pow(s,.72);out.squash=.12*Math.pow(1-s,3)-.05*s*s;
+    }else if(t<T.align){
+      const u=phase(t,T.approach,T.align),s=bounce(Math.min(1,u/.7),2);
+      out.hop=.22*Math.pow(s,.72)*(1-.5*u);out.squash=.12*Math.pow(1-s,3)-.04*s*s;
+    }else if(t<T.dock){
+      const u=phase(t,T.align,T.dock),arc=Math.sin(Math.PI*u);
+      out.hop=.46*Math.pow(arc,.8);out.squash=.12*(1-ease(u/.2))-.10*arc;
+    }else{
+      const s=t-T.dock,decay=Math.exp(-s*8),k=pick?1:.45;
+      out.recoil=decay*k;out.pulse=decay;
+      out.squash=.26*k*decay*Math.cos(s*26);out.tilt=.17*k*decay*Math.sin(s*21);
+      if(pick)out.flex=ease(phase(t,T.dock+.04,T.recoil))*(1-ease(phase(t,T.duration-.6,T.duration-.1)));
+      const u=phase(t,T.recoil,T.duration-.12),hs=bounce(u,2);
+      const env=ease(phase(t,T.recoil,T.recoil+.12))*(1-ease(phase(u,.88,1)));
+      out.hop=.50*Math.pow(hs,.72)*(1-.35*u)*env;
+      out.squash+=(.12*Math.pow(1-hs,3)-.06*hs*hs)*env;
+      out.tilt+=.07*Math.sin(Math.PI*u*2)*env;
+    }
+    return out;
+  }
+
+  function seamPoint(plane,r,a){
+    const u=Math.cos(a)*r,v=Math.sin(a)*r;
+    return plane==='yz'?[0,u,v]:[u,0,v];
+  }
+
+  function clamps(d,id,close,fade,color,edge){
+    const {r,plane}=sockets[id],R=r*(1+.6*(1-close)),spin=(1-close)*1.6;
+    for(let k=0;k<3;k++){
+      const mid=k*tau/3+spin,half=tau/6*(.32+.64*close);
+      d.line(Array.from({length:9},(_,j)=>seamPoint(plane,R,mid-half+2*half*j/8)),.015*fade,glow(k?edge:color),4);
+      d.tube(seamPoint(plane,R*1.55,mid),seamPoint(plane,R*1.04,mid),.022*fade,.008*fade,glow('#fffbe7'),4);
+    }
+  }
+
+  // Fly-in along a braking spiral to the hover point, then a thrust down the insertion axis with overshoot.
+  function track(scene,t,start,hover,socket,height,side){
+    const T=timeline;
+    if(t<T.align){
+      const u=phase(t,T.approach,T.align),e=brake(u);
+      const bend=offset(scene,hover,side*height*.55,height*1.25,-height*.3);
+      const a=lerp(lerp(start,bend,e),lerp(bend,hover,e),e);
+      const r=height*.24*(1-e),spin=e*tau*1.5,drift=u>.8?Math.sin((u-.8)*tau*2.5)*(1-u)*height*.06:0;
+      return offset(scene,a,side*Math.cos(spin)*r,Math.sin(spin)*r+drift);
+    }
+    const v=phase(t,T.align,T.dock);
+    let k;
+    if(v<.18)k=-.08*ease(v/.18);
+    else if(v<.7)k=-.08+1.16*Math.pow((v-.18)/.52,2.2);
+    else{const s=(v-.7)/.3;k=1+.08*Math.cos(s*Math.PI*2.5)*(1-s)*(1-s);}
+    return lerp(hover,socket,k);
+  }
+
+  function ribbons(scene,t,at,height,color,edge){
+    const T=timeline,fade=1-phase(t,T.align,T.align+.14);
+    if(fade<=0)return;
     for(let i=0;i<3;i++){
       const ribbon=[];
-      for(let j=0;j<=6;j++){
-        const age=j/6,u=Math.max(0,q-age*.27);
-        const a=age*4+q*9+i*tau/3;
-        ribbon.push(offset(scene,path(u),Math.cos(a)*age*height*.11,Math.sin(a)*age*height*.11));
+      for(let j=0;j<=7;j++){
+        const age=j/7,a=age*5+t*11+i*tau/3,r=height*(.03+.10*age);
+        ribbon.push(offset(scene,at(Math.max(T.approach,t-age*.24)),Math.cos(a)*r,Math.sin(a)*r));
       }
-      d.line(ribbon,height*(i?.008:.017),glow(i?edge:color),5);
+      scene.ink.line(ribbon,height*(i?.007:.014)*fade,glow(i?edge:color),5);
     }
+  }
+
+  function approach(scene,models,form,fit,id,t,height,player){
+    const T=timeline,d=scene.ink,side=player?1:-1,color=colors[player],edge=edges[player],{axis,reach,r,plane}=sockets[id];
+    let socket,hover;
+    models.withPartSocket(scene,form,fit,id,()=>{
+      socket=d.point([0,0,0]);hover=d.point(axis.map(v=>v*reach));
+      const ping=t*2.4%1;
+      d.ring(0,0,0,r*(1.15+.15*Math.sin(t*16)),.010,glow(color),plane,16);
+      d.ring(0,0,0,r*(1.2+1.3*ping),.012*(1-ping),glow(edge),plane,16);
+      const close=ease(phase(t,mix(T.align,T.dock,.45),T.dock));
+      if(close>0)clamps(d,id,close,1,color,edge);
+    });
+    const lock=backOut(phase(t,0,T.approach*.8));
+    reticle(scene,socket,fit.size*(.09+.30*(1-lock))*(1+.05*Math.sin(t*22)),color);
+    if(t<T.approach)return;
+    const start=offset(scene,hover,side*height*1.45,height*2.3,-height*.25);
+    const at=s=>track(scene,s,start,hover,socket,height,side);
+    const now=at(t),delta=now.map((v,j)=>v-socket[j]),outward=hover.map((v,j)=>v-socket[j]);
+    ribbons(scene,t,at,height,color,edge);
+    const guide=phase(t,mix(T.approach,T.align,.6),T.align)*(1-phase(t,T.align+.05,T.align+.15));
+    if(guide>0)for(let k=0;k<4;k++){
+      d.line([lerp(hover,socket,k/4+.04),lerp(hover,socket,k/4+.16)],height*.006*guide,glow(edge),4);
+    }
+    const streak=Math.sin(Math.PI*phase(phase(t,T.align,T.dock),.18,.85));
+    if(streak>0)for(let k=-1;k<=1;k++){
+      const base=offset(scene,now,k*height*.025,-k*height*.018);
+      d.line([base,base.map((v,j)=>v+outward[j]*(.45+.15*Math.abs(k)))],height*.005*streak,glow(k?edge:color),4);
+    }
+    const e=brake(phase(t,T.approach,T.align)),aligned=phase(t,mix(T.approach,T.align,.7),T.align);
     d.group({x:delta[0],y:delta[1],z:delta[2]},()=>{
-      models.withPartSocket(scene,form,pose,id,()=>d.group({ry:side*tau*(1-q),rz:side*(1-q)*.74},()=>{
-        models.bodyPart(d,id,pose.player);
-        d.ring(0,0,0,.24,.011,glow(edge),'xy',12);
+      models.withPartSocket(scene,form,fit,id,()=>d.group({ry:side*tau*(1-e),rz:side*.74*(1-e)},()=>{
+        models.bodyPart(d,id,player);
+        if(t<T.align)d.ring(0,0,0,r*(2.6-1.0*aligned),.011,glow(aligned>.5?color:edge),plane,16);
       }));
     });
   }
 
-  function impact(scene,p,size,q,color){
-    const r=size*(.09+.48*q),w=size*(1-q);
-    const front=offset(scene,p,0,0,-size*.13);
-    const rim=Array.from({length:25},(_,i)=>offset(scene,front,r*Math.cos(i*tau/24),r*Math.sin(i*tau/24)));
-    scene.ink.line(rim,.016*w,glow(color),5);
-    scene.ring(...p,r*1.16,w*.012,glow('#fff5ce'),'xz',20);
-    for(let i=0;i<4;i++){
-      const a=i*tau/4+.17,tip=offset(scene,front,Math.cos(a)*w*.46,Math.sin(a)*w*.46);
-      scene.ink.tube(front,tip,w*.041,0,glow('#fffbe7'),4);
+  function impact(scene,p,size,h,color){
+    const d=scene.ink,w=1-h,front=offset(scene,p,0,0,-size*.13);
+    const flash=1-phase(h,0,.45);
+    if(flash>0){const glare=size*(.04+.08*flash)*flash;d.ball(...front,glare,glare,glare,glow('#fffbe7'),1);}
+    const r=size*(.09+.55*ease(h));
+    d.line(Array.from({length:25},(_,i)=>offset(scene,front,r*Math.cos(i*tau/24),r*Math.sin(i*tau/24))),size*.016*w,glow(color),5);
+    d.ring(...p,r*1.16,size*.012*w,glow('#fff5ce'),'xz',20);
+    for(let k=0;k<12;k++){
+      const a=k*tau/12+.37*Math.sin(k*5.1),dist=size*(.30+.045*(k*7%5))*ease(Math.min(1,h*1.6)),drop=size*.20*h*h;
+      const tip=offset(scene,front,Math.cos(a)*dist,Math.sin(a)*dist-drop);
+      const tail=offset(scene,front,Math.cos(a)*dist*.55,Math.sin(a)*dist*.55-drop*.6);
+      d.tube(tail,tip,size*.016*w,0,glow(k%3?'#fffbe7':color),4);
     }
+  }
+
+  function seated(scene,models,form,pose,id,t,low,player){
+    const T=timeline,d=scene.ink,{r,plane}=sockets[id],color=colors[player],edge=edges[player];
+    const flex=pose.dockFlex?.power??0,beat=Math.abs(Math.sin(t*15)),hold=low?0:1-ease(phase(t,T.recoil,T.pose+.3));
+    let socket;
+    models.withPartSocket(scene,form,pose,id,()=>{
+      socket=d.point([0,0,0]);
+      d.ring(0,0,0,r*(1+.25*flex*beat),.009*(1+flex),glow(color),plane,16);
+      if(hold>0)clamps(d,id,1,hold,color,edge);
+    });
+    const h=phase(t,T.dock,T.dock+.42);
+    if(!low&&h<1)impact(scene,socket,pose.size,h,color);
   }
 
   function banner(ctx,b,c){
@@ -13433,37 +13705,32 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
 
   function draw(scene,c,{actors=[],lowMotion=false}={}){
     if(!c)return;
-    const models=window.HellDemoModels3D,t=lowMotion?timeline.duration:c.time,locked=t>=timeline.dock;
-    const enter=ease(phase(t,0,timeline.approach)),q=phase(t,timeline.approach,timeline.dock);
-    const hit=phase(t,timeline.dock,timeline.pose),poseUp=ease(phase(t,timeline.pose,1.88));
+    const T=timeline,models=window.HellDemoModels3D,t=lowMotion?T.duration:c.time,locked=t>=T.dock;
+    const enter=ease(phase(t,0,T.approach)),hit=phase(t,T.dock,T.pose),poseUp=ease(phase(t,T.pose,T.pose+.4));
     const depth=3.1,height=depth/scene.lens,clock=lowMotion?0:t;
     const yaw=Math.atan2(-scene.f[0],-scene.f[2]),pitch=Math.asin(scene.f[1]);
+    const torsoScale=parts=>parts.includes('torso')?.89:1;
     const centers=[],poses=[];
     for(const i of seats){
       const side=i?1:-1,form=c.forms[i],actor=actors[i],pick=c.picks[i];
-      const kick=lowMotion||!pick?0:Math.sin(hit*Math.PI)*(1-hit);
-      const target=offset(scene,scene.eye,side*height*Math.min(scene.aspect,1.8)*.43,
-        height*(-.55+.08*kick),depth+.075*kick);
+      const before=c.beforeParts[i],after=c.afterParts[i],beat=rhythm(t,pick,lowMotion);
+      const target=offset(scene,scene.eye,side*height*Math.min(scene.aspect,1.8)*.43,-height*.55,depth);
       const [x,y,z]=target.map((v,j)=>mix(actor?.[['x','y','z'][j]]??v,v,enter));
-      const bodyScale=c.afterParts[i].includes('torso')?.89:1;
+      const bodyScale=mix(torsoScale(before),torsoScale(after),beat.blend);
       const size=mix(actor?.size??height,height*(.96+.075*poseUp)*bodyScale,enter);
-      const pose={x,y,z,size,player:i,time:clock,anchored:true,shadow:false,billboard:false,lowMotion,
-        rx:pitch*.74-.18*kick,ry:yaw-side*(.10+.20*poseUp),rz:side*(.025+.14*kick),
-        mood:locked?'win':'action',action:poseUp*.68,
-        parts:(locked?c.afterParts:c.beforeParts)[i],stanceParts:c.afterParts[i]};
-      platform(scene,pose,clock*side,colors[i],edges[i]);
+      const base={x,y,z,size,player:i,time:clock,anchored:true,shadow:false,billboard:false,lowMotion,
+        rx:pitch*.74-.18*beat.recoil,ry:yaw-side*(.10+.20*poseUp),rz:side*(.025+beat.tilt),
+        mood:locked?'win':'action',action:poseUp*.68,hop:beat.hop,squash:beat.squash};
+      // Stay in the old stance until the part slides in, then settle onto the new frame by the dock frame.
+      const pose={...base,parts:locked?after:before,stanceParts:after,stanceFrom:before,stanceMix:beat.blend,
+        dockFlex:pick&&beat.flex>0?{id:pick,power:beat.flex}:undefined};
+      platform(scene,pose,clock*side,colors[i],edges[i],beat.pulse);
       models.hero(scene,form,pose);
       poses.push(pose);
       centers.push(scene.project([x,y+size*.54,z]));
-      if(!pick)continue;
-      let socket;
-      models.withPartSocket(scene,form,pose,pick,()=>{
-        socket=scene.ink.point([0,0,0]);
-        if(locked)scene.ink.ring(0,.008,0,pick==='torso'?.214:.083,.009,glow(colors[i]),'xz',16);
-      });
-      if(!locked)reticle(scene,socket,size*(.12+.22*(1-enter)),colors[i]);
-      if(!locked&&t>=timeline.approach)flight(scene,models,form,pose,pick,socket,q,colors[i],edges[i],height);
-      if(locked&&hit<1&&!lowMotion)impact(scene,socket,size,hit,colors[i]);
+      if(!pick||!sockets[pick])continue;
+      if(locked)seated(scene,models,form,pose,pick,t,lowMotion,i);
+      else approach(scene,models,form,{...base,parts:after,stanceParts:after},pick,t,height,i);
     }
     const [a,b]=poses;
     scene.spotlight?.({x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2,
@@ -15786,7 +16053,9 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
   function buildSector(scene,data,{active=false,incoming=false,elapsed=0,closing=0,motion=null,add=()=>{}}={}) {
     wedge(scene,data,active,incoming,elapsed);
     const poseMotion=data.stage===1&&closing>0?{tail:closing*.90}:motion;
-    const target=data.sealed?[0,floor+1.14,5.10]:hardware[data.stage](scene,data,active,elapsed,add,poseMotion);
+    const branch=data.branchId&&window.HellBranchGames3D?.drawSector;
+    const target=data.sealed?[0,floor+1.14,5.10]:branch?branch(scene,data.branchId,data,active,elapsed,add):
+      hardware[data.stage](scene,data,active,elapsed,add,poseMotion);
     if(data.sealed||closing>0)sealShutter(scene,data,data.sealed?1:closing);
     return target;
   }
@@ -15797,11 +16066,12 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     const cart=data.stage===0?cartPose(data.state??{},motion):null;
     const rider=cart?riderPose(cart,player):null;
     const seat=rider&&offRails([rider.x,rider.y,rider.z]);
-    const x=seat?.[0]??(actor.x-.50)*(data.stage===2?654/87:6.8);
-    const z=seat?.[2]??(data.stage===2?4.29+actor.y*2.10:4.66+actor.y*2.05);
+    const open=data.stage===2||!!data.branchId;
+    const x=seat?.[0]??(actor.x-.50)*(open?654/87:6.8);
+    const z=seat?.[2]??(open?4.29+actor.y*2.10:4.66+actor.y*2.05);
     const action=Number(actor.action)||0, reported=actor.motion??raw?.motion, gesture=reported==='walk'?'move':reported;
     const pose={
-      x,y:rider?.y??floor+.043,z,rz:rider?.rz??0,size:cart?riderSize:data.stage===1?1.08:1.49,player,time,action,
+      x,y:rider?.y??floor+.043,z,rz:rider?.rz??0,size:cart?riderSize:data.branchId?1.35:data.stage===1?1.08:1.49,player,time,action,
       mood:mood==='idle'&&(action>0||gesture&&gesture!=='move'&&gesture!=='idle')?'action':mood,
       moving:actor.moving,motion:gesture,facing:actor.facing??raw?.facing??(cart?Math.PI/2+railFrame.ry:undefined),
       velocity:actor.velocity??raw?.velocity,ry:player===0?.10:-.10,ground:!cart
@@ -15820,7 +16090,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
       const actionPhase=player===0?(age<.08?.35*age/.08:.35+.65*(age-.08)/(combat.duration-.08)):age/.39;
       return {...pose,actionPhase:clamp(actionPhase),lowMotion:motion.lowMotion};
     }
-    if(data.stage!==1||data.sealed)return pose;
+    if(data.stage!==1||data.sealed||data.branchId)return pose;
     return window.HellDemoMineForge3D.forgePlayer(data,pose,player,motion?.lowMotion,motion?.tail);
   }
 
@@ -16219,7 +16489,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     text(ctx,ward.title,319,y+21,{size:17,align:'left',tint:ward.tint,weight:900});
     sectors.forEach((sector,i)=>{
       const x=515+53*i, color=rooms[i].accent;
-      text(ctx,rooms[i].name,x,y+13,{size:10,tint:i===stage?cream:color});
+      text(ctx,sector.shortName||rooms[i].name,x,y+13,{size:10,tint:i===stage?cream:color});
       for(let j=0;j<sector.needed;j++){
         const px=x+(j-(sector.needed-1)/2)*15,py=y+33,gone=j<sector.complete;
         ctx.beginPath();
@@ -16270,9 +16540,9 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
 
   function boardLabels(ctx,scene,labels,{left,right},top,bottom) {
     const placed=[];
-    for(const {value,point,tint,size} of labels){
+    for(const {value,point,tint,size,alpha=1,pop=false} of labels){
       const anchor=scene.project(point);
-      if(!anchor.visible)continue;
+      if(!anchor.visible||alpha<=.02)continue;
       ctx.font='750 '+size+'px "Malgun Gothic", "Noto Sans KR", sans-serif';
       const width=Math.min(ctx.measureText(value).width,right-left-20),height=size/2+3;
       const x=clamp(anchor.x,left+width/2+10,right-width/2-10);
@@ -16281,11 +16551,18 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
         .map(p=>[p.y-p.height-height,p.y+p.height+height]);
       const y=[row,...blocked.flat()].sort((a,b)=>Math.abs(a-row)-Math.abs(b-row))
         .find(candidate=>candidate>=top&&candidate<=bottom&&blocked.every(([lo,hi])=>candidate<=lo||candidate>=hi));
-      if(y!==undefined)placed.push({value,tint,size,width,height,anchor,x,y});
+      if(y!==undefined)placed.push({value,tint,size,alpha,pop,width,height,anchor,x,y});
     }
-    for(const {anchor,x,y,tint} of placed)leader(ctx,anchor,x,y,tint);
-    for(const {value,x,y,size,tint,width} of placed)text(ctx,value,x,y,{size,tint,width});
+    for(const {anchor,x,y,tint,alpha,pop} of placed){
+      if(pop)continue;
+      ctx.save();if(alpha<1)ctx.globalAlpha*=alpha;leader(ctx,anchor,x,y,tint);ctx.restore();
+    }
+    for(const {value,x,y,size,tint,width,alpha} of placed){
+      ctx.save();if(alpha<1)ctx.globalAlpha*=alpha;text(ctx,value,x,y,{size,tint,width});ctx.restore();
+    }
   }
+
+  const roomName=(sectors,i)=>sectors[i].branchId?sectors[i].shortName:rooms[i].name;
 
   function overlay(ctx,scene,battle,ward,labels) {
     const {phase,stage,turn,sectors,spell,visitTime,visitLimit}=battle;
@@ -16299,8 +16576,8 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
       const {attack,impact}=window.HellDemoTransform3D.victoryTimeline;
       heading=battle.endTime>=impact?'결계 돌파!':battle.endTime>=attack?'합동 공격!':'원래 모습으로!';
     }
-    else if(turn)heading=(turn.direction===1?'← ':'→ ')+rooms[turn.to].name;
-    else if(phase==='closing')heading=rooms[stage].name+' · 봉인 파괴!';
+    else if(turn)heading=(turn.direction===1?'← ':'→ ')+roomName(sectors,turn.to);
+    else if(phase==='closing')heading=roomName(sectors,stage)+' · 봉인 파괴!';
     else if(phase==='reward')heading='봉인 보상!';
     else if(ward.hit&&!spell)heading='봉인 균열';
     const bounds=window.Hell3D.playfieldBounds(ctx),{top,bottom}=bounds;
@@ -16323,7 +16600,10 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
 
     boardLabels(ctx,scene,labels,bounds,labelTop,labelBottom);
     if(playing){
-      if(stage===1){
+      if(target.branchId){
+        card(ctx,318,strip-15,324,28,rooms[stage].accent,'#161222ee');
+        text(ctx,`${target.rule} · ${target.mission?.detail??''}`,480,strip-1,{size:13,tint:cream,width:310});
+      }else if(stage===1){
         const x=bubble&&bubble.left+bubble.right<960?828:132;
         const y=Math.max(22,window.Hell3D.hudFloor(ctx,x-107,x+107)+19);
         const forge=window.HellDemoMineForge3D;
@@ -16379,7 +16659,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
       scene.ink.group({ry:angles[i]},()=>{
         const target=buildSector(scene,{...data,forms},{
           active,incoming,closing:closing?.stage===i?closing.progress:0,elapsed:lowMotion?0:elapsed,motion:mineMotion(battle,i,lowMotion),
-          add:(value,point,tint,size)=>labels.push({value,point:scene.ink.point(point),tint,size})
+          add:(value,point,tint,size,opts)=>labels.push({value,point:scene.ink.point(point),tint,size,alpha:opts?.alpha??1,pop:!!opts?.pop})
         });
         if(active||closing?.stage===1&&i===1||lingering&&i===impact.stage){
           toolTarget=Array.isArray(target[0])?target.map(point=>scene.ink.point(point)):scene.ink.point(target);
@@ -16422,12 +16702,13 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     }
     const fx=window.HellRunawayCart3D;
     if(!cinematic)fx?.freezeAura(scene,[0,floor+.06,0],inner+.3,battle.timeFreeze,elapsed,lowMotion);
-    if(stage===1&&toolTarget&&(phase==='active'||phase==='closing'))
+    const branchBoard=!!sectors[stage].branchId;
+    if(stage===1&&!branchBoard&&toolTarget&&(phase==='active'||phase==='closing'))
       window.HellDemoMineForge3D.forgeEffects(scene,sectors[stage],actors,toolTarget,elapsed,closing?closing.progress*.90:0,
         {scale:window.HellDemoB.forgeLayout.boardScale,lowMotion});
-    if(phase==='active'&&stage===2)
+    if(phase==='active'&&stage===2&&!branchBoard)
       window.HellDemoPrison3D.effects(scene,sectors[stage],forms,actors,toolTarget,elapsed,{scale:prisonScale,lowMotion});
-    if(lingering&&toolTarget&&impact.stage===2){
+    if(lingering&&toolTarget&&impact.stage===2&&!sectors[2].branchId){
       const data={...sectors[impact.stage],actors:impact.actors};
       const anchors=impact.actors.map((_,i)=>putActor(actorPose(data,i,impact.at),angles[impact.stage]));
       const faded=impact.tools.map((tool,i)=>({...tool,id:forms[i]?.id??tool.id,engaged:false,progress:0,fired:tool.fired*impact.fade}));
@@ -16453,7 +16734,12 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
       dialogue.anchor(ctx,head,[dialogue.faceBounds(scene,witch.face),...faces]);
     }
     const board=sectors[stage];
-    if(phase==='active'&&fx&&(board.parts?.[1]?.mutation??board.state?.mutations?.[1])==='lantern'){
+    if(phase==='active'&&fx&&board.branchId==='lanternLabyrinth'&&!board.cleared&&window.HellBranchGames3D?.sectorLights){
+      // A lighter veil than the standalone room: the lantern's pools stay readable while the witch stays lit.
+      const lights=window.HellBranchGames3D.sectorLights(scene,{...board,forms},angles[stage]);
+      if(head.visible)lights.push({x:head.x,y:head.y+40,r:120});
+      fx.darkVeil(ctx,lights,.5);
+    }else if(phase==='active'&&fx&&!board.branchId&&(board.parts?.[1]?.mutation??board.state?.mutations?.[1])==='lantern'){
       const lights=[...actors.map((pose,i)=>[pose.x,pose.y+.5,pose.z,i?95:70]),[...orient([0,floor+.4,5.0],angles[stage]),110]]
         .map(([x,y,z,r])=>({...scene.project(x,y,z),r})).filter(p=>p.visible);
       fx.darkVeil(ctx,lights,.35);
@@ -19818,10 +20104,10 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     return [poseFor(data,0),poseFor(data,1,{held:beam.on})];
   }
 
-  function lanternLights(scene,data,poses){
+  function lanternLights(scene,data,poses,place=p=>p){
     const {state}=data, beam=state.beam, lights=[];
     const circle=(p,r)=>{
-      const a=scene.project(p), b=scene.project([p[0]+r,p[1],p[2]]);
+      const a=scene.project(place(p)), b=scene.project(place([p[0]+r,p[1],p[2]]));
       if(a.visible)lights.push({x:a.x,y:a.y,r:Math.max(14,Math.abs(b.x-a.x))});
     };
     const [fx,,fz]=W(beam.from);
@@ -19920,25 +20206,41 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
       }
     });
     if(ghost.active){
-      const [gx,,gz]=W([ghost.x,ghost.y]), rise=low?1:smooth((t-ghost.bornAt)/.5), s=.4+.6*rise;
-      const y=1.1-.8*(1-rise)+(low?0:.12*Math.sin(t*5)), hue=ghost.near?glow('#d9b8ff',.85):glow('#cdb8ff',.55);
+      const hit=ghost.hitAt!=null?t-ghost.hitAt:9, flash=hit<.2, shake=hit<.3&&!low?Math.sin(hit*90)*.14*(1-hit/.3):0;
+      const [gx0,,gz]=W([ghost.x,ghost.y]), gx=gx0+shake, rise=low?1:smooth((t-ghost.bornAt)/.5), s=.4+.6*rise;
+      const y=1.1-.8*(1-rise)+(low?0:.12*Math.sin(t*5));
+      const hue=flash?glow(c.cream,.98):ghost.near?glow('#d9b8ff',.85):glow('#cdb8ff',.55);
       d.ball(gx,y,gz,.36*s,.44*s,.32*s,hue,1);
-      d.tube([gx,y-.3*s,gz],[gx+.15,y-.75*s,gz-.1],.3*s,.02,glow('#9f86e0',.45),8);
+      d.tube([gx,y-.3*s,gz],[gx+.15,y-.75*s,gz-.1],.3*s,.02,glow(flash?c.cream:'#9f86e0',.45),8);
       for(const side of [-1,1])d.ball(gx+side*.12*s,y+.06*s,gz+.29*s,.05,.07,.03,ghost.near?glow(c.rose,.9):c.ink,0);
       d.ring(gx,.06,gz,.45+(1-rise)*.6,.03+(1-rise)*.04,glow(c.lilac,.6+.3*(1-rise)),'xz',16);
+      // One pip per remaining hit: three ENTER bolts banish the ghost.
+      for(let k=0;k<ghost.maxHp;k++){
+        const lit=k<ghost.hp, px=gx+(k-(ghost.maxHp-1)/2)*.32, pop=!low&&k===ghost.hp&&hit<.3?1-hit/.3:0;
+        gem(d,[px,y+.78*s+.2*pop,gz+.1],lit?.11:.06+.05*pop,lit?glow(c.mint,.95):glow(c.rose,.3+.6*pop));
+      }
+      if(flash)burst(d,[gx,y,gz],1-hit/.2,{tint:c.mint,accent:c.cream,low,scale:.6});
+      if(live)add('ENTER 연타!',[gx,y+1.35*s,gz],c.mint,13);
     }
-    if(ghost.zapAt!=null&&t-ghost.zapAt<.45&&ghost.zapFrom){
-      const f=(t-ghost.zapAt)/.45, [fx,,fz]=W(ghost.zapFrom), [gx,,gz]=W([ghost.x,ghost.y]);
-      d.line([[fx,1.2,fz],[gx,1.1,gz]],.05*(1-f)+.015,glow(c.mint),5);
-      burst(d,[gx,1.1,gz],1-f,{tint:c.lilac,accent:c.mint,low});
+    const bolt=ghost.bolt, boltAge=bolt?t-bolt.at:9;
+    if(boltAge<.3){
+      const f=boltAge/.3, [fx,,fz]=W(bolt.from), [gx,,gz]=W(ghost.active?[ghost.x,ghost.y]:bolt.to);
+      const mid=[lerp(fx,gx,.5),1.65+(low?0:.12*Math.sin(t*40)),lerp(fz,gz,.5)];
+      d.line([[fx,1.3,fz],mid,[gx,1.1,gz]],.07*(1-f)+.02,glow(c.mint),5);
+      d.line([[fx,1.3,fz],mid,[gx,1.1,gz]],.025*(1-f)+.008,glow(c.cream),4);
+      spark(d,[fx,1.3,fz],.12*(1-f)+.03,c.cream);
+    }
+    if(ghost.zapAt!=null&&t-ghost.zapAt<.6&&ghost.zapFrom){
+      const f=(t-ghost.zapAt)/.6, [gx,,gz]=W([ghost.x,ghost.y]);
+      burst(d,[gx,1.1,gz],1-f,{tint:c.lilac,accent:c.mint,heavy:true,low,scale:1.5});
+      shards(d,[gx,1.1,gz],f,c.mint,8,1.4,.08);
     }
     if(ghost.bumpAt!=null&&t-ghost.bumpAt<.7)
       window.HellRunawayCart3D?.shockRing(scene,W([pulley.x,pulley.y],.12),(t-ghost.bumpAt)/.7,low,.8,c.lilac);
     if(live){
       const [r,w]=state.actors;
       if(Math.hypot(r.x-pulley.x,r.y-pulley.y)>46)guide(d,[[r.x,r.y],[pulley.x,pulley.y]],c.gold,low?0:t);
-      if(ghost.active)guide(d,[[w.x,w.y],[ghost.x,ghost.y]],c.lilac,low?0:t);
-      else if(Math.hypot(w.x-state.rune[0],w.y-state.rune[1])>48)guide(d,[[w.x,w.y],state.rune],c.mint,low?0:t);
+      if(Math.hypot(w.x-state.rune[0],w.y-state.rune[1])>48)guide(d,[[w.x,w.y],state.rune],c.mint,low?0:t);
     }
     const rope=pulley.pulling&&data.forms[0].id==='rope';
     return [poseFor(data,0,{motion:pulley.pulling?(rope?'whip':'charge'):state.actors[0].motion,held:pulley.pulling}),poseFor(data,1)];
@@ -20265,7 +20567,37 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     scene.end();
   }
 
-  window.HellBranchGames3D=Object.freeze({draw,drawDemo});
+  // ───────────── 마녀 결계 쐐기판 ─────────────
+  // The witch maps a branch arena's walkable span (165..795 × 180..455 px) onto its wedge floor (x ±3.76, z 4.29..6.39);
+  // this frame scales a whole room scene onto that same floor so props line up with the heroes.
+  const wedgeFloor=.40;
+  const wedgeFrame=Object.freeze({x:0,y:wedgeFloor+.01,z:4.29+(315-180)*2.10/275,sx:50*654/87/630,sy:.5,sz:50*2.10/275});
+  const toWedge=([x,y,z])=>[x*wedgeFrame.sx,wedgeFrame.y+y*wedgeFrame.sy,wedgeFrame.z+z*wedgeFrame.sz];
+  const focusPoint={
+    barrelBlast:s=>{const g=s.gates[s.lane.gate];return W([g.x,g.y],1);},
+    lanternLabyrinth:s=>{const core=s.cores.find(k=>k.real&&k.vanished==null)??s.cores[0];return W([core.x,core.y],1);},
+    bellPulley:s=>W([s.bell.x,s.bell.y],bellY(s.bell.h)+.5),
+    steamSluice:s=>{const b=s.bolts[s.current];return W([b.x,b.y],.95);},
+  };
+  function drawSector(scene,branchId,data,active,time,add=()=>{}){
+    const room=scenes[branchId], live=!!active&&!data.cleared&&data.state.done==null;
+    scene.ink.group(wedgeFrame,()=>{
+      room(scene,data,live,add);
+      if(live)notices(data.state,add,reduced());
+    });
+    return toWedge(focusPoint[branchId](data.state));
+  }
+  // Screen-space light pools for the labyrinth veil, for a sector turned by `angle` on the witch's rotor.
+  function sectorLights(scene,data,angle){
+    let lights=[];
+    scene.ink.group({ry:angle},()=>scene.ink.group(wedgeFrame,()=>{
+      const a=data.state.actors[0], [x,,z]=W([a.x,a.y]);
+      lights=lanternLights(scene,data,[{x,z}],p=>scene.ink.point(p));
+    }));
+    return lights;
+  }
+
+  window.HellBranchGames3D=Object.freeze({draw,drawDemo,drawSector,sectorLights});
 })();
 
 (() => {
@@ -20298,7 +20630,26 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
   const get=branchId=>byId[branchId]??null;
 
   const empty=Object.freeze({});
-  const duration=75, needed=3, celebrate=1.1, finale=1.25;
+  const duration=75, celebrate=1.1, finale=1.25;
+  // Seat-by-seat forms each board accepts; the first entry is the one the witch curses a mismatched seat into.
+  const required=Object.freeze({
+    barrelBlast:[['barrel'],['wand']],
+    lanternLabyrinth:[['sword'],['lantern']],
+    bellPulley:[['rope','barrel'],['wand']],
+    steamSluice:[['sword'],['bucket','lantern']],
+  });
+  const primarySeat={barrelBlast:0,lanternLabyrinth:1,bellPulley:0,steamSluice:1};
+  const requiredForms=branchId=>required[branchId]?.map(list=>list.slice())??null;
+  function matchForms(branchId,forms){
+    const seats=required[branchId];
+    if(!seats)return null;
+    const first=primarySeat[branchId];
+    for(const player of [first,1-first]){
+      const item=forms?.[player], id=typeof item==='string'?item:item?.id;
+      if(!seats[player].includes(id))return {player,targetId:seats[player][0]};
+    }
+    return null;
+  }
   const moveKeys=['WASD','방향키'], actionKeys=['SPACE','ENTER'];
   const names={sword:'검',wand:'지팡이',rope:'밧줄',barrel:'나무통',lantern:'랜턴',bucket:'양동이'};
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -20582,7 +20933,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     }
     return {rule:'화약통 볼링 공방',verb:'2P가 지팡이로 나무통에 불을 붙이고, 기둥이 막으면 반사 발판에서 ENTER를 꾹 눌러 반사벽을 세워요. 1P는 화살표 발사대에서 SPACE를 꾹 모았다 놓아 금빛 금고문으로 돌진해요.',
       step,prompts,auto,nextRound:layout,
-      detail:()=>`금고문 ${state.complete}/${needed}`,
+      detail:()=>`금고문 ${state.complete}/${state.needed}`,
       tools:()=>[{input:'hold',engaged:state.barrel.charge>0,progress:state.barrel.charge},
         {input:'tap',engaged:state.mirror.raise>0,progress:state.mirror.raise}]};
   }
@@ -20745,22 +21096,23 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
       return out;
     }
     return {rule:'암흑 거울 미궁',verb:'2P가 ENTER를 꾹 눌러 랜턴 빛 원뿔로 어둠을 비추면 함정과 진짜 금빛 핵이 드러나요. 1P는 빛 속 금빛 화살표를 따라가 SPACE로 핵을 세 번 베어요.',
-      step,prompts,auto,nextRound:layout,detail:()=>`그림자 핵 ${state.complete}/${needed}`,
+      step,prompts,auto,nextRound:layout,detail:()=>`그림자 핵 ${state.complete}/${state.needed}`,
       tools:()=>[{input:'tap',engaged:false,progress:0},{input:'hold',engaged:state.beam.on,progress:state.beam.on?1:0}]};
   }
 
   // ───────────────────────── 종탑 도르래 협주 ─────────────────────────
   function bellPulley(g){
     const {state,random,audio}=g;
-    const zone=[.52,.86], stationReach=46, runeReach=48, zapReach=220, swell=1.6, perfect=.35;
-    const ghostRange=190, ghostSpeed=72, ghostRise=.5, ghostWarn=160, ghostBump=38;
+    const zone=[.52,.86], stationReach=46, runeReach=48, swell=1.6, perfect=.35;
+    const ghostRange=190, ghostSpeed=72, ghostRise=.5, ghostWarn=160, ghostBump=38, ghostHp=3, knockback=28, ghostStagger=.35;
     const stations=shuffle([[205,262],[180,390],[318,446]],random);
     const runes=shuffle([[690,300],[765,415],[600,430]],random);
     Object.assign(state,{bell:{x:480,y:236,h:0,v:0,ringAt:null,inZone:false,swing:0},stations,zone,ghostWarn,
       pulley:{x:stations[0][0],y:stations[0][1],jamUntil:0,pulling:false},runes,rune:runes[0],resonance:0,runeLit:false,runeLitAt:null,
-      ghost:{x:arena.left,y:arena.top,active:false,respawnAt:Infinity,bornAt:null,warnAt:null,near:false,zapAt:null,zapFrom:null,bumpAt:null},
+      ghost:{x:arena.left,y:arena.top,active:false,respawnAt:Infinity,bornAt:null,warnAt:null,near:false,zapAt:null,zapFrom:null,bumpAt:null,
+        hp:ghostHp,maxHp:ghostHp,hitAt:null,banishedAt:-99,bolt:null},
       chime:null,cool:0,velocity:{x:0,y:0}});
-    // The ghost rises on the pulley's far (west) side, out of zap reach from any rune, so 2P must leave the rune to stop it.
+    // The ghost rises on the pulley's far (west) side, giving 2P clear room to banish it from range with repeated wand bolts.
     function spawnPoint(){
       const p=[state.pulley.x,state.pulley.y];
       let best=[arena.left+10,arena.top+10],score=-1;
@@ -20811,12 +21163,12 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
       if(state.runeLit&&!was){state.runeLitAt=state.elapsed;audio.emit('soulLatch');}
       if(!ghost.active&&state.elapsed>=ghost.respawnAt){
         const [x,y]=spawnPoint();
-        Object.assign(ghost,{active:true,x,y,respawnAt:Infinity,bornAt:state.elapsed,warnAt:null,near:false});
+        Object.assign(ghost,{active:true,x,y,respawnAt:Infinity,bornAt:state.elapsed,warnAt:null,near:false,hp:ghostHp,hitAt:null});
         audio.emit('ghostTag');
       }
       if(!ghost.active)ghost.near=false;
       else if(!celebrating){
-        if(state.elapsed-ghost.bornAt>=ghostRise){
+        if(state.elapsed-ghost.bornAt>=ghostRise&&state.elapsed-(ghost.hitAt??-Infinity)>=ghostStagger){
           const [ux,uy]=unit(pulley.x-ghost.x,pulley.y-ghost.y);
           ghost.x+=ux*ghostSpeed*dt;ghost.y+=uy*ghostSpeed*dt+Math.sin(state.elapsed*4)*14*dt;
         }
@@ -20844,13 +21196,26 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
           g.score([bell.x,bell.y]);
           return;
         }
-        if(ghost.active&&Math.hypot(ghost.x-w.x,ghost.y-w.y)<=zapReach){
+        if(ghost.active){
+          // A wand bolt reaches the ghost from anywhere in the room; three hits banish it.
           w.facing=[ghost.x-w.x,ghost.y-w.y];
-          Object.assign(ghost,{active:false,near:false,zapAt:state.elapsed,zapFrom:at(w),respawnAt:state.elapsed+5});
-          audio.emit('cartBolt');audio.emit('ghostTag');
-          g.notice(1,'유령 퇴치!',[ghost.x,ghost.y]);
+          ghost.bolt={at:state.elapsed,from:at(w),to:[ghost.x,ghost.y]};
+          ghost.hp--;ghost.hitAt=state.elapsed;
+          if(ghost.hp<=0){
+            Object.assign(ghost,{active:false,near:false,zapAt:state.elapsed,zapFrom:at(w),banishedAt:state.elapsed,respawnAt:state.elapsed+5});
+            audio.emit('ghostTag');
+            g.notice(1,'유령 퇴치!',[ghost.x,ghost.y]);
+            return;
+          }
+          const [ux,uy]=unit(ghost.x-pulley.x||.01,ghost.y-pulley.y);
+          ghost.x=clamp(ghost.x+ux*knockback,arena.left+10,arena.right-10);
+          ghost.y=clamp(ghost.y+uy*knockback,arena.top+10,arena.bottom-10);
+          ghost.near=Math.hypot(pulley.x-ghost.x,pulley.y-ghost.y)<=ghostWarn;
+          audio.emit('cartBolt');
           return;
         }
+        // Absorb an extra mash tap right after banishing the ghost so players aren't locked out of chiming.
+        if(state.elapsed-(ghost.banishedAt??-99)<.45)return;
         state.cool=state.elapsed+.6*parts[1].cooldownScale;
         if(onRune()){
           state.chime={at:state.elapsed,from:state.rune.slice(),miss:true};
@@ -20860,13 +21225,12 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
       }
     }
     function prompts(){
-      const bell=state.bell, ghost=state.ghost, near=ghost.active&&gap(at(state.actors[1]),[ghost.x,ghost.y])<=zapReach;
+      const bell=state.bell, ghost=state.ghost;
       const jammed=state.elapsed<state.pulley.jamUntil;
       const ringNow=onRune()&&state.runeLit;
       const p1=!onStation()?{player:0,key:moveKeys[0],label:'빛나는 도르래로'}:jammed?{player:0,label:'도르래 흔들림'}:
         {player:0,key:actionKeys[0],hold:true,label:ghost.near?'유령 접근!':bell.inZone?'금빛 띠 유지!':'꾹 당겨 종 내리기',ready:true};
-      const p2=near&&!ringNow?{player:1,key:actionKeys[1],label:'유령 퇴치',ready:true}:
-        ghost.active&&!ringNow?{player:1,key:moveKeys[1],label:'유령 쫓기!'}:
+      const p2=ghost.active&&!ringNow?{player:1,key:actionKeys[1],mash:true,label:'연타 · 유령 격퇴',ready:true}:
         !onRune()?{player:1,key:moveKeys[1],label:'공명 룬으로'}:
         state.runeLit?{player:1,key:actionKeys[1],label:'종 울리기!',ready:true}:
         {player:1,label:bell.inZone?'공명 차오르는 중':'종이 금빛 띠에 올 때까지'};
@@ -20880,14 +21244,10 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
       const throttle=()=>{if(state.elapsed-(mem.tapAt??-1)<.25)return false;mem.tapAt=state.elapsed;return true;};
       if(mode==='win'){
         out[0].hold=after('station'+state.complete,d<=stationReach-6,.6);
-        if(ghost.active&&after('ghost',true,.3)){
-          Object.assign(out[1],steer(w,[ghost.x,ghost.y],150,60));
-          if(Math.hypot(ghost.x-w.x,ghost.y-w.y)<zapReach-40&&throttle())out[1].tap=true;
-        }else{
-          if(!ghost.active)after('ghost',false);
-          Object.assign(out[1],steer(w,state.rune,6,40));
-          if(after('lit',onRune()&&state.runeLit,.25)&&throttle())out[1].tap=true;
-        }
+        // 2P never leaves the rune: a lit rune is chimed first, otherwise a ghost is shot down from range.
+        Object.assign(out[1],steer(w,state.rune,6,40));
+        const ring=after('lit',onRune()&&state.runeLit,.25), shoot=after('ghost',ghost.active,.3);
+        if((ring||shoot)&&throttle())out[1].tap=true;
       }else{
         if(d<=stationReach){
           mem.pulse??=0;
@@ -20900,7 +21260,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
       return out;
     }
     return {rule:'종탑 도르래 협주',verb:'1P가 빛나는 도르래에서 SPACE를 꾹 눌러 봉인 종을 금빛 띠에 붙잡아 두면 공명이 차올라 2P 쪽 룬이 빛나요. 2P는 그 룬 위에서 ENTER로 종을 울리고, 유령이 도르래로 오면 ENTER로 먼저 쫓아내요.',
-      step,prompts,auto,nextRound:layout,detail:()=>`공명 ${state.complete}/${needed}`,
+      step,prompts,auto,nextRound:layout,detail:()=>`공명 ${state.complete}/${state.needed}`,
       tools:()=>[{input:'hold',engaged:state.pulley.pulling,progress:state.bell.h},{input:'tap',engaged:false,progress:state.resonance}]};
   }
 
@@ -21077,7 +21437,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     return {rule:'용암 증기 수문',verb:frost()?
         '2P가 랜턴 서리 빛을 용암 건널목과 냉각관에 ENTER 꾹 비춰 흑요석 다리와 빗장을 식혀요. 1P는 다리를 건너 식은 빗장을 SPACE로 두 번 베어요.':
         '2P가 우물에서 물을 채워 용암 건널목과 냉각관에 ENTER로 부어 흑요석 다리와 빗장을 식혀요. 1P는 다리를 건너 식은 빗장을 SPACE로 두 번 베어요.',
-      step,prompts,auto,nextRound:layout,detail:()=>`빗장 ${state.complete}/${needed}`,
+      step,prompts,auto,nextRound:layout,detail:()=>`빗장 ${state.complete}/${state.needed}`,
       tools:()=>[{input:'tap',engaged:false,progress:0},{input:frost()?'hold':'tap',engaged:frost()&&state.charge>0,progress:state.charge}]};
   }
 
@@ -21092,13 +21452,15 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     });
   }
 
-  function create(branchId,incomingForms,seed){
+  function create(branchId,incomingForms,seed,options){
     const info=get(branchId);
     if(!info)return null;
     const forms=normalize(incomingForms,info.forms);
-    const random=seeded(seed), audio=soundFeed();
+    // A boss sector shares the boss's sound feed and clock: the boss clears the feed each frame and owns time-outs.
+    const boss=!!options?.boss, needed=options?.needed??(boss?2:3), ownAudio=!options?.audio;
+    const random=seeded(seed), audio=options?.audio??soundFeed();
     let parts=partsFor(forms);
-    const freeze=root.HellRunawayCart?.timeFreeze?.(parts.map(p=>p.timeFreeze),{auto:15})??null;
+    const freeze=boss?null:root.HellRunawayCart?.timeFreeze?.(parts.map(p=>p.timeFreeze),{auto:15})??null;
     const state={branchId,complete:0,needed,round:0,elapsed:0,frozen:0,timeLeft:duration,flash:0,done:null,lost:false,
       scoredAt:null,scorePoint:null,timeFreeze:freeze?.view()??null,mutations:parts.map(p=>p.mutation),
       feedback:[null,null],actors:[]};
@@ -21139,7 +21501,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
         toolRequests:list.map(p=>p?.ready?(p.hold?'hold':'tap'):null),tools:tools(),
         timeFreeze:state.timeFreeze,sfxEvents:audio.events,arena};
     }
-    const cue=p=>p?(p.key?p.key+(p.hold?' 꾹':'')+' · ':'')+p.label:'';
+    const cue=p=>p?(p.key?p.key+(p.hold?' 꾹 · ':p.mash?' ':' · '):'')+p.label:'';
 
     return {
       branchId,name:info.routeName+' · '+info.title,rule:game.rule,verb:game.verb,duration,
@@ -21156,7 +21518,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
       releaseInputs(){heldBefore.fill(false);pilot.held.fill(false);},
       cues(){return prompts().map(cue);},
       tick(dt,input={}){
-        audio.begin();
+        if(ownAudio)audio.begin();
         dt=Math.max(0,Number(dt)||0);
         if(state.lost)return 'lose';
         const inputs=['p1','p2'].map((key,i)=>{
@@ -21172,7 +21534,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
         }
         parts=partsFor(forms);
         state.mutations=parts.map(p=>p.mutation);
-        dt=Math.min(dt,state.timeLeft);
+        if(!boss)dt=Math.min(dt,state.timeLeft);
         let held=0;
         if(freeze){
           freeze.grant(parts.map(p=>p.timeFreeze));
@@ -21182,7 +21544,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
           state.frozen+=held;
           state.timeFreeze=freeze.view();
         }
-        state.timeLeft=Math.max(0,state.timeLeft-(dt-held));
+        if(!boss)state.timeLeft=Math.max(0,state.timeLeft-(dt-held));
         state.elapsed+=dt;
         inputs.forEach((p,i)=>{if(p.action)state.actors[i].firedAt=state.elapsed;});
         if(state.flash>0){
@@ -21191,7 +21553,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
           if(!state.flash&&state.done===null)game.nextRound();
         }else game.step(dt,inputs,false);
         if(state.done!==null)return state.elapsed-state.done>=finale?'win':undefined;
-        if(!state.timeLeft){state.lost=true;audio.emit('lose');return 'lose';}
+        if(!boss&&!state.timeLeft){state.lost=true;audio.emit('lose');return 'lose';}
       },
       autoInput(mode='win'){
         const intents=state.done!==null||state.lost?[{},{}]:game.auto(mode==='lose'?'lose':'win',pilot.mem,after);
@@ -21212,7 +21574,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     };
   }
 
-  root.HellBranchGames=Object.freeze({LIST,pick,get,create});
+  root.HellBranchGames=Object.freeze({LIST,pick,get,create,requiredForms,matchForms});
 })();
 
 (() => {
@@ -21221,6 +21583,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
   const empty = Object.freeze({});
   const weapons = [{id:'sword', name:'검'}, {id:'wand', name:'지팡이'}];
   const rooms = ['광산', '대장간', '지하 감옥'];
+  const routeNames = ['광차', '대장간', '감옥'];
   const requirements = [3, 3, 3];
   const bounds = (value, lower, upper) => Math.max(lower, Math.min(upper, value));
   const strength = form => bounds(Number(form.level) || 0, 0, 3);
@@ -21979,6 +22342,10 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
 
   function bossBattle(forms, seed, recipes, options) {
     const rewards=!!options?.boardRewards;
+    const branchIds=[0,1,2].map(index=>{
+      const id=options?.bossBranches?.[index];
+      return index&&id&&window.HellBranchGames.get(id)?id:null;
+    });
     const freeze=stageClock(forms,20);
     let pendingReward=null;
     const random=seeded(seed), costumeRandom=seeded((Number(seed)>>>0)^0x64afd21b);
@@ -22002,6 +22369,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
         const {complete,brake,trialJump}=sectors[0].state;
         if(complete===1||trialJump&&brake.hold>=brake.required)return 22;
       }
+      if(sectors[stage].branchId)return 20;
       return stage===1?17:11.5;
     };
     let turn=null, spell=null, impact=null, closing=null, spellCount=0, endTime=0, testSeal=false;
@@ -22011,6 +22379,13 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     let boardFocus = 0;
     const overview = () => !!(turn||closing||spell||talk?.step===0||phase==='finishing'||phase==='reward'||phase==='won'||phase==='lost');
     const sectors = builders.map((_,index)=>{
+      const branchId=branchIds[index];
+      if(branchId){
+        const challenge=window.HellBranchGames.create(branchId,forms.slice(),seed+index*97,{boss:true,needed,audio});
+        const state=challenge.view().state;
+        return {index,mode:0,branchId,shortName:window.HellBranchGames.get(branchId).routeName,challenge,state,
+          visits:Number(index===stage),actors:actorTargets(index,state,branchId),sealed:false};
+      }
       const recorded = recipes?.[index];
       const chosen=Math.floor(random()*tasks[index].length);
       const mode = Number.isInteger(recorded)&&recorded>=0&&recorded<tasks[index].length
@@ -22026,7 +22401,11 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     const totalDone = () => sectors.reduce((sum,sector)=>sum+sector.state.complete,0);
     const canSealBoard = () => phase==='active'&&!testSeal&&!isCleared(sectors[stage]);
 
-    function actorTargets(index,state) {
+    function actorTargets(index,state,branchId) {
+      // Branch boards keep their 960×540 arena; its walkable span fills the open wedge floor.
+      if(branchId)return state.actors.map(({x,y,moving,action,motion,facing})=>({
+        x:bounds((x-165)/630,0,1),y:bounds((y-180)/275,0,1),moving,action,motion,facing
+      }));
       if(index===2)return state.actors.map(({x,y,moving,action,motion,facing})=>({
         x:bounds((x-153)/654,0,1),y:bounds((y-218)/187,0,1),moving,action,motion,facing
       }));
@@ -22038,7 +22417,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     }
 
     function placeActors(sector,dt,input,tools) {
-      const targets = actorTargets(sector.index,sector.state);
+      const targets = actorTargets(sector.index,sector.state,sector.branchId);
       sector.actors = targets.map((want,i)=>{
         const tool = tools?.[i];
         const windup = tool?.engaged ? .15+.5*tool.progress : 0;
@@ -22093,6 +22472,29 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
       visitTime=0;
       visitUnits=sectors[stage].state.complete;
       sectors[stage].challenge.releaseInputs();
+      fixForms();
+    }
+
+    // A branch board only plays with its own pair of forms, so the witch curses a mismatched seat into the one it needs.
+    function fixForms(){
+      const sector=sectors[stage];
+      if(!sector.branchId||isCleared(sector)||spell||turn||closing)return false;
+      const fix=window.HellBranchGames.matchForms(sector.branchId,forms);
+      if(fix)startFormFixSpell(fix.player,fix.targetId);
+      return !!fix;
+    }
+
+    const formRoles={sword:['1P','cut'],wand:['2P','cast']};
+    function startFormFixSpell(player,targetId){
+      const prop=window.HellDemoCampaign.props.flat().find(item=>item.id===targetId);
+      const [role,ability]=prop?[prop.role,prop.ability]:formRoles[targetId];
+      const result={id:targetId,name:window.HellFormTools.nameOf(targetId),role,ability};
+      talk={kind:'curse',step:1,serial:++talkSerial,start:elapsed,duration:1.22,player,form:result};
+      spell={player,forms:forms.map(form=>({...form})),props:[result],result,eligibleIds:[targetId],
+        reducedMotion:!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+        order:[targetId],focusId:null,time:0,fix:true};
+      window.HellDemoCampaign.seekSpell(spell,Math.max(0,(window.HellDemoTransform3D.timeline.cast??1.04)-.32));
+      spell.actors=sectors[stage].actors.map(actor=>({...actor}));
     }
 
     function startClosing(){
@@ -22121,7 +22523,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     }
 
     function spellReady(done){
-      if(rewards)return false;
+      if(rewards||sectors[stage].branchId)return false;
       if(visitTime<closePlayBeforeCurse||spellCount>=3||isCleared(sectors[stage])||
         timeLeft<=curseWarning+window.HellDemoTransform3D.timeline.duration)return false;
       const activeTime=duration-timeLeft;
@@ -22160,9 +22562,11 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
         endTime:result==='win'?finaleDuration:endTime,finaleDuration,trueEnding:trueEnding&&{...trueEnding},
         result:result??(phase==='won'?'win':phase==='lost'?'lose':undefined),
         sectors:sectors.map(sector=>{
-          const frame=sector.challenge.view(), prison=sector.index===2;
-          return {...frame,stage:sector.index,name:rooms[sector.index],
-            taskId:tasks[sector.index][frame.mode],rule:prison?frame.mission.rule:sector.challenge.rule,
+          const frame=sector.challenge.view(), prison=sector.index===2&&!sector.branchId;
+          const branch=sector.branchId&&{autoInput:sector.challenge.autoInput};
+          return {...frame,...branch,stage:sector.index,name:sector.branchId?sector.challenge.name:rooms[sector.index],
+            shortName:sector.shortName??routeNames[sector.index],
+            taskId:sector.branchId??tasks[sector.index][frame.mode],rule:prison?frame.mission.rule:sector.challenge.rule,
             complete:sector.state.complete,cleared:isCleared(sector),progress:sector.challenge.progress(),
             visits:sector.visits,sealed:sector.sealed,
             actors:sector.actors.map(actor=>phase==='active'&&stage===sector.index?actor:{...actor,moving:false,action:0}),
@@ -22274,8 +22678,10 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
 
         const sector=sectors[stage];
         const earned=testSeal||isCleared(sector);
-        const step=Math.max(0,earned?dt:Math.min(dt,timeLeft));
-        if(!earned){
+        // The board and the clock hold while the witch reshapes a seat for this branch board.
+        const holding=!!spell?.fix&&spell.time<window.HellDemoTransform3D.timeline.bind;
+        const step=holding?0:Math.max(0,earned?dt:Math.min(dt,timeLeft));
+        if(!earned&&!holding){
           let held=0;
           if(freeze){
             const freezing=freeze.step(wall,{requests:[input.p1?.freeze,input.p2?.freeze],timeLeft});
@@ -22292,7 +22698,9 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
         if(testSeal){
           sector.state.complete=needed;
           testSeal=false;
-        }else if(earned&&sector.index!==1)sector.state.elapsed+=step;
+        }else if(holding){
+          sector.challenge.releaseInputs();
+        }else if(earned&&(sector.index!==1||sector.branchId))sector.state.elapsed+=step;
         else sector.challenge.tick(step,input,sector.index===0?wall:step);
         const {tools,mission}=sector.challenge.view();
         placeActors(sector,step,input,tools);
@@ -22314,6 +22722,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
           if(isCleared(sector)&&spell.time>=window.HellDemoTransform3D.timeline.bind)startClosing();
           return;
         }
+        if(fixForms())return;
         if(talk?.kind==='curse'&&talk.step===0){
           if(elapsed-talk.start>=talk.duration)startSpell();
           return;
@@ -22437,6 +22846,10 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     return inputs;
   }
   function roomIntents(stage,view,lose,memory){
+    if(view.branchId){
+      const {p1,p2}=view.autoInput(lose?'lose':'win');
+      return [p1,p2];
+    }
     if(stage===1)return lose?forgeFumble(view):forgeIntents(view);
     if(stage===2)return lose?prisonFumble(view):prisonIntents(view,memory);
     return lose?[{},{}]:cartIntents(view);
@@ -22673,6 +23086,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     ]),
   ]);
   const stages = ['미친 폭주 광차','대장간','지하 감옥','마녀의 회전 결계'];
+  const objectives=['같은 방향 · 함께 도약','돌리고 놓기 → 타격','열쇠 3개로 철문 열기','세 방의 봉인 파괴'];
   const chapterTitles=['미친 폭주 광차','펄펄 대장간','지하 감옥','마녀의 회전 결계'];
   const chapterIcons=['rail','anvil','key','ward'];
   const gateRoles=[
@@ -22692,8 +23106,9 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
   const exodiaSpot={rightArm:[0,0],torso:[1,0],leftArm:[2,0],rightLeg:[.5,1],leftLeg:[1.5,1]};
   const partEffect=id=>id==='torso'?'5초 정지':id.endsWith('Arm')?'행동 +18%':'이동 +15%';
   const baseForms = [prop('sword','검','1P','cut'),prop('wand','지팡이','2P','cast')];
-  const activeForms=()=>(body?.activeState.get().mutations??[null,null]).map((id,i)=>({...(
+  const formsFor=mutations=>mutations.map((id,i)=>({...(
     id?props.flat().find(form=>form.id===id):baseForms[i]),level:0}));
+  const activeForms=()=>formsFor(body?.activeState.get().mutations??[null,null]);
   const host = () => document.getElementById('runView');
   const app = () => window.HellApp;
   const profileRows = () => [...document.querySelectorAll('.player-ctl')];
@@ -22907,13 +23322,14 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     updateProfiles(baseForms);
   }
 
-  function start(stage=0,practice=false,scenario=null,losses=[0,0,0],state=body?.createState(),{branch=null,autoplay=null,outcome=null}={}){
+  function start(stage=0,practice=false,scenario=null,losses=[0,0,0],state=body?.createState(),{branch=null,autoplay=null,outcome=null,quickStart=false,bossBranches=null}={}){
     clearScene();
     body?.activeState.set(state);
     run={variant:'b',stage,practice,scenario,forms:activeForms(),losses,assisted:!!(scenario||autoplay||outcome),branches:[],
+      bossBranches:bossBranches?bossBranches.slice(0,3):null,
       forcedBranch:branch,autoplay,autoplayTime:0,autoplayRush:null,pendingOutcome:outcome};
     route=Array(stages.length).fill('');
-    lastCues=[];mount();autoBegin();
+    lastCues=[];mount();if(quickStart)begin();else autoBegin();
   }
 
   function button(label,onClick,{secondary=false,next=false}={}){
@@ -23074,6 +23490,17 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     return id&&games.get(id)?{...games.get(id),id}:null;
   }
 
+  function bossBoardBranches(state=body?.activeState.get(),recorded=run?.branches,explicit=run?.bossBranches){
+    const games=window.HellBranchGames;
+    if(!games)return null;
+    return [0,1,2].map(i=>{
+      if(!i)return null;
+      if(explicit&&explicit[i]!==undefined)return explicit[i]||null;
+      if(recorded&&recorded[i]!==undefined)return recorded[i]?.id??null;
+      return state?games.pick(i,state):null;
+    });
+  }
+
   function mount(){
     clearScene();
     if(run.stage===3&&body&&!run.bossEntryBody){
@@ -23083,8 +23510,9 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     const seed=Math.floor(Math.random()*0x100000000)>>>0;
     const branch=pickBranch();
     run.branches[run.stage]=branch;
+    const bossBranches=run.stage===3?bossBoardBranches():null;
     game=window.HellDemoB.create(run.stage,run.forms.map(form=>({...form})),seed,undefined,
-      {boardRewards:!!body,...(branch&&{branchId:branch.id})});
+      {boardRewards:!!body,...(branch&&{branchId:branch.id}),...(bossBranches&&{bossBranches})});
     updateProfiles(run.forms);
     updatePartsStrip();
     remaining=game.duration;setPhase('brief');
@@ -23128,7 +23556,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
         updateSpell(Math.max(0,end-spell.elapsed));
       }
     };
-    const objective=branch?.objective??['같은 방향 · 함께 도약','돌리고 놓기 → 타격','열쇠 3개로 철문 열기','세 방의 봉인 파괴'][run.stage];
+    const objective=branch?.objective??objectives[run.stage];
     card(chapterTitle(),objective,[gateUnlock()],{layout:'brief'});
     if(run.scenario)begin();else paint();
     app()?.refreshMusic();
@@ -23149,17 +23577,32 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
       label.append(select);section.append(label);return select;
     }
     const cycle=field('회차',[['0','1회차 · 1P 변이'],['1','2회차 · 2P 변이']]);
-    cycle.value=String(body.getCycle());
+    const live=run&&body.clone(body.activeState.get());
+    cycle.value=String(live?.cycle??body.getCycle());
     const preset=field('부위',[['fresh','초기 0/10'],['oneFail','1실패·변이 4/10'],['mid','중반 6/10'],['nearTrue','진엔딩 직전 8/10'],['full','완전체 10/10']]);
     const mutations=baseForms.map((form,i)=>field((i+1)+'P',[['',form.name],
       ...Object.values(body.MUTATIONS).filter(m=>m.seat===i).map(m=>[m.id,m.name])]));
-    const syncMutations=()=>body.preset(preset.value,Number(cycle.value)).mutations.forEach((id,i)=>{mutations[i].value=id??'';});
+    let livePreset;
+    if(live){
+      livePreset=Array.from(preset.options).find(({value})=>body.count(body.preset(value))===body.count(live))?.value;
+      if(!livePreset){
+        livePreset='current';preset.add(new Option('현재 부위 '+body.count(live)+'/10',livePreset));
+      }
+      preset.value=livePreset;
+    }
+    const selectedBody=()=>{
+      const state=live&&preset.value===livePreset?body.clone(live):body.preset(preset.value,Number(cycle.value));
+      state.cycle=Number(cycle.value);return state;
+    };
+    const syncMutations=()=>selectedBody().mutations.forEach((id,i)=>{mutations[i].value=id??'';});
     const games=window.HellBranchGames;
     const branches=(games?.LIST??[]).map(item=>typeof item==='string'?item:item?.id).filter(id=>games.get(id))
       .map(id=>({...games.get(id),id}));
     const stage=field('관문',[...stages.map((name,i)=>[String(i),name]),
       ...branches.map(meta=>['branch:'+meta.id,(meta.stage+1)+'관문 분기 · '+meta.title])]);
-    stage.value=String(run?.stage??0);
+    const currentBranch=branchOf(run?.stage)?.id;
+    stage.value=currentBranch?'branch:'+currentBranch:String(run?.stage??0);
+    syncMutations();
     const branchFor=value=>branches.find(meta=>'branch:'+meta.id===value)??null;
     preset.onchange=cycle.onchange=()=>{if(!branchFor(stage.value))syncMutations();};
     stage.onchange=()=>{
@@ -23169,8 +23612,8 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
       meta.forms.forEach((id,i)=>{mutations[i].value=id===baseForms[i].id?'':id;});
     };
     function selection(){
-      const runCycle=Number(cycle.value), state=body.preset(preset.value,runCycle), meta=branchFor(stage.value);
-      if(meta){
+      const runCycle=Number(cycle.value), state=selectedBody(), meta=branchFor(stage.value);
+      if(meta&&!(live&&preset.value===livePreset&&meta.id===currentBranch)){
         const {player,mutation}=body.pickFailureMutation(state,meta.stage-1);
         body.applyMutation(state,player,mutation.id);
       }
@@ -23184,6 +23627,255 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     };
     section.append(button('관문 이동',()=>section.launchWith()));
     return section;
+  }
+
+  const mapShots=new Map();
+  let shotCanvas,thumbCanvas;
+  function mapShot(stage,branch,state,boards=null){
+    const bossBoards=stage===3?bossBoardBranches(state,null,boards):null;
+    const partKey=(state.parts??[]).map(list=>list.join(',')).join('|');
+    const forms=formsFor(state.mutations),key=[stage,branch,...(bossBoards??[]),...forms.map(f=>f.id),partKey].join('/');
+    if(mapShots.has(key))return mapShots.get(key);
+    const saved=body.activeState.get();
+    try{
+      body.activeState.set(state);
+      shotCanvas??=Object.assign(document.createElement('canvas'),{width:960,height:540});
+      thumbCanvas??=Object.assign(document.createElement('canvas'),{width:320,height:180});
+      const ctx=shotCanvas.getContext('2d'),thumb=thumbCanvas.getContext('2d');
+      const demo=window.HellDemoB.create(stage,forms,1977,undefined,
+        {boardRewards:true,...(branch&&{branchId:branch}),...(bossBoards&&{bossBranches:bossBoards})});
+      for(let i=0;i<6;i++)demo.tick(.05,{p1:{},p2:{}},.05);
+      ctx.clearRect(0,0,960,540);
+      if(demo.draw(ctx,undefined,null,{showPrompts:false})===false)return '';
+      thumb.clearRect(0,0,320,180);thumb.drawImage(shotCanvas,0,0,320,180);
+      const url=thumbCanvas.toDataURL('image/png');
+      mapShots.set(key,url);return url;
+    }catch{return '';}
+    finally{body.activeState.set(saved);}
+  }
+
+  function branchMap(launch,back,close){
+    const games=window.HellBranchGames,live=run&&body.clone(body.activeState.get());
+    const root=part('dialog',''),tabs=part('div',''),grid=part('div','');
+    const header=part('header',''),tools=part('nav',''),viewport=part('div',''),dock=part('footer','');
+    root.className='branch-map';tabs.className='bm-tabs';grid.className='bm-grid';
+    root.setAttribute('aria-label','분기 · 조합 마인드맵');
+    root.oncancel=e=>{e.preventDefault();back();};
+    tabs.setAttribute('role','group');tabs.setAttribute('aria-label','변이 회차');
+    tools.className='bm-tools';viewport.className='bm-viewport';dock.className='bm-dock';
+    const zoomOut=button('−',()=>zoomAt(scale/1.25)),zoomIn=button('+',()=>zoomAt(scale*1.25));
+    zoomOut.setAttribute('aria-label','축소');zoomIn.setAttribute('aria-label','확대');
+    tools.append(zoomOut,zoomIn,button('화면 맞춤',fit),button('돌아가기',back),button('닫기',close));
+    header.append(part('h2','분기 · 조합 마인드맵'),tabs,tools,
+      part('p','게임 시작은 두 회차를 번갈아 엽니다. 같은 회차의 실패는 같은 변이로 이어집니다.'),
+      part('small','드래그로 이동 · 휠로 확대/축소'));
+    const dockShot=part('div',''),copy=part('div',''),dockTag=part('small',''),dockName=part('strong',''),dockCue=part('span','');
+    const liveBoards=(stage,state)=>stage===3&&live?.cycle===cycle&&samePair(state,live)?bossBoardBranches(state,run.branches,run.bossBranches):null;
+    const choices=part('div',''),startButton=button('게임 시작',()=>{
+      const bossBranches=liveBoards(selected.stage,selection);
+      launch(selected.stage,body.clone(selection),{branch:selected.branch,quickStart:true,...(bossBranches&&{bossBranches})});
+    });
+    dockShot.className='bm-shot';copy.className='bm-copy';choices.className='bm-choices';startButton.className='bm-start';
+    copy.append(dockTag,dockName,dockCue);dock.append(dockShot,copy,choices,startButton);
+    viewport.append(grid);root.append(header,viewport,dock);
+    let cycle=body.activeState.get().cycle,edges=[],selected,selection,scale=1,fitScale=1,x=0,y=0,drag,dragged=false,fitted=false;
+    const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+    function position(){
+      const w=grid.offsetWidth*scale,h=grid.offsetHeight*scale,vw=viewport.clientWidth,vh=viewport.clientHeight;
+      const padX=Math.min(w,vw)*.2,padY=Math.min(h,vh)*.2;
+      x=clamp(x,padX-w,vw-padX);y=clamp(y,padY-h,vh-padY);
+      grid.style.transform=`translate(${x}px,${y}px) scale(${scale})`;
+      viewport.style.backgroundPosition=`${x}px ${y}px`;
+    }
+    function fit(){
+      const w=viewport.clientWidth,h=viewport.clientHeight;
+      if(!w||!h||!grid.offsetWidth||!grid.offsetHeight)return;
+      fitScale=scale=Math.min((w-20)/grid.offsetWidth,(h-16)/grid.offsetHeight);
+      x=(w-grid.offsetWidth*scale)/2;y=(h-grid.offsetHeight*scale)/2;fitted=true;position();
+    }
+    function zoomAt(next,cx=viewport.clientWidth/2,cy=viewport.clientHeight/2){
+      next=clamp(next,fitScale*.7,Math.max(2,fitScale*2));
+      x=cx-(cx-x)*next/scale;y=cy-(cy-y)*next/scale;scale=next;position();
+    }
+    viewport.addEventListener('wheel',e=>{
+      e.preventDefault();
+      const r=viewport.getBoundingClientRect(),unit=e.deltaMode===1?16:e.deltaMode===2?r.height:1;
+      zoomAt(scale*Math.exp(-e.deltaY*unit*.0015),e.clientX-r.left,e.clientY-r.top);
+    },{passive:false});
+    viewport.onpointerdown=e=>{
+      if(!e.isPrimary||e.button!==0)return;
+      dragged=false;drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:x,top:y};
+      if(!e.target.closest('.bm-node'))viewport.setPointerCapture(e.pointerId);
+    };
+    viewport.onpointermove=e=>{
+      if(e.pointerId!==drag?.id)return;
+      const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+      if(!dragged&&Math.hypot(dx,dy)<6)return;
+      dragged=true;viewport.setPointerCapture(e.pointerId);viewport.classList.add('dragging');
+      x=drag.left+dx;y=drag.top+dy;position();
+    };
+    viewport.onpointercancel=viewport.onpointerup=e=>{
+      if(e.pointerId===drag?.id){drag=null;viewport.classList.remove('dragging');}
+    };
+    viewport.onlostpointercapture=e=>{if(e.target===viewport)viewport.onpointercancel(e);};
+    viewport.addEventListener('click',e=>{if(dragged&&e.detail){e.preventDefault();e.stopPropagation();}},true);
+    const svg=vector('svg',{class:'bm-lines','aria-hidden':'true'});
+    const portraits=new Map();
+    function formIcon(form,i){
+      if(!portraits.has(form.id)){
+        try{
+          if(form.id===baseForms[i].id)portraits.set(form.id,window.Hell3D.icon(form.id));
+          else{
+            const canvas=document.createElement('canvas');canvas.width=canvas.height=72;
+            window.HellDemoArt.portrait(canvas.getContext('2d'),form,i);
+            portraits.set(form.id,canvas.toDataURL());
+          }
+        }catch{portraits.set(form.id,'');}
+      }
+      return portraits.get(form.id);
+    }
+    function pairButton(state,choose){
+      const pair=button('',choose);pair.className='bm-pair';
+      formsFor(state.mutations).forEach((form,i)=>{
+        const seat=part('span',''),url=formIcon(form,i);
+        if(url){const img=new Image();img.src=url;img.alt='';img.draggable=false;seat.append(img);}
+        if(i)pair.append(part('i','+'));
+        seat.append(form.name);pair.append(seat);
+      });
+      return pair;
+    }
+    function showShot(target,url){
+      if(!url){target.textContent='미리보기 없음';return;}
+      const img=new Image();img.src=url;img.alt='';img.draggable=false;target.replaceChildren(img);
+    }
+    const samePair=(a,b)=>a.mutations.every((id,i)=>id===b.mutations[i]);
+    function select(node,state){
+      const changed=selected!==node;
+      if(changed&&selected){
+        delete selected.card.dataset.selected;selected.main.setAttribute('aria-pressed','false');
+        selected.pairs.forEach(pair=>pair.setAttribute('aria-pressed','false'));
+      }
+      selected=node;selection=state;node.card.dataset.selected='';node.main.setAttribute('aria-pressed','true');
+      const url=node.art||mapShot(node.stage,node.branch,state,liveBoards(node.stage,state));
+      showShot(node.shot,url);showShot(dockShot,url);
+      dockTag.textContent=node.tag+' · 부위 '+body.count(state)+'/10';dockName.textContent=node.name;dockCue.textContent=node.cue;
+      const newPair=!node.states.some(s=>samePair(s,state));
+      if(newPair){
+        const pair=pairButton(state,()=>select(node,state));
+        node.states.push(state);node.pairs.push(pair);node.ports.before(pair);
+      }
+      if(changed||newPair){
+        choices.replaceChildren(...node.states.map(s=>pairButton(s,()=>select(node,samePair(selection,s)?selection:s))));
+      }
+      node.states.forEach((s,i)=>{
+        const active=String(samePair(s,state));
+        choices.children[i].setAttribute('aria-pressed',active);node.pairs[i].setAttribute('aria-pressed',active);
+      });
+    }
+    function draw(){
+      const box=grid.getBoundingClientRect();
+      if(!box.width)return;
+      svg.setAttribute('viewBox',`0 0 ${box.width/scale} ${box.height/scale}`);
+      svg.replaceChildren();
+      for(const {from,to,port,tone,ending,slot} of edges){
+        const a=from.getBoundingClientRect(),b=to.getBoundingClientRect(),p=port.getBoundingClientRect();
+        const down=ending;
+        const x1=((down?p.left+p.width/2:a.right)-box.left)/scale,y1=((down?a.bottom:p.top+p.height/2)-box.top)/scale;
+        const x2=((down?b.left+b.width*slot:b.left)-box.left)/scale,y2=((down?b.top:b.top+b.height*slot)-box.top)/scale;
+        const mx=(x1+x2)/2,my=(y1+y2)/2;
+        const d=`M${x1} ${y1} C${down?x1:mx} ${down?my:y1} ${down?x2:mx} ${down?my:y2} ${x2} ${y2}`;
+        svg.append(vector('path',{d,class:tone}),vector('path',{class:tone,d:down?
+          `M${x2-4} ${y2-5}l4 5 4 -5`:`M${x2-5} ${y2-4}l5 4 -5 4`}));
+      }
+    }
+    function render(){
+      [...tabs.children].forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i===cycle)));
+      edges=[];grid.replaceChildren(svg);
+      const fresh=body.createState(cycle);
+      function advance(before,stage,win){
+        const next=body.clone(before);
+        if(win){
+          for(const seat of [0,1])body.grant(next,seat,body.missing(next,seat)[0]);
+        }else{
+          const {player,mutation}=body.pickFailureMutation(next,stage);
+          body.applyMutation(next,player,mutation.id);
+        }
+        return next;
+      }
+      const forge=advance(fresh,0,true),first=advance(fresh,0,false),prison=advance(forge,1,true);
+      const kept=advance(first,1,true),second=advance(first,1,false),late=advance(forge,1,false);
+      const boss=live?.cycle===cycle?live:advance(prison,2,true);
+      const final=part('div',''),ends=part('div','');
+      final.className='bm-final';ends.className='bm-ends';
+      let current;
+      function node(key,stage,states,tag,title,cue){
+        const state=states[0],branch=games.pick(stage,state),meta=games.LIST.find(m=>m.id===branch);
+        const name=title??meta?.title??stages[stage];
+        const card=part('article',''),ports=part('div',''),shot=part('span','');
+        const main=button('',()=>select(info,selected===info?selection:info.state));
+        card.className='bm-node';card.dataset.node=key;main.className='bm-main';ports.className='bm-ports';
+        const art=title?window.HellArt.url(key==='true'?'true-ending-victory':'outro-witch-shock'):'';
+        const info={stage,branch,states:states.slice(),tag,name,cue:cue??meta?.objective??objectives[stage],art,card,main,ports,shot,state,pairs:[]};
+        const label=part('small',tag);
+        if(!title&&live?.cycle===cycle&&run.stage===stage&&(branchOf(stage)?.id??null)===branch){
+          const index=info.states.findIndex(s=>samePair(s,live));
+          if(index<0)info.states.push(live);else info.states[index]=live;
+          info.state=live;current=info;
+          card.setAttribute('aria-current','step');label.append(part('em','현재 위치'));
+        }
+        main.setAttribute('aria-pressed','false');shot.className='bm-shot';
+        showShot(shot,art||mapShot(stage,branch,info.state,liveBoards(stage,info.state)));
+        main.append(label,shot,part('strong',name),part('span',info.cue));
+        card.append(main);
+        for(const choice of info.states){
+          const pair=pairButton(choice,()=>select(info,choice));info.pairs.push(pair);card.append(pair);
+        }
+        card.onclick=e=>{if(!e.target.closest('button'))main.click();};
+        card.append(ports);
+        (title?ends:stage===3?final:grid).append(card);
+        return info;
+      }
+      const cartNode=node('cart',0,[fresh],'01 관문');
+      const forgeNode=node('forge',1,[forge],'02 기본'),firstNode=node('first',1,[first],'02 분기');
+      const prisonNode=node('prison',2,[prison],'03 기본'),secondNode=node('second',2,[kept,second],'03 분기');
+      const bossNode=node('boss',3,[boss],'04 최종 관문',null,'현재 조합과 수집 부위로 도전 · 세 판의 부위 보상으로 한 번에 10/10 가능');
+      function ending(key,preset,title,cue){
+        const state=body.clone(boss);state.parts=body.preset(preset,cycle).parts;
+        return node(key,3,[state],body.count(state)+'/10 보스 진입',title,cue);
+      }
+      const good=ending('true','full','진엔딩','무기 회수 · 협동 격파 · 헤드 교체 · 매복 END');
+      const normal=ending('normal','mid','일반 엔딩','마녀 도망 · TO BE CONTINUED...');
+      final.append(ends);grid.append(final);
+      function connect(source,target,tone,label,choice,slot=.5,ending=false){
+        const port=button(label,()=>select(target,choice));port.className='bm-port '+tone;
+        source.ports.append(port);edges.push({from:source.card,to:target.card,port,tone,slot,ending});
+      }
+      const mutation=state=>(cycle+1)+'P '+body.MUTATIONS[state.mutations[cycle]].name;
+      connect(cartNode,forgeNode,'win','성공 → 부위 +2',forge);
+      connect(cartNode,firstNode,'loss','실패 → '+mutation(first)+' 변이',first);
+      connect(forgeNode,prisonNode,'win','성공 · 무변이',prison);
+      connect(forgeNode,secondNode,'loss','실패 → '+mutation(late)+' 변이',late,.22);
+      connect(firstNode,secondNode,'win','성공 · 1차 변이 유지',kept,.55);
+      connect(firstNode,secondNode,'loss','실패 → 2차 변이',second,.84);
+      connect(prisonNode,bossNode,'next','최종 관문 →',advance(prison,2,true),.3);
+      connect(secondNode,bossNode,'next','변이 유지 →',advance(kept,2,true),.7);
+      connect(bossNode,good,'win','부위 10/10',good.state,.5,true);
+      connect(bossNode,normal,'loss','부위 0~9/10',normal.state,.5,true);
+      const initial=current??cartNode;fitted=false;select(initial,initial.state);fit();draw();
+    }
+    ['1회차 · 1P(좌) 변이 루트','2회차 · 2P(우) 변이 루트'].forEach((name,i)=>{
+      const tab=button(name,()=>{cycle=i;render();});tab.className='bm-tab';tabs.append(tab);
+    });
+    render();
+    const observer=new ResizeObserver(()=>{
+      if(!root.isConnected){observer.disconnect();return;}
+      if(!fitted){fit();draw();return;}
+      const w=viewport.clientWidth,h=viewport.clientHeight;
+      if(w&&h&&grid.offsetWidth&&grid.offsetHeight)fitScale=Math.min((w-20)/grid.offsetWidth,(h-16)/grid.offsetHeight);
+      position();draw();
+    });
+    observer.observe(viewport);observer.observe(grid);
+    return root;
   }
 
   function begin(){
@@ -23280,7 +23972,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
         const prompt=front.prompts?.[i]??(front.prompt?.player===i?front.prompt:null);
         return prompt?.ready?'ready':'live';
       }));
-      if(run.branches[run.stage]||run.stage===3&&view.phase!=='active'||front.work?.simultaneous||(run.stage===2||front.stage===2)&&front.mode===0)activePlayer=null;
+      if(run.branches[run.stage]||front.branchId||run.stage===3&&view.phase!=='active'||front.work?.simultaneous||(run.stage===2||front.stage===2)&&front.mode===0)activePlayer=null;
       else if(front.prompt?.player!==undefined&&front.prompt.key&&(!front.work||front.prompt.ready)){
         const next=front.prompt.player;
         if(activePlayer!==null&&next!==activePlayer)app()?.sound(next===0?'relaySword':'relayWand');
@@ -23754,7 +24446,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
 
   window.HellDemoCampaign=Object.freeze({
     props,stages,start,update,advanceFrame,exit,suspend,redraw,eligibleForms,createSpell,createFailureSpell,seekSpell,
-    presenter,canSealBossBoard,sealBossBoard:()=>canSealBossBoard()&&game.sealBoard(),
+    presenter,branchMap,canSealBossBoard,sealBossBoard:()=>canSealBossBoard()&&game.sealBoard(),
     canControlCurrent,forceOutcome,startAutoplay,stopAutoplay,
     get autoplay(){return run?.autoplay??null;},
     get stage(){return run?.stage??0;},
@@ -24039,7 +24731,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
   const $ = id => document.getElementById(id);
   const svg = id => '<svg aria-hidden="true"><use href="#ic-' + id + '"/></svg>';
   const menuBackground = document.querySelectorAll('.header-tools, #runStatus, #surface > :not(#popup,#campaignGate,#touchControls)');
-  let mode = 'title', modal = '', returnFocus = null, onPopupBack, currentHUD;
+  let mode = 'title', modal = '', returnFocus = null, onPopupBack, currentHUD, branchOverlay;
   let pauseAfterGate = false;
   let audio = null, master = null, muted = false, passMode=false;
   try {passMode=localStorage.getItem('hell.test.pass')==='on';} catch {}
@@ -24052,6 +24744,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
   function options(focusId){
     const buttons = [
       {id:'minigameBtn',name:'미니게임 선택',fn:()=>minigamePicker(undefined,()=>options('minigameBtn')),secondary:true},
+      {id:'branchMapBtn',name:'분기 마인드맵',fn:openBranchMap,secondary:true},
       {id:'helpBtn',name:'조작법',fn:()=>help(()=>options('helpBtn')),secondary:true},
       {id:'creditsBtn',name:'음악 · 글꼴',fn:()=>credits(()=>options('creditsBtn')),secondary:true},
       ...okay(),
@@ -24067,7 +24760,15 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     const campaign=window.HellDemoCampaign;
     const launchDemo=(stage,state,extra)=>selectMinigame(()=>{
       activateAudio();sound('confirm');view('demo');campaign.start(stage,false,null,undefined,state,extra);
-    },()=>options());
+    },()=>options(),modal==='branchmap');
+    function openBranchMap(){
+      const back=()=>options('branchMapBtn');
+      branchOverlay=campaign.branchMap(launchDemo,back,closePopup);
+      modal='branchmap';onPopupBack=back;
+      $('popup').hidden=true;
+      document.body.append(branchOverlay);
+      branchOverlay.showModal();
+    }
     const setup=campaign.presenter?.(launchDemo);
     if(setup)$('popBody').prepend(setup);
     const tests=document.createElement('section');
@@ -24450,7 +25151,12 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     },()=>window.HellIntro.suspend(false));
     else intro();
   }
+  function dismissBranchMap(){
+    if(!branchOverlay)return;
+    branchOverlay.close();branchOverlay.remove();branchOverlay=null;
+  }
   function pop(name,heading,body,buttons,back=closePopup) {
+    dismissBranchMap();
     stopWitchLine();
     if(!modal){
       returnFocus=document.activeElement;
@@ -24470,6 +25176,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
   }
   function closePopup() {
     if(!modal)return;
+    dismissBranchMap();
     modal='';onPopupBack=null;clearInput();$('popup').hidden=true;
     $('popBody').replaceChildren();$('popFoot').replaceChildren();
     menuBackground.forEach(item=>{item.inert=false;});
@@ -24486,14 +25193,14 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     $('optionsBtn').focus({preventScroll:true});
     minigamePicker(previousId);
   }
-  function selectMinigame(launch,back){
+  function selectMinigame(launch,back,direct=false){
     const begin=()=>{
-      if(mode==='demo'){leaveDemo(launch);return;}
+      if(mode==='demo'&&!direct){leaveDemo(launch);return;}
       if(mode==='run'||mode==='minigame')window.HellRun.menu();
       else if(mode!=='title')title();
       closePopup();launch();
     };
-    if(mode==='run'||(mode==='demo'&&!window.HellDemoCampaign.inspect()?.practice)){
+    if(!direct&&(mode==='run'||(mode==='demo'&&!window.HellDemoCampaign.inspect()?.practice))){
       pop('switch-minigame','미니게임으로 이동할까요?','<p>현재 원정이 종료됩니다.</p>',[
         {name:'돌아가기',fn:back,secondary:true},{name:'이동하기',fn:begin},
       ],back);

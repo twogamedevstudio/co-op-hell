@@ -339,10 +339,10 @@
     return [poseFor(data,0),poseFor(data,1,{held:beam.on})];
   }
 
-  function lanternLights(scene,data,poses){
+  function lanternLights(scene,data,poses,place=p=>p){
     const {state}=data, beam=state.beam, lights=[];
     const circle=(p,r)=>{
-      const a=scene.project(p), b=scene.project([p[0]+r,p[1],p[2]]);
+      const a=scene.project(place(p)), b=scene.project(place([p[0]+r,p[1],p[2]]));
       if(a.visible)lights.push({x:a.x,y:a.y,r:Math.max(14,Math.abs(b.x-a.x))});
     };
     const [fx,,fz]=W(beam.from);
@@ -441,25 +441,41 @@
       }
     });
     if(ghost.active){
-      const [gx,,gz]=W([ghost.x,ghost.y]), rise=low?1:smooth((t-ghost.bornAt)/.5), s=.4+.6*rise;
-      const y=1.1-.8*(1-rise)+(low?0:.12*Math.sin(t*5)), hue=ghost.near?glow('#d9b8ff',.85):glow('#cdb8ff',.55);
+      const hit=ghost.hitAt!=null?t-ghost.hitAt:9, flash=hit<.2, shake=hit<.3&&!low?Math.sin(hit*90)*.14*(1-hit/.3):0;
+      const [gx0,,gz]=W([ghost.x,ghost.y]), gx=gx0+shake, rise=low?1:smooth((t-ghost.bornAt)/.5), s=.4+.6*rise;
+      const y=1.1-.8*(1-rise)+(low?0:.12*Math.sin(t*5));
+      const hue=flash?glow(c.cream,.98):ghost.near?glow('#d9b8ff',.85):glow('#cdb8ff',.55);
       d.ball(gx,y,gz,.36*s,.44*s,.32*s,hue,1);
-      d.tube([gx,y-.3*s,gz],[gx+.15,y-.75*s,gz-.1],.3*s,.02,glow('#9f86e0',.45),8);
+      d.tube([gx,y-.3*s,gz],[gx+.15,y-.75*s,gz-.1],.3*s,.02,glow(flash?c.cream:'#9f86e0',.45),8);
       for(const side of [-1,1])d.ball(gx+side*.12*s,y+.06*s,gz+.29*s,.05,.07,.03,ghost.near?glow(c.rose,.9):c.ink,0);
       d.ring(gx,.06,gz,.45+(1-rise)*.6,.03+(1-rise)*.04,glow(c.lilac,.6+.3*(1-rise)),'xz',16);
+      // One pip per remaining hit: three ENTER bolts banish the ghost.
+      for(let k=0;k<ghost.maxHp;k++){
+        const lit=k<ghost.hp, px=gx+(k-(ghost.maxHp-1)/2)*.32, pop=!low&&k===ghost.hp&&hit<.3?1-hit/.3:0;
+        gem(d,[px,y+.78*s+.2*pop,gz+.1],lit?.11:.06+.05*pop,lit?glow(c.mint,.95):glow(c.rose,.3+.6*pop));
+      }
+      if(flash)burst(d,[gx,y,gz],1-hit/.2,{tint:c.mint,accent:c.cream,low,scale:.6});
+      if(live)add('ENTER 연타!',[gx,y+1.35*s,gz],c.mint,13);
     }
-    if(ghost.zapAt!=null&&t-ghost.zapAt<.45&&ghost.zapFrom){
-      const f=(t-ghost.zapAt)/.45, [fx,,fz]=W(ghost.zapFrom), [gx,,gz]=W([ghost.x,ghost.y]);
-      d.line([[fx,1.2,fz],[gx,1.1,gz]],.05*(1-f)+.015,glow(c.mint),5);
-      burst(d,[gx,1.1,gz],1-f,{tint:c.lilac,accent:c.mint,low});
+    const bolt=ghost.bolt, boltAge=bolt?t-bolt.at:9;
+    if(boltAge<.3){
+      const f=boltAge/.3, [fx,,fz]=W(bolt.from), [gx,,gz]=W(ghost.active?[ghost.x,ghost.y]:bolt.to);
+      const mid=[lerp(fx,gx,.5),1.65+(low?0:.12*Math.sin(t*40)),lerp(fz,gz,.5)];
+      d.line([[fx,1.3,fz],mid,[gx,1.1,gz]],.07*(1-f)+.02,glow(c.mint),5);
+      d.line([[fx,1.3,fz],mid,[gx,1.1,gz]],.025*(1-f)+.008,glow(c.cream),4);
+      spark(d,[fx,1.3,fz],.12*(1-f)+.03,c.cream);
+    }
+    if(ghost.zapAt!=null&&t-ghost.zapAt<.6&&ghost.zapFrom){
+      const f=(t-ghost.zapAt)/.6, [gx,,gz]=W([ghost.x,ghost.y]);
+      burst(d,[gx,1.1,gz],1-f,{tint:c.lilac,accent:c.mint,heavy:true,low,scale:1.5});
+      shards(d,[gx,1.1,gz],f,c.mint,8,1.4,.08);
     }
     if(ghost.bumpAt!=null&&t-ghost.bumpAt<.7)
       window.HellRunawayCart3D?.shockRing(scene,W([pulley.x,pulley.y],.12),(t-ghost.bumpAt)/.7,low,.8,c.lilac);
     if(live){
       const [r,w]=state.actors;
       if(Math.hypot(r.x-pulley.x,r.y-pulley.y)>46)guide(d,[[r.x,r.y],[pulley.x,pulley.y]],c.gold,low?0:t);
-      if(ghost.active)guide(d,[[w.x,w.y],[ghost.x,ghost.y]],c.lilac,low?0:t);
-      else if(Math.hypot(w.x-state.rune[0],w.y-state.rune[1])>48)guide(d,[[w.x,w.y],state.rune],c.mint,low?0:t);
+      if(Math.hypot(w.x-state.rune[0],w.y-state.rune[1])>48)guide(d,[[w.x,w.y],state.rune],c.mint,low?0:t);
     }
     const rope=pulley.pulling&&data.forms[0].id==='rope';
     return [poseFor(data,0,{motion:pulley.pulling?(rope?'whip':'charge'):state.actors[0].motion,held:pulley.pulling}),poseFor(data,1)];
@@ -786,5 +802,35 @@
     scene.end();
   }
 
-  window.HellBranchGames3D=Object.freeze({draw,drawDemo});
+  // ───────────── 마녀 결계 쐐기판 ─────────────
+  // The witch maps a branch arena's walkable span (165..795 × 180..455 px) onto its wedge floor (x ±3.76, z 4.29..6.39);
+  // this frame scales a whole room scene onto that same floor so props line up with the heroes.
+  const wedgeFloor=.40;
+  const wedgeFrame=Object.freeze({x:0,y:wedgeFloor+.01,z:4.29+(315-180)*2.10/275,sx:50*654/87/630,sy:.5,sz:50*2.10/275});
+  const toWedge=([x,y,z])=>[x*wedgeFrame.sx,wedgeFrame.y+y*wedgeFrame.sy,wedgeFrame.z+z*wedgeFrame.sz];
+  const focusPoint={
+    barrelBlast:s=>{const g=s.gates[s.lane.gate];return W([g.x,g.y],1);},
+    lanternLabyrinth:s=>{const core=s.cores.find(k=>k.real&&k.vanished==null)??s.cores[0];return W([core.x,core.y],1);},
+    bellPulley:s=>W([s.bell.x,s.bell.y],bellY(s.bell.h)+.5),
+    steamSluice:s=>{const b=s.bolts[s.current];return W([b.x,b.y],.95);},
+  };
+  function drawSector(scene,branchId,data,active,time,add=()=>{}){
+    const room=scenes[branchId], live=!!active&&!data.cleared&&data.state.done==null;
+    scene.ink.group(wedgeFrame,()=>{
+      room(scene,data,live,add);
+      if(live)notices(data.state,add,reduced());
+    });
+    return toWedge(focusPoint[branchId](data.state));
+  }
+  // Screen-space light pools for the labyrinth veil, for a sector turned by `angle` on the witch's rotor.
+  function sectorLights(scene,data,angle){
+    let lights=[];
+    scene.ink.group({ry:angle},()=>scene.ink.group(wedgeFrame,()=>{
+      const a=data.state.actors[0], [x,,z]=W([a.x,a.y]);
+      lights=lanternLights(scene,data,[{x,z}],p=>scene.ink.point(p));
+    }));
+    return lights;
+  }
+
+  window.HellBranchGames3D=Object.freeze({draw,drawDemo,drawSector,sectorLights});
 })();

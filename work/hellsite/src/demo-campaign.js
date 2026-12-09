@@ -17,6 +17,7 @@
     ]),
   ]);
   const stages = ['미친 폭주 광차','대장간','지하 감옥','마녀의 회전 결계'];
+  const objectives=['같은 방향 · 함께 도약','돌리고 놓기 → 타격','열쇠 3개로 철문 열기','세 방의 봉인 파괴'];
   const chapterTitles=['미친 폭주 광차','펄펄 대장간','지하 감옥','마녀의 회전 결계'];
   const chapterIcons=['rail','anvil','key','ward'];
   const gateRoles=[
@@ -36,8 +37,9 @@
   const exodiaSpot={rightArm:[0,0],torso:[1,0],leftArm:[2,0],rightLeg:[.5,1],leftLeg:[1.5,1]};
   const partEffect=id=>id==='torso'?'5초 정지':id.endsWith('Arm')?'행동 +18%':'이동 +15%';
   const baseForms = [prop('sword','검','1P','cut'),prop('wand','지팡이','2P','cast')];
-  const activeForms=()=>(body?.activeState.get().mutations??[null,null]).map((id,i)=>({...(
+  const formsFor=mutations=>mutations.map((id,i)=>({...(
     id?props.flat().find(form=>form.id===id):baseForms[i]),level:0}));
+  const activeForms=()=>formsFor(body?.activeState.get().mutations??[null,null]);
   const host = () => document.getElementById('runView');
   const app = () => window.HellApp;
   const profileRows = () => [...document.querySelectorAll('.player-ctl')];
@@ -251,13 +253,14 @@
     updateProfiles(baseForms);
   }
 
-  function start(stage=0,practice=false,scenario=null,losses=[0,0,0],state=body?.createState(),{branch=null,autoplay=null,outcome=null}={}){
+  function start(stage=0,practice=false,scenario=null,losses=[0,0,0],state=body?.createState(),{branch=null,autoplay=null,outcome=null,quickStart=false,bossBranches=null}={}){
     clearScene();
     body?.activeState.set(state);
     run={variant:'b',stage,practice,scenario,forms:activeForms(),losses,assisted:!!(scenario||autoplay||outcome),branches:[],
+      bossBranches:bossBranches?bossBranches.slice(0,3):null,
       forcedBranch:branch,autoplay,autoplayTime:0,autoplayRush:null,pendingOutcome:outcome};
     route=Array(stages.length).fill('');
-    lastCues=[];mount();autoBegin();
+    lastCues=[];mount();if(quickStart)begin();else autoBegin();
   }
 
   function button(label,onClick,{secondary=false,next=false}={}){
@@ -418,6 +421,17 @@
     return id&&games.get(id)?{...games.get(id),id}:null;
   }
 
+  function bossBoardBranches(state=body?.activeState.get(),recorded=run?.branches,explicit=run?.bossBranches){
+    const games=window.HellBranchGames;
+    if(!games)return null;
+    return [0,1,2].map(i=>{
+      if(!i)return null;
+      if(explicit&&explicit[i]!==undefined)return explicit[i]||null;
+      if(recorded&&recorded[i]!==undefined)return recorded[i]?.id??null;
+      return state?games.pick(i,state):null;
+    });
+  }
+
   function mount(){
     clearScene();
     if(run.stage===3&&body&&!run.bossEntryBody){
@@ -427,8 +441,9 @@
     const seed=Math.floor(Math.random()*0x100000000)>>>0;
     const branch=pickBranch();
     run.branches[run.stage]=branch;
+    const bossBranches=run.stage===3?bossBoardBranches():null;
     game=window.HellDemoB.create(run.stage,run.forms.map(form=>({...form})),seed,undefined,
-      {boardRewards:!!body,...(branch&&{branchId:branch.id})});
+      {boardRewards:!!body,...(branch&&{branchId:branch.id}),...(bossBranches&&{bossBranches})});
     updateProfiles(run.forms);
     updatePartsStrip();
     remaining=game.duration;setPhase('brief');
@@ -472,7 +487,7 @@
         updateSpell(Math.max(0,end-spell.elapsed));
       }
     };
-    const objective=branch?.objective??['같은 방향 · 함께 도약','돌리고 놓기 → 타격','열쇠 3개로 철문 열기','세 방의 봉인 파괴'][run.stage];
+    const objective=branch?.objective??objectives[run.stage];
     card(chapterTitle(),objective,[gateUnlock()],{layout:'brief'});
     if(run.scenario)begin();else paint();
     app()?.refreshMusic();
@@ -493,17 +508,32 @@
       label.append(select);section.append(label);return select;
     }
     const cycle=field('회차',[['0','1회차 · 1P 변이'],['1','2회차 · 2P 변이']]);
-    cycle.value=String(body.getCycle());
+    const live=run&&body.clone(body.activeState.get());
+    cycle.value=String(live?.cycle??body.getCycle());
     const preset=field('부위',[['fresh','초기 0/10'],['oneFail','1실패·변이 4/10'],['mid','중반 6/10'],['nearTrue','진엔딩 직전 8/10'],['full','완전체 10/10']]);
     const mutations=baseForms.map((form,i)=>field((i+1)+'P',[['',form.name],
       ...Object.values(body.MUTATIONS).filter(m=>m.seat===i).map(m=>[m.id,m.name])]));
-    const syncMutations=()=>body.preset(preset.value,Number(cycle.value)).mutations.forEach((id,i)=>{mutations[i].value=id??'';});
+    let livePreset;
+    if(live){
+      livePreset=Array.from(preset.options).find(({value})=>body.count(body.preset(value))===body.count(live))?.value;
+      if(!livePreset){
+        livePreset='current';preset.add(new Option('현재 부위 '+body.count(live)+'/10',livePreset));
+      }
+      preset.value=livePreset;
+    }
+    const selectedBody=()=>{
+      const state=live&&preset.value===livePreset?body.clone(live):body.preset(preset.value,Number(cycle.value));
+      state.cycle=Number(cycle.value);return state;
+    };
+    const syncMutations=()=>selectedBody().mutations.forEach((id,i)=>{mutations[i].value=id??'';});
     const games=window.HellBranchGames;
     const branches=(games?.LIST??[]).map(item=>typeof item==='string'?item:item?.id).filter(id=>games.get(id))
       .map(id=>({...games.get(id),id}));
     const stage=field('관문',[...stages.map((name,i)=>[String(i),name]),
       ...branches.map(meta=>['branch:'+meta.id,(meta.stage+1)+'관문 분기 · '+meta.title])]);
-    stage.value=String(run?.stage??0);
+    const currentBranch=branchOf(run?.stage)?.id;
+    stage.value=currentBranch?'branch:'+currentBranch:String(run?.stage??0);
+    syncMutations();
     const branchFor=value=>branches.find(meta=>'branch:'+meta.id===value)??null;
     preset.onchange=cycle.onchange=()=>{if(!branchFor(stage.value))syncMutations();};
     stage.onchange=()=>{
@@ -513,8 +543,8 @@
       meta.forms.forEach((id,i)=>{mutations[i].value=id===baseForms[i].id?'':id;});
     };
     function selection(){
-      const runCycle=Number(cycle.value), state=body.preset(preset.value,runCycle), meta=branchFor(stage.value);
-      if(meta){
+      const runCycle=Number(cycle.value), state=selectedBody(), meta=branchFor(stage.value);
+      if(meta&&!(live&&preset.value===livePreset&&meta.id===currentBranch)){
         const {player,mutation}=body.pickFailureMutation(state,meta.stage-1);
         body.applyMutation(state,player,mutation.id);
       }
@@ -528,6 +558,255 @@
     };
     section.append(button('관문 이동',()=>section.launchWith()));
     return section;
+  }
+
+  const mapShots=new Map();
+  let shotCanvas,thumbCanvas;
+  function mapShot(stage,branch,state,boards=null){
+    const bossBoards=stage===3?bossBoardBranches(state,null,boards):null;
+    const partKey=(state.parts??[]).map(list=>list.join(',')).join('|');
+    const forms=formsFor(state.mutations),key=[stage,branch,...(bossBoards??[]),...forms.map(f=>f.id),partKey].join('/');
+    if(mapShots.has(key))return mapShots.get(key);
+    const saved=body.activeState.get();
+    try{
+      body.activeState.set(state);
+      shotCanvas??=Object.assign(document.createElement('canvas'),{width:960,height:540});
+      thumbCanvas??=Object.assign(document.createElement('canvas'),{width:320,height:180});
+      const ctx=shotCanvas.getContext('2d'),thumb=thumbCanvas.getContext('2d');
+      const demo=window.HellDemoB.create(stage,forms,1977,undefined,
+        {boardRewards:true,...(branch&&{branchId:branch}),...(bossBoards&&{bossBranches:bossBoards})});
+      for(let i=0;i<6;i++)demo.tick(.05,{p1:{},p2:{}},.05);
+      ctx.clearRect(0,0,960,540);
+      if(demo.draw(ctx,undefined,null,{showPrompts:false})===false)return '';
+      thumb.clearRect(0,0,320,180);thumb.drawImage(shotCanvas,0,0,320,180);
+      const url=thumbCanvas.toDataURL('image/png');
+      mapShots.set(key,url);return url;
+    }catch{return '';}
+    finally{body.activeState.set(saved);}
+  }
+
+  function branchMap(launch,back,close){
+    const games=window.HellBranchGames,live=run&&body.clone(body.activeState.get());
+    const root=part('dialog',''),tabs=part('div',''),grid=part('div','');
+    const header=part('header',''),tools=part('nav',''),viewport=part('div',''),dock=part('footer','');
+    root.className='branch-map';tabs.className='bm-tabs';grid.className='bm-grid';
+    root.setAttribute('aria-label','분기 · 조합 마인드맵');
+    root.oncancel=e=>{e.preventDefault();back();};
+    tabs.setAttribute('role','group');tabs.setAttribute('aria-label','변이 회차');
+    tools.className='bm-tools';viewport.className='bm-viewport';dock.className='bm-dock';
+    const zoomOut=button('−',()=>zoomAt(scale/1.25)),zoomIn=button('+',()=>zoomAt(scale*1.25));
+    zoomOut.setAttribute('aria-label','축소');zoomIn.setAttribute('aria-label','확대');
+    tools.append(zoomOut,zoomIn,button('화면 맞춤',fit),button('돌아가기',back),button('닫기',close));
+    header.append(part('h2','분기 · 조합 마인드맵'),tabs,tools,
+      part('p','게임 시작은 두 회차를 번갈아 엽니다. 같은 회차의 실패는 같은 변이로 이어집니다.'),
+      part('small','드래그로 이동 · 휠로 확대/축소'));
+    const dockShot=part('div',''),copy=part('div',''),dockTag=part('small',''),dockName=part('strong',''),dockCue=part('span','');
+    const liveBoards=(stage,state)=>stage===3&&live?.cycle===cycle&&samePair(state,live)?bossBoardBranches(state,run.branches,run.bossBranches):null;
+    const choices=part('div',''),startButton=button('게임 시작',()=>{
+      const bossBranches=liveBoards(selected.stage,selection);
+      launch(selected.stage,body.clone(selection),{branch:selected.branch,quickStart:true,...(bossBranches&&{bossBranches})});
+    });
+    dockShot.className='bm-shot';copy.className='bm-copy';choices.className='bm-choices';startButton.className='bm-start';
+    copy.append(dockTag,dockName,dockCue);dock.append(dockShot,copy,choices,startButton);
+    viewport.append(grid);root.append(header,viewport,dock);
+    let cycle=body.activeState.get().cycle,edges=[],selected,selection,scale=1,fitScale=1,x=0,y=0,drag,dragged=false,fitted=false;
+    const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+    function position(){
+      const w=grid.offsetWidth*scale,h=grid.offsetHeight*scale,vw=viewport.clientWidth,vh=viewport.clientHeight;
+      const padX=Math.min(w,vw)*.2,padY=Math.min(h,vh)*.2;
+      x=clamp(x,padX-w,vw-padX);y=clamp(y,padY-h,vh-padY);
+      grid.style.transform=`translate(${x}px,${y}px) scale(${scale})`;
+      viewport.style.backgroundPosition=`${x}px ${y}px`;
+    }
+    function fit(){
+      const w=viewport.clientWidth,h=viewport.clientHeight;
+      if(!w||!h||!grid.offsetWidth||!grid.offsetHeight)return;
+      fitScale=scale=Math.min((w-20)/grid.offsetWidth,(h-16)/grid.offsetHeight);
+      x=(w-grid.offsetWidth*scale)/2;y=(h-grid.offsetHeight*scale)/2;fitted=true;position();
+    }
+    function zoomAt(next,cx=viewport.clientWidth/2,cy=viewport.clientHeight/2){
+      next=clamp(next,fitScale*.7,Math.max(2,fitScale*2));
+      x=cx-(cx-x)*next/scale;y=cy-(cy-y)*next/scale;scale=next;position();
+    }
+    viewport.addEventListener('wheel',e=>{
+      e.preventDefault();
+      const r=viewport.getBoundingClientRect(),unit=e.deltaMode===1?16:e.deltaMode===2?r.height:1;
+      zoomAt(scale*Math.exp(-e.deltaY*unit*.0015),e.clientX-r.left,e.clientY-r.top);
+    },{passive:false});
+    viewport.onpointerdown=e=>{
+      if(!e.isPrimary||e.button!==0)return;
+      dragged=false;drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:x,top:y};
+      if(!e.target.closest('.bm-node'))viewport.setPointerCapture(e.pointerId);
+    };
+    viewport.onpointermove=e=>{
+      if(e.pointerId!==drag?.id)return;
+      const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+      if(!dragged&&Math.hypot(dx,dy)<6)return;
+      dragged=true;viewport.setPointerCapture(e.pointerId);viewport.classList.add('dragging');
+      x=drag.left+dx;y=drag.top+dy;position();
+    };
+    viewport.onpointercancel=viewport.onpointerup=e=>{
+      if(e.pointerId===drag?.id){drag=null;viewport.classList.remove('dragging');}
+    };
+    viewport.onlostpointercapture=e=>{if(e.target===viewport)viewport.onpointercancel(e);};
+    viewport.addEventListener('click',e=>{if(dragged&&e.detail){e.preventDefault();e.stopPropagation();}},true);
+    const svg=vector('svg',{class:'bm-lines','aria-hidden':'true'});
+    const portraits=new Map();
+    function formIcon(form,i){
+      if(!portraits.has(form.id)){
+        try{
+          if(form.id===baseForms[i].id)portraits.set(form.id,window.Hell3D.icon(form.id));
+          else{
+            const canvas=document.createElement('canvas');canvas.width=canvas.height=72;
+            window.HellDemoArt.portrait(canvas.getContext('2d'),form,i);
+            portraits.set(form.id,canvas.toDataURL());
+          }
+        }catch{portraits.set(form.id,'');}
+      }
+      return portraits.get(form.id);
+    }
+    function pairButton(state,choose){
+      const pair=button('',choose);pair.className='bm-pair';
+      formsFor(state.mutations).forEach((form,i)=>{
+        const seat=part('span',''),url=formIcon(form,i);
+        if(url){const img=new Image();img.src=url;img.alt='';img.draggable=false;seat.append(img);}
+        if(i)pair.append(part('i','+'));
+        seat.append(form.name);pair.append(seat);
+      });
+      return pair;
+    }
+    function showShot(target,url){
+      if(!url){target.textContent='미리보기 없음';return;}
+      const img=new Image();img.src=url;img.alt='';img.draggable=false;target.replaceChildren(img);
+    }
+    const samePair=(a,b)=>a.mutations.every((id,i)=>id===b.mutations[i]);
+    function select(node,state){
+      const changed=selected!==node;
+      if(changed&&selected){
+        delete selected.card.dataset.selected;selected.main.setAttribute('aria-pressed','false');
+        selected.pairs.forEach(pair=>pair.setAttribute('aria-pressed','false'));
+      }
+      selected=node;selection=state;node.card.dataset.selected='';node.main.setAttribute('aria-pressed','true');
+      const url=node.art||mapShot(node.stage,node.branch,state,liveBoards(node.stage,state));
+      showShot(node.shot,url);showShot(dockShot,url);
+      dockTag.textContent=node.tag+' · 부위 '+body.count(state)+'/10';dockName.textContent=node.name;dockCue.textContent=node.cue;
+      const newPair=!node.states.some(s=>samePair(s,state));
+      if(newPair){
+        const pair=pairButton(state,()=>select(node,state));
+        node.states.push(state);node.pairs.push(pair);node.ports.before(pair);
+      }
+      if(changed||newPair){
+        choices.replaceChildren(...node.states.map(s=>pairButton(s,()=>select(node,samePair(selection,s)?selection:s))));
+      }
+      node.states.forEach((s,i)=>{
+        const active=String(samePair(s,state));
+        choices.children[i].setAttribute('aria-pressed',active);node.pairs[i].setAttribute('aria-pressed',active);
+      });
+    }
+    function draw(){
+      const box=grid.getBoundingClientRect();
+      if(!box.width)return;
+      svg.setAttribute('viewBox',`0 0 ${box.width/scale} ${box.height/scale}`);
+      svg.replaceChildren();
+      for(const {from,to,port,tone,ending,slot} of edges){
+        const a=from.getBoundingClientRect(),b=to.getBoundingClientRect(),p=port.getBoundingClientRect();
+        const down=ending;
+        const x1=((down?p.left+p.width/2:a.right)-box.left)/scale,y1=((down?a.bottom:p.top+p.height/2)-box.top)/scale;
+        const x2=((down?b.left+b.width*slot:b.left)-box.left)/scale,y2=((down?b.top:b.top+b.height*slot)-box.top)/scale;
+        const mx=(x1+x2)/2,my=(y1+y2)/2;
+        const d=`M${x1} ${y1} C${down?x1:mx} ${down?my:y1} ${down?x2:mx} ${down?my:y2} ${x2} ${y2}`;
+        svg.append(vector('path',{d,class:tone}),vector('path',{class:tone,d:down?
+          `M${x2-4} ${y2-5}l4 5 4 -5`:`M${x2-5} ${y2-4}l5 4 -5 4`}));
+      }
+    }
+    function render(){
+      [...tabs.children].forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i===cycle)));
+      edges=[];grid.replaceChildren(svg);
+      const fresh=body.createState(cycle);
+      function advance(before,stage,win){
+        const next=body.clone(before);
+        if(win){
+          for(const seat of [0,1])body.grant(next,seat,body.missing(next,seat)[0]);
+        }else{
+          const {player,mutation}=body.pickFailureMutation(next,stage);
+          body.applyMutation(next,player,mutation.id);
+        }
+        return next;
+      }
+      const forge=advance(fresh,0,true),first=advance(fresh,0,false),prison=advance(forge,1,true);
+      const kept=advance(first,1,true),second=advance(first,1,false),late=advance(forge,1,false);
+      const boss=live?.cycle===cycle?live:advance(prison,2,true);
+      const final=part('div',''),ends=part('div','');
+      final.className='bm-final';ends.className='bm-ends';
+      let current;
+      function node(key,stage,states,tag,title,cue){
+        const state=states[0],branch=games.pick(stage,state),meta=games.LIST.find(m=>m.id===branch);
+        const name=title??meta?.title??stages[stage];
+        const card=part('article',''),ports=part('div',''),shot=part('span','');
+        const main=button('',()=>select(info,selected===info?selection:info.state));
+        card.className='bm-node';card.dataset.node=key;main.className='bm-main';ports.className='bm-ports';
+        const art=title?window.HellArt.url(key==='true'?'true-ending-victory':'outro-witch-shock'):'';
+        const info={stage,branch,states:states.slice(),tag,name,cue:cue??meta?.objective??objectives[stage],art,card,main,ports,shot,state,pairs:[]};
+        const label=part('small',tag);
+        if(!title&&live?.cycle===cycle&&run.stage===stage&&(branchOf(stage)?.id??null)===branch){
+          const index=info.states.findIndex(s=>samePair(s,live));
+          if(index<0)info.states.push(live);else info.states[index]=live;
+          info.state=live;current=info;
+          card.setAttribute('aria-current','step');label.append(part('em','현재 위치'));
+        }
+        main.setAttribute('aria-pressed','false');shot.className='bm-shot';
+        showShot(shot,art||mapShot(stage,branch,info.state,liveBoards(stage,info.state)));
+        main.append(label,shot,part('strong',name),part('span',info.cue));
+        card.append(main);
+        for(const choice of info.states){
+          const pair=pairButton(choice,()=>select(info,choice));info.pairs.push(pair);card.append(pair);
+        }
+        card.onclick=e=>{if(!e.target.closest('button'))main.click();};
+        card.append(ports);
+        (title?ends:stage===3?final:grid).append(card);
+        return info;
+      }
+      const cartNode=node('cart',0,[fresh],'01 관문');
+      const forgeNode=node('forge',1,[forge],'02 기본'),firstNode=node('first',1,[first],'02 분기');
+      const prisonNode=node('prison',2,[prison],'03 기본'),secondNode=node('second',2,[kept,second],'03 분기');
+      const bossNode=node('boss',3,[boss],'04 최종 관문',null,'현재 조합과 수집 부위로 도전 · 세 판의 부위 보상으로 한 번에 10/10 가능');
+      function ending(key,preset,title,cue){
+        const state=body.clone(boss);state.parts=body.preset(preset,cycle).parts;
+        return node(key,3,[state],body.count(state)+'/10 보스 진입',title,cue);
+      }
+      const good=ending('true','full','진엔딩','무기 회수 · 협동 격파 · 헤드 교체 · 매복 END');
+      const normal=ending('normal','mid','일반 엔딩','마녀 도망 · TO BE CONTINUED...');
+      final.append(ends);grid.append(final);
+      function connect(source,target,tone,label,choice,slot=.5,ending=false){
+        const port=button(label,()=>select(target,choice));port.className='bm-port '+tone;
+        source.ports.append(port);edges.push({from:source.card,to:target.card,port,tone,slot,ending});
+      }
+      const mutation=state=>(cycle+1)+'P '+body.MUTATIONS[state.mutations[cycle]].name;
+      connect(cartNode,forgeNode,'win','성공 → 부위 +2',forge);
+      connect(cartNode,firstNode,'loss','실패 → '+mutation(first)+' 변이',first);
+      connect(forgeNode,prisonNode,'win','성공 · 무변이',prison);
+      connect(forgeNode,secondNode,'loss','실패 → '+mutation(late)+' 변이',late,.22);
+      connect(firstNode,secondNode,'win','성공 · 1차 변이 유지',kept,.55);
+      connect(firstNode,secondNode,'loss','실패 → 2차 변이',second,.84);
+      connect(prisonNode,bossNode,'next','최종 관문 →',advance(prison,2,true),.3);
+      connect(secondNode,bossNode,'next','변이 유지 →',advance(kept,2,true),.7);
+      connect(bossNode,good,'win','부위 10/10',good.state,.5,true);
+      connect(bossNode,normal,'loss','부위 0~9/10',normal.state,.5,true);
+      const initial=current??cartNode;fitted=false;select(initial,initial.state);fit();draw();
+    }
+    ['1회차 · 1P(좌) 변이 루트','2회차 · 2P(우) 변이 루트'].forEach((name,i)=>{
+      const tab=button(name,()=>{cycle=i;render();});tab.className='bm-tab';tabs.append(tab);
+    });
+    render();
+    const observer=new ResizeObserver(()=>{
+      if(!root.isConnected){observer.disconnect();return;}
+      if(!fitted){fit();draw();return;}
+      const w=viewport.clientWidth,h=viewport.clientHeight;
+      if(w&&h&&grid.offsetWidth&&grid.offsetHeight)fitScale=Math.min((w-20)/grid.offsetWidth,(h-16)/grid.offsetHeight);
+      position();draw();
+    });
+    observer.observe(viewport);observer.observe(grid);
+    return root;
   }
 
   function begin(){
@@ -624,7 +903,7 @@
         const prompt=front.prompts?.[i]??(front.prompt?.player===i?front.prompt:null);
         return prompt?.ready?'ready':'live';
       }));
-      if(run.branches[run.stage]||run.stage===3&&view.phase!=='active'||front.work?.simultaneous||(run.stage===2||front.stage===2)&&front.mode===0)activePlayer=null;
+      if(run.branches[run.stage]||front.branchId||run.stage===3&&view.phase!=='active'||front.work?.simultaneous||(run.stage===2||front.stage===2)&&front.mode===0)activePlayer=null;
       else if(front.prompt?.player!==undefined&&front.prompt.key&&(!front.work||front.prompt.ready)){
         const next=front.prompt.player;
         if(activePlayer!==null&&next!==activePlayer)app()?.sound(next===0?'relaySword':'relayWand');
@@ -1098,7 +1377,7 @@
 
   window.HellDemoCampaign=Object.freeze({
     props,stages,start,update,advanceFrame,exit,suspend,redraw,eligibleForms,createSpell,createFailureSpell,seekSpell,
-    presenter,canSealBossBoard,sealBossBoard:()=>canSealBossBoard()&&game.sealBoard(),
+    presenter,branchMap,canSealBossBoard,sealBossBoard:()=>canSealBossBoard()&&game.sealBoard(),
     canControlCurrent,forceOutcome,startAutoplay,stopAutoplay,
     get autoplay(){return run?.autoplay??null;},
     get stage(){return run?.stage??0;},
