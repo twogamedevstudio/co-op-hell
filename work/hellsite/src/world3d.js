@@ -14,6 +14,7 @@
     nursery:['#3d3a43','#cf9b70','#695755','#79685c','#be9a69'],
     archive:['#292a34','#72636a','#4d424a','#594b4e','#a88a64'],
     tailor:['#303440','#797179','#52474f','#65565a','#ac956e'],
+    'moon-chapel':['#211932','#433756','#332845','#564169','#bc906a'],
     transparent:['#000000','#211b2b','#000000','#000000','#000000']
   };
   const families={'rail-side':'rail','kitchen-lift':'banquet','demo-prison':'crypt'};
@@ -202,7 +203,56 @@
     }
     d.box(0,4.12,-6.68,15,.19,.34,p.light);
   }
+  // Shared transformation / restoration stage. Everything behind the actors is immutable and cached.
+  function moonChapel(d){
+    const p=palette('moon-chapel'),brass='#ad7c5b',ink='#211732';
+    const glass=['#231b3b','#352e57','#473261','#613b79','#574b8b','#414574','#b99077'];
+    d.box(0,2.9,-5.6,24,7.8,.34,ink);
+    d.box(0,-.2,0,24,.32,16,ink);
+    for(let i=-8;i<=8;i++)for(let k=-4;k<=3;k++){
+      d.box(i*1.34,-.067,k*1.34,1.332,.1,1.332,(i+k)%2?'#332740':'#3b2c4a');
+    }
+    d.box(0,.25,-4.73,22,.77,.95,p.stone);
+    d.box(0,.68,-4.73,22,.09,1,p.light);
+    d.box(0,.55,-4.21,22,.033,.09,p.trim);
+    for(const side of [-1,1]){
+      for(const u of [2.65,5.85,9.05]){
+        arch(d,side*(u+1.61),-5.12,2.45,5,p,glass);
+        pillar(d,side*u,-4.82,5.77,p);
+        pennant(d,side*u,4.67,-4.4,.79,2.57,side<0?'#613451':'#285462',p.trim);
+      }
+      for(const k of [0,1,2]){
+        const x=side*(4.91-k*.42),z=-3.83+.03*k,h=[1.13,.88,.74][k];
+        prism(d,x,0,z,.133,.11,h,p.light);
+        prism(d,x,h-.057,z,.144,.14,.065,brass);
+        prism(d,x,h,z,.08,.077,.13,'#ffddb8');
+        flame(d,x,h+.095,z,.157);
+      }
+      d.box(side*1.82,2.63,-5.27,.08,5.21,.17,p.light);
+    }
+    const disk=(r,z,col)=>d.tube([0,2.99,z-.065],[0,2.99,z],r,r,col,48);
+    disk(1.91,-5.16,p.light);disk(1.83,-5.02,'#46335d');
+    for(const r of [1.74,1.52,.94])d.ring(0,2.99,-4.95,r,r===1.74?.035:.014,brass,'xy',48);
+    for(let k=0;k<12;k++){
+      const a=TAU*k/12;
+      d.group({x:Math.cos(a)*1.27,y:2.99+Math.sin(a)*1.27,z:-4.96,rz:a},()=>{
+        d.box(0,0,0,.34,.34,.08,k%3?'#654473':'#886395',0,0,.78);
+        d.box(0,0,.05,.116,.116,.06,k%3?brass:'#dbb67d',0,0,.78);
+      });
+    }
+    disk(.78,-4.86,{color:'#cdabff',emissive:.32});
+    d.tube([.21,3.14,-4.8],[.21,3.14,-4.76],.67,.67,'#433061',40);
+    prism(d,0,-.019,0,3.99,3.96,.068,'#433055',36);
+    d.ring(0,.051,0,3.885,.035,brass,'xz',48);
+    d.ring(0,.05,0,3.737,.012,'#987058','xz',48);
+    for(let i=0;i<24;i++){
+      const a=TAU*i/24;
+      d.box(3.54*Math.cos(a),.052,3.54*Math.sin(a),.14,.012,.14,i%3?brass:'#ebc17d',0,.785-a);
+    }
+  }
+
   function build(d,id){
+    if(id==='moon-chapel'){moonChapel(d);return;}
     if(id==='witch-rotor'){window.HellDemoWitch3D.buildEnvironment(d);return;}
     if(id==='transparent'||id==='rail-side')return;
     if(id==='kitchen-lift'){window.HellLift3D.shaft(d);return;}

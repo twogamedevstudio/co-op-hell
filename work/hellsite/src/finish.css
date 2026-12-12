@@ -1,6 +1,7 @@
-@font-face{font-family:Galmuri11;src:url("FONT_REGULAR_URI") format("woff2");font-style:normal;font-weight:400;font-display:swap}
-@font-face{font-family:Galmuri11;src:url("FONT_BOLD_URI") format("woff2");font-style:normal;font-weight:700 950;font-display:swap}
-:root{--retro:Galmuri11,"Malgun Gothic",sans-serif}
+@font-face{font-family:"Noto Sans KR";src:url("FONT_KR_URI") format("woff2");font-style:normal;font-weight:100 900;font-display:swap}
+@font-face{font-family:esamanru;src:url("FONT_DISPLAY_URI") format("truetype");font-style:normal;font-weight:700;font-display:swap}
+@font-face{font-family:"Coop Hell Reactions";src:url("FONT_REACTION_URI") format("woff2");font-style:normal;font-weight:400;font-display:swap}
+:root{--display:esamanru,var(--ui);--reaction:"Coop Hell Reactions",var(--ui);--retro:var(--display)}
 .start-row button,.cover-kicker,.weapon-tag strong,.popup-header h2,.pop-action,.help-player b,#runView h2,#runView h3,.ci-shell .ci-speaker,.ci-shell .ci-line,.ci-shell button,.ci-shell .ci-heading{font-family:var(--retro)}
 .start-row button,.weapon-tag strong,.popup-header h2{letter-spacing:-.065em}
 .cover-kicker{letter-spacing:.06em}

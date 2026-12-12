@@ -8,7 +8,25 @@
   };
   const glyph = text => text.replace(/↑ ← ↓ →|←\/→|방향키|\b(?:A\/D|WASD|SPACE|ENTER|[WASD])\b|[↑←↓→]/g, key => glyphs[key]);
   let mobile = false;
-  const cue = text => mobile ? glyph(text) : text;
+  const gamepads=[false,false];
+  const stick={WASD:'Ⓛ',W:'↑',A:'←',S:'↓',D:'→','A/D':'←/→','방향키':'Ⓛ','↑ ← ↓ →':'Ⓛ',
+    SPACE:'Ⓐ',ENTER:'Ⓐ','←/→':'←/→',Q:'Ⓧ','⇧ 우측':'Ⓧ'};
+  function cue(text){
+    if(!gamepads[0]&&!gamepads[1])return mobile?glyph(text):text;
+    return text.replace(/↑ ← ↓ →|←\/→|방향키|⇧ 우측|\b(?:A\/D|WASD|SPACE|ENTER|[WASDQ])\b|[↑←↓→]/g,key=>{
+      const seat=/^(ENTER|방향키|⇧ 우측|[←↑↓→])/.test(key)?1:0;
+      return gamepads[seat]?(stick[key]??key):mobile?(glyphs[key]??key):key;
+    });
+  }
+  function refresh(){
+    document.querySelectorAll('[data-input-cue]').forEach(el=>{el.textContent=cue(el.dataset.inputCue);});
+  }
+  function setPad(i,on){
+    if(gamepads[i]===on)return;
+    gamepads[i]=on;
+    document.documentElement.classList.toggle('controller-'+(i+1),on);
+    refresh();
+  }
 
   const connect = (setInput, pause) => {
     const root = document.documentElement;
@@ -85,8 +103,10 @@
       menuTaps.clear();
     };
     function sync() {
+      const changed=mobile!==device.matches;
       mobile = device.matches;
       root.classList.toggle('touch-game', mobile);
+      if(changed)refresh();
     }
     function rotate() {
       clear();
@@ -132,5 +152,5 @@
     return {clear};
   };
 
-  window.HellTouchControls = {connect, cue, glyph};
+  window.HellTouchControls = {connect, cue, glyph, setPad, usesStick:i=>mobile||gamepads[i]};
 })();

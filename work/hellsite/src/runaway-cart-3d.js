@@ -18,7 +18,7 @@
   const phase=(n,len)=>((n%len)+len)%len;
   const laneX=lane=>(1-lane)*2.98;
   const glow=(color,emissive=.89)=>({color,emissive});
-  const rockColors=['#283f46','#344b50','#263d43','#35474a','#3b5254'];
+  const rockColors=['#333052','#424062','#262841','#373557','#3f3960'];
   const dimmed=new Map();
   const steelSkin={'#372c41':'#172831','#857a93':'#768c91','#a8755c':'#bb8050','#52465b':'#2a4249'};
   const skins={
@@ -35,7 +35,7 @@
     runaway_monster_shield:{...steelSkin,'#6c4d4d':'#4c626a','#604d77':'#435760','#a879b2':'#7dbfc7'},
   };
   const reskinned=new WeakMap();
-  const cartLight={room:'cart',sky:'#142731',mist:'#233f49',tint:[1.03,1.0,.96],lift:[.017,.022,.024],
+  const cartLight={room:'cart',sky:'#211838',mist:'#393154',tint:[1.03,.97,1.03],lift:[.022,.021,.037],
     origins:new Float32Array(16),colors:new Float32Array(16)};
   const lampInterval=10.48;
 
@@ -168,7 +168,7 @@
     sword:[.19,.06,.12,.64],wand:[.035,-.045,.17,.08],
     pickaxe:[.045,-.29,.13,.24],rope:[.39,-.08,.11,.82],
     hammer:[.085,-.44,.29,.34],
-    shield:[.055,-.12,.33,.12],barrel:[.11,.20,.28,.72],
+    shield:[.055,-.12,.33,.12],barrel:[.11,.20,.28,.72],bellows:[.04,-.08,.31,.06],
     torch:[.26,-.09,.20,.52],bucket:[.14,-.21,.21,.50],
     lantern:[.16,-.29,.26,.24],crystal:[.22,-.12,.25,.78],key:[.045,-.15,.34,1.06],
   };
@@ -262,6 +262,8 @@
         const dust=axis(axis(center,forward,-i*.16),scene.r,(i%2?1:-1)*r*(.17+i*.12));
         scene.ball(...dust,r*.31*power,r*.18*power,r*.23*power,'#b38f79',0);
       }
+    }else if(form==='bellows'){
+      for(const t of [.35,.68,1])screenRing(scene,blend(from,to,t),r*t,r*t*.7,.035*power,glow(mint),0,16);
     }else if(form==='torch')flameBurst(scene,to,forward,r*.30,pace,lowMotion);
     else if(form==='bucket')waterArc(scene,to,forward,r*.35,pace,lowMotion);
     else if(form==='lantern')searchlight(scene,from,to,pace,r,lowMotion);
@@ -361,7 +363,7 @@
     ctx.lineWidth=5;ctx.strokeStyle=ice;ctx.stroke();
     ctx.lineCap='round';ctx.lineWidth=2.5;ctx.strokeStyle=cream;
     ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y-r*.62);ctx.moveTo(x,y);ctx.lineTo(x+r*.42,y+r*.18);ctx.stroke();
-    ctx.font='900 15px "Malgun Gothic", sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.font='900 15px "Noto Sans KR", "Malgun Gothic", sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.lineWidth=3;ctx.strokeStyle='#101a2a';ctx.strokeText(String(Math.ceil(freeze.remaining)),x,y+r+14);
     ctx.fillStyle=ice;ctx.fillText(String(Math.ceil(freeze.remaining)),x,y+r+14);
     ctx.restore();
@@ -507,13 +509,50 @@
     const gain=dim?.42:1;
     cartLight.origins.set([-4.16,3.98,z,94, 4.16,3.98,z+lampInterval,108,
       cart.x+.2,2.65,-2.3,84, cart.x,1.67,7.2,172]);
-    cartLight.colors.set([1,.64,.33,2.6*gain, 1,.72,.40,2.45*gain,
-      .86,.94,1,2.15*gain, .58,.83,.96,2.3*gain]);
+    const azure=smooth(clamp((distance-84)/20))-smooth(clamp((distance-210)/19));
+    const red=smooth(clamp((distance-294)/26));
+    cartLight.colors.set([1-.43*azure,.63+.32*azure,.37+azure*.57,2.25*gain,
+      .97-.43*azure,.58+.12*azure,.39+.58*azure,2.1*gain,
+      .96,.90,1,1.75*gain, .54+.46*red,.63+azure*.25,.99-.5*red,2.4*gain]);
     scene.roomLight=cartLight;
   }
 
-  function gallery(scene,distance,dim) {
-    const rock=pigment('#253b42',dim), shadow=pigment('#14252d',dim), post=pigment('#664c35',dim);
+  // Loose ore, safety cables and lanterns occupy only the strip beyond the outer rails.
+  function vein(scene,side,r,z,s,section,time,dim) {
+    const colors=[['#8375dd','#51b5e9','#c0a3fa'],['#3eb4b6','#5bddc6','#afecff'],
+      ['#7364b4','#ba76eb','#deaeff'],['#d65a4c','#ec9154','#ffc77b']][section];
+    const at=phase(r+side,3),tint=pigment(colors[1],dim);
+    const seam=(height,offset)=>[side*(4.64+.12*Math.cos(offset)),height,z+offset];
+    const crystalBase=seam(.055,2.56+at*.58);
+    outcropping(scene,crystalBase[0]+side*.42,-.27,crystalBase[2],1.15*s,pigment('#423854',dim),side*.16);
+    for(let i=0;i<3;i++){
+      const k=i-1,h=(i===1?1.48+.15*at:.69+.17*phase(r*5+i*3+side,4))*s;
+      crystal(scene,crystalBase[0]+side*k*.09,.025,crystalBase[2]+k*.44,h,colors[i],dim,side*(.36+i*.3));
+    }
+    const flicker=.74+.26*Math.cos((time+r)*2.3+side);
+    if(!dim&&s>.35){
+      spark(scene,side*4.48,1.22+.16*at,z+2.18+at*.58,.128*flicker*s,colors[2]);
+      spark(scene,side*4.39,.74,z+3.12+at*.58,.071*s,colors[2]);
+    }
+    if(at===1)for(let k=0;k<4;k++){
+      const p=seam(2.58+.24*Math.sin(k*1.93),4.30+k*.45);
+      spark(scene,...p,(.27+k%2*.24)*s,tint);
+    }
+    const a=side*4.76;
+    for(let i=0;i<3;i++){
+      const p=k=>[a,3.37-.28*Math.sin(k*Math.PI/3),z+k*lampInterval/3];
+      tube(scene,p(i),p(i+1),.024*s,.024*s,pigment('#a56e57',dim),4);
+    }
+    for(const height of [.33,.46])scene.box(side*4.54,height,z+5,.09*s,.068*s,10.49,pigment('#8c6557',dim));
+    // Two narrow brass ties on the posts make the passing arches read as a single tunnel.
+    for(const y of [.68,3.08]){
+      scene.box(side*4.91,y,z,.55*s,.126*s,.56*s,pigment('#c08751',dim));
+      if(!dim)spark(scene,side*4.63,y,z,.104*s,tint);
+    }
+  }
+
+  function gallery(scene,distance,dim,time=0) {
+    const rock=pigment('#292641',dim),shadow=pigment('#151426',dim),post=pigment('#784744',dim);
     const steel=pigment('#45545a',dim);
     scene.box(0,-2.62,46,42,.88,142,shadow);
     scene.box(0,7.05,46,42,2.4,142,rock);
@@ -524,27 +563,25 @@
       const hue=pigment(crypt?'#394e54':veil?'#2d4947':rockColors[phase(r,rockColors.length)],dim);
       const detail=1-smooth(clamp((z-32)/24)),rib=1-smooth(clamp((z-54)/32));
       for(const side of [-1,1]){
-        const x=side*(5.39+.12*phase(r*3+side,4)),t=crypt?(side===1?cream:'#8ad3db'):veil?(side===1?gold:'#7ed1c4'):gold;
+        const x=side*(5.94+.12*phase(r*3+side,4)),t=crypt?(side===1?cream:'#8ad3db'):veil?(side===1?gold:'#7ed1c4'):gold;
         scene.box(x+side*.71,2.25,z+4.0,2.67,5.89,8.91,rock,0,side*.13,side*.12);
         scene.box(x,-.18,z+3.5,1.74,.49,9.94,rock,0,side*.10);
         if(!rib)continue;
-        tube(scene,[x+side*1.67,-1,z],[x+side*.40,3.78,z+.20],1.50*rib,1.75*rib,hue,5);
-        tube(scene,[x+side*.40,3.78,z+.20],[x-side*.58,5.48,z+.81],1.75*rib,1.49*rib,hue,5);
+        tube(scene,[x+side*1.67,-1,z],[x+side*.65,3.78,z+.20],1.50*rib,1.75*rib,hue,5);
+        tube(scene,[x+side*.65,3.78,z+.20],[x-side*.16,5.48,z+.81],1.75*rib,1.49*rib,hue,5);
         const anchor=side*4.95;
         tube(scene,[anchor,-.08,z],[anchor+side*.12,3.80,z],.16*rib,.21*rib,post,6);
         tube(scene,[anchor+side*.12,3.80,z],[side*3.52,5.36,z],.21*rib,.18*rib,post,6);
         if(!detail)continue;
-        const scenery=side*(5.2+.07*phase(r*3,5));
-        outcropping(scene,scenery,-.12,z+3.2,1.40*detail,hue,side*.24);
-        for(let i=0;i<3;i++){
-          const height=.60+.18*phase(r+i*3+side,4);
-          crystal(scene,side*(4.92+.42*i),.12,z+3.25-i*.32,height*detail*(veil?1.29:1),side<0?'#3f777a':'#4e697d',dim,side*.61);
-        }
+        vein(scene,side,r,z,detail,before?0:veil?1:crypt?2:3,time,dim);
         scene.box(anchor,1.01,z+.095,.44*detail,.23*detail,.35*detail,steel);
         scene.box(anchor,3.71,z+.098,.42*detail,.19*detail,.34*detail,steel);
         tube(scene,[anchor,.39,z-.21],[anchor,3.51,z-.21],.032*detail,.044*detail,pigment('#ad835b',dim),5);
         scene.box(anchor,1.41,z-.23,.29*detail,.47*detail,.10*detail,pigment('#a27647',dim));
-        if(r%2===0||!before)lamp(scene,side*4.16,4.32,z-.13,.85*detail,t,dim);
+        if(r%2===0||!before){
+          tube(scene,[side*4.13,4.48,z],[side*4.16,3.96,z],.054*detail,.046*detail,steel,5);
+          lamp(scene,side*4.16,3.96,z-.13,1.11*detail,t,dim);
+        }
         if(crypt||veil){
           const x=side*4.56;
           for(let i=0;i<3;i++)scene.ring(x,4.25-i*.22,z-2.5+i*.08,.112*detail,.030*detail,pigment('#769797',dim),i%2?'xy':'yz',8);
@@ -703,7 +740,7 @@
     label=window.HellTouchControls?.cue(label)??label;
     const size=clamp(405/depth,13,26),height=size*1.65;
     ctx.save();
-    ctx.font=`900 ${size}px system-ui,sans-serif`;
+    ctx.font=`900 ${size}px Noto Sans KR, sans-serif`;
     const width=Math.max(size*1.65,ctx.measureText(label).width+size);
     ctx.beginPath();
     ctx.roundRect(x-width/2,y-height/2,width,height,7);
@@ -903,11 +940,11 @@
       lunge:strike*1.05};
   }
 
-  function threatMarks(scene,item,x,y,z,scale,time,low) {
+  function threatMarks(scene,item,x,y,z,scale,time,low,formIds) {
     const center=scene.project(scene.ink.point([x,y,z]));
     if(!center.visible)return;
     const row=item.sequence??[Number(item.type==='ward')], current=item.seqIndex??0;
-    const radius=clamp(168/center.depth,8.5,13.5)*scale,spacing=radius*2.45;
+    const radius=clamp(200/center.depth,14,18)*scale,spacing=radius*2.55;
     scene.overlay(ctx=>{
       ctx.save();
       ctx.translate(center.x,center.y);
@@ -922,21 +959,26 @@
         ctx.fillStyle=done?'#273037':player?'#342458':'#702718';
         ctx.shadowColor=active?tint:'transparent';ctx.shadowBlur=active?4.5:0;
         ctx.fill();ctx.shadowBlur=0;
-        ctx.strokeStyle=tint;ctx.lineWidth=active?.15:.10;ctx.stroke();
-        ctx.rotate(.55);
+        ctx.strokeStyle='#101820';ctx.lineWidth=.31;ctx.stroke();
+        ctx.strokeStyle=tint;ctx.lineWidth=active?.16:.10;ctx.stroke();
         ctx.fillStyle=done?'#b7c1c5':'#fff9e8';
-        ctx.fillRect(-.09,-.06,.18,.81);
-        ctx.beginPath();
-        if(player){
-          ctx.moveTo(0,-.79);ctx.lineTo(.33,-.43);ctx.lineTo(.18,-.10);
-          ctx.lineTo(0,.03);ctx.lineTo(-.18,-.10);ctx.lineTo(-.33,-.43);
+        if(formIds[player]!== (player?'wand':'sword')){
+          ctx.textAlign='center';ctx.textBaseline='middle';
+          ctx.font='bold 1.12px sans-serif';ctx.fillText(`${player+1}P`,0,0);
         }else{
-          ctx.fillRect(-.38,.21,.76,.15);
-          ctx.moveTo(0,-.84);ctx.lineTo(.16,-.56);ctx.lineTo(.13,.21);
-          ctx.lineTo(-.13,.21);ctx.lineTo(-.16,-.56);
+          ctx.rotate(.55);
+          ctx.fillRect(-.11,-.06,.22,.81);
+          ctx.beginPath();
+          if(player){
+            ctx.moveTo(0,-.85);ctx.lineTo(.49,-.43);ctx.lineTo(0,.04);ctx.lineTo(-.49,-.43);
+          }else{
+            ctx.fillRect(-.47,.19,.94,.18);
+            ctx.moveTo(0,-.88);ctx.lineTo(.19,-.57);ctx.lineTo(.16,.21);
+            ctx.lineTo(-.16,.21);ctx.lineTo(-.19,-.57);
+          }
+          ctx.closePath();ctx.fill();
+          ctx.rotate(-.55);
         }
-        ctx.closePath();ctx.fill();
-        ctx.rotate(-.55);
         if(done){
           ctx.beginPath();ctx.arc(.65,.60,.41,0,Math.PI*2);ctx.fillStyle='#18372c';ctx.fill();
           ctx.beginPath();ctx.moveTo(.39,.60);ctx.lineTo(.57,.77);ctx.lineTo(.90,.43);
@@ -1005,7 +1047,7 @@
         const winding=item.status==='windup';
         scene.ring(x,.176,ahead,.78,.044,glow(winding?damageTint:tint,item.armed?.92:.69),'xz',18);
         if(winding)chevrons(scene,laneX(item.strikeLane),.192,Math.max(.5,ahead-1.5),damageTint,2);
-        threatMarks(scene,item,x,base+scaleFactor*.88,ahead,.98,time,lowMotion);
+        threatMarks(scene,item,x,base+scaleFactor*.88,ahead,.98,time,lowMotion,view.formIds);
         if(impact>.05)screenRing(scene,[x,base+scaleFactor*.88,ahead-.52],1-impact*.5,1-impact*.5,.045*impact,glow(cream));
         if(item.burning||item.doused){
           const color=item.doused?water:ember;
@@ -1335,7 +1377,7 @@
   }
 
   function draw(ctx,view,transform,upgrade,cartLesson) {
-    const lowMotion=Boolean(view.reducedMotion??transform?.reducedMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const lowMotion=Boolean(view.reducedMotion??transform?.reducedMotion??(window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
     const time=view.elapsed??0,distance=view.distance??0,dim=Boolean(transform);
     const result=view.result, ended=view.phase==='lost'||view.phase==='won';
     const crash=result==='lose'?clamp((view.phaseTime??0)/1.0):0;
@@ -1361,7 +1403,7 @@
     lightGallery(scene,cart,distance,dim);
     const hazards=(view.hazards??[]).filter(item=>item.ahead>-10&&item.ahead<cameraFar);
     const pits=hazards.filter(item=>item.type==='pit'&&item.lanes?.length);
-    gallery(scene,distance,dim);
+    gallery(scene,distance,dim,lowMotion?0:time);
     track(scene,view,pits,dim);
     railSwitch(scene,view,pits,dim);
     brakes(scene,view,dim);
@@ -1369,7 +1411,8 @@
     for(const item of hazards)danger(scene,item,view,lowMotion,dim);
     drawCart(scene,cart);
     if(!transform&&!view.result){
-      guardDome(scene,[cart.x,cart.y+1.08,cart.z+.56],view.shieldGuard?.pulse??0,lowMotion);
+      const raised=view.parts?.[0]?.mutation==='shield'&&view.shieldGuard?.ready;
+      guardDome(scene,[cart.x,cart.y+1.08,cart.z+.56],Math.max(raised?.48:0,view.shieldGuard?.pulse??0),lowMotion);
       mutationFX(scene,cart,view,hazards,lowMotion);
       freezeAura(scene,[cart.x,.12,cart.z+.4],2.1,view.timeFreeze,time,lowMotion);
     }
@@ -1411,7 +1454,7 @@
     }
     edgeFeedback(ctx,hit,dodge);
     if(!transform&&!upgrade&&!view.result)timeFreezeOverlay(ctx,view.timeFreeze,time,lowMotion);
-    if(cartLesson&&!view.result&&!transform&&!upgrade)return guidePositions(scene,poses,window.Hell3D.playfieldBounds(ctx));
+    if((cartLesson||view.phase==='braking')&&!view.result&&!transform&&!upgrade)return guidePositions(scene,poses,window.Hell3D.playfieldBounds(ctx));
   }
 
   window.HellRunawayCart3D=Object.freeze({draw,drawCart,drawAsset,drawSpectralSkeleton,gapBillboard,threatPose,threatMarks,guidePositions,

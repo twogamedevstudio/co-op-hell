@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs"/>
+    <Compile Include="../Assets/CoopHell/Runtime/*Room.cs"/>
+    <Compile Include="../Assets/CoopHell/Runtime/CartCourse.cs"/>
+    <Compile Include="../Assets/CoopHell/Runtime/CartTools.cs"/>
+    <Compile Include="../Assets/CoopHell/Runtime/Rules.cs"/>
+    <Compile Include="../Assets/CoopHell/Runtime/Expedition.cs"/>
+    <Compile Include="../Assets/CoopHell/Runtime/StoryReel.cs"/>
+    <Compile Include="../Assets/CoopHell/Runtime/Match*.cs"/>
+  </ItemGroup>
+</Project>

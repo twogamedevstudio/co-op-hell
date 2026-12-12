@@ -8,7 +8,7 @@
   <title>협동 게임 지옥</title>
   <style>/* ALL_STYLES */</style>
 </head>
-<body data-view="title">
+<body data-view="title" data-loading>
   <svg id="sprite" aria-hidden="true" width="0" height="0" xmlns="http://www.w3.org/2000/svg"><defs>
     <symbol id="ic-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8q5 4 0 8m3-11q8 7 0 14"/></symbol>
     <symbol id="ic-mute" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l5 6m0-6-5 6"/></symbol>
@@ -24,6 +24,16 @@
     <symbol id="ic-close" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
     <symbol id="ic-space" viewBox="0 0 24 24"><path d="M3 10v6h18v-6"/></symbol>
     <symbol id="ic-enter" viewBox="0 0 24 24"><path d="M20 5v9H5m5-5-5 5 5 5"/></symbol>
+    <symbol id="ic-barrel" viewBox="0 0 24 24"><path d="M5 4Q12 1 19 4Q23 12 19 20Q12 23 5 20Q1 12 5 4ZM4 7h16M4 17h16M10 3v18m4-18v18"/></symbol>
+    <symbol id="ic-rope" viewBox="0 0 24 24"><path d="M11 18C-2 17 2 2 11 2s14 15 2 16C4 19 4 6 11 6s9 8 2 9l4 6 5 1"/></symbol>
+    <symbol id="ic-lantern" viewBox="0 0 24 24"><path d="M4 8l8-5 8 5H4ZM6 8l2 10h8l2-10M6 19h12v2H6ZM12 3V1m0 10-2 3 2 2 2-2z"/></symbol>
+    <symbol id="ic-bucket" viewBox="0 0 24 24"><path d="M3 9h18l-3 12H6zM5 9q7-15 14 0M6 13h12m-6 0v6"/></symbol>
+    <symbol id="ic-shield" viewBox="0 0 24 24"><path d="m12 2 9 4-2 10-7 6-7-6L3 6ZM12 6v12m-5-8h10"/></symbol>
+    <symbol id="ic-bellows" viewBox="0 0 24 24"><path d="m3 3 5 4 6-1 7 9-5 5-9-6 1-7-6 4m9-2 6 7m-1 4 4 2"/></symbol>
+    <symbol id="ic-magnet" viewBox="0 0 24 24"><path d="M3 3h6v11a3 3 0 0 0 6 0V3h6v11a9 9 0 0 1-18 0zM3 8h6m6 0h6"/></symbol>
+    <symbol id="ic-drum" viewBox="0 0 24 24"><ellipse cx="12" cy="9" rx="10" ry="4"/><path d="M2 9v8q10 7 20 0V9M4 11l4 8 4-6 4 6 4-8M4 1l7 8m9-8-7 8"/></symbol>
+    <symbol id="ic-umbrella" viewBox="0 0 24 24"><path d="M2 12a10 9 0 0 1 20 0H2ZM12 1v2m0 9v7a3 3 0 0 1-6 0M7 12q5-18 10 0"/></symbol>
+    <symbol id="ic-pan" viewBox="0 0 24 24"><circle cx="9" cy="15" r="7"/><circle cx="9" cy="15" r="4"/><path d="m13 9 7-7 2 2-7 7z"/></symbol>
     <symbol id="ic-play" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="m5 3 15 9-15 9Z"/></symbol>
     <symbol id="ic-rail" viewBox="0 0 24 24"><path d="m3 5 3 10h12l3-10H3Zm4 14h.01m10 0h.01M3 22h18"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
     <symbol id="ic-anvil" viewBox="0 0 24 24"><path d="M2 6h20c-1 4-4 5-8 6v3l4 3v2H6v-2l4-3v-3C6 11 3 9 2 6Z"/></symbol>
@@ -38,7 +48,7 @@
     <symbol id="ic-torso" viewBox="0 0 24 24"><path d="m3 6 5-3 4 2 4-2 5 3-3 8-2 7H8l-2-7zM8 8l4 2 4-2m-4 2v6"/></symbol>
   </defs></svg>
   <div class="cabinet">
-    <header class="header-tools" aria-label="게임 설정">
+    <header class="header-tools" aria-label="게임 설정" inert>
       <button id="optionsBtn" class="iconbtn" type="button" aria-haspopup="dialog" aria-label="옵션" title="옵션"><svg aria-hidden="true"><use href="#ic-options"/></svg></button>
       <button id="soundBtn" class="iconbtn" type="button" aria-label="소리 끄기" title="소리 끄기"><svg aria-hidden="true"><use href="#ic-sound"/></svg></button>
       <button id="fullBtn" class="iconbtn" type="button" aria-label="전체 화면" title="전체 화면"><svg aria-hidden="true"><use href="#ic-full"/></svg></button>
@@ -55,10 +65,11 @@
         <section id="titleView" aria-label="타이틀 화면">
           <img class="cover-art" data-art="title-moonlit-courtyard" alt=""><div class="cover-shade"></div><canvas id="titleModels" class="title-cast" aria-label="금빛 눈의 검과 청록빛 눈의 지팡이"></canvas><div class="embers" aria-hidden="true"></div>
 
+          <button class="album-open" id="albumBtn" type="button" aria-haspopup="dialog" inert><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/><path d="M6 10h3m-3 3h3m6-3h4m-4 3h4"/></svg> 변신 도감</button>
           <h1 class="title-sign" aria-label="협동 게임 지옥"><!-- GAME_LOGO --></h1>
           <div class="weapon-tag tag-sword"><strong>1P　검</strong></div>
           <div class="weapon-tag tag-wand"><strong>2P　지팡이</strong></div>
-          <div class="title-actions"><div class="start-row"><button id="startBtn" type="button" aria-keyshortcuts="Enter Space"><svg aria-hidden="true"><use href="#ic-play"/></svg>게임 시작</button></div><p class="title-coop touch-title"><b>한 화면 2인 협동</b> · 왼쪽 1P / 오른쪽 2P</p></div>
+          <div class="title-actions"><div class="mode-select" role="group" aria-label="게임 모드" inert><button id="storyMode" type="button" aria-pressed="true">스토리</button><button id="endlessMode" type="button" aria-pressed="false">무한</button><button type="button" id="singleMode" aria-pressed="false">한 판</button></div><p id="modeDescription" aria-live="polite"></p><div class="start-row"><span class="loading-status" role="status">불러오는 중…</span><button id="startBtn" type="button" aria-keyshortcuts="Enter Space"><svg aria-hidden="true"><use href="#ic-play"/></svg><span id="startLabel">게임 시작</span></button></div><p class="title-coop touch-title"><b>한 화면 2인 협동</b> · 왼쪽 1P / 오른쪽 2P</p></div>
         </section>
         <section id="introView" hidden aria-label="인트로"></section>
         <section id="runView" hidden aria-label="원정"></section>

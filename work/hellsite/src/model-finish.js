@@ -9,20 +9,8 @@
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
   const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
   const glow=color=>({color,emissive:.5});
-  const forms=new Map();
   function baked(d,key,fn){
-    // Build each stationary costume or head once. Animated joints transform that casting as a unit.
-    let raw=forms.get(key);
-    if(!raw){const shape=new d.constructor();fn(shape);raw=new Float32Array(shape.data);forms.set(key,raw);}
-    const m=d.mat,x=[m[0],m[4],m[8]],y=[m[1],m[5],m[9]],z=[m[2],m[6],m[10]];
-    const u=cross(y,z),v=cross(z,x),w=cross(x,y),orientation=dot(x,u)<0?-1:1;
-    const dst=d.data;
-    for(let i=0;i<raw.length;i+=12){
-      const a=raw[i],b=raw[i+1],c=raw[i+2],nx=raw[i+3],ny=raw[i+4],nz=raw[i+5];
-      const px=u[0]*nx+v[0]*ny+w[0]*nz,py=u[1]*nx+v[1]*ny+w[1]*nz,pz=u[2]*nx+v[2]*ny+w[2]*nz;
-      const k=orientation/(Math.sqrt(px*px+py*py+pz*pz)||1);
-      dst.push(m[0]*a+m[1]*b+m[2]*c+m[3],m[4]*a+m[5]*b+m[6]*c+m[7],m[8]*a+m[9]*b+m[10]*c+m[11],px*k,py*k,pz*k,raw[i+6],raw[i+7],raw[i+8],raw[i+9],raw[i+10],raw[i+11]);
-    }
+    d.stamp('costume/'+key,fn);
   }
   function surface(d,rows,sides,at,col){
     const v=[],n=[],f=[];

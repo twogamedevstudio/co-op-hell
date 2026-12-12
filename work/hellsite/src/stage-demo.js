@@ -2,158 +2,119 @@
   'use strict';
 
   const rooms=['mine','forge','prison','witch'];
-  const floors=['#574650','#654a3c','#464e65','#524160'];
-  const accents=['#f6c785','#ffac73','#a3eed4','#dac0ff'];
+  const tint=['#ffcc79','#7cf2dd'];
   const clamp=t=>Math.max(0,Math.min(1,t));
-  const glow=color=>({color,emissive:.72});
+  const smooth=n=>{const t=clamp(n);return t*t*(3-2*t);};
+  const glow=(color,emissive=.88)=>({color,emissive});
   const duration=3;
 
+  // Small physical scenes, one idea apiece. They are shown before either player needs to commit.
   function draw(scene,stage,forms,t,low){
-    const d=scene.ink, color=accents[stage], cart=stage===0;
-    const camera=cart?{eye:[-3.4,2.6,4.6],target:[0,.8,0],fov:34}:
-      {eye:[0,2.4,5.5],target:[0,.85,0],fov:33};
-    scene.begin('transparent',camera,t);
-    scene.lightCampaign(rooms[stage],[0,1.8,-1.2],.32);
-    d.box(0,-.1,0,12,.2,9,floors[stage]);
-    const hit=clamp((t-1.8)/.55), target=[0,stage===1?1.05:.8,cart?-.95:0];
-    if(cart){
-      for(const side of [-1,1])d.box(side*.48,.04,0,.07,.07,10,'#aba4a6');
-      for(let i=0;i<9;i++)d.box(0,.012,-5+(i+t)%9,1.45,.06,.16,'#90674d');
-      window.HellDemoModels3D.prop(scene,'cart',{z:.85,y:.08,size:1.1,ry:Math.PI/2});
-      for(const side of [-1,1])d.box(side*(.21+hit*.6),.52+Math.sin(hit*Math.PI)*.48,-.95-hit,.4,.9,.34,'#927c78',0,0,side*hit);
+    const d=scene.ink,models=window.HellDemoModels3D;
+    const eye=stage===0?[.48,2.52,7]:stage===3?[0,3.6,7.62]:[0,5,5.8];
+    scene.begin('transparent',{eye,target:[0,stage===0?1.42:stage===3?.98:.48,0],fov:28.7},t);
+    scene.lightCampaign(rooms[stage],[0,1.05,-1.5],.61);
+    const actor=(i,x,y,z,opts={})=>{
+      const form=forms[i];
+      models.hero(scene,form,{player:i,x,y,z,size:models.chamberSize(form,1.39),time:t,lowMotion:low,
+        parts:window.HellBodyParts?.activeState.get().parts[i],rx:-.12,ry:i?-.18:.18,...opts});
+    };
+    const pad=(i,x,z,r=.48,h=.07)=>d.ring(x,h,z,r,.05,glow(tint[i]),'xz',22);
+    if(stage===0){
+      const x=-3.8+t*2.53, jump=clamp((t-.85)/1.3),arc=4*jump*(1-jump);
+      const y=.1+arc*1.19;
+      for(const sign of [-1,1]){
+        d.box(sign*3,-.2,0,4.17,.25,2.34,'#473853');
+        for(let j=0;j<8;j++)d.box(sign*(1.03+.5*j),-.025,0,.236,.108,1.96,'#92533c');
+        for(const k of [-1,1]){
+          d.box(sign*3,.046,k*.65,4.21,.112,.108,'#b6b1c7');
+          d.box(sign*.958,.13,k*.74,.17,.26,.15,glow('#ffc144'));
+        }
+      }
+      for(let j=1;j<14;j++){
+        const f=j/14,r=.049+.02*(.5+.5*Math.sin(11*t-j));
+        d.ball((f-.5)*3.4,.11+4*f*(1-f)*1.29,.86,r,r,r,glow('#ffde82'),0);
+      }
+      window.HellRunawayCart3D.drawCart(scene,{x,y,z:0,yaw:Math.PI/2,scale:.68,wheelAngle:-t*6,roll:.07*Math.sin(jump*6.28),skin:true,lowMotion:low});
+      for(const i of [0,1])actor(i,x+(i?.46:-.46),y+.69,0,{boarded:true,action:.12+arc*.23,rz:-.12*arc,
+        size:models.chamberSize(forms[i],1.19),mood:arc>.34?'win':'idle'});
     }else if(stage===1){
-      window.HellDemoModels3D.prop(scene,'anvil',{size:.92});
-      d.box(0,.99,0,1.05,.15,.32,glow(hit?'#ffecae':'#fb9e65'),0,clamp(t-.2)*1.35,0);
+      const turn=smooth((t-.31)/1.08),swipe=Math.sin(Math.PI*clamp((t-1.57)/.66));
+      d.tube([0,-.28,0],[0,0,0],2.93,2.93,'#513344',24);
+      d.tube([0,0,0],[0,.66,0],.77,1.05,'#434254',14);
+      d.ring(0,.66,0,1,.054,glow('#ff9e54'),'xz',28);
+      const angle=(1-turn)*1.34;
+      d.box(0,.75,0,1.81,.14,.32,glow(turn===1?'#fff2c1':'#f58552'),0,angle);
+      for(const i of [0,1]){
+        const sign=i?1:-1;
+        const approach=smooth((t-1.33)/.36);
+        const x=sign*(2.22-.92*approach), z=.29;
+        pad(i,x,z,.43);
+        d.ball(.91*sign*Math.cos(angle),.86,-.91*sign*Math.sin(angle),.116,.126,.116,glow(tint[i]),0);
+        d.ring(1.1*sign,.86,0,.18,.044,glow(tint[i]),'xz',14);
+        d.ring(sign*1.82,.58,.15,.32,.059,glow(tint[i]),'xy',18);
+        d.box(sign*1.82,.58,.15,.59,.071,.05,'#a87968',0,0,angle*2);
+        actor(i,x,.11,z,{action:swipe,rz:-sign*(turn*.15+.42*swipe),motion:approach<.6?'crank':'idle',crank:1});
+      }
+      const pulse=clamp((t-1.88)/.51);
+      if(pulse>0&&pulse<1)window.HellToolEffects3D.impactBurst(d,[0,.94,.2],1-pulse,{heavy:true,tint:tint[0],accent:tint[1],low});
     }else if(stage===2){
-      for(const side of [-1,1])d.box(side*(.36+.52*hit),.88,-.3,.68,1.75,.2,'#6e7890');
-      window.HellDemoModels3D.prop(scene,'key',{x:0,y:.62,z:.08,size:.65,ry:hit*1.5});
-    }else{
-      for(let i=0;i<3;i++){
-        const angle=i*2*Math.PI/3+clamp(t-.15)*.9;
-        d.ring(Math.sin(angle)*1.35,.05,Math.cos(angle)*.75,.36,.06,glow(color),'xz',20);
+      d.box(0,-.16,0,6.32,.29,3.52,'#3d425f');
+      const path=[[-2.22,0,-.79],[-.82,0,-.79],[-.82,0,.79],[2.22,0,.79]];
+      for(const z of [-.79,.79])d.box(0,.026,z,4.32,.07,.07,'#a191c1');
+      d.box(-.82,.039,0,.087,.075,1.65,'#b79ac4');
+      for(const x of [-2.18,2.18])for(const z of [-.79,.79])pad(Number(x>0),x,z,.28);
+      const k=clamp((t-.5)*2.5/3)*3;
+      if(k>0){
+        const n=Math.min(2,Math.floor(k)),p=path[n].map((v,j)=>v+(path[n+1][j]-v)*(k-n));
+        d.line([...path.slice(0,n+1),p].map(([x,,z])=>[x,.11,z]),.07,glow(tint[0]),6);
+        d.ball(p[0],.18,p[2],.13,.14,.13,glow('#fff4c7'),1);
       }
-      d.ring(0,.86,-.12,.63+hit*.35,.055*(1-hit)+.008,glow(color),'xy',24);
-    }
-    const tools=forms.map((form,i)=>{
-      const start=i?.5:1.44, input=window.HellFormTools.inputFor(form);
-      return {id:form.id,input,engaged:input==='hold'&&t>=start&&t<1.95,
-        progress:clamp((t-start)/.32),fired:t>=start?clamp(1-(t-start)/.66):0};
-    });
-    const poses=forms.map((form,i)=>{
-      const side=i?1:-1, start=i?.5:1.44, phase=clamp((t-start+.08)/.66);
-      const dash=form.id==='barrel'?Math.sin(phase*Math.PI)*.85:0;
-      const x=side*(cart?.34:1.5)*(1-dash), z=cart?.84-dash:.35;
-      const pose={player:i,x,z,y:cart?.5:0,size:cart?1.08:1.32,time:t,boarded:cart,lowMotion:low,
-        facing:[-x,target[2]-z],held:tools[i].engaged,parts:window.HellBodyParts?.activeState.get().parts[i]};
-      if(phase>0&&phase<1)Object.assign(pose,{motion:'strike',actionPhase:phase});
-      window.HellDemoModels3D.hero(scene,form,pose);
-      return pose;
-    });
-    window.HellToolEffects3D.draw(scene,tools,poses,target,t,{chamber:true,lowMotion:low});
-    scene.end();
-  }
-
-  const mutationRooms={barrel:'mine',rope:'prison',lantern:'prison',bucket:'forge'};
-  const mutationFloors={barrel:floors[0],rope:floors[2],lantern:'#211d2c',bucket:floors[1]};
-  const hex=color=>[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
-  const blend=(a,b,t)=>'#'+hex(a).map((v,i)=>Math.round(v+(hex(b)[i]-v)*clamp(t)).toString(16).padStart(2,'0')).join('');
-  const ease=t=>{const k=clamp(t);return k*k*(3-2*k);};
-
-  // One mutated hero shows its signature move on a target; the partner finishes it from behind.
-  function drawMutation(scene,id,player,forms,t,low){
-    const d=scene.ink, models=window.HellDemoModels3D, fx=window.HellToolEffects3D;
-    const form={...(forms[player]??{}),id,level:forms[player]?.level??0};
-    const partner=forms[1-player]??{id:player?'sword':'wand'};
-    scene.begin('transparent',{eye:[0,2.3,5.4],target:[0,.75,0],fov:34},t);
-    scene.lightCampaign(mutationRooms[id],[0,1.8,-1.2],.32);
-    d.box(0,-.1,0,12,.2,9,mutationFloors[id]);
-    const startX=-1.75, mark=[1.25,.62,0];
-    let x=startX, motion, actionPhase, main={id,input:window.HellFormTools.inputFor(form),engaged:false,progress:0,fired:0};
-    let goal=mark.slice(), finish=clamp((t-2.05)/.5);
-    if(id==='barrel'){
-      const run=ease((t-.4)/.9), hit=t>=1.3?clamp(1-(t-1.3)/.8):0;
-      x=startX+run*(mark[0]-.75-startX)-hit*.25*Math.sin(Math.min(1,(t-1.3)/.35)*Math.PI);
-      if(t>=.4&&t<1.3){motion='roll';actionPhase=(t-.4)/.9;Object.assign(main,{engaged:true,progress:run});}
-      main.fired=hit;
-      const shake=hit*.06*Math.sin(t*60), burst=finish>0?1-finish:1;
-      const rock=.82*(.5+.5*burst);
-      if(finish<1)models.prop(scene,'boulder',{x:mark[0]+shake,y:rock*.42,z:0,size:rock,ry:.4});
-      if(hit>0)fx.impactBurst(d,[mark[0]-.35,.55,0],hit,{scale:.8,tint:'#ffb15c',heavy:true,low});
-    }else if(id==='rope'){
-      const cast=ease((t-.45)/.7), pull=ease((t-1.2)/.7);
-      goal=[mark[0]-.65*pull,.62,0];
-      if(t>=.45){Object.assign(main,{engaged:t<2.05,progress:cast,fired:t>=1.2?clamp(1-(t-1.2)/1.2):0});}
-      if(t>=.3&&t<1.2){motion='strike';actionPhase=(t-.3)/.9;}
-      models.prop(scene,'crystal',{x:goal[0],y:.08,z:0,size:.72,ry:t*.8,rz:pull*.25*Math.sin(t*14)});
-    }else if(id==='lantern'){
-      const sweep=ease((t-.3)/1.0), reveal=ease((t-1.05)/.6);
-      goal=[mark[0]*(.2+.8*sweep),.25+.37*sweep,-.6*(1-sweep)];
-      if(t>=.3)Object.assign(main,{engaged:true,progress:sweep});
-      motion='charge';
-      for(let i=0;i<4;i++){
-        const lit=ease((reveal*4-i));
-        d.box(-.8+i*.62,.012,.2,.42,.04,.42,{color:blend('#1d1a26','#ffd98a',lit),emissive:.25+.6*lit});
-      }
-      if(reveal>0){
-        models.prop(scene,'crystal',{x:mark[0],y:.08,z:0,size:.48+.24*reveal,ry:t});
-        d.ring(mark[0],.03,0,.32+.25*reveal,.03,glow(blend('#2a2233','#ffe39a',reveal)),'xz',24);
+      const pop=Math.sin(Math.PI*clamp((t-1.86)/.86));
+      if(t>1.84)models.prop(scene,'key',{x:0,y:.34+.54*pop,z:.13,size:.96,ry:t*4});
+      for(const i of [0,1]){
+        const f=smooth((t-(i?.86:.02))/.76);
+        actor(i,i?2.18:-2.18,.12,(i?1:-1)*(.79*f-.79*(1-f)),{action:Math.sin(f*Math.PI)*.55,mood:pop>.1?'win':'idle'});
       }
     }else{
-      const pour=ease((t-.5)/.8), cool=ease((t-1.3)/.7);
-      if(t>=.5)Object.assign(main,{engaged:t<1.3,progress:pour,fired:t>=1.3?clamp(1-(t-1.3)/.9):0});
-      if(t>=.4&&t<1.4){motion='strike';actionPhase=(t-.4);}
-      models.prop(scene,'anvil',{x:mark[0],y:0,z:0,size:.8});
-      d.box(mark[0],.66,0,.78,.12,.26,{color:blend('#ff7a3a','#7c8698',cool),emissive:.85*(1-cool)+.1});
-      if(!low&&t>=1.3)for(let i=0;i<5;i++){
-        const age=(t-1.3+i*.17)%1.2, rise=age/1.2;
-        d.ball(mark[0]+(i-2)*.14,.8+rise*1.1,.05*Math.sin(i),.09+.1*rise,.09+.1*rise,.09+.1*rise,{color:'#dfe8ee',emissive:.35*(1-rise)},0);
+      d.tube([0,-.31,0],[0,0,0],2.76,2.67,'#483455',22);
+      d.ring(0,.06,0,2.62,.04,glow('#ecc383'),'xz',28);
+      models.witch(scene,{size:2.42,y:.12,z:-.31,time:t,action:.22+.14*Math.sin(t*4),lowMotion:low});
+      for(let j=0;j<3;j++){
+        const a=j*Math.PI*2/3+smooth((t-.62)/1.64)*2.094;
+        const x=Math.sin(a)*1.93,z=Math.cos(a)*1.96;
+        d.ring(x,.077,z,.48,.058,glow(['#b7d8ff',tint[0],tint[1]][j]),'xz',18);
+        d.box(x,.19,z,.28,.29,.28,'#eab8fa',0,t,.78);
       }
+      for(const i of [0,1])actor(i,(i?1:-1)*1.65,.15,.96,{moving:.45,ry:i?-.36:.36});
     }
-    const partnerAt=[mark[0]-.25,0,-1.05];
-    const tools=[main,{id:partner.id,input:window.HellFormTools.inputFor(partner),engaged:finish>0&&finish<.4,
-      progress:clamp(finish/.4),fired:finish>=.4?clamp(1-(finish-.4)/.6):0}];
-    const poses=[
-      {player,x,z:.3,y:0,size:1.3,time:t,lowMotion:low,facing:[goal[0]-x,goal[2]-.3],held:main.engaged&&!motion,
-        parts:window.HellBodyParts?.activeState.get().parts[player],motion,actionPhase},
-      {player:1-player,x:partnerAt[0],z:partnerAt[2],y:0,size:1.15,time:t,lowMotion:low,facing:[mark[0]-partnerAt[0],-partnerAt[2]],
-        parts:window.HellBodyParts?.activeState.get().parts[1-player],...(finish>0&&finish<1&&{motion:'strike',actionPhase:finish})},
-    ];
-    models.hero(scene,form,poses[0]);
-    models.hero(scene,partner,poses[1]);
-    fx.draw(scene,tools,poses,[goal,mark],t,{chamber:true,lowMotion:low});
     scene.end();
-  }
-
-  function canvasDemo(label,paint,still){
-    const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d');
-    const scale=Math.min(2,window.devicePixelRatio||1);
-    canvas.width=Math.round(440*scale);canvas.height=Math.round(176*scale);
-    canvas.className='stage-demo';
-    canvas.setAttribute('role','img');
-    canvas.setAttribute('aria-label',label);
-    const low=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let time=low?still:0;
-    function show(){
-      const buffer=window.Hell3D.buffer(440,176,scale);
-      paint(buffer.scene,time,low);
-      ctx.clearRect(0,0,canvas.width,canvas.height);
-      ctx.drawImage(buffer.canvas,0,0);
-    }
-    show();
-    return {element:canvas,tick(dt){if(!low){time=(time+dt)%duration;show();}}};
   }
 
   function mount(stage,forms,branchId){
-    const label=forms.map((form,i)=>(i+1)+'P '+form.name).join(' · ')+' 협동 시연';
-    const branch=branchId&&window.HellBranchGames3D?.drawDemo;
-    return canvasDemo(label,(scene,t,low)=>branch?window.HellBranchGames3D.drawDemo(scene,branchId,forms,t,low):
-      draw(scene,stage,forms,t,low),1.83);
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+    const scale=Math.min(2,Math.max(1.5,window.devicePixelRatio||1));
+    canvas.width=Math.round(440*scale);canvas.height=Math.round(176*scale);
+    canvas.className='stage-demo';
+    canvas.setAttribute('role','img');
+    canvas.setAttribute('aria-label',forms.map((form,i)=>(i+1)+'P '+form.name).join(' · ')+' 협동 시연');
+    const low=(window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    let time=low?(stage===0?1.5:1.83):0,accumulator=0;
+    function show(){
+      const buffer=window.Hell3D.buffer(440,176,scale);
+      if(branchId)window.HellBranchGames3D.drawDemo(buffer.scene,branchId,forms,time,low);
+      else draw(buffer.scene,stage,forms,time,low);
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.globalAlpha=low?1:.7+.3*smooth(Math.min(time,duration-time)*6);
+      ctx.drawImage(buffer.canvas,0,0);
+    }
+    show();
+    return {element:canvas,tick(dt){
+      if(low)return;
+      time=(time+dt)%duration;
+      accumulator+=dt;
+      if(accumulator>=1/30){accumulator%=1/30;show();}
+    }};
   }
-
-  function mountMutation(mutationId,player,forms){
-    const name=window.HellBodyParts?.MUTATIONS[mutationId]?.name??mutationId;
-    return canvasDemo((player+1)+'P '+name+' 변이 시연',(scene,t,low)=>drawMutation(scene,mutationId,player,forms,t,low),1.5);
-  }
-
-  window.HellStageDemo=Object.freeze({mount,mountMutation});
+  window.HellStageDemo=Object.freeze({mount});
 })();

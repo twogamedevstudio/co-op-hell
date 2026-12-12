@@ -4,6 +4,7 @@
   const tau = Math.PI*2;
   const cream = '#fff2db';
   const toolsById = {
+    magnet:['latch','#ff788a'],drum:['slam','#ffc779'],umbrella:['wind','#64efdc'],pan:['slash','#ffc579'],
     sword:['slash','#ffd690'], wand:['magic','#a5eee1'], pickaxe:['fracture','#ecc3a4'],
     cart:['roll','#f7d393'], lantern:['lantern','#ffdd9a'], crystal:['prism','#d0a0fe'],
     rope:['latch','#e6b977'], hammer:['slam','#ffb87b'], anvil:['guard','#f2b892'],
@@ -353,7 +354,7 @@
 
   function draw(scene,tools,actors,target,time=0,opts={}) {
     if(!scene?.ink||!tools?.length||!actors?.length)return;
-    const low=opts.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
+    const low=opts.lowMotion??(window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)??false;
     const nested = Array.isArray(target?.[0]);
     const scale=opts.scale??1,d=scene.ink;
     for(let i=0;i<tools.length;i++){
@@ -438,7 +439,7 @@
     const form=(time<bind?upgrade.forms:upgrade.next)[player];
     const into=ease(time/(bind*.67)),out=ease((time-bind-(duration-bind)*.41)/((duration-bind)*.59));
     const focus=into*(1-out),burst=time<bind?0:1-ease((time-bind)/.48);
-    const low=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
+    const low=(window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)??false;
     const origin=[actor.x,actor.y,actor.z],models=window.HellDemoModels3D;
     const depth=2.95,focal=scene.viewHeight*.5*scene.lens;
     const side=(player?1:-1)*scene.viewWidth*.205*depth/focal;

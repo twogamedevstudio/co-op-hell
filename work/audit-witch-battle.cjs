@@ -38,8 +38,8 @@ const rebound={cart:0,forge:0,prison:0}, heard=new Set();
 const families={anvil:'shield',cart:'barrel',tongs:'rope',chain:'rope'};
 const family=id=>families[id]??id;
 const forgeModes={sword:'mash',wand:'mash',rope:'mash',torch:'hold',bucket:'rim',barrel:'roll',
-  hammer:'beat',key:'beat',crystal:'charge',pickaxe:'charge',shield:'hold',lantern:'hold'};
-const practice=[['sword','pickaxe','rope','hammer','shield','barrel'],['wand','lantern','crystal','torch','bucket','key']];
+  hammer:'beat',key:'beat',crystal:'charge',pickaxe:'charge',shield:'hold',lantern:'hold',bellows:'hold'};
+const practice=[['sword','pickaxe','rope','hammer','shield','barrel'],['wand','lantern','crystal','torch','bucket','key','bellows']];
 const pairs=new Set(),boundProps=new Set();
 let dialogues=0,repeatedDialogues=0,heldSeals=0,closingSpellFrames=0;
 
@@ -299,7 +299,6 @@ function play(seed,incoming=[],{injectHolds=false,curseStage=-1,curses}={}) {
       assert.ok(props[after.stage].some(prop=>prop.id===result.id));
       assert.ok(result.role==='공용'||result.role===`${player+1}P`);
       assert.ok(eligibleIds.includes(result.id));
-      assert.ok(!eligibleIds.includes('bellows'),'the witch must never spotlight or bind the shelf-only bellows');
       assert.ok(!before.forms.some(form=>form.id===result.id));
       assert.notEqual(family(result.id),family(before.forms[player].id),'curse must change the bound tool’s gameplay family');
       players.add(player);targets.add(result.id);
@@ -331,7 +330,7 @@ function play(seed,incoming=[],{injectHolds=false,curseStage=-1,curses}={}) {
         rebound.forge++;
       }
       if(prison.tools[player].input!==lastPrison.tools[player].input){
-        const expected=['pickaxe','crystal'].includes(id)?'charge':['shield','lantern','torch'].includes(id)?'hold':'tap';
+        const expected=['pickaxe','crystal'].includes(id)?'charge':['shield','lantern','torch','bellows'].includes(id)?'hold':'tap';
         assert.equal(prison.tools[player].input,expected,'the curse must install its new prison action gesture');
         assert.deepEqual(prison.state.keys.slice(0,lastPrison.state.keys.length),lastPrison.state.keys,'the curse cannot remove a prison key');
         rebound.prison++;
@@ -414,11 +413,11 @@ function testFailureSchedule(){
 
 function testCurseTargets(){
   const {createSpell}=window.HellDemoCampaign;
-  const forms=[{id:'sword'},{id:'wand'},...props.flat().filter(f=>f.id!=='bellows')];
+  const forms=[{id:'sword'},{id:'wand'},...props.flat()];
   let cases=0;
   for(const left of forms)for(const right of forms)for(const [stage,room] of props.entries()){
     const held=[left,right], worn=new Set(held.map(form=>form.id));
-    const available=room.filter(form=>form.id!=='bellows'&&!worn.has(form.id));
+    const available=room.filter(form=>!worn.has(form.id));
     for(const target of [0,1]){
       const context=`room ${stage}, ${left.id}/${right.id}, target ${target+1}P`;
       const spell=createSpell(stage,held,()=>target===0?.25:.75);
@@ -428,7 +427,6 @@ function testCurseTargets(){
       assert([`${spell.player+1}P`,'공용'].includes(spell.result.role),`wrong seat: ${context}`);
       assert(spell.eligibleIds.every(id=>family(id)!==family(held[spell.player].id)),`offered a cosmetic-only curse: ${context}`);
       assert(spell.eligibleIds.includes(spell.result.id),`bound form must be in the spotlight pool: ${context}`);
-      assert(!spell.order.includes('bellows'),`bellows must stay on the shelf: ${context}`);
       cases++;
     }
   }
@@ -607,7 +605,7 @@ const curseTargetCases=testCurseTargets();
 const count=512;
 const prisonCurseSeed=3;
 for (let seed=1;seed<=count;seed++) {
-  const base=practice.map((pool,i)=>({id:pool[Math.floor((seed-1)/(i?6:1))%pool.length],level:seed%4}));
+  const base=practice.map((pool,i)=>({id:pool[Math.floor((seed-1)/(i?practice[0].length:1))%pool.length],level:seed%4}));
   pairs.add(base.map(f=>f.id).join('/'));
   play(Math.imul(seed,0x9e3779b1)>>>0,base,{injectHolds:seed===1,curseStage:seed===prisonCurseSeed?2:-1});
 }
@@ -759,6 +757,12 @@ for(const [kind,step] of [['curse',1],['fail',2]]){
   assert.equal(text('bucket'),'리버스 인외!');assert.equal(text('hammer'),'리버스 인외!');
 }
 assert.equal(window.HellWitchDialogue.line({kind:'fail',step:1,player:0,form:props.flat().find(f=>f.id==='rope')}),witchLines.fail[1]);
+for(const mutationId of ['barrel','rope','lantern','bucket','shield','bellows','magnet','drum','umbrella','pan']){
+  const read=step=>window.HellWitchDialogue.line({kind:'fail',step,mutationId});
+  assert.notEqual(read(1),witchLines.fail[1]);
+  assert.ok(read(1).length<=18);
+  assert.equal(read(2),'리버스 인외!');
+}
 const expedition=window.HellDemoB.create(3,[],272,[1,0,2]);
 assert.deepEqual(Array.from(expedition.view().sectors,sector=>sector.mode),[1,0,2]);
 assert.equal(expedition.view().witchTalk,null,'new fight inherited old dialogue');
@@ -767,9 +771,9 @@ const drawn=window.HellDemoB.create(3,[],272);
 assert.deepEqual(Array.from(incompleteHistory.view().sectors,sector=>sector.mode),[drawn.view().sectors[0].mode,drawn.view().sectors[1].mode,0]);
 assert.deepEqual([...rotations].sort(),[-1,1]);
 assert.deepEqual([...players].sort(),[0,1]);
-assert.deepEqual([...targets].sort(),Array.from(props.flat(),prop=>prop.id).filter(id=>id!=='bellows').sort());
+assert.deepEqual([...targets].sort(),Array.from(props.flat(),prop=>prop.id).sort());
 assert.deepEqual([...boundProps].sort(),[...targets].sort(),'every wearable prop must actually bind in a playing battle');
-assert.equal(pairs.size,36,'every practice pair must enter and solve the boss');
+assert.equal(pairs.size,practice[0].length*practice[1].length,'every practice pair must enter and solve the boss');
 assert.equal(taskModes.size,7);
 assert.ok(revisits>0,'board resumption lost coverage');
 assert.ok(repeatedDialogues>=count,'repeated board dialogue lost coverage');

@@ -32,6 +32,7 @@
   const cubeFaces=[[0,3,2,1],[4,5,6,7],[0,4,7,3],[1,2,6,5],[3,7,6,2],[0,1,5,4]];
   const sphereCache=new Map();
   const assetStreams=new WeakMap();
+  const castings=new Map();
   function assetStream(asset) {
     const saved=assetStreams.get(asset);
     if(saved)return saved;
@@ -59,7 +60,47 @@
     const shape=[v,faces];sphereCache.set(tier,shape);return shape;
   }
   class Sculpt {
-    constructor(){this.mat=identity;this.data=[];this.decals=Array.from({length:8},()=>[]);this.detailBoost=0}
+    constructor(){
+      this.mat=identity;this.decals=Array.from({length:8},()=>[]);this.detailBoost=0;
+      this.stream=new Float32Array(4096);this.used=0;
+      this.projected=new Float64Array(256);this.rings=new Map();
+    }
+    // One growable, interleaved 12-float stream per sculpt. The view stays writable
+    // for rim lighting and is uploaded directly, without boxing an array per draw.
+    get data(){return this.stream.subarray(0,this.used)}
+    reset(){this.mat=identity;this.used=0;for(const batch of this.decals)batch.length=0;}
+    reserve(extra){
+      if(this.used+extra<=this.stream.length)return;
+      const next=new Float32Array(Math.max(this.used+extra,this.stream.length*2));
+      next.set(this.data);this.stream=next;
+    }
+    vertex(x,y,z,nx,ny,nz,r,g,b,glow,u,v){
+      const i=this.used,s=this.stream;
+      s[i]=x;s[i+1]=y;s[i+2]=z;s[i+3]=nx;s[i+4]=ny;s[i+5]=nz;
+      s[i+6]=r;s[i+7]=g;s[i+8]=b;s[i+9]=glow;s[i+10]=u;s[i+11]=v;
+      this.used=i+12;
+    }
+    // Cache only opaque, time-invariant geometry. Callers supply a finite asset id,
+    // never frame numbers, positions, player selections or random values.
+    stamp(id,draw){
+      let raw=castings.get(id);
+      if(!raw){
+        const shape=new Sculpt();draw(shape);
+        raw=shape.data.slice();castings.set(id,raw);
+      }
+      this.reserve(raw.length);
+      const m=this.mat;
+      if(m===identity){this.stream.set(raw,this.used);this.used+=raw.length;return;}
+      const x=[m[0],m[4],m[8]],y=[m[1],m[5],m[9]],z=[m[2],m[6],m[10]];
+      const u=cross(y,z),v=cross(z,x),w=cross(x,y),orientation=dot(x,u)<0?-1:1;
+      for(let i=0;i<raw.length;i+=12){
+        const a=raw[i],b=raw[i+1],c=raw[i+2],nx=raw[i+3],ny=raw[i+4],nz=raw[i+5];
+        const px=u[0]*nx+v[0]*ny+w[0]*nz,py=u[1]*nx+v[1]*ny+w[1]*nz,pz=u[2]*nx+v[2]*ny+w[2]*nz;
+        const k=orientation/(Math.sqrt(px*px+py*py+pz*pz)||1);
+        this.vertex(m[0]*a+m[1]*b+m[2]*c+m[3],m[4]*a+m[5]*b+m[6]*c+m[7],m[8]*a+m[9]*b+m[10]*c+m[11],
+          px*k,py*k,pz*k,raw[i+6],raw[i+7],raw[i+8],raw[i+9],raw[i+10],raw[i+11]);
+      }
+    }
     group(o,make){const prev=this.mat;this.mat=mul(prev,local(o));try{make()}finally{this.mat=prev}}
     point(p){return trans(this.mat,p)}
     worldMesh(vertices,faces,color){
@@ -67,39 +108,58 @@
       try{this.mesh(vertices,faces,color);}finally{this.mat=previous;}
     }
     mesh(vertices,faces,color,outline,localNormals=null) {
-      const pts=vertices.map(p=>trans(this.mat,p)), arr=this.data, [r,g,b]=rgb(color);
-      const glow=typeof color==='object'?(color.emissive||0):0;
-      // Columns of inverse transpose, from cofactors. Sphere coordinates are
-      // unit normals; this transform keeps ellipsoids correct under nested TRS.
-      let normals;
+      // Reuse the projection scratchpad even for the many 5-sided segments of
+      // the guide rings. Keep positions and normals in double precision until upload.
+      const count=vertices.length,m=this.mat,span=count*6;
+      if(this.projected.length<span)this.projected=new Float64Array(Math.max(span,this.projected.length*2));
+      const pts=this.projected,[r,g,b]=rgb(color),glow=typeof color==='object'?(color.emissive||0):0;
+      for(let j=0,k=0;j<count;j++,k+=6){
+        const p=vertices[j],x=p[0],y=p[1],z=p[2];
+        pts[k]=m[0]*x+m[1]*y+m[2]*z+m[3];
+        pts[k+1]=m[4]*x+m[5]*y+m[6]*z+m[7];
+        pts[k+2]=m[8]*x+m[9]*y+m[10]*z+m[11];
+      }
       if(localNormals){
-        const m=this.mat,x=[m[0],m[4],m[8]],y=[m[1],m[5],m[9]],z=[m[2],m[6],m[10]];
+        const x=[m[0],m[4],m[8]],y=[m[1],m[5],m[9]],z=[m[2],m[6],m[10]];
         const u=cross(y,z),v=cross(z,x),w=cross(x,y),sign=dot(x,u)<0?-1:1;
-        normals=localNormals.map(([i,j,k])=>unit([sign*(i*u[0]+j*v[0]+k*w[0]),sign*(i*u[1]+j*v[1]+k*w[1]),sign*(i*u[2]+j*v[2]+k*w[2])]));
+        for(let j=0,k=3;j<count;j++,k+=6){
+          const n=localNormals[j],a=n[0],b=n[1],c=n[2];
+          const nx=a*u[0]+b*v[0]+c*w[0],ny=a*u[1]+b*v[1]+c*w[1],nz=a*u[2]+b*v[2]+c*w[2];
+          const f=sign/(Math.sqrt(nx*nx+ny*ny+nz*nz)||1);
+          pts[k]=nx*f;pts[k+1]=ny*f;pts[k+2]=nz*f;
+        }
       }
       for(const face of faces){
         if(face.length<3)continue;
-        const p=pts[face[0]], q=pts[face[1]], t=pts[face[2]];
-        const ax=q[0]-p[0],ay=q[1]-p[1],az=q[2]-p[2],bx=t[0]-p[0],by=t[1]-p[1],bz=t[2]-p[2];
-        let nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;const size=Math.hypot(nx,ny,nz);
-        if(size<1e-10)continue;nx/=size;ny/=size;nz/=size;
-        const vertex=index=>{const v=pts[index],l=vertices[index],n=normals?.[index];arr.push(v[0],v[1],v[2],n?n[0]:nx,n?n[1]:ny,n?n[2]:nz,r,g,b,glow,l[0]+l[2]*.37,l[1]+l[2]*.71)};
-        for(let j=1;j<face.length-1;j++){vertex(face[0]);vertex(face[j]);vertex(face[j+1])}
+        const p=face[0]*6,q=face[1]*6,t=face[2]*6;
+        const ax=pts[q]-pts[p],ay=pts[q+1]-pts[p+1],az=pts[q+2]-pts[p+2];
+        const bx=pts[t]-pts[p],by=pts[t+1]-pts[p+1],bz=pts[t+2]-pts[p+2];
+        let nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;
+        const size=Math.sqrt(nx*nx+ny*ny+nz*nz);
+        if(size<1e-10)continue;
+        nx/=size;ny/=size;nz/=size;
+        this.reserve((face.length-2)*36);
+        for(let j=1;j+1<face.length;j++)for(let k=0;k<3;k++){
+          const index=face[k===0?0:k===1?j:j+1],a=index*6,uv=vertices[index];
+          this.vertex(pts[a],pts[a+1],pts[a+2],localNormals?pts[a+3]:nx,localNormals?pts[a+4]:ny,
+            localNormals?pts[a+5]:nz,r,g,b,glow,uv[0]+uv[2]*.37,uv[1]+uv[2]*.71);
+        }
       }
     }
     asset(mesh,paint){
-      const source=assetStream(mesh),target=this.data,m=this.mat;
+      const source=assetStream(mesh),m=this.mat;
+      this.reserve(source.length);
       const x=[m[0],m[4],m[8]],y=[m[1],m[5],m[9]],z=[m[2],m[6],m[10]];
       const u=cross(y,z),v=cross(z,x),w=cross(x,y),sign=dot(x,u)<0?-1:1;
       const shade=paint?.shade??1,[red,green,blue]=paint?.tint??[0,0,0],emissive=paint?.emissive??0;
       for(let i=0;i<source.length;i+=36){
         const a=source[i+3],b=source[i+4],c=source[i+5];
         const nx=a*u[0]+b*v[0]+c*w[0],ny=a*u[1]+b*v[1]+c*w[1],nz=a*u[2]+b*v[2]+c*w[2];
-        const normalScale=sign/(Math.hypot(nx,ny,nz)||1);
+        const normalScale=sign/(Math.sqrt(nx*nx+ny*ny+nz*nz)||1);
         const r=source[i+6]*shade+red,g=source[i+7]*shade+green,bColor=source[i+8]*shade+blue;
         for(let j=i;j<i+36;j+=12){
           const px=source[j],py=source[j+1],pz=source[j+2];
-          target.push(
+          this.vertex(
             m[0]*px+m[1]*py+m[2]*pz+m[3],m[4]*px+m[5]*py+m[6]*pz+m[7],m[8]*px+m[9]*py+m[10]*pz+m[11],
             nx*normalScale,ny*normalScale,nz*normalScale,
             r,g,bColor,emissive,source[j+10],source[j+11],
@@ -114,18 +174,35 @@
       for(const v of vertices){const p=trans(this.mat,v);out.push(p[0],p[1],p[2],v[3],v[4]);}
     }
     tube(a,b,r0,r1,c,sides=10) {
-      const axis=unit(sub(b,a)),u=unit(cross(axis,Math.abs(axis[1])>.91?[1,0,0]:[0,1,0])),v=cross(axis,u),points=[],faces=[];
+      const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2];
+      const n=Math.sqrt(dx*dx+dy*dy+dz*dz);
+      const x=dx/(n||1),y=dy/(n||1),z=dz/(n||1);
+      let ux,uy,uz;
+      if(Math.abs(y)>.91){ux=0;uy=z;uz=-y;}
+      else{ux=-z;uy=0;uz=x;}
+      const length=Math.sqrt(ux*ux+uy*uy+uz*uz)||1;
+      ux/=length;uy/=length;uz/=length;
+      const vx=y*uz-z*uy,vy=z*ux-x*uz,vz=x*uy-y*ux;
+      // Only topology and unit-circle samples are cached. Poses and colors
+      // are still recomputed per instance and never become cache keys.
+      const key=sides*16+(r0<1e-7?1:0)+(r1<1e-7?2:0)+(r0>0?4:0)+(r1>0?8:0);
+      let mesh=this.rings.get(key);
+      if(!mesh){
+        const points=Array.from({length:2*sides},()=>[0,0,0]),faces=[],cap0=[],cap1=[],cs=[],sn=[];
+        for(let i=0;i<sides;i++){
+          const j=(i+1)%sides,t=i*TAU/sides;
+          cs.push(Math.cos(t));sn.push(Math.sin(t));
+          faces.push(r0<1e-7?[i,j+sides,i+sides]:r1<1e-7?[i,j,i+sides]:[i,j,j+sides,i+sides]);
+          cap0.push(sides-1-i);cap1.push(sides+i);
+        }
+        if(r0>0)faces.push(cap0);if(r1>0)faces.push(cap1);
+        mesh={points,faces,cs,sn};this.rings.set(key,mesh);
+      }
       for(let k=0;k<2;k++)for(let i=0;i<sides;i++){
-        const t=i*TAU/sides,r=k?r1:r0,p=k?b:a,cs=Math.cos(t)*r,sn=Math.sin(t)*r;
-        points.push([p[0]+u[0]*cs+v[0]*sn,p[1]+u[1]*cs+v[1]*sn,p[2]+u[2]*cs+v[2]*sn]);
+        const v=mesh.points[k*sides+i],r=k?r1:r0,p=k?b:a,cs=mesh.cs[i]*r,sn=mesh.sn[i]*r;
+        v[0]=p[0]+ux*cs+vx*sn;v[1]=p[1]+uy*cs+vy*sn;v[2]=p[2]+uz*cs+vz*sn;
       }
-      const cap0=[],cap1=[];
-      for(let i=0;i<sides;i++){const j=(i+1)%sides;
-        faces.push(r0<1e-7?[i,j+sides,i+sides]:r1<1e-7?[i,j,i+sides]:[i,j,j+sides,i+sides]);
-        cap0.push(sides-1-i);cap1.push(sides+i);
-      }
-      if(r0>0)faces.push(cap0);if(r1>0)faces.push(cap1);
-      this.mesh(points,faces,c);
+      this.mesh(mesh.points,mesh.faces,c);
     }
     line(pts,r,c,sides=6){for(let i=1;i<pts.length;i++)this.tube(pts[i-1],pts[i],r,r,c,sides)}
     ring(x,y,z,r,w,color,plane='xz',count=32){
@@ -378,7 +455,7 @@
       const frameHeight=this.fieldHeight??this.viewHeight;
       this.aspect=(this.fieldWidth??this.viewWidth)/frameHeight;
       this.viewportLens=this.lens*this.viewHeight/frameHeight;
-      this.ink.mat=identity;this.ink.data.length=0;for(const batch of this.ink.decals)batch.length=0;
+      this.ink.reset();
       this.palette=window.HellWorld.palette(theme);
       if(!this.staticCache.has(theme)){
         const shape=new Sculpt();window.HellWorld.build(shape,theme);
@@ -469,7 +546,7 @@
       const entry=this.staticCache.get(this.theme), dyn=this.ink.data;
       if(!this.gl){this.software(entry.data,dyn);return}
       const gl=this.gl,L=this.loc, themed=this.palette, look=this.roomLight;
-      if(dyn.length){gl.bindBuffer(gl.ARRAY_BUFFER,this.stream);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(dyn),gl.DYNAMIC_DRAW)}
+      if(dyn.length){gl.bindBuffer(gl.ARRAY_BUFFER,this.stream);gl.bufferData(gl.ARRAY_BUFFER,dyn,gl.DYNAMIC_DRAW)}
       const shadows=this.canShadow&&!themed.transparent;
       if(shadows){
         gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,null);gl.bindFramebuffer(gl.FRAMEBUFFER,this.shadowFb);
@@ -649,7 +726,12 @@
   }
   function stage(width=playfieldWidth,height=playfieldHeight,view){
     const fullField=width===playfieldWidth&&height===playfieldHeight;
-    return buffer(width,height,activePlayfield?.scale??1,
+    // Adapt the 3D surface only. The 2D canvas, projected keys, hit regions
+    // and typography keep their full resolution and authored coordinates.
+    const pixel=activePlayfield?.scale??1;
+    const ratio=activePlayfield&&fullField?(window.HellDisplay?.scale(
+      activePlayfield.fieldWidth*pixel,activePlayfield.fieldHeight*pixel)??1):1;
+    return buffer(width,height,pixel*ratio,
       view?.width??(fullField?activePlayfield?.fieldWidth:width),
       view?.height??(fullField?activePlayfield?.fieldHeight:height));
   }
@@ -665,7 +747,7 @@
     if(!field.width||!field.height)return bounds.top;
     const sx=(bounds.right-bounds.left)/field.width,sy=(bounds.bottom-bounds.top)/field.height;
     let floor=bounds.top;
-    for(const el of document.querySelectorAll('.demo-room-header > *, .header-tools > *')){
+    for(const el of document.querySelectorAll('.demo-room-header > *, .header-tools > *, .demo-beat:not([hidden])')){
       const r=el.getBoundingClientRect();
       if(!r.width||!r.height||r.bottom<=field.top||r.top>=field.bottom)continue;
       const l=bounds.left+(r.left-field.left)*sx,rt=bounds.left+(r.right-field.left)*sx;
@@ -703,5 +785,14 @@
     try{return draw();}
     finally{ctx.restore();activePlayfield=previous;}
   }
-  window.Hell3D={stage,buffer,withPlayfield,playfieldBounds,hudFloor,present,view:canvas=>new Scene(canvas)};
+  // Offline exporters can sample the same flat triangles and UV patches without a GPU or a document.
+  function capture(draw){
+    const scene=Object.assign(Object.create(Scene.prototype),{
+      canvas:{width:960,height:540},overlays:[],ink:new Sculpt(),staticCache:new Map(),canShadow:true,
+    });
+    scene.begin('transparent',{eye:[0,1,8],target:[0,1,0],fov:36},0);
+    draw(scene);
+    return {vertices:scene.ink.data,faces:scene.ink.decals};
+  }
+  window.Hell3D={capture,stage,buffer,withPlayfield,playfieldBounds,hudFloor,present,view:canvas=>new Scene(canvas)};
 })();

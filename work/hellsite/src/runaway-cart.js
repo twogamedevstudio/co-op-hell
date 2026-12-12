@@ -50,7 +50,6 @@
   });
   const plainBuffs=Object.freeze({arms:0,legs:0,actionSpeed:1,cooldownScale:1,speedScale:1,dodgeScale:1,
     timeFreeze:false,timeFreezeDuration:0});
-  const mutationSeats=[['barrel','rope'],['lantern','bucket']];
   const freezeSeconds=5;
 
   // One stop of the stage clock per torso owner; a seat earns its charge the first time it owns the torso.
@@ -89,8 +88,9 @@
     const body=window.HellBodyParts, record=body?.activeState.get();
     return [0,1].map(i=>{
       const form=roster?.[i], id=typeof form==='string'?form:form?.id;
-      const mutation=mutationSeats[i].includes(id)&&record?.mutations?.[i]===id?id:null;
-      return Object.freeze({...(body?body.buffs(null,i):plainBuffs),mutation,parts:Object.freeze(record?.parts?.[i]?.slice()??[])});
+      const mutation=body?.MUTATIONS[id]?.seat===i&&record.mutations[i]===id?id:null;
+      const buffs=body?body.buffs(null,i):plainBuffs;
+      return Object.freeze({...buffs,speedScale:buffs.speedScale*(mutation==='shield'?.85:1),mutation,parts:Object.freeze(record?.parts?.[i]?.slice()??[])});
     });
   }
 
@@ -171,13 +171,12 @@
     return hazards;
   }
 
-  function makeSimulation(forms,mode,random,{trial=false,needed=1}={}) {
-    const duration=trial?92:108;
+  function makeSimulation(forms,mode,random,{trial=false,needed=1,duration=trial?92:108,endless=false}={}) {
     const warningRange=trial?boltLaunchRange:39;
     const tune=configurations[mode],length=trial?43:640,stopZone=trial?14:18;
     let parts=loadout(forms);
     const team=key=>(parts[0][key]+parts[1][key])/2;
-    const shortRange={lantern:.75,bucket:.70};
+    const shortRange={lantern:.75,bucket:.70,bellows:.75};
     const melee=form=>tune.melee+1.5+(profile(form).reach??0);
     const reach=form=>(tune.reach+(trial?1:0)+(profile(form,1).range??0)*.5)*
       (form===parts[1].mutation?shortRange[form]??1:1);
@@ -197,7 +196,7 @@
       hp:maxHp,maxHp,distance:0,length,speed:trial?tune.cruise:0,startSpeed:tune.cruise,
       maxSpeed:tune.max,boostedMaxSpeed:tune.max+comboMax,
       attackRange:reach(ids[1]),wandRange:reach(ids[1]),meleeRange:melee(ids[0]),hit:0,jump:0,turn:0,
-      boost:0,boostCue:null,shieldGuard:{ready:ids.includes('shield'),cooldown:0,pulse:0},comboCue:null,ram:0,
+      boost:0,boostCue:null,shieldGuard:{ready:ids.includes('shield')&&parts[0].mutation!=='shield',cooldown:0,pulse:0},comboCue:null,ram:0,
       parts,shockwave:0,
       throttle:0,acceleration:0,drive:0,braking:0,laneHop:0,hopProgress:0,hopTime:0,landing:0,
       jumpAge:0,jumpTarget:null,targetLane:1,lane:1,target:1,laneWait:0,result:null,reason:null,trialJump:false,cooperation:null,
@@ -205,7 +204,7 @@
       attack:[0,0],pulse:[0,0],combat:[null,null],hazards:route(random,mode,trial,0,trial?stopRoll:undefined),brake,events:[],controls:[sample(),sample()],
     };
     let originalInput=null, originalElapsed=null, serial=0, heated=0;
-    const freeze=trial?null:timeFreeze(parts.map(p=>p.timeFreeze));
+    const freeze=trial&&!endless?null:timeFreeze(parts.map(p=>p.timeFreeze));
     const jumpInputs=base.map(()=>({held:false,spent:false,blocked:false,until:-Infinity}));
 
     function setForms(roster) {
@@ -221,7 +220,7 @@
       freeze?.grant(parts.map(p=>p.timeFreeze));
       state.attackRange=state.wandRange=reach(ids[1]);
       state.meleeRange=melee(ids[0]);
-      state.shieldGuard.ready=ids.includes('shield')&&!state.shieldGuard.cooldown;
+      state.shieldGuard.ready=guardReady();
       updateHazards();
     }
 
@@ -365,6 +364,10 @@
         event('intercept',enemy,player);
         if(form==='key'){boost('unlock',1.65,comboMax);event('keyUnlock',enemy,player);}
         return;
+      }
+      if(form==='bellows'&&creature(enemy)){
+        enemy.at+=1.25;
+        enemy.knockback=1;
       }
       if(enemy.dual){
         if(player===1&&form!=='lantern')mark(enemy,form,state.elapsed);
@@ -524,6 +527,10 @@
         bolt.impactAge=Math.max(0,bolt.age-bolt.duration);
         if(bolt.impactAge>=.24)state.combat[1]=null;
       }
+    }
+
+    function guardReady(){
+      return ids.includes('shield')&&!state.shieldGuard.cooldown&&(parts[0].mutation!=='shield'||state.controls[0].held);
     }
 
     function damage(hazard,detail) {
@@ -689,7 +696,7 @@
       Object.assign(brake,{targetLane:randomLane(retryRandom),hold:0,distance:length});
       Object.assign(state,{distance:0,length,speed:tune.cruise,hp:maxHp,hit:0,jump:0,jumpAge:0,jumpTarget:null,trialJump:false,boost:0,boostCue:null,
         laneHop:0,hopProgress:0,hopTime:0,landing:0,combat:[null,null],ram:0,comboCue:null,
-        shieldGuard:{ready:ids.includes('shield'),cooldown:0,pulse:0},
+        shieldGuard:{ready:guardReady(),cooldown:0,pulse:0},
         reset:success?.52:.76,hazards:route(retryRandom,mode,true,complete),phase:'rails',phaseTime:0});
       updateHazards();
     }
@@ -829,7 +836,7 @@
       const guard=state.shieldGuard;
       guard.cooldown=Math.max(0,guard.cooldown-dt);
       guard.pulse=Math.max(0,guard.pulse-dt*2.25);
-      guard.ready=ids.includes('shield')&&!guard.cooldown;
+      guard.ready=guardReady();
       state.shockwave=Math.max(0,state.shockwave-dt*2.4);
       const previousHop=state.hopTime;
       state.hopTime=Math.max(0,state.hopTime-dt);
@@ -867,7 +874,7 @@
         return;
       }
       if(trial&&state.reset>0){state.reset=Math.max(0,state.reset-dt);return;}
-      if(!trial){
+      if(freeze){
         const {started,held}=freeze.step(wall,{requests:[physical.p1?.freeze,physical.p2?.freeze],timeLeft:state.timeLeft});
         if(started!==null)event('timeFreeze',null,started);
         state.timeLeft=Math.max(0,state.timeLeft-(wall-held));
@@ -877,7 +884,7 @@
         const result=driving(dt,input);
         if(result)return result;
       }
-      if(!trial&&state.timeLeft===0&&!state.result&&!brakeConfirmed())finish('lose','timeout');
+      if(freeze&&state.timeLeft===0&&!state.result&&(endless||!brakeConfirmed()))finish('lose','timeout');
     }
 
     const boardingCues=()=>state.actors.map((actor,i)=>actor.boarded?null:boardingLabels[i]);
@@ -895,7 +902,7 @@
     }
 
     const teamThreat=()=>state.hazards.find(h=>h.dual&&attackable(h)&&h.ahead<=state.wandRange);
-    const teamLabel=enemy=>`${enemy.seqIndex+1}/${enemy.sequence.length} · ${owner(enemy)+1}P ${owner(enemy)?'지팡이':'검'} 차례`;
+    const teamLabel=enemy=>`${enemy.seqIndex+1}/${enemy.sequence.length} · ${owner(enemy)+1}P 차례`;
 
     function view() {
       const actionable=!state.result&&state.phase!=='boarding'&&!state.reset&&!jumpReserved()?targets():[null,null];
@@ -973,10 +980,10 @@
     return {p1,p2};
   }
 
-  function create(incoming,seed) {
+  function create(incoming,seed,options) {
     const forms=rosterFor(incoming);
     const mode=0;
-    const raw=makeSimulation(forms,mode,seeded(seed));
+    const raw=makeSimulation(forms,mode,seeded(seed),options?.endless?{...options,trial:true}:undefined);
     const game=window.HellFormTools.wrap(0,mode,forms,raw,undefined,true);
     let autoplay=null,pressed=[false,false];
     return {

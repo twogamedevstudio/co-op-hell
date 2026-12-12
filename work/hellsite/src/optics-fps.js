@@ -199,10 +199,10 @@
         ctx.lineTo(edge+n*(w?60:69),y);ctx.strokeStyle=j?'#b5925d':'#664e3d';ctx.lineWidth=j?1:2;ctx.stroke();
       }
     }
-    ctx.font='bold 16px Galmuri11,"Malgun Gothic",sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle=col;
+    ctx.font='bold 16px Noto Sans KR, sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle=col;
     ctx.fillText(w?'2P 지팡이 · 발사':'1P 검 · 거울',x+14,top+21);
     ctx.textAlign='right';ctx.fillStyle=g.ready?ivory:'#efc889';ctx.fillText(window.HellCue.read(status).label,x+W-15,top+21);
-    ctx.font='bold 14px Galmuri11,"Malgun Gothic",sans-serif';
+    ctx.font='bold 14px Noto Sans KR, sans-serif';
     if(key){
       const width=ctx.measureText(key).width+15;
       ctx.fillStyle='#30263c';ctx.beginPath();ctx.roundRect(x+14,top+36,width,25,5);ctx.fill();
@@ -212,13 +212,13 @@
     ctx.fillStyle='#acaca1';ctx.textAlign='right';ctx.fillText('봉인 '+rank+' / 2',x+W-15,top+49);
     if(w||s.ping>0){
       const word=(w?'주문':'2P 신호')+'   '+glyph[g.requested]+' '+runeNames[g.requested];
-      ctx.font='bold 19px Galmuri11,"Malgun Gothic",sans-serif';ctx.textAlign='center';
+      ctx.font='bold 19px Noto Sans KR, sans-serif';ctx.textAlign='center';
       const width=ctx.measureText(word).width+28;
       ctx.fillStyle='#19212aee';ctx.fillRect(x+W/2-width/2,15,width,38);
       ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.strokeRect(x+W/2-width/2,15,width,38);ctx.fillStyle=ivory;ctx.fillText(word,x+W/2,35);
     }
     if(s.wrongRune>0){
-      ctx.font='bold 16px Galmuri11,"Malgun Gothic",sans-serif';ctx.textAlign='center';ctx.fillStyle='#332029e8';
+      ctx.font='bold 16px Noto Sans KR, sans-serif';ctx.textAlign='center';ctx.fillStyle='#332029e8';
       ctx.fillRect(x+W/2-91,top-39,182,30);ctx.fillStyle='#ffbb94';ctx.fillText('문양이 달라!',x+W/2,top-23);
     }
   }

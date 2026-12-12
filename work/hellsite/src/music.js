@@ -16,7 +16,8 @@
   const media = new Map();
   let mode = 'title', muted = false, paused = false, unlocked = false;
   let context = null, useMedia = false, active = null, pending = '', generation = 0;
-  const audible = () => unlocked && !muted && !paused && !document.hidden;
+  const volume = () => scenes[mode].volume*(window.HellSoundMix?.music??1)*(window.HellSoundMix?.reading ? .58 : 1);
+  const audible = () => unlocked && !muted && !paused && !document.hidden && volume()>0;
   function fade(gain, value, seconds) {
     const now = context.currentTime;
     if (typeof gain.cancelAndHoldAtTime === 'function') gain.cancelAndHoldAtTime(now);
@@ -55,9 +56,9 @@
     if (active?.id === target.track) {
       if (pending && pending !== target.track) { generation++; pending = ''; }
       if (active.audio) {
-        active.audio.volume = target.volume;
+        active.audio.volume = volume();
         if (active.audio.paused) active.audio.play().catch(() => {});
-      } else fade(active.gain.gain, target.volume, .16);
+      } else fade(active.gain.gain, volume(), .16);
       return;
     }
     if (pending === target.track) return;
@@ -69,7 +70,7 @@
         audio.preload = 'auto'; audio.loop = true;
         media.set(target.track, audio);
       }
-      active = { id: target.track, audio }; audio.volume = target.volume;
+      active = { id: target.track, audio }; audio.volume = volume();
       audio.play().catch(() => {});
       return;
     }
@@ -88,7 +89,7 @@
       active = { id, source, gain, started: context.currentTime, offset };
       source.onended = () => { source.disconnect(); gain.disconnect(); };
       source.start(context.currentTime, offset);
-      fade(gain.gain, scenes[mode].volume, .12);
+      fade(gain.gain, volume(), .12);
     }).catch(() => {
       if (generation !== ticket) return;
       pending = ''; useMedia = true; update();
@@ -111,6 +112,7 @@
   window.addEventListener('pointerup',event=>{if(event.pointerType==='touch')gesture();},{capture:true,passive:true});
   document.addEventListener('visibilitychange', update);
   window.HellMusic = {
+    refresh:update,
     play(next) { if (scenes[next] && mode !== next) { mode = next; update(); } },
     mute(value) { if (muted !== Boolean(value)) { muted = Boolean(value); update(); } },
     pause(value) { if (paused !== Boolean(value)) { paused = Boolean(value); update(); } },

@@ -93,7 +93,7 @@
 
   function play(screen,direction,covered,done){
     if(ceremony)return;
-    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    if((window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)){
       try{covered?.();}finally{done();}
       return;
     }

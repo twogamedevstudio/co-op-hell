@@ -23,6 +23,7 @@
     key:'<path d="M12 8a5 5 0 1 0-5 5l-4 4v4h4v-3h3v-3l3-3a5 5 0 0 0-1-4Z"/><circle cx="8" cy="8" r="1.4"/><path d="M17 3h4v4m-1 7v4m-2-2h4"/>',
     bolt:'<path d="m14 2-9 12h6l-1 8 9-12h-6Z"/>',
     shield:'<path d="m12 3 8 3v5c0 5-4 8-8 11-4-3-8-6-8-11V6Z"/>',
+    bellows:'<path d="m3 5 3 1 9 4 4 1v3l-5 1-8 4-3 1m3-14-2 4 2 2-2 3 2 4m1-9 7 2-7 3m12-3h4"/>',
     hourglass:'<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/>'
   };
   const picture=id=>'<svg aria-hidden="true" viewBox="0 0 24 24" class="cart-glyph" fill="none" stroke="currentColor" stroke-width="1.6">'+shapes[id]+'</svg>';
@@ -57,9 +58,9 @@
   const profiles={
     rock:{icon:'lane',label:'함께 피하기'},
     pit:{icon:'gap',label:'함께 도약',keys:['SPACE','ENTER']},
-    monster:{icon:'sword',label:'1P 검 공격',player:0},
-    ward:{icon:'wand',label:'2P 지팡이 공격',player:1},
-    skeleton:{icon:'skeleton',label:'왼쪽 표식부터 순서대로 공격'},
+    monster:{player:0},
+    ward:{player:1},
+    skeleton:{},
     bolt:{icon:'bolt',label:'마법탄 요격'},
   };
   const rideKeys=[['WASD','A','D','W','S','SPACE'],['방향키','←','→','↑','↓','ENTER']];
@@ -124,10 +125,8 @@
           const h=state.hazards.find(h=>h.id===cue.hazardId);
           const player=h.dual?h.sequence[h.seqIndex]:cue.player??1;
           cue.keys=state.tools.map((tool,i)=>i===player?actionKey(tool,i):null);
-          if(h.dual){
-            cue.icon=player?'wand':'sword';
-            cue.label=`${h.seqIndex+1}/${h.sequence.length} · ${player+1}P 차례`;
-          }
+          cue.icon=state.formIds[player];
+          cue.label=(h.dual?`${h.seqIndex+1}/${h.sequence.length} · `:'')+state.actionLabels[player];
         }
         cue.elapsed+=wall;
         if(state.distance>=state.length/2)cue.lesson=false;
@@ -159,16 +158,16 @@
     const clock=dash.querySelector('.cart-clock b'), rideLabel=dash.querySelector('.cart-ride');
     const hearts=dash.querySelector('.cart-hearts'),meter=dash.querySelector('.cart-journey'),route=meter.firstElementChild;
     const feedback=dash.querySelector('.cart-feedback'), bodyRow=dash.querySelector('.cart-body');
-    let previousHp=null,previousRide='';
+    let previousHp=null;
     return {
       clear(){dash.hidden=true;hints.forEach(hint=>{hint.hidden=true;});},
       draw(state,lesson,phase,positions){
         const live=phase==='play',ride=state.phase;
         dash.hidden=!live&&phase!=='upgrade';
-        if(ride!==previousRide){
-          room.dataset.ride=ride;previousRide=ride;
-          rideLabel.textContent=state.result==='lose'?'운행 종료':rideLabels[ride]??'';
-        }
+        if(room.dataset.ride!==ride)room.dataset.ride=ride;
+        const lap=state.needed>1?Math.min(state.complete+1,state.needed)+'/'+state.needed+' ':'';
+        const label=state.result==='lose'?'운행 종료':lap+(rideLabels[ride]??'');
+        if(rideLabel.textContent!==label)rideLabel.textContent=label;
         const sec=Math.max(0,Math.ceil(state.timeLeft));
         const time=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
         if(clock.textContent!==time)clock.textContent=time;
@@ -197,9 +196,13 @@
         if(feedback.textContent!==message)feedback.textContent=message;
         dash.classList.toggle('damaged',live&&state.hit>.03);
         feedback.classList.toggle('danger',Boolean(hit));
-        const fraction=state.progress,percent=Math.floor(fraction*100);
+        const fraction=Math.min(1,state.distance/state.length),percent=Math.floor(fraction*100);
         route.style.transform='scaleX('+fraction+')';
         if(meter.getAttribute('aria-valuenow')!==String(percent))meter.setAttribute('aria-valuenow',String(percent));
+        if(live&&ride==='braking'&&state.brake.hold<state.brake.required){
+          const dir=Math.sign(state.brake.targetLane-state.targetLane);
+          lesson={icon:'brake',label:dir?'화살표 선로로':'함께 눌러 정차',keys:rideKeys.map(keys=>keys[dir<0?1:dir>0?2:4])};
+        }
         hints.forEach((hint,i)=>{
           const keyboard=lesson?.keys[i], position=positions?.[i];
           hint.hidden=!live||!position||!keyboard;
@@ -208,7 +211,7 @@
           const cue=window.HellTouchControls?.cue, key=cue?.(keyboard)??keyboard;
           const breakCode=i===0?lesson?.breakKey:null, breakKey=breakCode&&(cue?.(breakCode)??breakCode);
           Object.assign(hint.style,guideStyle(position,i,stage.clientWidth,lesson.lesson));
-          const signature=[lesson.label,key,breakKey].join('|');
+          const signature=[lesson.icon,lesson.label,key,breakKey].join('|');
           if(hint.dataset.cue!==signature){
             hint.dataset.cue=signature;
             hint.setAttribute('aria-label',(i+1)+'P '+key+' · '+lesson.label+(breakKey?' / '+breakKey+' · 가까이서 혼자 분쇄':''));
@@ -219,7 +222,7 @@
     };
   }
   const formSounds={sword:'formSword',wand:'formWand',pickaxe:'formPickaxe',rope:'formRope',torch:'formTorch',bucket:'formBucket',
-    shield:'formShield',barrel:'formBarrel'};
+    shield:'formShield',barrel:'formBarrel',bellows:'formBellows',magnet:'formMagnet',drum:'formDrum',pan:'formPan',umbrella:'formUmbrella'};
   function sound(view,last,play){
     const events=view.events??[];
     const newest=events.at(-1)?.serial??0;

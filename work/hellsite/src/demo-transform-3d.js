@@ -15,7 +15,7 @@
   const pulse = (time,start,end) => Math.sin(interval(time,start,end)*Math.PI);
   const glow = (color,emissive=.88) => ({color,emissive});
   const id = form => typeof form==='string'?form:form?.id;
-  const reduce = transform => transform.reducedMotion ?? window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const reduce = transform => transform.reducedMotion ?? (window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) ?? false;
   const eyeProgress = scene => scene.eye ?? [0,3,10];
 
   function showPlayer(transform,index,live=transform?.live??false) {
@@ -314,7 +314,7 @@
     const x=(left+right)/2,y=(top+bottom)/2+scene.viewHeight*.255;
     ctx.save();
     ctx.globalAlpha*=opacity;
-    ctx.font='900 29px system-ui, "Malgun Gothic", sans-serif';
+    ctx.font='900 29px Noto Sans KR, sans-serif';
     const name=transform.result.name,width=ctx.measureText(name).width+44;
     ctx.beginPath();
     ctx.roundRect(x-width/2,y,width,40,8);
@@ -399,7 +399,8 @@
       const depth=6.40,height=depth/scene.lens;
       const center=cameraPoint(scene,depth,0,-height*.21);
       const reveal=smooth(interval(time,timeline.lock,timeline.bind+.22));
-      const lead=[witch.x,witch.y,witch.z].map((v,i)=>v-scene.r[i]*chosen*2.32*reveal);
+      const separate=transform.mutationId||transform.entrance ? .74+.26*reveal : reveal;
+      const lead=[witch.x,witch.y,witch.z].map((v,i)=>v-scene.r[i]*chosen*2.32*separate);
       const position=lerp(center,lead,retreat),size=between(height*1.18,witch.size,retreat);
       const hat=scene.project(position.map((v,i)=>v+(i===1?size*1.03:0)));
       const top=(scene.viewHeight-scene.fieldHeight)*.5+20;
@@ -442,6 +443,14 @@
     if(time>=timeline.impact&&time<timeline.bind){
       hoveringFace(scene,player,face,landing,time,lowMotion,oldPose.size,mood,
         models.faceSize(forms[player],oldPose.size),models.faceSize(result,anchor.size));
+    }
+    if(!live&&!lowMotion&&time>=timeline.impact&&time<timeline.bind+.38){
+      const u=interval(time,timeline.impact,timeline.bind+.38),r=anchor.size*(.44+.12*Math.sin(u*Math.PI));
+      for(let k=0;k<9;k++){
+        const a=k*tau/9+4.9*u;
+        const pos=[anchor.x+r*Math.cos(a),anchor.y+anchor.size*(.49+.39*Math.sin(a+u*5)),anchor.z+r*.71*Math.sin(a)];
+        spark(scene,pos,.123*Math.sin(Math.PI*u),k%3?lavender:tint);
+      }
     }
     if(time>=timeline.bind)transformedBody(scene,transform,anchor,live?old:beside(scene,old,partner),lowMotion,live);
   }

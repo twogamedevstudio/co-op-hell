@@ -159,7 +159,7 @@ function fight(mode,roll,roster=forms){
     const input={[players[player]]:{action:true,held:true}};
     const form=roster[player].id;
     if(['pickaxe','crystal'].includes(form)){frames(game,16,input);tick(game);}
-    else if(['shield','lantern','torch'].includes(form))frames(game,21,input);
+    else if(['shield','lantern','torch','bellows'].includes(form))frames(game,21,input);
     else tick(game,input);
     const event=mode===2?'teamHit':'break';
     until(game,`${h.type} step ${index+1}: ${form} missed`,v=>v.events.some(e=>e.serial>serial&&e.type===event&&e.id===h.id&&e.player===player),neutral,2);
@@ -176,7 +176,7 @@ function testAttackInputAndForms(){
   fight(2,.25);
   const team=fight(2,.25,[{id:'rope'},{id:'bucket'}]);
   assert.ok(last(team,'quenchSteam'),'Water plus rope must keep its shared combo');
-  for(const [close,range] of [['hammer','lantern'],['pickaxe','crystal'],['barrel','torch'],['shield','key']]){
+  for(const [close,range] of [['hammer','lantern'],['pickaxe','crystal'],['barrel','torch'],['shield','key'],['shield','bellows']]){
     fight(2,.25,[{id:close},{id:range}]);
   }
 }
@@ -380,7 +380,9 @@ function testTransformFaces(){
   load(['render3d','models3d','demo-models-3d','demo-tool-effects-3d']);
   const mesh=name=>JSON.parse(fs.readFileSync(path.join(source,'../art/models',name+'.json'),'utf8'));
   const objects=mesh('demo-meshes');
-  window.HellDemoMeshes={...objects,...mesh('hero-upgrades-meshes')};
+  // The production build replaces six older shells and adds four more face-bearing forms.
+  // Use its exact load order when testing UV coverage and surface support.
+  window.HellDemoMeshes={...objects,...mesh('hero-upgrades-meshes'),...mesh('body-parts-meshes'),...mesh('moon-cast')};
   window.HellWorld={palette:()=>({}),build:()=>{}};
   const scene=window.Hell3D.view({width:960,height:540,getContext:()=>null});
   const actors=[{x:-.55,y:.72,z:0,size:1.43,player:0},{x:.55,y:.72,z:0,size:1.43,player:1}];
@@ -389,21 +391,32 @@ function testTransformFaces(){
   function verify(label,player){
     const {ink}=scene, decals=playerInk(player), triangles=[];
     assert.ok(decals.length>0,label+' has no expression');
-    for(let i=0;i<ink.data.length;i+=36){
-      const [a,b,c]=[0,12,24].map(offset=>ink.data.slice(i+offset,i+offset+3));
+    // Read the actual Float32 upload, but do the geometric proof in double precision.
+    // Signed barycentric error alone scales inversely with the width of a sliver:
+    // at a shared edge measure the world-space distance to its closest point.
+    const data=Array.from(ink.data);
+    for(let i=0;i<data.length;i+=36){
+      const [a,b,c]=[0,12,24].map(offset=>data.slice(i+offset,i+offset+3));
       const axis=b.map((v,i)=>v-a[i]),edge=c.map((v,i)=>v-a[i]);
       const dot=(u,v)=>u.reduce((prod,n,i)=>prod+n*v[i],0);
       const d00=dot(axis,axis),d01=dot(axis,edge),d11=dot(edge,edge),den=d00*d11-d01*d01;
       if(den<1e-16)continue;
+      const lo=a.map((n,i)=>Math.min(n,b[i],c[i])-1e-6),hi=a.map((n,i)=>Math.max(n,b[i],c[i])+1e-6);
       triangles.push(vertices=>vertices.every(point=>{
+        for(let i=0;i<3;i++)if(point[i]<lo[i]||point[i]>hi[i])return false;
         const w=point.map((v,i)=>v-a[i]),d20=dot(w,axis),d21=dot(w,edge);
         const s=(d11*d20-d01*d21)/den,t=(d00*d21-d01*d20)/den;
-        if(s< -1e-6||t< -1e-6||s+t>1+1e-6)return false;
+        const nearSegment=(x,y)=>{
+          const u=y.map((v,i)=>v-x[i]),delta=point.map((v,i)=>v-x[i]);
+          const f=Math.max(0,Math.min(1,dot(delta,u)/(dot(u,u)||1)));
+          return delta.every((v,i)=>Math.abs(v-f*u[i])<1e-6);
+        };
+        if(s<0||t<0||s+t>1)return nearSegment(a,b)||nearSegment(b,c)||nearSegment(c,a);
         return w.every((v,i)=>Math.abs(v-s*axis[i]-t*edge[i])<1e-6);
       }));
     }
     for(let i=0;i<decals.length;i+=15){
-      const patch=[0,5,10].map(offset=>decals.slice(i+offset,i+offset+3));
+      const patch=[0,5,10].map(offset=>decals.slice(i+offset,i+offset+3).map(Math.fround));
       assert.ok(triangles.some(contains=>contains(patch)),label+' has ink unsupported by its mesh');
     }
     for(const [u,v] of [[.12,.3],[.25,.2],[.75,.2],[.85,.3],[.2,.5],[.5,.5],[.8,.5],[.5,.85]]){
@@ -419,7 +432,9 @@ function testTransformFaces(){
       assert.ok(inside,label+' crops its face at UV '+u+','+v);
     }
   }
-  for(const [index,id] of Object.keys(objects).filter(id=>id!=='witch').entries()){
+  const faces=[...Object.keys(objects).filter(id=>id!=='witch'),'magnet','drum','umbrella','pan'];
+  for(const [index,id] of faces.entries()){
+    assert.ok(window.HellDemoMeshes[id]?.vertices?.length,id+' must have a mesh');
     const actor=actors[index%2];
     begin();
     window.HellDemoModels3D.hero(scene,{id,level:index%4},{...actor,moving:1,action:.89,ry:.25,rz:-.49});

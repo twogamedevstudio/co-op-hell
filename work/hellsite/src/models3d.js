@@ -149,17 +149,19 @@
     }
   }
   function weaponTransform(kind,opt){
-    const t=opt.time||0,a=clamp(opt.action||0,0,1),m=opt.face||'idle',win=m==='win',lose=m==='lose';
+    const t=opt.time||0,a=clamp(opt.action||0,0,1),m=opt.face||'idle',lose=m==='lose';
+    // winMix lets a caller ease the victory sway in, so switching the face to 'win' does not snap the weapon.
+    const w=lose?0:clamp(opt.winMix??Number(m==='win'),0,1),toWin=(base,won)=>base+(won-base)*w;
     if(kind==='wand'){
       const channel=opt.held||opt.pose==='channel';
-      const lean=lose?-.08*Math.sin(t*23):win?.12+.05*Math.sin(t*5):channel?.08*a*Math.sin(t*14):.39*a;
-      const bob=win?.05+.08*Math.abs(Math.sin(t*4.4+.65)):lose?.03+.055*Math.abs(Math.sin(t*9)):.01*Math.sin(t*3.2+.9);
-      return {y:bob,rz:lean,ry:win?-.085*Math.sin(t*4):a*.12,rx:channel?.03*Math.sin(t*13):-a*.075};
+      const lean=lose?-.08*Math.sin(t*23):toWin(channel?.08*a*Math.sin(t*14):.39*a,.12+.05*Math.sin(t*5));
+      const bob=lose?.03+.055*Math.abs(Math.sin(t*9)):toWin(.01*Math.sin(t*3.2+.9),.05+.08*Math.abs(Math.sin(t*4.4+.65)));
+      return {y:bob,rz:lean,ry:toWin(a*.12,-.085*Math.sin(t*4)),rx:channel?.03*Math.sin(t*13):-a*.075};
     }
     const guard=opt.pose==='guard',hammer=opt.pose==='hammer',charge=opt.pose==='charge';
-    const lean=lose?.10*Math.sin(t*21):win?-.10+.025*Math.sin(t*6):guard?-.17*a:hammer?.35*a:charge?-.20*a:-.51*a;
-    const bob=win?.025+.060*Math.abs(Math.sin(t*4.4)):lose?.035+.040*Math.abs(Math.sin(t*10)):.010*Math.sin(t*3.2);
-    return {y:bob,rz:lean,rx:lose?-.06:hammer?-.11*a:.035*a,ry:win?.09*Math.sin(t*4):-.13*a};
+    const lean=lose?.10*Math.sin(t*21):toWin(guard?-.17*a:hammer?.35*a:charge?-.20*a:-.51*a,-.10+.025*Math.sin(t*6));
+    const bob=lose?.035+.040*Math.abs(Math.sin(t*10)):toWin(.010*Math.sin(t*3.2),.025+.060*Math.abs(Math.sin(t*4.4)));
+    return {y:bob,rz:lean,rx:lose?-.06:hammer?-.11*a:.035*a,ry:toWin(-.13*a,.09*Math.sin(t*4))};
   }
   function sword(d,opt) {
     const t=opt.time||0,a=clamp(opt.action||0,0,1),m=opt.face||'idle';
@@ -413,37 +415,93 @@
     bezel(d,0,.018,.194,.072,'#b33d43','#ed6457','#87333f');
   }
   function doors(d,opt){
-    d.box(0,-.474,0,.941,.048,.248,'#66505a');
-    // Flat contact faces are split at the seam. Each door pivots at its own jamb.
-    const opening=clamp(opt.open||0,0,1);
+    const opening=clamp(opt.open||0,0,1),stone='#443a5d',slate='#28213f',gilt='#bd8552',rim='#f1c981';
+    d.box(0,-.474,0,.941,.048,.248,stone);
+    // The wall and jamb are fixed. The book-matched inlay, lanterns and clasp turn with each leaf.
     for(const s of [-1,1]){
-      d.box(s*.425,-.118,-.032,.092,.672,.230,'#574454');
-      for(let i=0;i<4;i++)d.box(s*.427,-.350+i*.150,-.016,.119,.128,.245,i%2?'#6b5360':'#705664');
+      const mint=s>0,light=mint?'#6ee8df':'#ffc663',core=mint?'#d4fff4':'#fff4b8';
+      d.box(s*.425,-.118,-.032,.092,.672,.230,slate);
+      for(let i=0;i<5;i++){
+        const y=-.367+i*.137;
+        d.box(s*.427,y,-.016,.119,.128,.245,i%2?'#514567':'#463759');
+        d.box(s*.421,y,.107,.078,.112,.018,i%2?'#352a4c':'#3e3253');
+      }
+      for(const x of [.375,.399])d.box(s*x,-.116,.118,.007,.633,.037,slate);
+      for(const y of [-.276,.135,.175]){
+        d.box(s*.408,y,.118,.100,.026,.052,stone);
+        d.box(s*.408,y-.012,.144,.099,.005,.011,gilt);
+      }
       const arch=[[.369,.233],[.262,.382],[0,.490],[0,.404],[.201,.300],[.323,.168],[.361,.110],[.418,.157]];
-      plate(d,arch.map(([x,y])=>[x*s,y]),-.159,.082,'#836574','#4e414e');
+      plate(d,arch.map(([x,y])=>[x*s,y]),-.159,.082,'#564369',slate);
+      for(const [offset,col] of [[0,gilt],[.022,slate],[.049,'#8e6477']]){
+        d.line([[0,.411+offset,.084],[.201*s,.308+offset,.084],[.323*s,.176+offset,.084],[.361*s,.116+offset,.084]],.004,col,5);
+      }
+      for(let j=0;j<6;j++){
+        const x=.032+j*.055,y=.462-x*.68;
+        d.ball(s*x,y,.087,.008,.013,.007,gilt,0);
+      }
       d.group({x:s*.366,z:-.012,ry:s*opening*1.43},()=>{
-        const world=[[.003,-.448],[.003,.393],[.165,.309],[.267,.216],[.351,.118],[.351,-.448]];
-        const convert=(x,y)=>[(x-.366)*s,y];
-        plate(d,world.map(([x,y])=>convert(x,y)),-.079,.039,'#55333c','#402d34');
-        for(let j=0;j<3;j++){
-          const left=.015+j*.112,right=left+.097,height=.347-j*.076;
-          const panels=[[left,-.432],[right,-.432],[right,height-.043],[left,height]];
-          plate(d,panels.map(([x,y])=>convert(x,y)),.041,.053,j===1?'#633b3a':'#704440','#462c35');
+        const X=x=>(x-.366)*s;
+        const flat=(points,z,t,a,b=slate)=>plate(d,points.map(([x,y])=>[X(x),y]),z,z+t,a,b);
+        const line=(points,z,r,c)=>d.line(points.map(([x,y])=>[X(x),y,z]),r,c,5);
+        const gem=(x,y,rx,ry,z,c)=>flat([[x-rx,y],[x,y+ry],[x+rx,y],[x,y-ry]],z,.005,c);
+        const leaf=[[.003,-.448],[.003,.393],[.165,.309],[.267,.216],[.351,.118],[.351,-.448]];
+        flat(leaf,-.079,.119,'#251f38');
+        for(let j=0;j<6;j++){
+          const L=.009+j*.057,R=L+.054,H=.389-.029*j-.0037*j*j;
+          flat([[L,-.424],[R,-.424],[R,H-.035-j*.007],[L,H]],.041,.011,j%2?'#3a2e57':'#41305b');
+          d.box(X(L+.002),-.057,.053,.0015,.536,.002,'#675076');
         }
-        for(const height of [-.307,.01,.171]){
-          const far=height>.1?.26:.345;
-          const band=[[.012,height-.022],[far,height-.022],[far,height+.019],[.012,height+.019]];
-          plate(d,band.map(([x,y])=>convert(x,y)),.052,.070,'#66545f','#463744');
-          for(const xx of [.054,far-.035])d.ball((xx-.366)*s,height,.072,.012,.012,.012,P.gold,0);
+        line([[.015,-.426],[.015,.357],[.156,.277],[.246,.205],[.334,.104],[.334,-.427]],.056,.004,gilt);
+        line([[.025,-.425],[.025,.33],[.159,.254],[.239,.182],[.323,.091],[.323,-.426]],.056,.002,'#936777');
+        // Long inset lancets, satin ribbon and three-pointed constellation.
+        for(const x of [.096,.219,.29]){
+          const w=x===.29?.029:.054,h=x===.29?.089:x===.219?.18:.24;
+          const panes=[[x-w,-.387],[x-w,h-.085],[x,h],[x+w,h-.085],[x+w,-.387]];
+          flat(panes,.052,.006,'#30254c');
+          line(panes,.059,.002,'#715279');
         }
-        const crest=[[.008,.078],[.075,.044],[.122,.102],[.113,.001],[.077,-.052],[.024,-.095],[.008,-.111]];
-        plate(d,crest.map(([x,y])=>convert(x,y)),.074,.093,'#a67a4e',P.bronze);
-        const eye=[[.023,.000],[.092,.026],[.067,-.010],[.031,-.019]];
-        plate(d,eye.map(([x,y])=>convert(x,y)),.094,.099,glow('#eac073',.55));
-        bezel(d,(.088-.366)*s,-.152,.054,.031,P.iron,P.silver,P.ink,.45);
+        for(const h of [-.268,.091]){
+          const edge=h>0?.334:.346;
+          const band=[[.009,h-.019],[edge-.034,h-.019],[edge,h-.031],[edge,h+.031],[edge-.034,h+.019],[.009,h+.019]];
+          flat(band,.059,.014,'#291f41');
+          for(const a of [-1,1])line([[.014,h+.018*a],[edge-.031,h+.018*a],[edge,h+.029*a]],.075,.0028,gilt);
+          for(const x of [.04,.156,.262,.31])gem(x,h,.006,.009,.075,rim);
+        }
+        const x=.3,y=-.051;
+        flat([[x-.035,.097],[x-.035,-.158],[x,-.214],[x+.035,-.158],[x+.035,.097]],.075,.005,mint?'#16516b':'#783658');
+        for(const a of [-1,1]){
+          line([[x+.031*a,.074],[x+.031*a,-.154],[x,-.2]],.081,.0027,gilt);
+          line([[x+.023*a,.088],[x+.023*a,.039],[x+.012*a,.015]],.087,.0028,'#855653');
+        }
+        gem(x,-.156,.007,.015,.082,glow(light,.44));
+        d.group({x:X(x),y,z:.089,sx:.66,sy:1,sz:.69},()=>{
+          d.ring(0,0,0,.058,.0043,gilt,'xy',12);
+          d.ring(0,0,.002,.049,.0024,rim,'xy',12);
+          for(let j=0;j<8;j++){
+            const a=j*Math.PI/4;
+            d.ball(.058*Math.cos(a),.058*Math.sin(a),.003,.006,.006,.006,j%2?rim:glow(light,.69),0);
+          }
+          d.ball(0,0,.017,.028,.063,.026,glow(light,.58),0);
+          d.ball(-.004,.006,.029,.014,.039,.017,glow(core,.94),0);
+          for(const q of [-1,1])d.tube([0,q*.05,.017],[0,q*.073,.018],.026,.008,gilt,7);
+        });
+        // Each arc is a separate half so the centre seal actually parts when both players are ready.
+        const A=Array.from({length:17},(_,i)=>[.007+.116*Math.sin(i*Math.PI/16),-.026+.188*Math.cos(i*Math.PI/16)]);
+        flat(A,.078,.012,'#211732');
+        line(A,.093,.007,gilt);
+        line(A.map(([a,b])=>[a*.93,b*.93]),.095,.002,rim);
+        for(let i=1;i<8;i++){
+          const [cx,cy]=A[i*2];gem(cx*.82,cy*.82,.005,.009,.095,i%2?gilt:glow(light,.45));
+        }
+        const crescent=[[.008,-.119],[.043,-.098],[.069,-.059],[.076,.004],[.057,.07],[.06,.006],[.042,-.038],[.008,-.066]];
+        flat(crescent,.092,.013,rim,P.bronze);
+        gem(.027,.045,.009,.032,.094,glow(light,.71));
+        bezel(d,X(.163),-.067,.056,.021,mint?'#47c1bc':'#da7c51',core,'#492f4c',.48);
+        d.group({x:X(.163),y:-.106,z:.095,sx:.74},()=>d.ring(0,0,0,.039,.006,gilt,'xy',12));
       });
     }
-    plate(d,[[-.036,.409],[-.027,.475],[0,.496],[.027,.475],[.036,.409],[0,.377]],-.056,.105,'#c29460','#745947');
+    plate(d,[[-.036,.409],[-.027,.475],[0,.496],[.027,.475],[.036,.409],[0,.377]],-.056,.105,gilt,'#745947');
   }
   function horn(d,pts,radii,base,tip){
     for(let i=0;i+1<pts.length;i++)d.tube(pts[i],pts[i+1],radii[i],radii[i+1],i>=pts.length-2?tip:base,7);
@@ -575,6 +633,12 @@
       if(window.HellModelFinish?.character && (kind==='merchant'||kind==='oracle'||kind==='gambler'||kind==='boss'||kind==='throne'))
         window.HellModelFinish.character(d,kind==='throne'?'boss':kind,opt);
       else fn(d,opt);
+    },
+    // Hard points on the sharpened edge and the lateral facet of the green jewel.
+    meetingPoint(d,kind,opt={}){
+      let p;
+      d.group(weaponTransform(kind,opt),()=>{p=d.point(kind==='sword'?[.139,1.763,0]:[-.22,1.624,0]);});
+      return p;
     },
     facePoint(d,kind,opt={}){
       let point;

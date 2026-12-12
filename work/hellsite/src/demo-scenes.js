@@ -8,7 +8,7 @@
   const ease = t => 1 - (1 - clamp(t)) ** 3;
   const fastForward = window.matchMedia('(prefers-reduced-motion: reduce)');
   const label = (ctx, text, x, y, fontSize, color, weight = 700) => {
-    ctx.font = weight + ' ' + fontSize + 'px system-ui, sans-serif';
+    ctx.font = weight + ' ' + fontSize + 'px Noto Sans KR, sans-serif';
     ctx.fillStyle = color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -146,7 +146,7 @@
       onDone();
     });
 
-    elapsed = fastForward.matches ? length : 0;
+    elapsed = (window.HellDisplay?.lowMotion??fastForward.matches) ? length : 0;
     button.textContent = '건너뛰기';
     redraw();
     if (elapsed < length) frame = requestAnimationFrame(advance);
@@ -215,7 +215,7 @@
     const label=prompt.key==='방향키'?'↑ ← ↓ →':prompt.key;
     const key=(window.HellTouchControls?.cue(label)??label)+(prompt.hold?' 꾹':'');
     ctx.save();
-    ctx.font='800 14px "Malgun Gothic", sans-serif';
+    ctx.font='800 14px "Noto Sans KR", "Malgun Gothic", sans-serif';
     const width=Math.max(48,ctx.measureText(key).width+20);
     ctx.beginPath();ctx.roundRect(x-width/2,y-13,width,26,6);
     ctx.fillStyle=prompt.held?tint:'#14141df2';ctx.fill();
@@ -231,22 +231,26 @@
     ctx.save();
     ctx.textBaseline='middle';
     prompts.forEach((prompt,i)=>keyChip(ctx,cx+(i?1:-1)*128,y+4,i,prompt));
-    ctx.beginPath();ctx.roundRect(cx-53,y-18,106,45,8);
-    ctx.fillStyle='#14141df2';ctx.fill();
+    const wide=Math.max(33,13*needed+7),center=y+6;
+    ctx.beginPath();ctx.roundRect(cx-wide,center-16,wide*2,32,12);
+    ctx.fillStyle='#191126f4';ctx.fill();
     ctx.strokeStyle=accent+'99';ctx.lineWidth=1;ctx.stroke();
-    ctx.textAlign='center';ctx.font='800 11px "Malgun Gothic", sans-serif';
-    ctx.fillStyle=accent;ctx.fillText((keyholes?'열쇠  ':'')+complete+' / '+needed,cx,y-4);
     for(let i=0;i<needed;i++){
-      const x=cx+(i-(needed-1)/2)*21;
+      const x=cx+(i-(needed-1)/2)*25,just=flash&&i===complete-1,done=i<complete;
       ctx.beginPath();
       if(keyholes){
-        ctx.arc(x,y+11,4.6,.69*Math.PI,2.31*Math.PI);
-        ctx.lineTo(x+3,y+20);ctx.lineTo(x-3,y+20);ctx.closePath();
+        ctx.arc(x,center-3,5.7,.69*Math.PI,2.31*Math.PI);
+        ctx.lineTo(x+3.5,center+8);ctx.lineTo(x-3.5,center+8);ctx.closePath();
       }else{
-        ctx.moveTo(x,y+6);ctx.lineTo(x+7,y+13);ctx.lineTo(x,y+20);ctx.lineTo(x-7,y+13);ctx.closePath();
+        for(let j=0;j<10;j++){
+          const r=j%2?4.8:just?11.5:9.5,a=j*Math.PI/5;
+          const u=x+Math.sin(a)*r,v=center-Math.cos(a)*r;
+          if(j)ctx.lineTo(u,v);else ctx.moveTo(u,v);
+        }
+        ctx.closePath();
       }
-      ctx.fillStyle=i<complete?(flash&&i===complete-1?'#fff4c6':accent):'#33323d';ctx.fill();
-      ctx.strokeStyle=i<complete?'#fff4c6':'#71657c';ctx.stroke();
+      ctx.fillStyle=done?(just?'#fff6cf':accent):'#332843';ctx.fill();
+      ctx.strokeStyle=done?'#fff7db':'#a193b2';ctx.lineWidth=1.45;ctx.stroke();
     }
     ctx.restore();
   }

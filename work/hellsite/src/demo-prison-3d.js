@@ -20,10 +20,9 @@
   const map=([x,y])=>[(x-480)/52,0,(y-296)/23.5];
   const gateDepth=-3.36;
   const gateHole=(slot,count)=>[(slot-(count-1)/2)*.61,2.93,gateDepth+.41];
-  const reduced=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
+  const reduced=()=>(window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)??false;
   const pulse=value=>clamp(Number(value)||0,0,1);
   const smooth=t=>t*t*(3-2*t);
-  const actionKeys=['SPACE','ENTER'];
   const zones=[[150,216,478,412],[482,216,810,412]];
   const bridgeTop=.30, bridgeLift=.20;
 
@@ -188,11 +187,11 @@
     fittings(d);
   }
 
-  function portcullis(scene,{complete,opening}){
+  function portcullis(scene,{complete,keyCount,opening}){
     const d=scene.ink,z=gateDepth,lift=opening*2.59;
     d.box(0,2.93,z+.29,2.16,.49,.20,'#2d3548');
-    for(let slot=0;slot<3;slot++){
-      const [x,y]=gateHole(slot,3), lit=slot<complete;
+    for(let slot=0;slot<keyCount;slot++){
+      const [x,y]=gateHole(slot,keyCount), lit=slot<complete;
       const tint=lit?glow('#ffdb80',.96):'#101523';
       d.ring(x,y,z+.423,.20,.036,lit?glow(colors.gold):'#b4a6bc','xy',16);
       d.tube([x,y+.045,z+.40],[x,y+.045,z+.442],.075,.075,tint,12);
@@ -268,6 +267,23 @@
           d.ball(...at(x,junction,.16),.09*scale,.047*scale,.09*scale,glow('#fff2fd'),0);
       }
       const locked=elapsed<seal.retryAt;
+      // Only an actual player selection lights the corresponding route across the ladder.
+      const source=seal.armed.findIndex(id=>id!==null);
+      if(source>=0&&!locked){
+        let row=seal.armed[source];
+        const path=[at(...plates[source][row],.245)];
+        for(const rung of (source?[...rungs].reverse():rungs)){
+          if(rung.row!==row&&rung.row+1!==row)continue;
+          path.push(at(rung.x,plates[0][row][1],.245));
+          row=2*rung.row+1-row;
+          path.push(at(rung.x,plates[0][row][1],.245));
+        }
+        const tip=at(...plates[1-source][row],.245);
+        path.push(tip);
+        d.line(path,.086*scale,glow(roles[source],1.05),6);
+        ring(tip,.68+(low?0:.09*Math.sin(elapsed*7)),roles[1-source],.064);
+        if(!low)chevrons(d,path,roles[1-source],elapsed,tip[1]+.08*scale,scale);
+      }
       plates.forEach((bank,i)=>bank.forEach(([x,y],id)=>{
           const marked=seal.pairs.some(pair=>pair[i]===id);
           const armed=seal.armed[i]===id;
@@ -275,7 +291,11 @@
           const p=at(x,y), tint=locked&&!marked?'#ff9c8d':roles[i];
           pad(p,.47,armed?glow(roles[i],.52):marked?'#486958':'#252e43');
           ring([p[0],p[1]+.11*scale,p[2]],.44,aimed||armed?'#fff4cc':tint,aimed||armed?.074:.035);
-          note(marked?'✓':signs[i][id],at(x,y,.32),armed?'#fff4cc':tint,17);
+          // Keep the sigil readable even when a player is standing on this plate.
+          const side=i?1:-1;
+          const sign=at(x+side*(scale===1?54:59),y,.28);
+          d.line([at(x+side*19,y,.22),sign],.029*scale,glow(tint,.72),4);
+          note(marked?'✓':signs[i][id],sign,armed?'#fff4cc':tint,17);
         })
       );
     }
@@ -338,7 +358,8 @@
         ring(start,.52+.07*beat,color,.035);
         if(Math.hypot(here[0]-start[0],here[2]-start[2])>.5*scale)
           chevrons(d,[here,start],color,t,here[1],scale);
-        note(`${actionKeys[i]} 출발`,at(...points[0],.62),color,14);
+        const key=window.HellFormTools.key(i,data.tools[i].input);
+        note(`${window.HellTouchControls?.cue(key)??key} 출발`,at(...points[0],.62),color,18);
       }
       pad(end,.30,done?glow(color):colors.iron);
       ring(end,.39,color,.043);
@@ -353,7 +374,8 @@
       }
     });
     for(const [slot,key] of keys.entries()){
-      const age=elapsed-key.at, t=pulse(age/.61), end=hole(slot,3), from=at(...key.point,.78);
+      const age=elapsed-key.at, t=pulse(age/.61), end=hole(slot,data.keyCount), from=at(...key.point,.78);
+      if(key.id==='chain'&&age<.78)note('함께 도착!',at(...key.point,2.15),colors.gold,18);
       if(age<.61){
         const pos=low?end:from.map((v,i)=>v+(end[i]-v)*t+(i===1?.70*scale*Math.sin(t*Math.PI):0));
         prop(scene,'key',{x:pos[0],y:pos[1],z:pos[2],size:.68*scale,ry:low?0:elapsed*6});
@@ -391,7 +413,9 @@
     for(const event of state.feedback){
       if(!event||elapsed-event.at>.78||keys.some(k=>k.at===event.at&&k.point===event.point))continue;
       if(!event.good)ring(at(...event.point),.64,'#ff998c',.064);
-      note(event.label,at(...event.point,1.06),event.good?colors.gold:'#ffafa5',15);
+      const label=event.label==='룬 연결!'?'✓':event.label.includes('불일치')?'다른 짝!':
+        event.label.startsWith('가짜!')?'가짜!':event.label.startsWith('낭떠러지')?'출발!':event.label;
+      note(label,at(...event.point,1.06),event.good?colors.gold:'#ffafa5',15);
     }
     return actors.map((a,i)=>{
       const last=state.strikes[i], target=last&&elapsed-last.at<.37?last.point:selected[i]?.point;
@@ -408,10 +432,18 @@
     window.HellToolEffects3D.draw(scene,items,actors,targets,time,{scale,lowMotion});
   }
 
+  function runeTitle(state,detail){
+    const seal=state.seal;
+    if(!seal)return '짝 잇기 '+detail;
+    if(state.elapsed<seal.retryAt)return '다시! '+detail;
+    const source=seal.armed.findIndex(n=>n!==null);
+    return (source<0?((seal.pairs.length%2)+1)+'P 먼저':(2-source)+'P 짝 잇기')+'  '+detail;
+  }
   function status(ctx,{state,mission},y=77,boss=false){
     const {active,detail}=mission;
     const pill=window.HellDemoMineForge3D.statusPill;
-    const title=!active?'철문 개방':active.id==='warden'?detail:`${active.name} ${detail}`;
+    const title=!active?'열렸다!':active.id==='warden'?({watch:'금빛을 기억해',shuffle:'눈으로 따라가',guess:'2P · 찾아!',reveal:'2P · 비추기',catch:'1P · 잡기'})[state.warden?.phase]??(detail||'찾았다!'):
+      active.id==='seal'?runeTitle(state,detail):'다리 건너기 '+detail;
     pill(ctx,boss?`열쇠 ${state.keys.length}/3 · ${title}`:title,480,y,colors.gold);
   }
 
@@ -427,7 +459,7 @@
     const torchX=[-7.18,-4.09,4.09,7.18];
     torchX.forEach((x,i)=>sconce(scene.ink,x,-4.32,low?0:elapsed,i));
     candidates(scene,effect,transform);
-    portcullis(scene,{complete:keys.length,opening:low?Number(opening>0):opening});
+    portcullis(scene,{complete:keys.length,keyCount:data.keyCount,opening:low?Number(opening>0):opening});
     const playing=!transform&&!upgrade&&!result, labels=[];
     const targets=puzzle(scene,data,playing,(text,point,tint,size)=>labels.push({text,point,tint,size}));
     const lift=state.trails.map(t=>data.mission.active?.id==='chain'&&t.active?bridgeLift:0);
@@ -458,19 +490,61 @@
     if(playing)fx?.timeFreezeOverlay(ctx,data.timeFreeze,elapsed,low);
     if(!playing)return true;
     ctx.save();ctx.textBaseline='middle';ctx.textAlign='center';
+    const avoid=[{left:370,right:590,top:bounds.top+34,bottom:bounds.top+73}];
     for(const {text,point,tint,size} of labels){
       const p=scene.project(point);
       if(!p.visible)continue;
-      ctx.font=`900 ${size}px "Malgun Gothic", sans-serif`;
+      ctx.font=`900 ${size}px "Noto Sans KR", "Malgun Gothic", sans-serif`;
       const width=ctx.measureText(text).width+14;
+      avoid.push({left:p.x-width/2,right:p.x+width/2,top:p.y-size*.62,bottom:p.y+size*.62});
       ctx.beginPath();ctx.roundRect(p.x-width/2,p.y-size*.62,width,size*1.24,6);
       ctx.fillStyle='#101525ee';ctx.fill();ctx.fillStyle=tint;ctx.fillText(text,p.x,p.y);
     }
     ctx.restore();
     if(showPrompts)status(ctx,data,bounds.top+53);
-    chamberHUD(ctx,{complete:keys.length,needed:3,flash:keys.some(k=>elapsed-k.at<.55),keyholes:true},showPrompts?prompts:[],colors.mint);
+    if(showPrompts)window.HellBranchGames3D.guide(ctx,scene,poses,guidePrompts(data),avoid);
+    chamberHUD(ctx,{complete:keys.length,needed:data.needed,flash:keys.some(k=>elapsed-k.at<.55),keyholes:true},[],colors.mint);
     return true;
   }
 
-  window.HellDemoPrison3D=Object.freeze({draw,room,puzzle,status,effects});
+  function guidePrompts(data){
+    const {mission,state,prompts}=data;
+    const id=mission.active?.id;
+    return prompts.map((p,i)=>{
+      if(id==='chain'&&state.trails[i].done||id==='seal'&&(state.seal.armed[i]!==null||state.elapsed<state.seal.retryAt))return null;
+      if(id==='warden'&&((state.warden.phase==='catch')===!!i)&&!data.selected[i])return null;
+      const a=state.actors[i];
+      const guide=(prompt,player,actor,goal,margin,axis)=>window.HellBranchGames3D.directKey(
+        prompt,player,{x:actor.x,y:actor.y*1.75},goal&&[goal[0],goal[1]*1.75],margin,axis);
+      if(id==='seal'){
+        // Until one player commits, leave both free to choose any unpaired rune.
+        const from=state.seal.armed[1-i];
+        let row=from;
+        if(from!==null){
+          for(const rung of (i?data.rungs:[...data.rungs].reverse())){
+            if(row===rung.row||row===rung.row+1)row=2*rung.row+1-row;
+          }
+          if(data.selected[i]?.id!==row)return guide({key:i?'방향키':'WASD'},i,a,data.plates[i][row],9,true);
+        }else if(i!==(state.seal.pairs.length%2)&&!(i===1&&data.selected[i]?.id===state.seal.hot?.id&&state.seal.hot)){
+          // Both rune banks remain usable. The first cue alternates to avoid two conflicting simultaneous picks.
+          return {key:i?'ENTER':'SPACE',wait:true};
+        }else if(!data.selected[i]){
+          const left=data.plates[i].filter((_,j)=>!state.seal.pairs.some(pair=>pair[i]===j));
+          const distance=([x,y])=>Math.hypot(x-a.x,y-a.y);
+          if(left.length)return guide(p,i,a,left.sort((a,b)=>distance(a)-distance(b))[0],8);
+        }
+      }
+      if(id==='chain'){
+        const trail=state.trails[i],pos=trail.points[trail.next];
+        if(!p?.ready&&pos)return guide(p,i,a,pos,7,trail.active);
+      }
+      if(id==='warden'&&!p?.ready&&state.warden.phase==='catch'&&!i){
+        const target=state.ghosts.find(o=>o.lit);
+        if(target)return guide(p,i,a,[target.x,target.y]);
+      }
+      return p?.ready?{...p,hold:data.tools?.[i]?.input==='hold'}:p;
+    });
+  }
+
+  window.HellDemoPrison3D=Object.freeze({draw,room,puzzle,status,effects,guidePrompts});
 })();

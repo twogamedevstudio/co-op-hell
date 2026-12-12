@@ -24,7 +24,7 @@
   const resultProps={shatter:'key',rail:'ghost',forge:'gear',mirrors:'mirror',volley:'skullball',bridge:'bomb',hunt:'key',brew:'pumpkin',bells:'bell',aegis:'crystal'};
 
   function chip(c,x,y,text,color,size=17){
-    c.font='bold '+size+'px "Galmuri11","Malgun Gothic",sans-serif';
+    c.font='bold '+size+'px "Noto Sans KR", "Malgun Gothic", sans-serif';
     const w=c.measureText(text).width+22,h=size+13;
     x=clamp(x,w/2+4,956-w/2);y=clamp(y,h/2+2,536-h/2);
     const l=Math.round(x-w/2),t=Math.round(y-h/2),r=l+Math.ceil(w),b=t+h;
@@ -97,7 +97,7 @@
         .filter(player=>player.point?.visible!==false&&Number.isFinite(player.point?.x)&&Number.isFinite(player.point?.y));
       const crowded=markers.length===2&&Math.abs(markers[0].point.x-markers[1].point.x)<40&&Math.abs(markers[0].point.y-markers[1].point.y)<19;
       const mid=crowded?(markers[0].point.x+markers[1].point.x)/2:0;
-      if(this.handoff&&markers.length===2&&!crowded&&!reduceMotion){
+      if(this.handoff&&markers.length===2&&!crowded&&!(window.HellDisplay?.lowMotion??reduceMotion)){
         const {from,to,progress}=this.handoff;
         const a=markers.find(p=>Number(p.wand)===from)?.point,b=markers.find(p=>Number(p.wand)===to)?.point;
         if(a&&b){
@@ -115,7 +115,7 @@
         const who=Number(wand),cue=this.team[who];
         const command=cue?.active&&!crowded?cue.keys.map(key=>key==='방향키'?'↑↓←→':key).join(' '):'';
         const text=(wand?'2P':'1P')+(command?'  '+command:'');
-        c.font='bold 12px Galmuri11,monospace';c.textAlign='center';c.textBaseline='middle';
+        c.font='bold 12px Noto Sans KR, sans-serif';c.textAlign='center';c.textBaseline='middle';
         const width=Math.max(26,c.measureText(text).width+12),leftEdge=width/2+5;
         const x=clamp(crowded?mid+(wand?16:-16):point.x,leftEdge,960-leftEdge),y=clamp(point.y+11,9,529);
         c.fillStyle=cue?.active?'#2e2334':'#201d25';c.beginPath();c.roundRect(x-width/2,y-9,width,18,3);c.fill();

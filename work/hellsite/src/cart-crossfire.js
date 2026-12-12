@@ -5,12 +5,17 @@
   const lightDuration=.82, lightThreshold=.36, hammerWindup=.16;
   const formEvents={hammer:'formHammer',lantern:'formLantern',crystal:'formCrystal',key:'formKey'};
   const forms={
+    magnet:{label:'자력 당기기',reach:1.9,lane:.74},
+    drum:{label:'큰북 울리기',lane:.83,speed:1.23},
+    pan:{label:'팬으로 튕기기',reach:.85,lane:.77},
+    umbrella:{label:'우산 돌풍',lane:.73,speed:1.1},
     sword:{label:'베기'},
     wand:{label:'마법 발사'},
     pickaxe:{label:'곡괭이 내려치기',reach:1.6},
     hammer:{label:'망치 충격파',reach:.8,lane:1.08,cooldown:.65},
     rope:{label:'밧줄 올가미',reach:3,range:3,lane:1.13},
     shield:{label:'이지스 방패 밀기',reach:.7,lane:.78},
+    bellows:{label:'풀무 바람 밀기',lane:.78,speed:1.1},
     barrel:{label:'통 굴려 들이받기',reach:2.4,lane:.49},
     torch:{label:'불꽃 파동',range:-10,speed:1.34},
     bucket:{label:'물보라 파동',lane:.84,range:1,speed:.78},

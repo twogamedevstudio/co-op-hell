@@ -45,6 +45,7 @@
 .witch-dialogue:not([data-anchored]) { visibility: hidden; }
 .witch-dialogue-portrait {
   display: block;
+  position: relative;
   width: clamp(32px, 5.25cqw, 58px);
   aspect-ratio: 1;
   overflow: hidden;
@@ -53,7 +54,15 @@
   box-shadow: 0 0 0 2px #1b112c, 0 0 13px #d3a0fc48;
   background: var(--bubble-fill);
 }
-.witch-dialogue-portrait svg { display: block; width: 100%; height: 100%; }
+.witch-dialogue-portrait img {
+  position: absolute;
+  max-width: none;
+  height: auto;
+  left: 50%;
+  top: 50%;
+  transform-origin: center;
+  pointer-events: none;
+}
 .witch-dialogue-name {
   display: block;
   margin-bottom: 2px;
@@ -73,47 +82,17 @@
 #runView .witch-dialogue p {
   margin: 0;
   color: #fff1e8;
-  font: 700 clamp(12px, 1.42cqw, 17px)/1.38 system-ui, 'Malgun Gothic', sans-serif;
+  font: 700 clamp(12px, 1.42cqw, 17px)/1.38 var(--ui), 'Malgun Gothic', sans-serif;
   text-shadow: 0 1px 3px #170e26;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
-.witch-dialogue-portrait .witch-eyes {
-  transform-box: fill-box;
-  transform-origin: center;
-  transform: scaleY(var(--eyes, 1));
-}
-.witch-dialogue-portrait .witch-irises {
-  fill: var(--iris, #468c82);
-  transform: translateX(var(--look, 0));
-}
-.witch-dialogue-portrait .witch-brow { transform: translateY(var(--brow, 0)); }
-.witch-dialogue-portrait .witch-mouth { display: none; }
-.witch-dialogue[data-expression='smirk'] .witch-mouth-smirk,
-.witch-dialogue[data-expression='scan'] .witch-mouth-scan,
-.witch-dialogue[data-expression='cast'] .witch-mouth-cast,
-.witch-dialogue[data-expression='shock'] .witch-mouth-shock { display: block; }
-.witch-dialogue[data-expression='scan'] {
-  --look: 1.2px;
-  --brow: -1px;
-}
-.witch-dialogue[data-expression='scan'] .witch-brow-right { --brow: -2.6px; }
-.witch-dialogue[data-expression='cast'] {
-  --eyes: .78;
-  --iris: #faacff;
-  --brow: 1px;
-}
-.witch-dialogue[data-expression='shock'] {
-  --eyes: 1.25;
-  --brow: -2.4px;
-}
 @media (prefers-reduced-motion: no-preference) {
-  .witch-dialogue[data-anchored] .witch-eyes { animation: witch-portrait-blink 4.2s infinite; }
-  .witch-dialogue-portrait .witch-brow,
-  .witch-dialogue-portrait .witch-irises { transition: transform 150ms ease, fill 150ms ease; }
-  @keyframes witch-portrait-blink {
-    0%, 39%, 44%, 100% { transform: scaleY(var(--eyes, 1)); }
-    41.5% { transform: scaleY(.09); }
+  .witch-dialogue[data-anchored] .witch-dialogue-portrait img {animation: witch-reaction .36s ease-out both;}
+  @keyframes witch-reaction {
+    0% { opacity:.76; left:47%;top:63%; }
+    52% { left:52%;top:45%; }
+    100% { opacity:1; left:50%;top:50%; }
   }
 }
 .witch-dialogue-status {

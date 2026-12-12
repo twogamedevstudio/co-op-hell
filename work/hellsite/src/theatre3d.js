@@ -2,12 +2,100 @@
   'use strict';
   const engine=window.Hell3D,TAU=Math.PI*2;
   const limit=(v,min,max)=>Math.max(min,Math.min(max,v));
+  // Seconds are local to the set, beat is seconds relative to the palm contact.
+  function finale(s,mode,t,aspect,{beat=-3,low=false,speaker=0,pieces=[[],[]]}){
+    const human=mode==='five',a=low?(beat<-1?-3:.08):beat,clock=low?1:t;
+    const clap=pieces[0].includes('leftArm')&&pieces[1].includes('rightArm');
+    const cast=window.HellDemoModels3D;
+    const ease=(x,y)=>{const v=limit((a-x)/(y-x),0,1);return v*v*(3-2*v);};
+    const charge=ease(-.58,-.30)-ease(-.30,-.11),palm=ease(-.34,0)-ease(.13,.66);
+    const lift=low?0:.34*Math.max(0,1-((a+.008)/.34)**2);
+    const land=low?0:Math.sin(ease(.3,.53)*Math.PI),contact=ease(-.06,.016)-ease(.06,.37);
+    const lean=low?0:.25*Math.sin(clock*.64-.73),push=ease(-.5,.02)-.62*ease(.085,.96);
+    const tall=!human&&pieces.some(p=>p.length);
+    const fov=Math.max(29,32-2.4*push+1.8*land)+Math.max(0,1.4-aspect)*19+(tall?1.2+1.9*push:0);
+    s.begin('moon-chapel',{eye:[lean,1.72-.19*push,6.58-.43*push],target:[0,1.22+.25*push+(tall?.055+.082*push:0),0],fov},clock);
+    s.lightCampaign('witch',[0,1.2,.3],.81+.38*contact);
+    let palmY=0;
+    const partial=[];
+    const d=s.ink,colors=['#ffcf72','#79f1df','#ff89a9','#cf9dfa'];
+    for(let i=0;i<2;i++){
+      const sign=i?1:-1,size=2.23,prep=low?0:.06*Math.sin(t*4+i);
+      const hop=lift-.07*charge-.055*land,dx=sign*((human?1.37:1.46)+.13*charge-(human?.47:.584)*palm);
+      d.ring(sign*1.27,.055,0,.77,.02,{color:colors[i],emissive:.45},'xz',48);
+      const face=a>-.27?'win':i===speaker?'action':'idle';
+      const pose={player:i,billboard:false,anchored:true,time:clock,size,x:dx,y:.09+hop,z:0,
+        lowMotion:low,ry:-sign*(human?.42:.21)+prep*(1-palm),mood:face,shadow:false};
+      if(human){
+        const cast=window.HellDemoModels3D,form=i?'wand':'sword';
+        const humanPose={...pose,humanHead:true,parts:window.HellBodyParts.ORDER,
+          highFive:.30-.26*charge+.70*palm,squash:.108*charge+.077*land,jump:lift*2.67,gaze:-sign*.79,
+          speaking:i===speaker&&a<-.33&&Math.sin(t*16)>.05,
+          rz:sign*(.035-.12*charge+.10*land+.064*palm)};
+        cast.withPartSocket(s,form,humanPose,i?'rightArm':'leftArm',()=>{
+          const [x,y]=d.point([-sign*.262,.152,.135]);
+          humanPose.x-=x*palm;
+          palmY+=y*.5;
+        });
+        cast.hero(s,form,humanPose);
+      }else{
+        // Keep every earned part in the final shot. A hand can meet a hand only when
+        // the pair recovered the two inside arms. Otherwise tap crystal and blade.
+        const form=i?'wand':'sword',parts=pieces[i];
+        const rig={...pose,parts,size:parts.length?1.92:2.2,winMix:ease(-.31,-.08)*(clap?.10:.74),
+          jump:lift*2.52,squash:.06*charge+.045*land,
+          ry:-sign*(clap?.34:.13)+prep*(1-palm),
+          rz:sign*(clap?.025-.07*charge+.05*land:.09+.17*palm-.17*charge+.08*land)};
+        let anchor;
+        if(clap){
+          rig.highFive=.21-.18*charge+.79*palm;
+          cast.withPartSocket(s,form,rig,i?'rightArm':'leftArm',()=>{
+            anchor=d.point([-sign*.262,.152,.135]);
+          });
+        }else anchor=cast.clinkPoint(s,form,rig);
+        partial.push({rig,form,anchor});
+      }
+    }
+    const h=human?palmY:Math.max(clap?1.53:2.19,...partial.map(p=>p.anchor[1]));
+    for(const {rig,form,anchor:[x,y,z]} of partial){
+      rig.x-=x*palm;rig.y+=(h-y)*palm;rig.z+=palm*(.21-z);
+      cast.hero(s,form,rig);
+    }
+    if(contact>0){
+      // Leave the point of contact visible. Glints radiate away from the hands.
+      for(let i=0;i<8;i++){
+        const angle=i*Math.PI*.25+.2,dx=Math.cos(angle),dy=Math.sin(angle),r=.18+.28*ease(0,.27);
+        d.tube([dx*r,h+dy*r,.34],[dx*(r+.14*contact),h+dy*(r+.14*contact),.34],.024*contact,.001,{color:'#fff7bc',emissive:.92},5);
+      }
+      d.ring(0,h,.29,.22+.78*ease(0,.37),.012*contact,{color:'#fff5b7',emissive:.81},'xy',48);
+    }
+    if(a>=0&&a<2.4)for(let i=0;i<46;i++){
+      const v=limit(a/1.95,0,1),theta=i*2.399963,dt=1-Math.exp(-a*3.37);
+      const b=.85+(i*47%19)*.129,x=Math.cos(theta)*b*dt,y=h+Math.sin(theta)*b*.58*dt+1.4*a-2.64*a*a;
+      const z=.25+Math.sin(i*1.1)*dt*.98,sz=(1-v)*(.015+i%4*.015);
+      if(y<.16)continue;
+      d.group({x,y,z,rz:theta+a*4.6,ry:theta+6*a},()=>{
+        const c={color:colors[i%4],emissive:.74};
+        if(i%4===0){
+          d.ball(0,0,0,sz*.48,sz*2.4,sz*.48,c,0);d.ball(0,0,0,sz*1.78,sz*.5,sz*.42,c,0);
+        }else d.box(0,0,0,sz,sz*1.94,sz*.19,c);
+      });
+    }
+    for(let i=0;i<38;i++){
+      const x=Math.sin(i*1.9)*3.1,y=(i*.83+clock*.19)%3.8,z=-.75+Math.cos(i*1.7);
+      const r=.011+.008*Math.sin(i+clock*2);
+      d.ball(x,y,z,r,r*1.61,r,{color:colors[i%4],emissive:.75},0);
+    }
+  }
   function render(canvas,mode,t=0,o={}) {
     const width=canvas.width,height=canvas.height,aspect=width/height;
-    const s=engine.buffer(width,height).scene;
+    const scaled=['title','outro','reveal','five','clink'].includes(mode);
+    const ratio=scaled?(window.HellDisplay?.scale(width,height)??1):1;
+    const s=engine.buffer(width,height,ratio).scene;
     const obj=(kind,x,y,z,scale,extra={})=>s.model(kind,{x,y,z,scale,time:t,...extra});
     const hero=(kind,x,y,z,size,extra={})=>s.hero(kind,{x,y,z,size,time:t,...extra});
-    if(mode==='title'||mode==='reveal'||mode==='portraits'||mode==='outro'){
+    if(mode==='clink'||mode==='five')finale(s,mode,t,aspect,o);
+    else if(mode==='title'||mode==='reveal'||mode==='portraits'||mode==='outro'){
       const title=mode==='title',reference=mode==='portraits',outro=mode==='outro',portrait=title&&aspect<=4/3;
       const eye=[outro?0:Math.sin(t*.28)*.11,2.25,12],target=[0,2.12,0],fov=31;
       s.begin('transparent',{eye,target,fov},t);
@@ -18,10 +106,17 @@
       for(const [i,id] of ['sword','wand'].entries()){
         const side=i?1:-1,dt=t-(i?.12:0);
         const drop=mode==='reveal'?(dt<.47?3.7*(1-Math.min(1,Math.max(0,dt)/.47)**2):.48*Math.abs(Math.sin((dt-.47)*9.7))*Math.exp(-(dt-.47)*3.8)):0;
-        const face=o.face||(mode==='reveal'&&dt<.85?'lose':'idle');
-        hero(id,sep*side,baseY+drop,0,h,{
+        const speak=mode==='reveal'&&o.speaker===i&&dt>.65&&!o.low?Math.sin(t*9+i)**2:0;
+        const face=o.face||(speak>.55?'action':'')||(mode==='reveal'&&dt<.85?'lose':'idle');
+        if(outro&&o.pieces?.[i]?.length){
+          window.HellDemoModels3D.hero(s,id,{x:sep*side,y:baseY,z:0,player:i,size:h*.83,
+            parts:o.pieces[i],time:t-i*.11,shadow:false,ry:-side*.58,rz:side*.09,rx:-.12,
+            mood:'action',moving:.25,action:.12});
+          continue;
+        }
+        hero(id,sep*side,baseY+drop+.12*speak,0,h,{
           face,action:o.action||0,shadow:false,ry:-side*((outro?.78:.14)+.06*Math.sin(t*.72+i)),
-          rz:side*(outro?.16:title?.14:.09),rx:outro?-.16:0,
+          rz:side*(outro?.16:title?.14:.09+.10*speak),rx:outro?-.16:0,
           time:reference?t:t+i*.15
         });
       }

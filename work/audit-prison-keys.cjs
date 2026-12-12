@@ -216,7 +216,7 @@ if(require.main===module){
   assert.deepEqual(Array.from(s.keys,k=>k.id),['seal','chain','warden']);
   assert.equal(split.progress(),1,'three objectives fill all three keyholes');
 
-  const forms=[['sword','pickaxe','rope','hammer','shield','barrel'],['wand','lantern','crystal','torch','bucket','key']];
+  const forms=[['sword','pickaxe','rope','hammer','shield','barrel'],['wand','lantern','crystal','torch','bucket','key','bellows']];
   let count=0,slowest=0;
   const runeSolutions=new Set();
   for(const a of forms[0])for(const b of forms[1]){

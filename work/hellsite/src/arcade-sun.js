@@ -10,7 +10,7 @@
   function actorPair(s,h){s.a=h.actor(285,335);s.b=h.actor(675,335);}
   function count(f,text){
     f.hud.push(c=>{
-      c.save();c.font='bold 15px Galmuri11,"Malgun Gothic",sans-serif';const width=c.measureText(text).width+28;
+      c.save();c.font='bold 15px Noto Sans KR, sans-serif';const width=c.measureText(text).width+28;
       const x=(960-width)/2;c.fillStyle='#201d2a';c.fillRect(x,466,width,28);c.fillStyle=brass;c.fillRect(x+2,467,width-4,2);
       c.fillStyle=cream;c.textAlign='center';c.textBaseline='middle';c.fillText(text,480,482);c.restore();
     });

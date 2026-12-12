@@ -2,10 +2,10 @@
 #runView *,#runView *::after,#runView *::before{box-sizing:border-box;}
 #runView .hr-room,#runView .hr-scene{width:100%;height:100%;position:relative;background:#211b24;color:var(--cream);font-family:inherit;isolation:isolate;overflow:hidden;}
 #runView h2,#runView p{margin:0;}
-#runView h2 {font-family:Galmuri11,"Malgun Gothic",sans-serif;font-weight:700;letter-spacing:-.075em;font-size:clamp(24px,4.6cqw,62px);line-height:1.22;color:#ffedca;text-shadow:0 2px 0 #874d42,0 4px 0 #291c25;word-break:keep-all;}
-#runView .hr-kicker,#runView .hr-roomtag b,#runView .hr-timer,#runView .hr-equation,#runView .hr-markethead>b,#runView .hr-stats b {font-family:Galmuri11,"Courier New",monospace;font-weight:700;}
+#runView h2 {font-family:var(--ui);font-weight:700;letter-spacing:-.075em;font-size:clamp(24px,4.6cqw,62px);line-height:1.22;color:#ffedca;text-shadow:0 2px 0 #874d42,0 4px 0 #291c25;word-break:keep-all;}
+#runView .hr-kicker,#runView .hr-roomtag b,#runView .hr-timer,#runView .hr-equation,#runView .hr-markethead>b,#runView .hr-stats b {font-family:var(--ui),"Courier New",monospace;font-weight:700;}
 #runView .hr-kicker {font-size:clamp(11px,1.4cqw,17px);letter-spacing:.07em;color:var(--gold);}
-#runView kbd {display:inline-block;font:700 .84em/1.3 Galmuri11,monospace;white-space:nowrap;padding:1px 5px 2px;color:#ffe9ca;background:#30252e;border:1px solid #b19a83;border-bottom-width:3px;border-radius:4px;}
+#runView kbd {display:inline-block;font:700 .84em/1.3 var(--ui);white-space:nowrap;padding:1px 5px 2px;color:#ffe9ca;background:#30252e;border:1px solid #b19a83;border-bottom-width:3px;border-radius:4px;}
 #runView .hr-field {width:100%;height:100%;position:relative;isolation:isolate;background:radial-gradient(ellipse,#342434,#16151d);overflow:hidden;}
 #runView .hr-gamecanvas {display:block;width:100%;height:100%;object-fit:contain;}
 #runView .hr-tophud {position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;align-items:start;gap:6px;padding:clamp(5px,.9cqw,13px);pointer-events:none;}
@@ -66,7 +66,7 @@
 #runView .hr-boss-emblem {position:absolute;inset:0;background:#201723;opacity:.72;}
 #runView .hr-boss-emblem img {width:100%;height:100%;object-fit:cover;object-position:center 35%;}
 #runView .hr-opening .hr-brief,#runView .hr-closing .hr-brief {visibility:hidden;opacity:0;}
-#runView .hr-feedback {z-index:3;display:grid;place-items:center;color:#ffe1a3;font:700 clamp(32px,7.2cqw,95px)/1.1 Galmuri11,sans-serif;
+#runView .hr-feedback {z-index:3;display:grid;place-items:center;color:#ffe1a3;font:700 clamp(32px,7.2cqw,95px)/1.1 var(--ui);
   text-shadow:0 4px #a8553d,0 7px #342233;letter-spacing:-.1em;opacity:0;transform:scale(.9) rotate(-4deg);pointer-events:none;}
 #runView .hr-closing .hr-feedback {animation:hr2-pop .35s .13s forwards;}
 @keyframes hr2-pop {to{opacity:1;transform:scale(1) rotate(-4deg);}}
@@ -87,7 +87,7 @@
 #runView .hr-branch span>b,#runView .hr-stock span>b {font-size:clamp(13px,1.75cqw,22px);font-weight:800;letter-spacing:-.05em;}
 #runView .hr-branch small,#runView .hr-stock em {font-size:clamp(10px,1.32cqw,16px);font-weight:550;font-style:normal;color:#cebcae;line-height:1.4;word-break:keep-all;}
 #runView .hr-branch em {display:flex;gap:3px;align-items:center;flex-wrap:wrap;justify-content:end;}
-#runView .hr-branch em>b {font:700 clamp(10px,1.18cqw,14px)/1.4 Galmuri11,monospace;color:#30272a;padding:1px 4px;border-radius:2px;}
+#runView .hr-branch em>b {font:700 clamp(10px,1.18cqw,14px)/1.4 var(--ui);color:#30272a;padding:1px 4px;border-radius:2px;}
 #runView .hr-v0 {background:var(--coral);}
 #runView .hr-v1 {background:var(--mint);}
 #runView .hr-control {font-size:clamp(10px,1.3cqw,15px);color:#f4d5a5;font-weight:700;}
@@ -97,7 +97,7 @@
 #runView .hr-stock {padding:clamp(2px,.55cqh,6px) clamp(5px,.8cqw,12px);}
 #runView .hr-stock img {width:clamp(25px,5cqw,65px);height:clamp(27px,7.4cqh,63px);object-fit:contain;filter:drop-shadow(0 2px 1px #181419);}
 #runView .hr-stock small {color:#debb88;font-weight:650;font-size:clamp(9px,1.1cqw,13px);}
-#runView .hr-stock strong {white-space:nowrap;color:#ffd79d;font:700 clamp(12px,1.6cqw,18px)/1.2 Galmuri11,monospace;}
+#runView .hr-stock strong {white-space:nowrap;color:#ffd79d;font:700 clamp(12px,1.6cqw,18px)/1.2 var(--ui);}
 #runView .sold {opacity:.62;}
 #runView .hr-leave {justify-content:space-between;padding-block:clamp(4px,.9cqh,9px);font-size:clamp(11px,1.4cqw,16px);}
 #runView .hr-leave b {color:var(--mint);}

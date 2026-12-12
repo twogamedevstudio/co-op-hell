@@ -9,7 +9,7 @@ function fixture({mobile=false,portrait=false}={}){
   function element(){
     const listeners=new Map(), captured=new Set();
     return {hidden:true,dataset:{},children:[],style:{setProperty:noop,removeProperty:noop},
-      classList:{toggle:noop,remove:noop},setAttribute:noop,
+      classList:{toggle:noop,remove:noop},setAttribute:noop,toggleAttribute:noop,
       addEventListener:(type,fn)=>listeners.set(type,fn),emit:(type,event)=>listeners.get(type)(event),
       click(){this.onclick?.();},
       setPointerCapture:id=>captured.add(id),hasPointerCapture:id=>captured.has(id),releasePointerCapture:id=>captured.delete(id),
@@ -40,7 +40,7 @@ function fixture({mobile=false,portrait=false}={}){
   let frame,now=0;
   const sandbox=vm.createContext({window,document,performance:{now:()=>now},
     localStorage:{getItem:()=>null},requestAnimationFrame:fn=>{frame=fn;}});
-  for(const name of ['gate-intro','touch-controls','app']){
+  for(const name of ['display','gate-intro','touch-controls','sound-mix','app']){
     const file=path.join(__dirname,'hellsite','src',name+'.js');
     vm.runInContext(fs.readFileSync(file,'utf8'),sandbox,{filename:file});
   }

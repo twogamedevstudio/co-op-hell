@@ -2,129 +2,124 @@
 
 믹스독과 Codex는 GitHub의 최신 `main`이나 지정된 작업 브랜치에서 이어갑니다. 동기화와 변경 공유 방법은 [공동 작업 안내](AGENTS.md)에 있습니다.
 
-이 문서는 `main`의 커밋 `ff5ba21`(모바일 터치 조작 통합) 기준입니다. 웹 버전은 이 시점에서 시연 가능한 상태이며, 다음 작업은 **Unity 1차 포팅**입니다. 웹 버전을 이어서 고칠 때는 아래 「로컬 실행」과 「현재 소스」를, 포팅을 시작할 때는 맨 아래 「Unity 1차 포팅 인수인계」를 먼저 읽으세요.
+이 문서는 `a4c4f41`에서 이어진 다섯 회차 버전의 코드와 함께 관리합니다. 실제 배포된 빌드와 GitHub 작업 브랜치의 빌드는 다를 수 있습니다. 이전 세 회차의 작업 메모는 [당시 스냅샷](SESSION_HANDOFF_2026-12-11.md)에 있습니다.
 
 ## 로컬 실행
 
-Python 3와 Node.js 18 이상을 사용합니다. 별도 패키지 설치 없이 저장소 루트에서 실행합니다. macOS·Linux에서는 `python3`를 사용해도 됩니다.
+저장소 루트에서 Python 3와 Node.js로 실행합니다. `work/hellsite/build.py`의 `build()`가 Node로 시연 입력을 녹화하고 CSS·JS·글꼴·그림·메시·음악을 한 HTML에 넣습니다. 별도 패키지 설치는 없습니다.
 
 ```sh
 python work/hellsite/build.py
-node work/fair-relay-check.cjs
-node work/audit-boss-play.cjs
-node work/audit-witch-battle.cjs
-node work/audit-form-relay.cjs
-node work/audit-prison-keys.cjs
-node work/audit-runaway-cart.cjs
-node work/audit-gate-input.cjs
 ```
 
-빌드가 만든 `work/hellsite/dist/index.html`을 데스크톱이나 모바일 브라우저에서 엽니다. **게임 시작**은 현재 마녀 원정입니다. **옵션 → 미니게임 선택**에서 변신 연습과 기존 30개 관문·왕좌 보스 원정을 열 수 있습니다.
+`work/hellsite/dist/index.html`을 엽니다. 초기화 중에는 **불러오는 중…** 상태 문구만 시작 자리에 보이고, 비활성 상단·모드 버튼은 포커스를 받지 않습니다 (`shell.html:body[data-loading]`, `title-stage.css:.loading-status`, `app.js`의 초기화 끝). 타이틀에서 **스토리**(기본값), **무한**, **한 판** 중 하나를 고릅니다. 한 판에서는 물건 그림으로 원하는 게임을 곧바로 열 수 있습니다. 1P는 WASD + Space, 2P는 방향키 + Enter입니다. 관문 안내에서는 두 사람이 각자 행동 키를 꾹 눌러야 문이 열립니다. 성문 안내에서 본문에 포커스가 있으면 `Tab`은 상단 옵션으로 이동하며, 포커스된 상단 버튼의 `Enter`/`Space`는 관문 입력이 아니라 버튼 작동에 쓰입니다 (`app.js:keydown`, `demo-campaign.js:gateUnlock/updateUnlock`).
 
-모바일 모드는 `(pointer: coarse) and (hover: none)`일 때만 적용됩니다. 화면 크기나 개별 터치 여부로 모드를 바꾸지 않으며, 마우스가 기본인 터치스크린 PC는 키보드 모드를 유지합니다. 마녀 원정에서 왼쪽 1P와 오른쪽 2P가 각각 ✥ 조이스틱과 ①·② 행동 버튼을 씁니다. [터치 입력과 조작 기호](work/hellsite/src/touch-controls.js)는 포인터별 이동·행동을 [공통 입력](work/hellsite/src/app.js)의 키보드 유지 상태와 합칩니다. [터치 레이아웃](work/hellsite/src/touch-controls.css)은 경기장 양옆에 조작 공간을 확보하고 모바일 모드의 세로 화면에서만 회전을 안내합니다.
+패드는 [pad-input.js](work/hellsite/src/pad-input.js)에서 표준 매핑의 첫 입력으로 좌석을 정합니다. 처음 X 또는 LB로 참가할 때 2P가 비어 있으면 2P에 배정하고 그 입력은 소모합니다. 스틱·십자키와 A, X/LB는 각 좌석의 키로 변환됩니다. 키보드로 바꾸면 해당 좌석의 키 그림이 돌아옵니다. 사용 중인 패드의 연결이 끊기면 플레이를 멈춥니다. 브라우저에서 Gamepad API가 차단돼도 키보드와 터치가 동작합니다.
 
-마녀 원정은 타이틀에서 바로 인트로를 시작합니다. 각 관문은 안내 카드에서 **시작**을 누르면 성문이 열리고, 아웃트로로 바로 이어지는 최종 결계 승리를 제외하면 결과 연출 뒤 성문이 닫힙니다. 연습과 결계 재도전에도 같은 연출을 사용하며, 닫힌 관문에서 타이틀로 돌아갈 때는 반복하지 않습니다. 성문은 `Esc`나 건너뛰기 버튼으로 넘길 수 있고, 동작 줄이기 설정에서는 즉시 전환됩니다. 성문이 열리는 동안 누른 키는 계속 누르고 있으면 플레이가 시작될 때 유지 입력으로만 적용됩니다. 창이 포커스를 잃으면 성문 연출이 끝난 뒤 일시정지합니다.
-
-최종 결계에서 **옵션 → 현재 판 봉인 (테스트)**을 누르면 정면의 판 하나를 실제 봉인과 같은 순서로 닫습니다. **결과 테스트**는 켤 필요가 없습니다. 원정에서는 세 판이 닫히면 검과 지팡이가 돌아와 마녀를 함께 공격하고, 성문 연출 없이 아웃트로가 이어집니다. 인트로와 같은 자동 넘김, `Space`/`Enter`, `Esc`를 사용합니다. **TO BE CONTINUED...**에서는 **타이틀로**를 누릅니다. 아웃트로 그림은 `work/hellsite/art/v3/outro/`의 `outro-witch-shock.webp`와 `outro-witch-flee.webp`를 빌드에서 읽으며, 검과 지팡이는 그림 양쪽 아래에서 게임 모델로 표시됩니다.
+**옵션 → 시연자 도구**는 기본 접힘입니다. 분기 마인드맵·시연 설정(스토리), 강제 결과·자동 플레이는 검증 도구이지 플레이어의 능력이 아닙니다. 마인드맵은 드래그로 이동하고 화면에 보이는 **+ / − 버튼**으로 확대·축소합니다. 진행 중 원정에서 다른 판을 시작하려면 「현재 원정이 종료됩니다.」 확인을 거치며, **돌아가기**는 맵을 다시 엽니다 (`app.js:options/launchDemo/selectMinigame`, `title-stage.css:.presenter-tools`, `demo-campaign.js:presenter/branchMap`). 조작법의 `1` 돋보기·`2` 모래시계는 기존 원정과 기존 미니게임에만 표시합니다. 타이틀·스토리·무한 안내에 넣지 마세요 (`app.js:help`). [감사별 실행 명령](UNITY_PORT_CHECKLIST.md#감사-실행)은 별도 표에 있습니다.
 
 ## 현재 소스
 
 | 변경 영역 | 경로 |
 | --- | --- |
-| 빌드·타이틀·조작·옵션 | [빌드](work/hellsite/build.py), [기본 화면](work/hellsite/src/shell.html), [입력과 메뉴](work/hellsite/src/app.js), [타이틀 스타일](work/hellsite/src/title-stage.css), [인트로](work/hellsite/src/intro.js) |
-| 원정·15종 변신·관문 규칙 | [원정 진행과 후보 목록](work/hellsite/src/demo-campaign.js), [관문과 보스 판정](work/hellsite/src/demo-b.js), [물건별 입력과 규칙 선택](work/hellsite/src/demo-form-tools.js) |
+| 빌드·타이틀·조작·옵션 | [빌드](work/hellsite/build.py), [기본 화면](work/hellsite/src/shell.html), [입력과 메뉴](work/hellsite/src/app.js), [타이틀 스타일](work/hellsite/src/title-stage.css), [인트로](work/hellsite/src/intro.js), [안내·결과 스타일](work/hellsite/src/demo-campaign.css) |
+| 모드·경로·보상 | [원정 진행](work/hellsite/src/demo-campaign.js), [무한 추첨·정산](work/hellsite/src/endless.js), [신체와 회차](work/hellsite/src/body-parts.js), [결합·손실](work/hellsite/src/demo-combine-3d.js) |
+| 관문·물건 | [기본 관문과 보스](work/hellsite/src/demo-b.js), [기본 도구 입력](work/hellsite/src/demo-form-tools.js), [분기 등록·판정](work/hellsite/src/branch-minigames.js), [분기 장면·보스 판](work/hellsite/src/branch-minigames-3d.js), [안내 시연](work/hellsite/src/stage-demo.js) |
 | 미친 폭주 광차 | [주행·전투 공통 규칙](work/hellsite/src/runaway-cart.js), [형태별 공격 효과](work/hellsite/src/cart-crossfire.js), [3인칭 장면](work/hellsite/src/runaway-cart-3d.js), [주행 HUD](work/hellsite/src/cart-hud.js) |
 | 대장간·감옥·회전 결계 | [대장간 장면](work/hellsite/src/demo-mine-forge-3d.js), [감옥 장면](work/hellsite/src/demo-prison-3d.js), [회전 보스 장면](work/hellsite/src/demo-witch-3d.js), [마녀 말풍선](work/hellsite/src/witch-dialogue.js), [관문 실패 순서](work/hellsite/src/witch-failure.js) |
 | 얼굴·메시·변신·강화·공통 렌더링 | [렌더러](work/hellsite/src/render3d.js), [변신 모델과 얼굴 영역](work/hellsite/src/demo-models-3d.js), [변신 연출과 안내 문구](work/hellsite/src/demo-transform-3d.js), [도구 효과와 승리 강화 연출](work/hellsite/src/demo-tool-effects-3d.js), [메시 데이터](work/hellsite/art/models/), [아트 원본](work/hellsite/art/v3/) |
 | 기존 원정과 왕좌 보스 | [기존 원정](work/hellsite/src/run.js), [미니게임 등록](work/hellsite/src/minis.js), [왕좌 보스](work/hellsite/src/fusion-boss.js), [보스 관문 규칙](work/hellsite/src/fusion-fair.js) |
+| 인트로·두 엔딩·변신 도감 | [공유 대사와 타이밍](work/hellsite/src/moon-story.js), [연출](work/hellsite/src/intro.js), [카메라와 캐릭터](work/hellsite/src/theatre3d.js), [도감](work/hellsite/src/moon-album.js), [연출 스타일](work/hellsite/src/cinema.css), [공통 HUD](work/hellsite/src/moon-polish.css) |
+| 네이티브 이식 | [패키지 제작과 씬 사용법](unity/README.md), [엔진 독립 판정](unity/Assets/CoopHell/Runtime), [내보내기](work/export-unity.cjs), [동일 입력 재생](work/audit-unity.cjs) |
 
-기본 조작은 전 구간 **1P WASD + Space**, **2P 방향키 + Enter**입니다.
-- **미친 폭주 광차**: 1P `D`, 2P `←`로 탑승하면 3인칭으로 자동 순항합니다. 같은 방향 키를 함께 눌러야 선로 변경·가속·감속이 됩니다. 틈에 금빛 도약 표식이 켜지면 `SPACE`+`ENTER`로 함께 뛰어넘습니다(0.36초 이내 어긋난 입력과 미리 누른 채 유지하는 입력도 인정). 전반에는 각 캐릭터 아래에 필요한 키가 표시되며, 곡괭이·망치는 첫 바위에서 1P의 분쇄 조작도 표시합니다. 일반 몬스터는 어느 쪽이든 격파할 수 있고, 금빛·민트 표식이 붙은 유령 해골은 각자 한 번씩 맞혀야 쓰러집니다. 후반에는 두 선로를 막는 바위에 이어 틈과 습격이 나오므로 선로와 공격 예고를 읽어야 합니다. 화살표 선로에서 `S`+`↓`를 눌러 정차를 확인하면 키를 놓아도 멈춥니다. 놓친 정차는 하트 하나를 잃고 다시 시도할 수 있습니다. 회전 결계에서는 같은 규칙으로 짧은 선로를 두 번 달려 한 방문에 봉인을 깰 수 있으며, 판이 돌아도 주행 상태를 보존합니다.
-- **펄펄 대장간**: 바닥 화살표가 각자의 새 손잡이와 이동한 타격 원까지 안내합니다. 손잡이에서 1P `A/D`, 2P `←/→`를 같은 방향으로 눌러 모루판을 돌리고, 표식에서 두 키를 놓습니다. 지나쳤다면 안내 방향으로 함께 되돌립니다. 자기 색 원에 들어서면 테두리가 밝아집니다. 원 안에서 행동 키로 타격하다가 원이 옮겨지면 따라가 마저 단조합니다. 60초 안에 세 번, 회전 결계에서는 같은 규칙으로 더 짧게 두 번 단조합니다.
-- **지하 감옥**: 60초 안에 **룬 사다리 → 쇠사슬 길 → 간수 야바위** 순서로 열쇠를 하나씩 얻어 철문을 엽니다. 현재 과제와 다음 과제가 화면에 표시됩니다. **룬 사다리**의 연결은 모두 보입니다. 각자 자기 쪽 룬에 다가가 연결된 다섯 쌍을 누릅니다. 틀리면 잠깐 쉬고 다시 누릅니다. **쇠사슬 길**은 문 앞에서 시작하는 각자의 색 선을 도착점까지 걷습니다. 길을 벗어나면 마지막 마디에서 이어갑니다. **간수 야바위**에서는 떠도는 간수 중 아무 간수에게 2P가 행동 키를 써서 열쇠 든 간수를 밝히고, 1P가 금빛 간수를 한 번 잡습니다. 간수들이 계속 돌아다니며 섞이는 동안 진짜를 눈으로 따라가 2P가 잡습니다. 틀리면 다시 금빛으로 드러나고 섞입니다. 회전 결계에서는 룬 세 개씩 중 두 쌍, 짧은 길과 네 간수로 같은 순서와 규칙을 플레이합니다.
-- **캠페인 보상과 변신**: 보스 이전 관문에서 승리하면 두 도구가 모두 `+1` 강화(최대 `+3`)된 뒤 한 플레이어가 강화 수치를 유지한 채 변신합니다. 실패하면 전경에서 두 물건이 떨리는 동안 마녀가 번갈아 바라본 뒤 한 플레이어를 변신시키고 다음 관문으로 진행합니다.
-- **형태별 입력 일관성**: `HellFormTools.inputFor` 기준 `pickaxe`·`crystal`은 `0.25초` 차징 후 해제(`charge`), `shield`·`lantern`·`torch`는 유지(`hold`), `sword`·`wand`·`rope`·`hammer`·`bucket`·`barrel`·`key`는 단발 입력(`tap`)으로 통일됩니다(1P 6계열 × 2P 6계열 = 36조합, `bellows`는 진열 전용).
-- **마녀와 회전 결계**: `demo-models-3d.js`의 `witchRig`/`witchAnchors`와 `witch-dialogue.js`의 라이브 SVG 초상화·표정(`expression`)·시선(`gaze`)이 연동됩니다. 플레이 중에는 각 판에 맞춰 확대하고, 마녀의 예고부터 결계 전체를 보여 준 뒤 다음 플레이 위치로 돌아옵니다. 모션 감소 설정에서는 카메라가 이동하지 않고 구도만 전환됩니다. 회전 결계(90초 활성 시간 공유)는 회전 후 `1.2초` 카운트다운 뒤 키 재입력 잠금 없이 즉시 조작이 재개되며, 실시간 저주는 진행도와 강화 수치를 유지한 채 `setForms`로 실제 형태 규칙을 교체합니다. 보스 패배 시 **결계 재도전**(형태·강화 보존)과 **처음부터 다시**를 제공합니다.
-
-## Unity 1차 포팅 인수인계
+## 게임 구조와 Unity 이식
 
 ### 포팅 범위
 
-포팅 대상은 타이틀의 **게임 시작**으로 들어가는 **마녀 원정** 하나입니다. 흐름은 타이틀 → 인트로(7장) → 미친 폭주 광차 → 펄펄 대장간 → 지하 감옥 → 마녀의 회전 결계 → 승리 연출 → 아웃트로(2장 + `TO BE CONTINUED...`) → 타이틀입니다.
+스토리는 **인트로 → 광차(고정) → 둘째 관문 → 셋째 관문 → 마녀의 회전 결계 → 일반/진엔딩**입니다. 무한은 인트로 없이 추첨 관문과 주기적인 결계를 반복합니다. 둘은 같은 규칙 객체를 쓰지만 **경로, 시계, 보상, 종료 조건은 모드 소유**입니다. 옵션의 기존 30종·왕좌 원정은 별도 세대입니다. 이를 무한 풀이나 스토리 보스에 합치지 마세요 (`app.js:start`, `demo-campaign.js:start/startEndless`, `endless.js:create`, `work/fair-relay-check.cjs:games`). 한 판과 도감 다시 보기는 원정과 기록을 바꾸지 않습니다.
 
-**옵션 → 미니게임 선택**의 기존 30개 미니게임과 왕좌 보스 원정(`run.js`, `minis.js`, `arcade-*.js`, `fusion-boss.js`, `fusion-fair.js`, `lessons.js` 등)은 이전 세대 콘텐츠로, 마녀 원정과 규칙을 공유하지 않습니다. 1차 포팅에서는 제외해도 원정이 완결됩니다. `demo-a.js`는 빌드에 포함되지 않는 파일입니다.
+첫 인트로는 총 8컷입니다. 끝내거나 건너뛴 뒤 `hell.story.introSeen`이 있으면 2.54초의 재도전 대사만 보여 줍니다. `moon-story.js`는 단어별 시점, 말하는 역할, 강조와 음높이를 정합니다. `intro.js`와 Unity의 `StoryReel.cs`는 같은 세트 안에서 시간을 이어 갑니다. 주문 1.48초에 검과 지팡이의 표정이 보이고, 두 엔딩의 접촉 신호에 맞춰 몸짓과 효과음이 나옵니다. `app.js:dialogueTone`은 `moon-score.js`의 역할별 단어 리듬을 재생합니다. Unity의 `ArcadeCinema.cs`는 같은 컷 표와 음원을 사용합니다. 일반·진 엔딩의 도감 해금은 `hell.story.normal`과 `hell.story.true`를 사용하며 보조 플레이는 제외합니다. `hell.story.normal.parts`는 마지막 일반 엔딩의 양쪽 부위 목록을 보관합니다. `theatre3d.js:finale`는 1P 왼팔과 2P 오른팔이 모두 있을 때 손을, 그 외에는 검과 지팡이를 한 점에 맞춥니다.
+
+`sound-mix.js`는 배경음과 효과음, 대사 재생을 따로 관리합니다. 대사는 기본 캐릭터음 또는 끄기, 기기 한국어 읽어주기를 선택합니다. 한국어 음성이 설치된 경우에만 브라우저의 로컬 음성을 사용합니다. `display.js`는 3D 버퍼 해상도와 모션 감소를 담당합니다. 조작 및 HUD의 기준 좌표는 바꾸지 않습니다.
 
 ### 웹 버전 구조에서 알아야 할 것
 
-- **단일 HTML**: [빌드 스크립트](work/hellsite/build.py)가 `src/`의 CSS·JS, 글꼴, 그림(`art/v3/**/*.webp`), 메시 JSON, 음악을 한 파일(`work/hellsite/dist/index.html`)에 넣습니다. 모듈 시스템 없이 각 JS가 `window.Hell*` 전역을 등록하며, 로드 순서는 `build.py`의 목록 순서입니다.
-- **규칙과 그리기가 분리되어 있습니다.** 규칙 모듈은 DOM 없이 동작하고, `work/audit-*.cjs`와 `work/fair-relay-check.cjs`가 Node에서 같은 규칙 코드를 직접 돌려 검사합니다. 포팅할 때 **규칙 모듈을 사양서로, 감사 스크립트를 기대 동작 목록으로** 쓰는 것이 가장 정확합니다.
-- **관문 객체 계약**: `HellDemoB.create(stage, forms, seed, playedModes)`가 관문 하나를 만듭니다(`stage` 0 광차, 1 대장간, 2 감옥, 3 회전 결계). 반환 객체는 `tick(dt, {p1, p2}, wall)`(결과 `'win'`/`'lose'` 또는 없음), `view()`(그리기·HUD용 상태 스냅샷), `progress()`, `setForms(next)`(보스 저주로 형태 교체), `duration`, `draw(ctx, …)`를 가집니다. 형태별 입력 해석은 [`HellFormTools.wrap`](work/hellsite/src/demo-form-tools.js)이 이 객체를 감싸서 처리합니다.
-- **결정적 난수**: 관문은 정수 `seed`로 만든 xorshift 난수(`seeded`)만 씁니다. 같은 시드와 같은 입력이면 같은 판이 나옵니다. Unity에서도 같은 생성기를 쓰면 웹 버전과 판 배치를 맞춰 비교할 수 있습니다.
-- **시간 단계**: [`HellDemoCampaign.advanceFrame`](work/hellsite/src/demo-campaign.js)이 한 프레임의 경과 시간을 최대 0.05초 단계로 나눠 `tick`을 호출합니다. 키를 한 번 누른 입력(edge)은 첫 단계에서만 소비합니다.
-- **입력 형식**: [`app.js`의 `player(n)`](work/hellsite/src/app.js)이 플레이어마다 `{x, y, left, right, up, down, action, held}`를 만듭니다. `x`/`y`는 누르고 있는 방향(대각선은 정규화), `left`~`down`과 `action`은 이번 프레임에 새로 눌린 것, `held`는 행동 키를 누르고 있는지입니다. 1P는 `KeyA/KeyD/KeyW/KeyS/Space`, 2P는 `ArrowLeft/Right/Up/Down`과 `Enter`/`NumpadEnter`입니다.
-- **원정 상태 기계**: [`demo-campaign.js`](work/hellsite/src/demo-campaign.js)의 `phase`가 `idle` → `brief`(안내 카드) → `opening`(1.2초 카운트) → `play` → `upgrade`(승리 강화) → `transform`(변신 주문) → 다음 관문 `brief` … → `summary`(결과 카드) 순으로 움직입니다. 안내 카드는 0.32초, 결과 카드는 0.9초 뒤의 새 입력만 받습니다. 성문 연출은 [`gate-intro.js`](work/hellsite/src/gate-intro.js)이며 열림·닫힘 각 약 0.7초입니다.
+`work/hellsite/build.py:build`의 로드 순서가 의존 관계입니다. `body-parts.js`도 실제로 들어갑니다. `demo-campaign.js:settle`의 `!body`용 승리 강화·무작위 변신을 현재 스토리 보상으로 옮기지 마세요. 규칙과 렌더러 사이의 경계는 `demo-b.js:HellDemoB.create(stage,forms,seed,playedModes,options)`입니다. 등록한 `branchId`가 있으면 `stage` 번호보다 먼저 처리합니다. `tick(dt,{p1,p2},wallElapsed)`이 판정을 진행하고 `view/progress/cues/draw`가 상태를 읽습니다. 규칙을 화면 애니메이션이나 효과음의 종료 콜백에 의존시키지 마세요.
+
+### 스토리 회차와 분기
+
+`app.js:startCampaign`은 새 스토리마다 `body-parts.js:randomSeed`로 부호 없는 32비트 정수를 뽑습니다. `cycleForSeed`에서 `floor(seed × 5 / 2^32)`로 회차를 고릅니다. 아래 `cycle`은 0부터이고 화면의 회차는 1부터입니다. 연속으로 같은 회차가 나올 수 있습니다. `stageSeed`는 원정 시드와 관문 번호에서 결정하므로 결계 재도전이 난이도를 다시 뽑지 않습니다. 항상 검과 지팡이로 광차에서 출발합니다. 승리하면 각자 없는 부위 하나를 골라 결합하고, 패배하면 보상 없이 정해진 변이를 입고 다음 관문으로 갑니다.
+
+| `cycle` | 실패 때 입는 물건 | 변이를 입은 뒤 둘째 / 셋째 관문 |
+| --- | --- | --- |
+| 0 | 1P `barrel` / `rope` | `barrelBlast` / `ghostTether` |
+| 1 | 2P `lantern` / `bucket` | `lanternLabyrinth` / `steamSluice` |
+| 2 | 첫 실패에 1P `shield`, 그 뒤 실패에 2P `bellows` | `shieldVolley` / `sledGale` |
+| 3 | 첫 실패에 1P `magnet`, 그 뒤 실패에 2P `drum` | `magnetCrane` / `ghostDrum` |
+| 4 | 첫 실패에 2P `umbrella`, 그 뒤 실패에 1P `pan` | `duckParade` / `cakeFlight` |
+
+표의 정확한 분기점은 `body-parts.js:stageForms/pickFailureMutation/applyMutation`, `branch-minigames.js:LIST/pick`, `demo-campaign.js:routeBranch/settle`입니다.
+
+- 회차 0·1에서 첫째 **관문**의 실패는 표의 첫 물건, 둘째 **관문**의 실패는 앞의 승패와 무관하게 둘째 물건입니다. 셋째 관문에서 실패하면 현재 첫 물건을 입었을 때만 둘째, 아니면 첫 물건입니다. 회차 2~4에서는 관문 번호 대신 이전 실패 수를 봅니다. 이미 같은 모습이면 실패 횟수는 올리되 주문이나 변이 시연을 되풀이하지 않고 실패 비트만 보여 줍니다.
+- `branch-minigames.js:pick`은 `stage` 1·2에서만 현재 물건으로 위 표를 찾습니다. 변이가 없으면 기본 대장간·감옥입니다. 첫 관문 승리 뒤 둘째 관문에서 처음 실패하면 셋째 관문만 분기합니다. 이미 지나온 판은 소급 교체하지 않습니다.
+- `demo-campaign.js:mount/bossBoardBranches`가 관문에 들어갈 때 `run.branches[stage]`에 실제 선택(기본판은 `null`)을 남깁니다. 결계는 **광차 + 실제 둘째 + 실제 셋째**입니다. 뒤 두 판은 명시적 시연 설정 → 기록(명시적 `null` 포함) → 기록이 없을 때만 현재 상태에서 추론 순입니다. `demo-b.js:create/bossBattle`은 `bossBranches[0]`에 분기 ID가 와도 첫 슬롯을 `null`로 고정하고 광차부터 시작합니다. 보스 패배 후 **결계 재도전**은 결계 입장 당시 부위·형태로 복원합니다. 실패한 시도에서 회수한 부위를 누적하지 않습니다 (`demo-campaign.js:showBossResult`). 세 판 각각의 봉인 뒤에 부위를 줍니다. 마지막 봉인 보상까지 합쳐 두 사람 모두 5/5면 진 엔딩입니다. 이미 5/5인 좌석은 부위 대신 5초를 받습니다.
+
+### 무한 모드 추첨과 정산
+
+원본은 `endless.js:bag/create`의 `next/finish`, 연결부는 `demo-campaign.js:startEndless/nextEndless/beginEntranceCurse/updateSpell/settle/exit`입니다.
+
+- 일반 추첨 주머니에는 짧은 기본 광차·대장간·감옥과 `HellBranchGames.LIST`의 10종이 하나씩 들어갑니다. 다 쓰고 다시 채우며 경계에서도 직전과 다른 것을 뽑습니다(대안이 있을 때). 분기마다 `seats[0] × seats[1]` 조합도 별도 주머니입니다. 기본판은 `sword/wand`. 매 라운드 **1P → 2P** 순으로 형태가 달라진 좌석만 짧은 주문을 거쳐 성문으로 갑니다.
+- 라운드 `r`은 1부터. 일반 제한 시간은 `max(45,75−2×(r−1))`초, 목표 `needed`는 5라운드까지 2, 이후 3입니다. 광차는 탑승을 마친 짧은 `trial` 노선, 대장간은 `needed`번 단조, 감옥은 `steps`의 처음 `needed`개를 풉니다 (`runaway-cart.js:create/makeSimulation`, `demo-b.js:create/buildPrison/buildForge`). 감옥의 철문 소켓도 실제 필요한 열쇠 수와 같아야 합니다. 2열쇠 안내는 1P **숫자 룬 · 왼쪽 다리**, 2P **글자 룬 · 오른쪽 다리**이며 간수 과제는 없습니다 (`demo-prison-3d.js:portcullis/puzzle`, `demo-campaign.js:gateUnlock`). 전부 같은 축척으로 줄인 스토리가 아닙니다.
+- 매 5번째는 주머니를 소비하지 않고 결계: **110초, 판마다 목표 2**. 광차 뒤에 최근 플레이한 서로 다른 분기 최대 2개를 오래된 순서로 놓고 빈 슬롯은 기본판입니다. 같은 분기가 다시 나오면 최근 순서를 갱신합니다. 결계 내 부위 보상과 스토리 엔딩은 없습니다. 결계를 이기면 일반 보상 외에 목숨 +1(상한 3)입니다.
+- 시작 목숨 3. 승리 시 `cleared` +1, 점수는 **1 + 보상 전 이미 5/5인 좌석 수**. 미완성 좌석은 부위를 고릅니다. 실패 시 목숨 −1, 부위가 더 많은 좌석(동수면 무작위)에서 무작위 부위 **하나만** 잃습니다. 둘 다 비었으면 연출 없이 목숨만 잃습니다. 마지막 목숨에서도 잃을 부위가 있으면 탈락 연출 뒤 종료합니다. 최고점은 종료 시 비보조 신기록만 저장합니다.
+- 최종 승수 `hell.endless.bestWins`와 기존 가중 점수 `hell.endless.best`는 서로 독립입니다. 마지막 목숨을 잃은 비보조 원정에서만 각 최고 기록을 갱신합니다.
+- 무한은 `body-parts.js:activeState.isolate()`로 새 몸을 만들어 쓰고 나가면 저장해 둔 **같은 스토리 상태 객체**로 돌아갑니다. 스토리 회차를 돌리거나 무한의 변이·부위를 스토리에 덮어쓰지 마세요. 기록 오염 방지 경로는 체크리스트의 「저장과 테스트」를 보세요.
 
 ### 관문별 핵심 수치
 
-수치의 원본은 아래 파일의 상수입니다. 표와 코드가 다르면 코드가 맞습니다.
+거리·각도·시간은 원본 규칙의 단위입니다. [분기 열 판의 좌석·라운드·실패 비용·수치](UNITY_PORT_CHECKLIST.md#분기-관문별-판정표)는 기본판과 분리했습니다.
+
+공방은 철벽과 굴러가는 통을 별도 **1/240초 고정 격자**에서 전진시킵니다. 같은 프레임에 **Space를 놓고 Enter를 누르면** 통을 굴리기 전 거리를 기준으로 점화를 먼저 판정합니다. 이미 차지했고 점화 거리·쿨다운 조건을 충족했다면 화면 프레임률 때문에 점화를 놓치지 않아야 합니다 (`branch-minigames.js:barrelBlast`의 `step/slide/roll/blocked`).
 
 | 관문 | 원본 | 핵심 수치 |
 | --- | --- | --- |
-| 광차 | [`runaway-cart.js`](work/hellsite/src/runaway-cart.js) | 선로 3개, 길이 432, 제한 88초, 하트 5, 정차 구간 마지막 18. 도약 입력 허용 오차 0.36초, 몬스터 공격 예고 1.35초. 장애물 배치는 `route()`에 거리순으로 적혀 있고 일부 위치·선로만 시드로 바뀝니다. 종류는 `rock`, `pit`, `monster`, `ward`(유령), `skeleton`(유령 해골, 두 사람 모두 타격), `bolt`입니다. |
-| 대장간 | [`demo-b.js` `buildForge`](work/hellsite/src/demo-b.js) | 제한 60초, 3회 단조. 모루판 정지 허용 각도 0.25rad, 타격 진행 50%에서 원 이동(`shiftAt`). 손잡이 후보 자리(`handleSites`)와 타격 원 후보 자리(`spots`)는 좌우 대칭 좌표 목록입니다. |
-| 감옥 | [`demo-b.js` `buildPrison`](work/hellsite/src/demo-b.js) | 제한 60초. 룬 5쌍, 사다리 가로줄 9개, 간수 5명(기억 0.85초, 섞기 2.45초). 좌표는 가로 960 기준의 논리 좌표이고 2P 쪽은 `960 - x`로 대칭입니다. |
-| 회전 결계 | [`demo-b.js` `bossBattle`](work/hellsite/src/demo-b.js) | 제한 90초, 판 3개 × 봉인 2회 = 6회. 판 방문 시간은 감옥 11.5초, 대장간 17초, 광차는 조건부 22초. 회전 1.34초, 재개 카운트 1.2초, 회전 예고 1.82초, 저주 예고 1.76초. 보스용 간략판은 광차 길이 43·하트 3, 대장간 2회, 감옥 룬 3개 중 2쌍·간수 4명입니다. |
+| 광차 | `runaway-cart.js:route/makeSimulation/boarding/rideInput/braking` | 3선로, 길이 640, 108초, 하트 5, 정차 구간 마지막 18. `D`와 `←`로 탑승. 같은 방향에만 선로·속도 변경, 함께 도약(기본 `jumpGrace` 0.36초), 습격 예고(`windupTime` 1.35초), 두 사람 타격이 필요한 해골. 지정 선로에서 `S`+`↓` 0.65초 확인 후에는 놓아도 정차. 보스·무한 짧은 노선은 길이 43, 하트 3, 정차 구간 14. |
+| 대장간 | `demo-b.js:requirements/buildForge` | 60초에 3회. 새 손잡이에서 함께 같은 방향으로 돌리고 표식에서 놓은 뒤 자기 색 원에서 타격합니다. 원은 각자 진행 50%에 이동. 정렬 오차 일반 0.25 / 결계 0.27 rad, 회전 속도 0.88 / 1, 제동률 4.2. |
+| 감옥 | `demo-b.js:buildPrison`의 `steps/rows/columns/ghostCount/watch/tempo` | 60초. 보이는 사다리에서 연결 룬 5쌍(가로줄 9개) → 각자 색 길 따라가기 → 2P가 간수를 밝히고 1P가 잡은 뒤 섞인 진짜를 2P가 잡기. 일반 간수 7, 기억 0.95초. 결계는 룬 3개 중 2쌍, 가로줄 4개·짧은 길, 간수 5, 기억 0.65초. 섞기는 고정 한 번의 대기가 아니라 `tempo` 박자열입니다. |
+| 회전 결계 | `demo-b.js:bossBattle`의 `visitLimit/turnDestination/tick/resumeAfterReward` | 스토리 활성 시간 90초 공유, 판 3개 × 목표 2. 분기판 방문 기준 20초, 기본 대장간 17초, 감옥 11.5초, 광차는 기본 11.5초/조건 충족 시 22초. 회전 예고 1.82초 → 회전 1.34초 → 재개 카운트 1.2초. 덜 방문한 미완료 이웃 우선, 두 사람이 다리를 건너거나 간수를 찾을 때는 새 회전을 예고하지 않습니다. 닫힘 0.90초 후에야 봉인이 확정됩니다. |
+
+`demo-b.js:bossBattle`의 `enterActive/fixForms/advanceSpell`은 분기판에 맞지 않는 좌석을 `branch-minigames.js:matchForms`의 주역 우선순위대로 **한 자리씩** 허용 목록 첫 형태로 고칩니다. 허용된 대체 형태는 그대로 둡니다. 결속 전까지 판과 시계를 잡고, 결속 때 모든 판에 `setForms`를 전달해 도구·입력·안내는 바꾸되 진행은 보존합니다. 다른 판에 다녀와도 처음부터 다시 풀지 않습니다. 일반 랜덤 저주(`spellReady`)는 부위 보상 스토리·무한에서는 꺼져 있습니다. 봉인마다 스토리 보상 선택 중에는 결계 시계가 흐르지 않으며, 이미 완성한 좌석당 재개 시 +5초(둘 다 완성이면 +10초)입니다 (`demo-campaign.js:update/chooseParts/finishCombine`).
+
+결계 성문 안내는 **첫 광차에서 선로 변경과 함께 도약**, 팀 목표는 **세 판 봉인**입니다 (`demo-campaign.js:gateRoles/gateUnlock`). 전투 헤더에는 현재 판을 표시하고 회전 예고에 목적지를, 회전 중에는 다음 판을 표시합니다. 마녀 말풍선은 헤더를 피해 배치하고 그 영역을 지나는 꼬리는 생략합니다. 분기판은 좌석별 현재 임무를 보여 주되 형태 교정 중에는 대상 좌석·새 형태와 두 사람 대기를 알리고 결속 후 조작 재개를 알립니다. 결속 대기에는 조작 안내와 이전 카운트/「시작!」을 숨깁니다. 세 판을 전부 봉인한 피날레에는 승리 이유 배너를 띄웁니다 (`demo-witch-3d.js:wardHUD/controlDock/overlay/draw`, `witch-dialogue.js:anchor/place`, `demo-campaign.js:syncBoss`).
+
+결계에서 **현재 판의 도구와 보유 변이**는 다른 상태입니다. 초상은 결속된 `battle.forms`를, 분기판의 조작 재개 문구는 주문으로 결속한 도구를 표시합니다. 부위 띠는 원정에 저장된 변이를 `보유 변이: …`로만 표기하며 그 변이의 행동을 현재 지시처럼 보여 주지 않습니다. 예를 들어 2P가 풀무를 보유해도 결속된 도구가 지팡이면 초상과 재개 문구는 지팡이입니다 (`demo-b.js:bossBattle/advanceSpell`, `demo-campaign.js:syncBoss/updateProfiles/updatePartsStrip`, `demo-witch-3d.js:overlay`).
 
 ### 형태(변신) 체계
 
-- 시작 형태는 1P `sword`(검), 2P `wand`(지팡이)입니다. 관문별 변신 후보는 `demo-campaign.js`의 `props`와 `failures` 표에 있습니다.
-- 플레이 규칙상 형태는 12계열이고, 겉모습만 다른 형태는 `demo-form-tools.js`의 `aliases`로 같은 계열에 묶입니다(`anvil`→`shield`, `cart`→`barrel`, `tongs`·`chain`→`rope`).
-- 입력 방식은 계열로 정해집니다: `pickaxe`·`crystal`은 0.25초 모았다 놓기, `shield`·`lantern`·`torch`는 누르고 있기, 나머지는 한 번 누르기.
-- 강화 수치는 0~3이며 승리마다 두 플레이어 모두 +1입니다. 변신해도 유지됩니다.
-- 광차에서의 형태별 사거리·효과는 [`cart-crossfire.js`](work/hellsite/src/cart-crossfire.js)에 있습니다.
+기본 도구의 이름·별칭·제스처는 `demo-form-tools.js:names/aliases/inputFor/wrap`이 원본입니다. `anvil→shield`, `cart→barrel`, `tongs/chain→rope`로 해석합니다. `pickaxe/crystal`은 0.25초 차지 후 해제, `shield/lantern/torch/bellows/magnet/umbrella`는 유지, 나머지는 탭입니다. **분기판의 동사는 별도**입니다. 예컨대 광차 도구의 탭 분류를 공방의 통에 적용하면 모아 놓기가 사라집니다. 물건을 고를 때가 아니라 해당 판의 `tools()/prompts()`를 읽으세요. 기본판의 공격 프로필은 `cart-crossfire.js`, 실패 변이의 약점·특기는 `body-parts.js:MUTATIONS`, 실제 적용은 `runaway-cart.js:loadout`과 각 판의 `step/tick`입니다.
+
+`demo-campaign.js:gateUnlock`은 `run.forms`에서 실제 이름과 초상을 읽습니다. `quickRoles`와 `gateRoles`는 한 줄씩 할 일을 보여 주며 `rolesFor`는 접근성 레이블에 더 긴 문장을 제공합니다. `stage-demo.js`와 분기별 시연은 같은 판정을 사용합니다.
+
+변신 뒤 별도의 설명 카드를 열지 않습니다. 바뀐 좌석의 `run.justChanged`를 다음 성문에서 한 번 강조합니다. `data-input-cue`가 있는 설명과 키캡은 장치 전환 때만 갱신하고 충전 진행도는 유지합니다. 성문은 한 명만 누르면 열리지 않습니다.
+
+`branch-minigames-3d.js`에서 투영한 캐릭터의 위쪽 경계와 `render3d.js:hudFloor`를 사용해 두 좌석의 키를 배치합니다. `demo-scenes.js`의 공통 키 표현은 방향, 대기, 누르기, 놓기, 연타를 구분합니다. 감옥의 숫자·문자 바닥 연결, 다음 모서리, 광차의 선로 표식은 현재 입력자 색을 따릅니다. 방패·썰매·쇠사슬 등은 화면 기준 방향으로 유도합니다. 터치에서 동시에 스틱 둘과 행동 둘을 쓰고, 세로 전환 시 진행과 입력을 멈추는지 확인하세요.
 
 ### 에셋
 
 | 종류 | 위치 | 포팅 시 주의 |
 | --- | --- | --- |
-| 3D 메시 | `work/hellsite/art/models/*.json` | 형식은 `{vertices:[[x,y,z]], faces:[[a,b,c]], colors:["#rrggbb"]}`입니다. **면마다 단색**이고 UV·법선·본이 없습니다. `demo-meshes.json`(변신 소품 15종 + `witch`), `runaway-cart-meshes.json`(광차·레일·바위·몬스터 9종), `hero-upgrades-meshes.json`(검·지팡이 강화 1~3단계). Unity에서는 정점 색 메시로 가져오는 변환기가 필요합니다. |
-| 기본 검·지팡이 | [`weapon-craft.js`](work/hellsite/src/weapon-craft.js) | 메시 파일이 아니라 **코드로 만든 도형**입니다. Unity용 모델을 새로 만들거나 이 코드의 도형을 옮겨야 합니다. |
-| 애니메이션 | `demo-models-3d.js`, `demo-witch-3d.js`, `runaway-cart-3d.js` 등 | 키프레임 데이터가 없습니다. 모든 움직임(걷기, 공격, 마녀 표정·팔 동작, 카메라)은 시간 함수로 변환 행렬을 계산하는 **절차적 애니메이션**입니다. |
-| 캐릭터 얼굴 | `work/hellsite/art/v3/expressions.webp` (2048×1024) | 4열 타일 아틀라스입니다. 1P가 0~3번, 2P가 4~7번 타일을 쓰고 표정별로 고릅니다(`demo-models-3d.js`의 `faceTile`). |
-| 일러스트 | `work/hellsite/art/v3/intro/`, `outro/`, `title/`, `demo/`, `cover.webp` | 인트로 9장, 아웃트로 2장(각 1672×941), 타이틀 배경 1장 등. 16:9 또는 3:2입니다. 아웃트로 두 장은 GPT 이미지 모델(`gpt-image-2`)로 인트로 그림을 참조해 생성했습니다. |
+| 3D 메시 | `work/hellsite/art/models/`, `work/hellsite/build.py:build` | 소품·마녀 `demo-meshes.json`, 광차 `runaway-cart-meshes.json`, 강화 무기 `hero-upgrades-meshes.json`, 몸·머리 `body-parts-meshes.json` 뒤에 `moon-cast.json`을 병합합니다. 같은 이름의 머리와 장식, 물건 10종은 마지막 파일이 우선합니다. 부위 JSON은 `vertices/faces/colors`(면별 색, 다각형 포함)입니다. 삼각화·축 변환 때 면 순서와 색 대응을 보존하세요 (`build_body_parts.py:Part.object/export`). |
+| 부위 제작 | `work/hellsite/scripts/build_body_parts.py:blank_face/head/build/export/preview` | Blender에서 좌우를 미러링해 두 사람의 팔·다리·몸통·무표정 머리를 만들고 JSON과 `body-parts-preview.png`를 출력합니다. PNG는 제작 확인판, 게임 스프라이트가 아닙니다. 루트에서 원본 재생성 명령은 `blender --background --factory-startup --python-exit-code 1 --python work/hellsite/scripts/build_body_parts.py`입니다(문서 확인만 할 때는 불필요). |
+| 캐릭터·변신 물건 | `build_moon_cast.py`, `moon_studio.py` | `blender --background --factory-startup --python-exit-code 1 --python work/hellsite/scripts/build_moon_cast.py -- MoonlitCast.blend`로 JSON과 편집용 원본을 함께 생성합니다. 후반 인수를 빼면 JSON만 생성합니다. 원본은 30 fps, 120프레임이며 표정 아틀라스를 내장합니다. |
+| 모델·애니메이션 | `weapon-craft.js`, `demo-models-3d.js:hero/bodyParts/drawHumanHead`, `demo-witch-3d.js:trueActor/headProp` | 기본 무기·소켓 동작·카메라는 코드로 구성합니다. 머리 메시 부재 시 단순 도형, 부위 선택에서 썸네일 부재 시 아이콘은 **대체 표현**입니다. 새 리그로 바꿀 수 있지만 물건 머리와 손에 든 진짜 무기는 다른 객체입니다. |
+| 얼굴 | `work/hellsite/art/v3/expressions.webp`, `demo-models-3d.js:faceTile/drawFace/headInk` | 물건은 1P 0~3, 2P 4~7 타일을 사용합니다. 사람과 마녀의 눈, 표정, 모자와 머리카락은 `moon-cast.json`의 분리된 메시로 연기합니다. |
+| 일러스트 | `work/hellsite/art/v3/intro/`, `work/hellsite/art/v3/outro/`, `moon-story.js:introShots/outroShots/restoredShots` | 마녀 주문의 전/후 배경, 일반 엔딩의 `outro-witch-shock.webp`·`outro-witch-flee.webp`, 진엔딩의 `true-ending-victory.webp`·`true-ending-ambush.webp`는 실제 그림입니다. 승리 일러스트를 3D 포즈로 대체하고 바로 `END`로 넘어가면 뒤의 매복 장면을 잃습니다. |
 | 음악 | `work/hellsite/art/audio/castle.ogg`, `battle.ogg` | 일반 구간과 보스 구간 두 곡입니다. 출처와 라이선스는 `src/music-credits.html`에 있습니다. |
-| 효과음 | [`app.js`의 `sound(name)`](work/hellsite/src/app.js) | **음원 파일이 없습니다.** Web Audio로 실시간 합성합니다. Unity에서는 새로 제작하거나 합성 파라미터를 옮겨야 합니다. |
-| 글꼴 | `work/hellsite/art/fonts/` | 갈무리11 Regular/Bold(SIL OFL 1.1, `OFL.md`). |
+| 효과음 | [웹 합성 규칙](work/hellsite/src/moon-score.js), [WAV 내보내기](work/render-audio.cjs) | `app.js:sound`와 `dialogueTone`이 Web Audio로 실시간 합성합니다. `export-unity.cjs`는 같은 공식을 스테레오 PCM으로 구워 `Audio/Effects`에 넣습니다. `line_`으로 시작하는 파일은 대사의 단어별 박자입니다. |
+| 글꼴 | `work/hellsite/scripts/prepare_fonts.py`, `build.py`, `finish.css` | 이사만루는 웹에 원본으로 임베드합니다. Noto Sans KR와 꾸불림체 파생 글꼴은 각각 OFL을 포함합니다. Unity용 두 글꼴과 출처는 내보내기가 자동으로 복사합니다. |
 
-렌더러는 자체 WebGL 구현([`render3d.js`](work/hellsite/src/render3d.js))이며 좌표계는 **오른손 좌표계, +Y가 위, 캐릭터 정면이 +Z**입니다. Unity는 왼손 좌표계이므로 메시와 위치를 옮길 때 한 축을 뒤집어야 합니다. HUD는 DOM/CSS와 2D 캔버스 오버레이를 섞어 그립니다.
+### 이식과 검수 현황
 
-### 대사와 화면 문구
+웹과 C# 모두 `광차 / 대장간 / 감옥 / 변신 10종 / 마녀의 회전 결계` 판정과 원정 진행을 지원합니다. `node work/audit-unity.cjs`는 .NET 8로 같은 입력 재생과 장면별 판정, 소리 사건, 회차, 부위 보상, 무한 모드 기록을 비교합니다. `work/export-unity.cjs:bodyPoses`가 12개 형태의 관절을 웹 렌더러에서 읽어 걷기와 탑승 위치를 각각 내보냅니다. 내보낸 `Source/duets.bytes`에는 15가지 조합의 두 자리 입력이 있습니다. Unity 메뉴 `Tools → Co-op Hell → Verify duet recordings`로 판정을 확인하고 숫자 키로 연 판에서 V로 시연합니다. Unity에서 셰이더와 프리팹을 생성하는 방법은 [Unity 안내](unity/README.md)를 보세요. Editor에서의 실기 검수와 웹 전용 화면, 모바일·게임패드 입력 및 전환 효과의 완전한 이식은 남아 있습니다.
 
-- 인트로·아웃트로의 대사, 화자, 장면 이름, 자동 넘김 시간(ms), 그림 ID는 [`intro.js`](work/hellsite/src/intro.js)의 `introShots`와 `outroShots`에 있습니다. 인트로의 「리버스 인외!」 장면에서 용사들이 검과 지팡이로 변합니다.
-- 플레이 중 마녀의 변신 주문 대사는 「리버스 인외!」 한 줄뿐입니다([`witch-dialogue.js`](work/hellsite/src/witch-dialogue.js)).
-- 안내 카드는 관문 이름, 짧은 한 줄, 키 표시만 남겼습니다. 화면 문구는 의도적으로 최소화했으니 포팅에서 설명 문구를 늘리지 마세요.
-
-### 모바일 조작
-
-- 기기 판별은 `(pointer: coarse) and (hover: none)` 한 번입니다. Unity에서는 터치 기기 여부로 같은 분기를 만들면 됩니다.
-- 플레이어마다 8방향 조이스틱 하나와 누르고 있을 수 있는 행동 버튼 하나를 쓰며, 키보드와 같은 입력 상태로 합쳐집니다([`touch-controls.js`](work/hellsite/src/touch-controls.js)). 조이스틱은 반지름의 약 36%를 넘겨야 방향이 입력됩니다.
-- 모바일에서는 안내의 키 글자를 ✥(조이스틱)와 ①·②(행동 버튼) 기호로 바꿉니다.
-
-### 권장 포팅 순서 (제안)
-
-1. 입력 계층: 두 플레이어의 `{x, y, 방향 edge, action, held}`를 키보드·터치에서 만드는 부분.
-2. 규칙 계층: `runaway-cart.js`, `demo-b.js`(대장간·감옥·보스), `demo-form-tools.js`, `cart-crossfire.js`를 C#으로 옮기고, 감사 스크립트의 검사 항목을 Unity 테스트로 옮겨 웹과 같은 시드에서 같은 결과가 나오는지 확인.
-3. 원정 진행: `demo-campaign.js`의 상태 기계, 강화·변신 선택, 성문 연출.
-4. 표현 계층: 메시 변환기, 절차적 애니메이션, 카메라(보스전 줌인·줌아웃), HUD.
-5. 인트로·아웃트로, 음악, 효과음 제작.
-
-### 확인되지 않은 것
-
-- 모든 플레이 검증은 스크립트로 넣은 키·터치 입력입니다. **사람 두 명이 느끼는 난이도와 재미는 측정되지 않았습니다.** 수치는 스크립트 플레이 기준으로 맞춘 것이라 포팅 후 실제 플레이로 다시 조정해야 할 수 있습니다.
-- 실제 휴대폰·태블릿에서의 동작(특히 iOS Safari의 첫 터치 소리 켜기)과 물리 키보드의 동시 입력 한계는 확인하지 못했습니다.
-- 초광폭 화면(21:9 이상)에서의 배치는 검증하지 않았습니다.
-- 테스트 도구에서 스크립트가 시간 초과로 끊기면 게임의 프레임 루프도 함께 멈추는 현상이 있었습니다. 실제 플레이 경로가 아닌 도구 문제로 판단해 게임 코드는 고치지 않았습니다.
-
-### 배포
-
-웹 버전은 Codex Sites에 정적 사이트로 올립니다. 설정은 `.openai/hosting.json`(`static.directory`가 `dist`)이며, 빌드 결과 `work/hellsite/dist/index.html`을 저장소 루트의 `dist/index.html`로 복사해 배포합니다. 두 `dist` 폴더는 모두 `.gitignore` 대상입니다.
+브라우저 검사는 프로젝트 외부에 설치한 `playwright-core`와 Chromium 계열 브라우저를 사용합니다. `node work/verify-browser.cjs work/hellsite/dist/index.html <외부 캡처 폴더>`로 키보드·터치·글꼴·재시도와 무한 입장을 검사합니다. 환경 변수 `PADS_ONLY=1`로 브라우저에 두 패드 신호를 넣고 성문, 해제와 연결 끊김을 검사합니다. `SOUND_ONLY=1`은 저장된 화면·소리 옵션, 기기 음성 모의 재생과 일반 엔딩 부위를 검사합니다. `BOARDS_ONLY=all`은 매 프레임 캔버스에 그려진 밝은 키만 읽고 두 자리 키보드로 열 판을 풉니다. `FULL_STORY=only`를 설정하면 승패 조합과 결계 재도전, 두 엔딩을 검사합니다. 시뮬레이션 검사는 루트에서 `work/audit-*.cjs`와 `work/fair-relay-check.cjs`를 각각 Node.js로 실행합니다.

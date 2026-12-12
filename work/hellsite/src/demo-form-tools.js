@@ -1,13 +1,17 @@
 (() => {
   'use strict';
 
-  const names={sword:'검',wand:'지팡이',pickaxe:'곡괭이',rope:'밧줄',torch:'횃불',bucket:'양동이',shield:'방패',barrel:'나무통',
-    hammer:'망치',anvil:'모루',cart:'광차',lantern:'랜턴',crystal:'광석 결정',key:'감옥 열쇠',tongs:'집게',chain:'쇠사슬'};
+  const names={magnet:'자석',drum:'큰북',umbrella:'우산',pan:'프라이팬',sword:'검',wand:'지팡이',pickaxe:'곡괭이',rope:'밧줄',torch:'횃불',bucket:'양동이',shield:'방패',barrel:'나무통',
+    hammer:'망치',anvil:'모루',cart:'광차',lantern:'랜턴',crystal:'광석 결정',key:'감옥 열쇠',tongs:'집게',chain:'쇠사슬',bellows:'풀무'};
   const aliases={anvil:'shield',cart:'barrel',tongs:'rope',chain:'rope'};
   const idOf=form=>typeof form==='string'?form:form.id;
   const family=form=>aliases[idOf(form)]??idOf(form);
   const nameOf=form=>form.name??names[idOf(form)];
   const actions={
+    magnet:{cart:'자력 당기기',forgeHit:'자석으로 붙잡기'},
+    drum:{cart:'큰북 울리기',forgeHit:'박자에 맞춰 쿵'},
+    umbrella:{cart:'우산 돌풍',forgeHit:'우산 펼치기'},
+    pan:{cart:'팬으로 튕기기',forgeHit:'팬으로 두드리기'},
     sword:{cart:'베기',forgeHit:'칼등으로 연타'},
     wand:{cart:'마력탄 발사',forgeHit:'마력탄 연타'},
     pickaxe:{cart:'걸어 내리치기',forgeHit:'힘을 모아 내리치기'},
@@ -17,7 +21,8 @@
     lantern:{cart:'탐조광으로 약점 비추기',forgeHit:'빛 집중 · 짝 타격 1.5배'},
     crystal:{cart:'굴절탄 튕기기',forgeHit:'공명을 모아 방출'},
     bucket:{cart:'물보라 쏘기',forgeHit:'테두리로 내리치기'},
-    shield:{cart:'넓게 밀기',forgeHit:'계속 눌러 쇠 펴기'},
+    shield:{cart:'방패 들어 짝 지키기',forgeHit:'계속 눌러 쇠 펴기'},
+    bellows:{cart:'바람으로 밀기',forgeHit:'바람으로 불 지피기'},
     barrel:{cart:'굴러 들이받기',forgeHit:'몸통을 굴려 타격'},
     key:{cart:'봉인 해제탄 발사',forgeHit:'금빛 박자에 더 강하게'},
   };
@@ -30,7 +35,7 @@
   const chargeTime=.25;
   function inputFor(form){
     const id=family(form);
-    return id==='pickaxe'||id==='crystal'?'charge':['shield','lantern','torch'].includes(id)?'hold':'tap';
+    return id==='pickaxe'||id==='crystal'?'charge':['shield','lantern','torch','bellows','magnet','umbrella'].includes(id)?'hold':'tap';
   }
   const charged=m=>m.age+Number.EPSILON>=chargeTime;
   const key=(i,request)=>keys[i]+({hold:' 꾹',letGo:' 놓기',charge:' 0.25초 모아 놓기'}[request]??'');
@@ -43,7 +48,7 @@
     return use+' · '+label(form,i?'scout':'ghost');
   }
 
-  function wrap(stage,mode,forms,raw,audio,cartGestures=false) {
+  function wrap(stage,mode,forms,raw,audio,cartGestures=false,ownsFeed=true) {
     const motors=forms.map(()=>({held:false,age:0,fired:0}));
     function requestFor(view,i){
       const request=view.toolRequests?.[i];
@@ -85,7 +90,8 @@
           cartGestures&&v.tools[i].request&&!v.team&&v.phase!=='braking'?cue(v.tools[i]):text);
       },
       tick(dt,input={},wall=dt){
-        audio?.begin();
+        // The witch may already have emitted a clock cue on the shared feed.
+        if(ownsFeed)audio?.begin();
         const v=raw.view();
         const [p1,p2]=['p1','p2'].map((name,i)=>{
           const p=input[name]??{}, m=motors[i], held=!!p.held, release=m.held&&!held;

@@ -15,7 +15,7 @@ const {props} = world.HellDemoCampaign;
 const gameKeys = ['p1','p2'];
 const starter = [{id:'sword',role:'1P'},{id:'wand',role:'2P'}];
 const forms = props.flat();
-const allowed=[['pickaxe','rope','hammer','shield','barrel'],['lantern','crystal','torch','bucket','key']];
+const allowed=[['pickaxe','rope','hammer','shield','barrel'],['lantern','crystal','torch','bucket','key','bellows']];
 const available=starter.map((native,i)=>[native,...allowed[i].map(id=>forms.find(f=>f.id===id))]);
 const dt = 1/60;
 

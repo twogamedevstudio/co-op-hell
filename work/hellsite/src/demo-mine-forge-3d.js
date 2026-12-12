@@ -61,7 +61,7 @@
     ctx.textAlign = 'center';
     for (const {x,y,label,color,size = 16,strong = false} of points) {
       if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-      ctx.font = '800 '+size+'px "Malgun Gothic", "Noto Sans KR", sans-serif';
+      ctx.font = '800 '+size+'px "Noto Sans KR", "Malgun Gothic", sans-serif';
       const w = ctx.measureText(label).width + 24, h = size+13;
       const edge = limit(x,w/2+4,956-w/2), height = limit(y,20,513);
       ctx.beginPath();
@@ -96,7 +96,7 @@
     ctx.save();
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.font = '800 14px "Malgun Gothic", "Noto Sans KR", sans-serif';
+    ctx.font = '800 14px "Noto Sans KR", "Malgun Gothic", sans-serif';
     const labelWidth = ctx.measureText(prompt.label).width;
     const keyWidth = ctx.measureText(button).width+16;
     const width = 62+keyWidth+labelWidth;
@@ -143,7 +143,7 @@
   function statusPill(ctx,heading,x,y,tint,bars=[]) {
     ctx.save();
     ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.font='800 14px "Malgun Gothic", sans-serif';
+    ctx.font='800 14px "Noto Sans KR", "Malgun Gothic", sans-serif';
     const width=Math.min(214,Math.max(bars.length?112:0,ctx.measureText(heading).width+24));
     ctx.beginPath();ctx.roundRect(x-width/2,y-13,width,bars.length?34:26,8);
     ctx.fillStyle='#20172cf5';ctx.fill();
@@ -161,7 +161,7 @@
   function actionBadges(ctx,scene,actors,prompts,blocked=[]) {
     if(!prompts.some(prompt=>prompt?.key))return;
     const {left,right,top,bottom}=window.Hell3D.playfieldBounds(ctx);
-    const font=' "Malgun Gothic", sans-serif', placed=[];
+    const font=' "Noto Sans KR", "Malgun Gothic", sans-serif', placed=[];
     ctx.save();
     ctx.textAlign='center';ctx.textBaseline='middle';
     for(const [i,prompt] of prompts.entries()){
@@ -398,7 +398,7 @@
     return anchors;
   }
 
-  const reduced=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
+  const reduced=()=>(window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)??false;
   const unit=value=>limit(Number(value)||0,0,1);
   const forgeTint=[gold,mint];
 
@@ -592,7 +592,7 @@
     for(const {label,point,color,size} of labels){
       const {x,y,visible}=scene.project(...point);
       if(!visible)continue;
-      ctx.font='800 '+size+'px "Malgun Gothic", "Noto Sans KR", sans-serif';
+      ctx.font='800 '+size+'px "Noto Sans KR", "Malgun Gothic", sans-serif';
       const w=ctx.measureText(label).width+24,h=size+13;
       const edge=limit(x,left+w/2+5,right-w/2-5);
       const rows=[0,-36,36,-72,72].map(dy=>limit(y+dy,top,bottom));
@@ -614,6 +614,20 @@
     window.HellToolEffects3D.draw(scene,fx,actors,targets,time,{scale,lowMotion,mode:'forge',chamber:chamber&&fx.some(t=>t.input==='charge')});
   }
 
+  function guidePrompts(data){
+    return data.prompts.map((p,i)=>{
+      if(!p?.key)return p;
+      if(!p.ready){
+        const a=data.state.actors[i],goal=data.pads?.[i];
+        if(!goal)return p;
+        const path=window.HellDemoB.forgePath([a.x,a.y],goal,a.anvilSide);
+        return window.HellBranchGames3D.directKey(p,i,a,path[1],.16);
+      }
+      if(data.state.phase==='turn')return p;
+      const input=data.tools?.[i]?.input;
+      return {...p,hold:input==='hold',mash:input==='tap'};
+    });
+  }
   function forge(scene,data,forms,transform,upgrade,result) {
     const {state}=data;
     const time=state.elapsed, labels=[];
@@ -673,7 +687,14 @@
       forgeLabels(ctx,scene,layout.labels,{top:Math.max(25,top+86),bottom:bottom-77});
       if(result)return;
       if(showPrompts)forgeHUD(ctx,data,{y:top+53});
-      chamberHUD(ctx,{complete:state.complete,needed,flash:state.flash},showPrompts?prompts:[],gold);
+      if(showPrompts){
+        const keys=guidePrompts(data);
+        window.HellBranchGames3D.guide(ctx,scene,layout.actors,keys,[
+          {left:395,right:565,top:top+31,bottom:top+76},
+          {left:425,right:535,top:203,bottom:294}
+        ]);
+      }
+      chamberHUD(ctx,{complete:state.complete,needed,flash:state.flash},[],gold);
       return;
     }
     if (transform||upgrade) return;
@@ -683,5 +704,5 @@
     turnTag(ctx,scene,layout.turnPoint,prompt);
   }
 
-  window.HellDemoMineForge3D=Object.freeze({draw,statusPill,actionBadges,forgeDetail,forgeHUD,forgeLabels,forgePose,forgePlayer,forgeEffects});
+  window.HellDemoMineForge3D=Object.freeze({draw,statusPill,actionBadges,guidePrompts,forgeDetail,forgeHUD,forgeLabels,forgePose,forgePlayer,forgeEffects});
 })();

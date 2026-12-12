@@ -3,7 +3,7 @@
   --ci-paper:#f5e7cb; --ci-gold:#e7bd82; --ci-accent:#ffb18e;
   width:100%; height:100%; min-height:0; overflow:hidden; isolation:isolate;
   display:grid; grid-template-rows:auto minmax(0,1fr) auto; background:#181226; color:var(--ci-paper);
-  font-family:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  font-family:var(--ui);
 }
 .ci-shell[data-who="wand"] { --ci-accent:#a0debf; }
 .ci-shell[data-who="both"],.ci-shell[data-who="narrator"] { --ci-accent:#f1c486; }
@@ -21,7 +21,7 @@
 .ci-shell .ci-auto {
   position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:7px;
   border:1px solid #79634d; border-radius:3px; background:#30272a; color:#e8d4af;
-  padding:4px 8px 5px; font:700 12px/1.2 var(--retro,"Malgun Gothic",sans-serif); white-space:nowrap;
+  padding:4px 8px 5px; font:700 12px/1.2 var(--retro,var(--ui)); white-space:nowrap;
 }
 .ci-auto-state { color:#a9ddbf; font:inherit; }
 .ci-auto::after { content:""; position:absolute; left:0; right:0; bottom:0; height:2px; background:#d6ae77; transform:scaleX(var(--ci-progress,0)); transform-origin:left; }
@@ -66,8 +66,22 @@
 .ci-mist-eye { position:absolute; width:1.45%; height:.66%; border-radius:50%; background:#fffbdc; box-shadow:0 0 .45cqh .22cqh currentColor,0 0 1.7cqh .65cqh currentColor; transform:translate(-50%,-50%) rotate(var(--angle)); animation:ci-eye-wake 2.2s 1.16s ease-out both; }
 @keyframes ci-mist-part { from { transform:none; opacity:1; } to { transform:translate(var(--drift),-40%) rotate(var(--curl)); opacity:0; } }
 @keyframes ci-mist-curl { from { transform:rotate(-19deg) scale(1.05,.85); } to { transform:rotate(24deg) scale(1.14,.98); } }
-@keyframes ci-eye-wake { 0%,100% { opacity:0; } 18%,48% { opacity:1; } }
+@keyframes ci-eye-wake { 0% { opacity:0; } 18%,48% { opacity:1; } 100% { opacity:.55; } }
+/* As the fog clears a violet pulse rolls off the duo, then the edges close in until the cut to black. */
+.ci-ambush-mist::before,.ci-ambush-mist::after { content:""; position:absolute; inset:0; pointer-events:none; }
+.ci-ambush-mist::before { background:radial-gradient(ellipse 60% 48% at 50% 26%,#b46cff66,transparent 70%); mix-blend-mode:screen; opacity:0; animation:ci-ambush-pulse 1.3s 2.2s ease-out both; }
+.ci-ambush-mist::after { background:radial-gradient(ellipse 75% 70% at 50% 42%,transparent 45%,#07040dd9 100%); opacity:0; animation:ci-ambush-close 2.6s 3s ease-in both; }
+@keyframes ci-ambush-pulse { 0% { opacity:0; } 25% { opacity:1; } 100% { opacity:0; } }
+@keyframes ci-ambush-close { from { opacity:0; } to { opacity:1; } }
 @media(prefers-reduced-motion:reduce) { .ci-ambush-mist { display:none; } }
+/* The restored pair arrives out of the in-game whiteout, then the ambush plate slowly closes in on their backs. */
+.ci-restore-flash { position:absolute; inset:0; pointer-events:none; background:radial-gradient(circle at 50% 40%,#fffdf4,#fff3d9 48%,#ffe2a8); animation:ci-restore-flash 1.15s cubic-bezier(.3,0,.4,1) both; }
+.ci-restore-rays { position:absolute; inset:-30%; pointer-events:none; mix-blend-mode:screen; background:repeating-conic-gradient(from 0deg at 50% 38%,#ffe6a833 0deg 5deg,transparent 5deg 15deg); mask-image:radial-gradient(circle at 50% 38%,#000 8%,transparent 46%); animation:ci-restore-rays 4.2s ease-out both; }
+.ci-shell[data-art="true-ending-victory"] .ci-film { transform-origin:50% 40%; animation:ci-portrait-wide 4.2s cubic-bezier(.18,.74,.3,1) both; }
+.ci-shell[data-art="true-ending-ambush"] .ci-film { transform-origin:50% 30%; animation:ci-ambush-creep 5.6s ease-in both; }
+@keyframes ci-restore-flash { from { opacity:.96; } to { opacity:0; } }
+@keyframes ci-restore-rays { from { opacity:1; transform:rotate(0deg); } to { opacity:.25; transform:rotate(14deg); } }
+@keyframes ci-ambush-creep { from { transform:scale(1); } to { transform:scale(1.055); } }
 .ci-shell:is([data-art="throne"],[data-art="charge"],[data-art="cast"],[data-art="witch-taunt"],[data-art^="outro-witch"],[data-art="true-ending-victory"],[data-art="true-ending-ambush"]) .ci-plate {
   width:min(100cqw,177.78cqh);
   aspect-ratio:16/9;
@@ -88,7 +102,7 @@
 .ci-item { position:relative; min-width:0; min-height:0; pointer-events:none; }
 .ci-tag { position:absolute; left:50%; bottom:5%; transform:translateX(-50%); display:flex; align-items:center; gap:7px; padding:3px 10px 4px; background:#211b23ed; color:#f1c58a; border:1px solid #b08865; box-shadow:2px 2px #21171f88; white-space:nowrap; }
 .ci-tag small { font:700 10px/1 ui-monospace,Consolas,monospace; }
-.ci-tag b { font:700 clamp(12px,3.8cqh,19px)/1.1 var(--retro,"Malgun Gothic",sans-serif); }
+.ci-tag b { font:700 clamp(12px,3.8cqh,19px)/1.1 var(--retro,var(--ui)); }
 .ci-item-sword .ci-tag { left:64%; }
 .ci-item-wand .ci-tag { left:36%; color:#b4dcc4; border-color:#89b5a3; }
 .ci-shell .ci-dialog { padding:clamp(11px,1.8vh,22px) clamp(16px,3vw,42px) clamp(13px,2.3vh,24px); background:radial-gradient(ellipse at 8% 0,#48314d,#21182e 67%); border:0; border-top:1px solid #b18b70; box-shadow:0 -5px 23px #110c20a6; }
@@ -107,20 +121,6 @@
 .ci-next>span:last-child { color:#e9b478; }
 .ci-enter-line .ci-line { animation:ci-dialog-in .22s ease-out both; }
 .ci-shell[data-fading-out]::after { content:""; position:absolute; inset:0; z-index:9; background:#000; pointer-events:none; animation:ci-fade-black var(--ci-fade-time,.28s) ease-in both; }
-.ci-shell[data-art="outro-title"] { position:relative; grid-template-rows:minmax(0,1fr); background:#000; }
-.ci-shell[data-art="outro-title"] .ci-frame { background:#000; }
-.ci-shell[data-art="outro-title"] .ci-header,.ci-shell[data-art="outro-title"] .ci-dialog { position:absolute; inset-inline:0; background:transparent; border:0; box-shadow:none; }
-.ci-shell[data-art="outro-title"] .ci-header { top:0; justify-content:flex-end; }
-.ci-shell[data-art="outro-title"] .ci-dialog { bottom:0; }
-.ci-shell[data-art="outro-title"] .ci-speech { justify-content:center; align-items:center; }
-.ci-shell[data-art="outro-title"] :is(.ci-heading,.ci-auto,.ci-credit,.ci-line) { display:none; }
-.ci-end-title { margin:0; color:#fff; text-align:center; font:800 clamp(21px,5vw,64px)/1.2 var(--retro,monospace); letter-spacing:.06em; animation:ci-title-in .54s ease-out both; }
-.ci-end-card { padding:1rem; text-align:center; }
-.ci-end-subtitle { margin:.9em auto 0; color:#c5bacb; font-size:clamp(13px,2vw,21px); line-height:1.55; word-break:keep-all; }
-.ci-shell[data-art="outro-true-end"] { grid-template-rows:minmax(0,1fr); background:#000; }
-.ci-shell[data-art="outro-true-end"] .ci-frame { background:#000; }
-.ci-shell[data-art="outro-true-end"] :is(.ci-header,.ci-dialog) { display:none; }
-.ci-shell .ci-end-return { border:0; padding:.4em; background:none; color:inherit; font:inherit; letter-spacing:inherit; }
 .ci-shell[data-fading-out] { position:relative; }
 @keyframes ci-fade-black { from{opacity:0} to{opacity:1} }
 @keyframes ci-title-in { from{opacity:0} to{opacity:1} }

@@ -597,12 +597,12 @@
       line(Math.max(-1,goal-tolerance),Math.min(1,goal+tolerance),gold,7);
       const [px,py]=position(value),tint=player?mint:orange;
       c.beginPath();c.arc(px,py,atTarget?5.5:4.5,0,TAU);c.fillStyle=tint;c.fill();c.strokeStyle='#382c32';c.lineWidth=1.5;c.stroke();
-      c.fillStyle=tint;c.font='bold 14px Galmuri11,monospace';c.textAlign='right';c.textBaseline='middle';c.lineWidth=3;c.strokeStyle='#231e28';
+      c.fillStyle=tint;c.font='bold 14px Noto Sans KR, sans-serif';c.textAlign='right';c.textBaseline='middle';c.lineWidth=3;c.strokeStyle='#231e28';
       const label=player?'2P':'1P',lx=x-(vertical?0:32);c.strokeText(label,lx,y+5);c.fillText(label,lx,y+5);
     });
   }
   function hud(s,c){
-    const font=(size,bold=true)=>(bold?'bold ':'')+size+'px Galmuri11,"Malgun Gothic",sans-serif';
+    const font=(size,bold=true)=>(bold?'bold ':'')+size+'px Noto Sans KR, sans-serif';
     function text(label,x,y,size,col,align='center'){
       c.fillStyle=col;c.font=font(size);c.textAlign=align;c.textBaseline='middle';c.fillText(label,x,y);
     }

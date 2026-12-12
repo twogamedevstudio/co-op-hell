@@ -3,13 +3,15 @@
 
   // Front UV windows: center, width, height and the back of the receiving surface.
   const faceWindows={
-    pickaxe:[-.127,.906,.145,.125,.017],cart:[0,.665,.39,.30,.23],lantern:[0,.343,.124,.128,.149],
-    crystal:[.012,.527,.283,.283,.12],rope:[0,.397,.34,.27,.14],hammer:[.028,.809,.286,.286,.012],
-    anvil:[0,.697,.39,.29,.09],bellows:[-.162,.64,.41,.31,.24],tongs:[.01,.462,.168,.133,.008],
-    bucket:[0,.382,.365,.29,.19],key:[-.003,.717,.108,.126,.026],shield:[0,.56,.40,.31,.016],
-    torch:[0,.583,.157,.178,.022],chain:[.024,.816,.068,.068,.054],barrel:[0,.545,.37,.285,.23],
+    magnet:[0,.685,.42,.294,.167],drum:[0,.438,.43,.32,.465],pan:[0,.60,.376,.28,.129],umbrella:[0,.69,.427,.258,.448],
+    pickaxe:[-.127,.906,.145,.125,.017],cart:[0,.665,.39,.30,.23],lantern:[0,.376,.365,.302,.139],
+    crystal:[.012,.527,.283,.283,.12],rope:[0,.296,.343,.259,.30],hammer:[.028,.809,.286,.286,.012],
+    anvil:[0,.697,.39,.29,.09],bellows:[-.143,.388,.402,.298,.301],tongs:[.01,.462,.168,.133,.008],
+    bucket:[0,.322,.354,.273,.300],key:[-.003,.717,.108,.126,.026],shield:[0,.534,.401,.303,.158],
+    torch:[0,.583,.157,.178,.022],chain:[.024,.816,.068,.068,.054],barrel:[0,.466,.353,.27,.334],
   };
   const motions={
+    magnet:[.085,.22,10],drum:[.175,.18,14],pan:[.11,.24,12],umbrella:[.165,.14,8],
     sword:[.15,.20,12],wand:[.10,.13,9],pickaxe:[.14,.26,12],
     cart:[.05,.16,14],lantern:[.13,.23,9],crystal:[.17,.12,8],
     rope:[.20,.21,13],hammer:[.12,.28,10],anvil:[.06,.12,8],
@@ -18,6 +20,7 @@
     chain:[.19,.27,12],barrel:[.08,.29,13],
   };
   const actions={
+    magnet:'attract',drum:'boom',pan:'flip',umbrella:'open',
     sword:'slash',wand:'thrust',pickaxe:'chop',hammer:'slam',rope:'whip',tongs:'whip',chain:'whip',
     torch:'flare',lantern:'search',bucket:'pour',shield:'ram',anvil:'ram',barrel:'roll',cart:'roll',
     crystal:'refract',key:'unlock',bellows:'thrust',
@@ -30,6 +33,7 @@
   const idOf=form=>typeof form==='string'?form:form?.id;
   const model=id=>window.HellDemoMeshes?.[id];
   const playable=new Set('sword wand barrel rope lantern bucket hammer pickaxe shield crystal torch key'.split(' '));
+  const squat=new Set(['bellows','magnet','drum','pan','umbrella']);
   const levelOf=form=>clamp(Math.floor(Number(form?.level)||0),0,3);
   const faceTile=(player,mood)=>(player===1?4:0)+(moodTiles[mood]??0);
   const faceSize=(form,size=1)=>{
@@ -138,7 +142,10 @@
 
   function measure(id,min,max){
     const [w,h,d]=max.map((n,i)=>n-min[i]),foot=Math.max(w,d);
-    const sx=playable.has(id)?clamp(foot,.52,.60)/foot:1,sy=playable.has(id)?.94/h:1;
+    // Squat forms are more than twice as wide as tall; stretching them to hero height would distort them, so they
+    // scale uniformly into a wider, lower hero.
+    const flat=squat.has(id)?Math.min(.94/h,.95/foot):0;
+    const sx=flat||(playable.has(id)?clamp(foot,.52,.60)/foot:1),sy=flat||(playable.has(id)?.94/h:1);
     const width=w*sx,height=h*sy,depth=d*sx;
     return {sx,sy,sz:sx,width,height,depth,bottom:min[1]*sy,midY:(min[1]+max[1])*.5*sy,
       footprint:Math.max(width,depth),span:Math.max(width,height,depth)};
@@ -173,7 +180,7 @@
   }
 
   function actionPose(id,o,hit,hand){
-    const kind=actions[id]??'slash',motion=o.motion,low=o.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const kind=actions[id]??'slash',motion=o.motion,low=o.lowMotion??(window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
     const power=hit||.75;
     let wind=0,snap=0,tail=0,spin=0;
     if(Number.isFinite(o.actionPhase)){
@@ -200,6 +207,13 @@
     const w=wind,s=snap,r=tail,k=low?.48:1,phase=(o.time??0)*8;
     let pose;
     switch(kind){
+      case 'attract': {
+        const hum=low?0:Math.sin(phase*2.5)*w;
+        pose=[-.16*w+.21*s,.09*w*hand,.082*hum+hand*.14*r,.105*w+.03*hum,.06*w+.017*hum,.046*s];break;
+      }
+      case 'boom':pose=[-.11*w+.19*s-.07*r,.11*s,hand*(.1*w-.22*s),.092*w+.135*r,.25*s-.09*r,.043*s];break;
+      case 'flip':pose=[.39*w-.81*s+.17*r,hand*.14*s,hand*(.11*w-.36*s+.18*r),.37*s+.08*r,.12*w-.08*s,.046*s];break;
+      case 'open':pose=[-.07*w+.16*s,.13*w,.12*w*Math.sin(phase*.47),.16*w+.15*s+.04*w*Math.sin(phase*.5),.065*w+.12*r,.06*s];break;
       case 'slash':pose=[-.17*w+.29*s,hand*(-.48*w+.80*s-.14*r),hand*(.47*w-.78*s+.33*r),.05*w-.06*r,.10*s-.05*w,.22*s];break;
       case 'thrust':pose=[-.37*w+.56*s-.14*r,.30*Math.sin(phase)*w,hand*(.24*w+.14*s),.16*w+.13*s-.10*r,-.09*s+.08*r,.25*s];break;
       case 'chop':pose=[-1.02*w+1.18*s-.29*r,hand*(-.25*w+.22*s),hand*(.39*w-.38*s),.18*w-.10*s-.09*r,.16*s+.09*r,.197*s];break;
@@ -221,13 +235,14 @@
       case 'refract':pose=[-.24*w+.17*s,hand*(-.49*w+.68*s-.24*r),hand*(.57*w-.63*s+.50*r),.17*w+.22*s+.09*r,-.08*s,.12*s];break;
       case 'unlock':pose=[.09*w+.31*s,hand*(-.64*w+1.13*s-.56*r),hand*(.16*w-.43*s),.09*w+.07*s,.06*s+.05*r,.19*s];break;
     }
-    return pose.map((n,i)=>n*(i<3?k:low?.60:1));
+    // A display plinth has less travel than the playfield. Keep the roll, cut the forward lunge.
+    return pose.map((n,i)=>n*(i<3?k:low?.60:1)*(o.showcase?[kind==='roll'?1:.64,.8,.73,.21,.6,.12][i]:1));
   }
 
   function heroPose(scene,id,o){
     const {player=0,x=0,y=0,z=0,size=1,moving=0,action=0,held=false,
       rx=0,ry=0,rz=0,billboard=true,face=true,pose,anchored=false}=o;
-    const low=o.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
+    const low=o.lowMotion??(window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)??false;
     const time=low?0:o.time??scene.time??0;
     const movement=o.velocity??o.direction??(typeof moving==='object'?moving:null);
     const heading=facingYaw(o.facing)??facingYaw(movement);
@@ -238,11 +253,13 @@
     const [spring,rock,tempo]=motions[id]||motions[player?'wand':'sword'];
     const starter=id==='wand'||id==='sword'?id:player?'wand':'sword';
     const parts=partsOf(o,player),target=stanceOf(id,starter,o.stanceParts??parts,parts,o,size,player);
-    const from=Array.isArray(o.stanceFrom)?stanceOf(id,starter,o.stanceFrom,parts,o,size,player):null;
+    const from=Array.isArray(o.stanceFrom)?stanceOf(id,starter,o.stanceFrom,o.stanceFrom,o,size,player):null;
     const settle=from?clamp(Number(o.stanceMix??1)||0,0,1):1;
     const stance=settle<1?{assembled:settle<.5?from.assembled:target.assembled,frame:blend(from.frame,target.frame,settle),
       stand:blend(from.stand,target.stand,settle),head:blend(from.head,target.head,settle)}:target;
     const {assembled,frame,stand}=stance;
+    // 0 keeps limbs in the starter weapon's face rig, 1 in the torso frame; blended so docking a torso never snaps them.
+    const joint=settle<1?blend(Number(from.assembled),Number(target.assembled),settle):Number(assembled);
     const phase=time*(tempo+3*strength)+player*1.65,step=low?0:Math.sin(phase),bounce=Math.abs(step);
     const arc=Math.pow(bounce,.72),land=Math.pow(1-bounce,3);
     const [pitch,turn,lean,rise,press,lunge]=anchored?[0,0,0,0,0,0]:actionPose(id,{...o,time},hit,player?1:-1);
@@ -261,13 +278,13 @@
     const transform={x:x+lunge*size*Math.sin(toward),y:y+lift+roll+stand,z:z+lunge*size*Math.cos(toward),
       rx:rx+pitch+(anchored?0:.08*step*strength),ry:yaw,
       rz:rz+lean+(anchored?0:sway*step*(.15+.85*strength)),sx:1+squash,sy:1-squash,sz:1+squash};
-    const weapon={size,billboard:false,face:mood,inkFace:face!==false,shadow:false,action:hit,held,pose,time,player};
-    const limbs={player,frame,time,phase,strength:anchored?0:strength,action:hit,held,motion,heldWeapon:o.heldWeapon,
-      actionPhase:o.actionPhase,lowMotion:low,jump:o.jump??o.hop??o.airborne,boarded:o.boarded,dockFlex:flexOf(o,low)};
-    const bob=assembled&&!low&&!anchored?strength:0,nod=assembled?jolt:0,rest=stance.head;
+    const weapon={size,billboard:false,face:mood,inkFace:face!==false,shadow:false,action:hit,held,pose,time,player,winMix:o.winMix};
+    const limbs={player,frame,time,phase,strength:anchored?0:strength,action:hit,held,motion,heldWeapon:o.heldWeapon,highFive:o.highFive,restored:o.humanHead,
+      actionPhase:o.actionPhase,lowMotion:low,jump:o.jump??o.hop??o.airborne,boarded:o.boarded,dockFlex:flexOf(o,low),joint};
+    const bob=assembled&&!low&&!anchored?strength:0,nod=joint*jolt,rest=stance.head;
     const head=bob||nod?{...rest,y:(rest.y??0)+(.014*arc-.03*land)*bob-.04*nod,
       rx:(rest.rx??0)+.10*Math.cos(phase)*bob+.12*nod,rz:(rest.rz??0)-.11*step*bob}:rest;
-    return {transform,starter,weapon,player,size,face,mood,lift,roll,parts,limbs,assembled,head};
+    return {transform,starter,weapon,player,size,face,mood,lift,roll,parts,limbs,assembled,joint,head};
   }
 
   const restPose={x:0,y:0,z:0,rx:0,ry:0,rz:0,sx:1,sy:1,sz:1};
@@ -283,7 +300,7 @@
     const assembled=list.includes('torso')||parts.includes('torso')||o.humanHead===true;
     const frame=assembled?bodyFrame:partFrame(model(id)?id:starter);
     const stand=list.some(p=>p==='leftLeg'||p==='rightLeg')?frame.stand*size*(o.boarded?.55:1):0;
-    const head=o.humanHead?{y:collarY+(player?.193:.190)}:assembled?(id==='wand'?wandOnCollar:objectOnCollar):{};
+    const head=o.humanHead?{y:collarY+(player?.132:.136)}:assembled?(id==='wand'?wandOnCollar:objectOnCollar):{};
     return {assembled,frame,stand,head};
   }
 
@@ -301,14 +318,14 @@
     d.group(scalePose(transform,size),()=>d.group({y:-roll/size},draw));
   }
 
-  function inJoints(d,asset,{starter,weapon,assembled},draw){
-    if(assembled||asset||!window.HellModels?.facePoint){draw();return;}
-    const {sx,sy,sz}=bounds(starter);
+  function inJoints(d,asset,{starter,weapon,joint},draw){
+    if(joint>=1||asset||!window.HellModels?.facePoint){draw();return;}
+    const b=bounds(starter),k=1-joint,scale={sx:1+(b.sx-1)*k,sy:1+(b.sy-1)*k,sz:1+(b.sz-1)*k};
     // Procedural weapons pose inside scene.hero. Use the face rig's own group
     // so their sockets inherit that secondary rotation without duplicating it.
     window.HellModels.facePoint({group(p,locate){
-      d.group({sx,sy,sz},()=>d.group({...p,y:(p.y??0)*.5},()=>
-        d.group({sx:1/sx,sy:1/sy,sz:1/sz},locate)));
+      d.group(scale,()=>d.group(blend({...p,y:(p.y??0)*.5},restPose,joint),()=>
+        d.group({sx:1/scale.sx,sy:1/scale.sy,sz:1/scale.sz},locate)));
     },point:draw},starter,weapon);
   }
 
@@ -334,7 +351,7 @@
     const d=scene.ink,start=d.data?.length;
     inRig(d,rig,()=>{
       if(!o.hideHead)d.group(rig.head,()=>{
-        if(o.humanHead)drawHumanHead(scene,player,mood,face!==false);
+        if(o.humanHead)drawHumanHead(scene,player,mood,face!==false,{...o,time:limbs.time,lowMotion:limbs.lowMotion});
         else d.group(bounds(asset?id:starter),()=>{
           if(asset){
             d.asset(asset);
@@ -343,7 +360,7 @@
           }else scene.hero(starter,{...weapon,size:1,level});
         });
       });
-      if(!onlyHead&&parts.length)inJoints(d,asset,rig,()=>bodyParts(d,parts,limbs));
+      if(!onlyHead&&parts.length)inJoints(d,asset,rig,()=>bodyParts(d,parts,{...limbs,restored:o.humanHead}));
     });
     if(start!==undefined)rimLight(scene,start,player);
   }
@@ -392,7 +409,31 @@
     {y:-.07714,z:.103883+.003,size:.14364},
     {y:-.0922905,z:.093109+.003,size:.128743},
   ];
-  function drawHumanHead(scene,player,mood,face){
+  // Layered face plates share their origins with Blender and the Unity prefab builder.
+  // Gaze, mouth, hat follow-through and individual locks remain independent of root motion.
+  function castHead(scene,index,o){
+    const d=scene.ink, key=['swordsman','mage','witch'][index], eye=[-.053,-.055,.012][index];
+    const t=o.time??0, low=!!o.lowMotion, hit=o.action??0, drift=low?0:Math.sin(t*3.15+index);
+    const get=part=>model(key+'_'+part);
+    const surprise=o.expression==='shock'||o.mood==='lose', win=o.mood==='win';
+    const open=low?1:o.open??1-.93*Math.max(0,1-Math.abs((t+.64*index)%3.57-2.7)/.09);
+    const squint=o.expression==='hurt'?.21:surprise?1.11:index===2&&!o.speaking?.84:1;
+    const laugh=o.speaking||surprise||win||o.mood==='action';
+    const bodyPaint={emissive:.17};
+    if(index)for(const s of [-1,1]){
+      d.group({rz:s*(.035*drift+.048*hit),rx:(low?0:.055*Math.sin(t*2.43+s))+.055*hit},
+        ()=>d.asset(get(s<0?'hairL':'hairR'),bodyPaint));
+    }
+    d.asset(get('head'),bodyPaint);
+    if(index)d.group({rz:.034*drift-hit*.033,rx:-.036-.038*drift+.035*hit},()=>d.asset(get('hat'),bodyPaint));
+    if(o.face===false)return;
+    const flat={emissive:.52};
+    d.group({x:clamp(o.gaze??0,-1,1)*.005,y:eye,sy:Math.max(.07,open*squint)},()=>d.asset(get('eyes'),flat));
+    const wave=low?0:(o.voice??0)*.35;
+    d.group({y:eye-.05,sx:surprise?.64:1,sy:surprise?1.48:1+wave},()=>d.asset(get(laugh?'laugh':'smile'),flat));
+  }
+  function drawHumanHead(scene,player,mood,face,pose={}){
+    if(model('swordsman_eyes'))return castHead(scene,player,{...pose,mood,face});
     const d=scene.ink,mesh=model(headId(player)),stamp=headInk[player];
     if(mesh)d.asset(mesh);
     else{
@@ -404,7 +445,7 @@
   function humanHead(scene,player,o={}){
     const {x=0,y=0,z=0,size=1,rx=0,ry=0,rz=0,face=true,mood=typeof face==='string'?face:'idle',billboard=true}=o;
     const yaw=billboard?Math.atan2(scene.eye[0]-x,scene.eye[2]-z):0;
-    scene.ink.group({x,y,z,rx,ry:ry+yaw,rz,sx:size,sy:size,sz:size},()=>drawHumanHead(scene,player,mood,face!==false));
+    scene.ink.group({x,y,z,rx,ry:ry+yaw,rz,sx:size,sy:size,sz:size},()=>drawHumanHead(scene,player,mood,face!==false,o));
   }
   function partFrame(id){
     const asset=model(id),b=bounds(id),saved=partFrames.get(b);
@@ -423,7 +464,7 @@
 
   function bodyPart(d,id,player){
     const mesh=model((player?'mage_':'swordsman_')+id);
-    if(id==='torso')d.tube([0,.19,0],[0,.277,0],.066,.045,player?'#67416c':'#673642',10);
+    if(id==='torso')d.tube([0,.19,0],[0,.251,0],.061,.049,player?'#f3b096':'#d58769',10);
     if(mesh){d.asset(mesh);return;}
     const cloth=player?'#327c87':'#a53847',metal=player?'#bbdae6':'#e4b76a';
     if(id==='torso'){
@@ -455,8 +496,9 @@
     };
     draw({});
     const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
-    for(let k=0;k<d.data.length;k+=12)for(let j=0;j<3;j++){
-      lo[j]=Math.min(lo[j],d.data[k+j]);hi[j]=Math.max(hi[j],d.data[k+j]);
+    const stream=d.data;
+    for(let k=0;k<stream.length;k+=12)for(let j=0;j<3;j++){
+      lo[j]=Math.min(lo[j],stream[k+j]);hi[j]=Math.max(hi[j],stream[k+j]);
     }
     const reach=Math.max(hi[0]-lo[0],hi[1]-lo[1],(hi[2]-lo[2])*.6)*.5;
     if(!(reach>0))return '';
@@ -488,23 +530,82 @@
     const move=low||opt.boarded?0:opt.strength??0,bounce=Math.abs(swing);
     const arc=Math.pow(bounce,.72)*move,land=Math.pow(1-bounce,3)*move;
     if(id.endsWith('Leg')){
+      if(opt.highFive!=null){
+        const back=(opt.player===1)===(side>0);
+        return {...f,rx:(back?.86:-.28)*tuck,rz:side*(.085+(back?.53:.115)*tuck)};
+      }
       const kick=own*(.35+.75*Math.max(0,pump));
       return {...f,rx:.95*stride-1.05*tuck-.30*arc-kick,rz:side*(.04+.13*arc+.05*land+.16*own)};
     }
     const busy=Number.isFinite(opt.actionPhase)?Math.sin(Math.PI*clamp(opt.actionPhase,0,1))
       :Math.max(clamp(Number(opt.action)||0,0,1),opt.held||['charge','fill','guard','crank','strike','pour','whip','roll'].includes(motion)?.7:0);
+    if(opt.restored||opt.highFive!=null){
+      const main=side<0, mage=!!opt.player, beat=low?0:Math.sin(t*3.1+.81*side);
+      if(opt.highFive!=null){
+        const amount=clamp(opt.highFive,0,1),inside=mage===main;
+        // Counter-rotate the inside wrist so both palm planes face each other.
+        return inside?{...f,rx:-.38*(1-amount),ry:-side*(.17+.25*amount),
+          rz:side*(-.91*(1-amount))}:
+          {...f,rx:.24+idle+.23*amount,ry:-side*.29,rz:side*(.02+(mage?.36:.53)*amount+.048*beat)};
+      }
+      // Present the recovered prop first. Let the free arm counterbalance the torso.
+      const raise=main?(mage?.28:.21)+busy*(mage?.48:.63):.01+.16*busy;
+      return {...f,rx:.75*idle-.67*stride-raise-.12*arc,
+        ry:side*(main?.16+.10*busy:.14*busy),
+        rz:side*(main?.025+.18*busy+.033*beat:-.055+.09*busy+.04*beat)};
+    }
     const free=1-.8*busy,flap=(.30*arc-.12*land)*free;
     return {...f,rx:idle-.78*stride-(side<0?1.3:.7)*busy-.14*arc*free-own*(.35+.30*pump),ry:side*.26*busy,
       rz:side*(.06+.64*busy+flap+own*(.85+.35*pump))};
   }
 
+  // Buff colours shared with the docking ceremony: arms = action speed, legs = move speed, torso = time freeze.
+  const buffTints=Object.freeze({arm:'#ff9d52',leg:'#a8ff70',torso:'#dccfff'});
+  const partKind=id=>id==='torso'?'torso':id.endsWith('Leg')?'leg':'arm';
+
+  // A docking collar hides the seam where a limb meets a bare object; it retracts once a torso carries the limbs.
+  function seamCollar(d,id,player,open){
+    if(id==='torso'||!(open>0))return;
+    const side=id.startsWith('left')?1:-1,leg=id.endsWith('Leg'),inward=leg?[0,1,0]:[-side,0,0];
+    const a=inward.map(v=>v*.018),b=inward.map(v=>-v*.024),r=.067*open;
+    d.tube(a,b,r,r*.92,{color:'#45313d',emissive:.04},10);
+    d.ring(...b,r*.93,.0075,{color:player?'#d8b45c':'#c99252',emissive:.42},leg?'xz':'yz',14);
+  }
+
+  function partTell(d,id,opt){
+    const low=opt.lowMotion,t=low?0:opt.time??0,kind=partKind(id),color=buffTints[kind];
+    const fresh=opt.dockFlex?.id===id?opt.dockFlex.power:0;
+    if(kind==='leg'){
+      const run=low?0:clamp(Number(opt.strength)||0,0,1);
+      d.ring(0,-.292,.02,.056+.012*fresh,.007+.004*run+.006*fresh,{color,emissive:.5+.35*run+.4*fresh},'xz',14);
+      if(run>.3)for(const k of [-1,1])d.line([[k*.032,-.335,-.05],[k*.032,-.325,-.05-.15*run]],.006*run,{color,emissive:.85},4);
+    }else if(kind==='arm'){
+      const side=id.startsWith('left')?1:-1,busy=Math.max(fresh,clamp(Number(opt.action)||0,0,1));
+      d.group({x:side*.112,y:-.212,z:.062,rz:side*.49},()=>
+        d.ring(0,0,0,.05+.012*busy,.0065+.006*busy,{color,emissive:.45+.55*busy},'xz',14));
+    }else{
+      const pulse=.5+.5*Math.sin(t*2.2);
+      d.ball(0,-.03,.142,.024+.01*fresh,.024+.01*fresh,.011,{color,emissive:.6+.3*pulse},0);
+      d.ring(0,-.03,.14,.04+.02*fresh,.0045+.004*fresh,{color,emissive:.5+.5*fresh},'xy',16);
+    }
+  }
+
   function bodyParts(d,parts,opt={}){
     if(!parts?.length)return;
     const frame=opt.frame??(parts.includes('torso')?bodyFrame:partFrame(idOf(opt.form)??(opt.player?'wand':'sword')));
+    const open=1-(opt.joint??Number(frame===bodyFrame));
     for(const id of parts){
       const joint=socketPose(id,{...opt,frame});
       if(joint)d.group(joint,()=>{
-        bodyPart(d,id,opt.player);
+        const salute=opt.highFive!=null&&id===(opt.player?'rightArm':'leftArm')&&
+          model(opt.player?'mage_salute':'swordsman_salute');
+        if(salute)d.asset(salute);else bodyPart(d,id,opt.player);
+        seamCollar(d,id,opt.player,open);
+        if(id==='torso'&&!opt.player&&model('swordsman_scarf')){
+          const time=opt.lowMotion?0:opt.time;
+          d.group({rz:.07*Math.sin(time*5)+.14*opt.strength,ry:.08*Math.cos(time*3.4)},()=>d.asset(model('swordsman_scarf')));
+        }
+        if(!opt.restored)partTell(d,id,opt);
         if(id==='rightArm'&&(opt.heldWeapon==='sword'||opt.heldWeapon==='wand')){
           const x=opt.player?-.151:-.143,z=opt.player?.043:.079;
           d.group({x,y:-.257,z,rx:.28,rz:.37,sx:.46,sy:.46,sz:.46},()=>
@@ -512,7 +613,7 @@
         }
       });
     }
-    if(fullSet(parts)){
+    if(fullSet(parts)&&!opt.restored){
       const {x,y,z}=frame.torso,t=opt.lowMotion?0:opt.time??0;
       d.group({x,y:y+.018*Math.sin(t*3),z,sx:frame.rx,sz:frame.rz},()=>{
         d.ring(0,0,0,1.25,.012,aura,'xz',24);
@@ -558,6 +659,14 @@
     }
   }
 
+  function clinkPoint(scene,form,o={}){
+    const rig=heroPose(scene,form,o),d=scene.ink;
+    let point;
+    inRig(d,rig,()=>d.group(rig.head,()=>d.group(bounds(rig.starter),()=>
+      d.group({sx:.5,sy:.5,sz:.5},()=>{point=window.HellModels.meetingPoint(d,rig.starter,rig.weapon);}))));
+    return point;
+  }
+
   function facePoint(scene,form,o={}){
     const id=idOf(form),asset=model(id),d=scene.ink;
     const rig=heroPose(scene,id,o),{starter,weapon,size}=rig;
@@ -591,8 +700,8 @@
   }
 
   const tau=Math.PI*2;
-  const velvet=['#173343','#244d5a','#1e3f50','#142b3a','#284957','#3f656b'];
-  const satin=['#375d65','#80a8a0','#385565','#263544'];
+  const velvet=['#241331','#612670','#441959','#251334','#6a2a81','#9556ad'];
+  const satin=['#702884','#e3a7ef','#8b3b9c','#39234e'];
   const gold='#f5c584',antique='#ac7760',parchment='#ffebbb',violet='#efaafc',aqua='#a0f9de';
   const skin='#f9cabe',shadowSkin='#b67b87',shadowHair='#a47083',silverHair='#ecd4bb',lightHair='#fff0d5';
   const ink='#351d34';
@@ -600,12 +709,12 @@
   const arc=(n,draw)=>Array.from({length:n},(_,i)=>draw(i,i*tau/n));
   const add=(a,b,k=1)=>a.map((v,i)=>v+b[i]*k);
   const shift=([x,y,z])=>({x,y,z});
-  const speechPoint=[.006,-.040,.103],eyePoint=[0,.028,.106];
+  const speechPoint=[.006,-.038,.122],eyePoint=[0,.012,.132];
   const faceFrame=[[-.126,-.106,.075],[.126,-.106,.075],[-.148,.099,.090],[.148,.099,.090]];
 
   function witchRig(scene,o){
     const {x=0,y=0,z=0,size=3,time=scene.time??0,action=0,rx=0,ry=0,rz=0,billboard=true}=o;
-    const low=o.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
+    const low=o.lowMotion??(window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)??false;
     const t=low?0:time,cast=clamp(Number(action)||0,0,1),wave=Math.sin(t*3.8);
     const expression=o.expression??(cast>=.48?'cast':'smirk');
     const scan=expression==='scan',shock=expression==='shock',hurt=expression==='hurt';
@@ -617,7 +726,7 @@
     const root={x,y:y+size*(.023+.018*wave+.034*cast),z,
       rx:rx-.06*cast,ry:yaw+.09*Math.sin(t*2.6)+.10*cast,rz:rz+.035*wave-.10*cast,
       sx:size,sy:size,sz:size};
-    const head={y:.638,z:.038,rx:-.10*Number(shock)-.11*Number(hurt)+.08*cast,ry:gaze*.22,
+    const head={y:.665,z:.048,rx:-.09-.10*Number(shock)-.11*Number(hurt)+.08*cast,ry:gaze*.22,
       rz:scan?-.07*gaze:.055+.025*wave};
     const reach=cast+.24*Number(shock);
     const arms=[
@@ -881,16 +990,16 @@
     d.tube(cuff,wrist,.025,.021,shadowSkin,8);
     d.group({...shift(wrist),rx:pitch,rz:roll},()=>{
       if(staff)witchStaff(d,t,cast);
-      d.ball(0,.021,.009,.023,.028,.019,skin,1);
+      d.ball(0,.021,.009,.023,.028,.019,velvet[0],1);
       for(let i=0;i<4;i++){
         const x=(i-1.5)*.011,y=.045+.004*(i===1||i===2);
         const root=[x,.026,.013],joint=staff?[x,y-.013,.036]:[x*1.34,y,.018],
           tip=staff?[x,y-.024,.035]:[x*1.63,y+.017+.009*cast,.013+.017*cast];
-        d.tube(root,joint,.0052,.0044,skin,5);
-        d.tube(joint,tip,.0045,.0028,skin,5);
+        d.tube(root,joint,.0052,.0044,velvet[0],5);
+        d.tube(joint,tip,.0045,.0028,velvet[0],5);
         if(!staff)d.ball(...tip,.0034,.005,.0034,violet,0);
       }
-      d.tube([-.015,.015,.015],[-.032,.027,staff?.036:.024],.008,.005,skin,5);
+      d.tube([-.015,.015,.015],[-.032,.027,staff?.036:.024],.008,.005,velvet[0],5);
       if(!staff)witchJewel(d,palmPoint,.006,.009,.009,light(violet));
     });
   }
@@ -940,13 +1049,17 @@
     if(!(root.sx>0))return false;
     if(o.shadow&&!scene.canShadow)scene.shadow(root.x,root.z,root.sx*.25,root.sx*.17,o.y??0);
     d.group(root,()=>{
-      witchGown(d,t,cast);
-      d.group(head,()=>witchHead(d,rig));
+      if(model('witch_dress')){
+        d.group({ry:.032*Math.sin(t*2.67),rz:-.019*Math.sin(t*3.8)},()=>d.asset(model('witch_dress'),{emissive:.115}));
+        d.group(head,()=>castHead(scene,2,{...rig,time:t,action:cast,lowMotion:o.lowMotion}));
+      }else{
+        witchGown(d,t,cast);d.group(head,()=>witchHead(d,rig));
+      }
       arms.forEach((arm,i)=>witchArm(d,arm,i===1,t,cast));
       witchOrbit(d,t,cast);
     });
     return true;
   }
 
-  window.HellDemoModels3D=Object.freeze({hero,humanHead,witch,witchHalo,witchAnchors,prop,face:drawFace,facePoint,faceSize,bounds,chamberSize,bodyParts,bodyPart,partThumb,withPartSocket});
+  window.HellDemoModels3D=Object.freeze({hero,humanHead,witch,witchHalo,witchAnchors,prop,face:drawFace,facePoint,clinkPoint,faceSize,bounds,chamberSize,bodyParts,bodyPart,partThumb,withPartSocket,buffTints});
 })();
