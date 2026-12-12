@@ -310,7 +310,7 @@
     if (payload) prop(scene,payload,x,base+.52,z,.72,{ry:time*.6,rz:Math.sin(time*7)*.06});
   }
 
-  function mine(scene,state,mode,forms,mission,prompt,transform) {
+  function mine(scene,state,mode,forms,mission,prompt,transform,result) {
     const time = state.elapsed, locked = state.phase !== 'aim', flashing = state.flash>0;
     const travel = state.travel ?? .42;
     const ready = mode===1 ? state.lane===state.target&&state.charge>=1 : locked&&state.lockAge>=travel;
@@ -358,6 +358,8 @@
         action:Math.max(state.pulse?.[0]||0,state.charge*.73,flashing&&mode===0?state.flash*2.45:0),ry:.19,moving:locked&&!ready},
       {x:5.36,y:.19,z:railZ,size:1.91,time,action:Math.max(state.pulse?.[1]||0,locked?.35:0),ry:-.25,moving:!locked}
     ];
+    if(!transform)for(const actor of actors)
+      actor.mood=result||(flashing?'cheer':state.drift?'shock':state.miss?'lose':ready?'action':undefined);
     heroes(scene,forms,actors,transform);
     burst(scene,[-3.53,1.02,loadZ],state.flash,mode===1?mint:gold);
     const labels = rails.map((z,i)=>marker(scene,[7.25,.70,z],laneNames[i],active===i?gold:state.lane===i?mint:cream,active===i));
@@ -628,6 +630,16 @@
       return {...p,hold:input==='hold',mash:input==='tap'};
     });
   }
+  function forgeMood({state:s,work,combo},i){
+    if(s.flash>0)return 'cheer';
+    if(s.steam&&s.elapsed-s.steam.at<.45)return 'win';
+    if(s.swings[i]?.hit===false)return 'lose';
+    if(combo.pulse>0)return 'win';
+    if(work.conflict)return 'shock';
+    if(s.swings[1-i]?.hit===false)return 'shock';
+    if(s.overheat>0||s.phase==='turn'&&work.recovering||s.dash[i])return 'action';
+  }
+
   function forge(scene,data,forms,transform,upgrade,result) {
     const {state}=data;
     const time=state.elapsed, labels=[];
@@ -641,8 +653,9 @@
     const actors=(data.actors??state.actors).map((actor,i)=>{
       const pose={...actor,x:actor.x,y:.086,z:actor.y,size:window.HellDemoModels3D.chamberSize(forms[i],2.24),time,
         action:Math.max(actor.action||0,data.tools?.[i]?.fired??0),ry:i===0?.15:-.18};
-      if(!playing)return forgePose(pose,null,i,low);
-      return forgePlayer(data,pose,i,low);
+      const actorPose=playing?forgePlayer(data,pose,i,low):forgePose(pose,null,i,low);
+      if(!transform&&!upgrade)actorPose.mood=result||forgeMood(data,i)||actorPose.mood;
+      return actorPose;
     });
     heroes(scene,forms,actors,transform,upgrade);
     return {labels,actors,anchors,toolTarget,witch:{x:0,y:1.55,z:-4.90,size:2.70}};
@@ -659,7 +672,7 @@
     scene.begin(stage===0?'rail-side':'forge',camera,time);
     if(stage===0)scene.lightCampaign?.('mine',[-4.25,1.05,rails[state.target]]);
     else scene.lightCampaign?.('forge',[0,1.23,0],.65+.56*unit(data.combo.pulse));
-    const layout = stage===0?mine(scene,state,mode,forms,mission,prompt,transform):forge(scene,data,forms,transform,upgrade,result);
+    const layout = stage===0?mine(scene,state,mode,forms,mission,prompt,transform,result):forge(scene,data,forms,transform,upgrade,result);
     if(transform) window.HellDemoTransform3D?.draw(scene,transform,layout);
     else if(stage===1&&!result)forgeEffects(scene,data,layout.actors,layout.toolTarget,time,upgrade?.time,{chamber:true});
     const live=stage===1&&!transform&&!upgrade&&!result, fx=window.HellRunawayCart3D;

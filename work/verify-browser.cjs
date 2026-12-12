@@ -41,6 +41,7 @@ async function preferences(browser){
   await checkBounds(page,'[data-display],#mixBtn,#creditsBtn,#helpBtn');
   await q('[data-display="quality"][data-value="2"]').click();
   await q('[data-display="motion"][data-value="1"]').click();
+  await page.getByRole('button',{name:'표정만',exact:true}).click();
   await q('#mixBtn').click();
   await checkBounds(page,'.mix-row,.mix-option');
   await q('[data-track="music"][data-value="1"]').click();
@@ -51,6 +52,18 @@ async function preferences(browser){
   const levels=await page.evaluate(()=>[HellSoundMix.music,HellSoundMix.effects,HellSoundMix.voice]);
   assert.deepEqual(levels,[.42,0,2]);
   assert.deepEqual(await page.evaluate(()=>[HellDisplay.lowMotion,HellDisplay.scale(1280,720)]),[true,.62]);
+  await page.evaluate(async()=>{
+    await HellArt.preload([HellDisplay.faceArt]);
+    await new Promise(requestAnimationFrame);
+    window.firstTitle=document.getElementById('titleModels').toDataURL();
+  });
+  await q('#optionsBtn').click();
+  assert.equal(await page.getByRole('button',{name:'표정만',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.getByRole('button',{name:'얼굴 전체',exact:true}).click();
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>document.getElementById('titleModels').toDataURL()!==window.firstTitle);
+  await page.evaluate(()=>{delete window.firstTitle;});
+  console.log('PASS  switching faces repaints the reduced-motion title after reload');
   await page.evaluate(()=>{
     // Test a browser that lists remote voices first and a late onstart callback.
     window.recorded=[];window.cancels=0;
@@ -235,16 +248,20 @@ async function marathon(browser){
 async function desktop(browser){
   const page=await open(browser),q=sel=>page.locator(sel),key=page.keyboard;
   await checkBounds(page,'#startBtn,.mode-select');await shot(page,'01-title');
+  await page.evaluate(()=>localStorage.setItem('hell.story.introSeen','moon-cast'));
+  await page.reload();
+  await page.waitForFunction(()=>window.HellApp);
+  const opening=q('#introView');
   const seeds=[];
   for(let i=0;i<5;i++){
     await q('#startBtn').click();
     await q('.ci-shell').waitFor({state:'visible'});
     if(i===0){
       await q('.ci-auto').click();
-      assert.equal(await q('.ci-shell').getAttribute('data-shot'),'swordsman');
-      await page.waitForTimeout(540);await shot(page,'02-intro');
-      await key.press('Enter');await page.waitForFunction(()=>document.querySelector('.ci-shell').dataset.shot==='mage');
-    }else assert.equal(await q('.ci-shell').getAttribute('data-shot'),'reveal');
+      assert.ok(await opening.getByText('성문 앞').isVisible(),'Seeing the previous intro must not skip the new opening');
+      await shot(page,'02-intro');
+      await key.press('Enter');await opening.getByText('마법사',{exact:true}).waitFor();
+    }else assert.ok(await opening.getByRole('button',{name:/출발/}).isVisible(),'A repeat visit should open on the encore');
     await key.press('Escape');await phase(page,'brief');
     const report=await page.evaluate(()=>{
       const {cycle,seed,stageSeed}=HellDemoCampaign.inspect();
@@ -252,6 +269,7 @@ async function desktop(browser){
     });
     assert.ok(report.ok);seeds.push(report.seed);
     await page.evaluate(()=>HellApp.title());
+    if(i===0)await page.reload();
   }
   assert.ok(new Set(seeds).size>1);
   console.log('PASS  story starts, full opening + encore, seed and course mapping');
@@ -498,16 +516,29 @@ async function controllers(browser){
 }
 async function touch(browser){
   const page=await open(browser,true),q=sel=>page.locator(sel);
-  await q('#albumBtn').tap();await q('[data-entry]').first().waitFor();await page.waitForTimeout(530);
-  await shot(page,'07-book');await q('#popClose').tap();await q('#singleMode').tap();await q('#startBtn').tap();
-  await q('[data-board="magnetCrane"]').tap();await phase(page,'brief');
-  await page.waitForTimeout(410);await checkBounds(page,'.demo-card,.unlock-label');await shot(page,'08-gate');
   const channel=await page.context().newCDPSession(page);
   async function point(selector,id,dx=0){
     const r=await q(selector).boundingBox();
     assert.ok(r,selector);return {id,x:r.x+r.width*(.5+dx),y:r.y+r.height/2,force:.7};
   }
   const gesture=points=>channel.send('Input.dispatchTouchEvent',{type:points.length?'touchStart':'touchEnd',touchPoints:points});
+  await q('#qaBtn').tap();
+  await q('[data-key="cakeFlight:sword:umbrella"]').tap();
+  await phase(page,'play');
+  const stick=await point('#touchStick1',1,.3);
+  await gesture([stick]);
+  await gesture([stick,await point('#qaBtn',2)]);
+  await gesture([]);
+  assert.ok(await q('#qaNote').isVisible(),'the second finger must pause QA without releasing the movement stick first');
+  await q('#qaNote').fill('우산을 펼칠 때');
+  await checkBounds(page,'#qaNote,.qa-save,#popFoot button');
+  await shot(page,'qa-touch');
+  await page.getByRole('button',{name:'목록',exact:true}).tap();
+  await q('#popClose').tap();
+  await q('#albumBtn').tap();await q('[data-entry]').first().waitFor();await page.waitForTimeout(530);
+  await shot(page,'07-book');await q('#popClose').tap();await q('#singleMode').tap();await q('#startBtn').tap();
+  await q('[data-board="magnetCrane"]').tap();await phase(page,'brief');
+  await page.waitForTimeout(410);await checkBounds(page,'.demo-card,.unlock-label');await shot(page,'08-gate');
   const keys=await Promise.all([1,2].map(i=>point('.unlock-label[data-player="'+i+'"]',i)));
   await gesture(keys);await page.waitForFunction(()=>['play','opening'].includes(HellDemoCampaign.inspect().phase));await gesture([]);
   await page.waitForFunction(()=>HellDemoCampaign.inspect().remaining<74.85);
@@ -531,6 +562,7 @@ async function touch(browser){
   try{
     if(process.env.BOARDS_ONLY){await keycaps(browser,process.env.BOARDS_ONLY);assert.deepEqual(errors,[]);return;}
     if(process.env.ENDLESS_ONLY){await marathon(browser);assert.deepEqual(errors,[]);return;}
+    if(process.env.TOUCH_ONLY){await touch(browser);assert.deepEqual(errors,[]);return;}
     if(process.env.SOUND_ONLY){await preferences(browser);assert.deepEqual(errors,[]);return;}
     if(process.env.FULL_STORY!=='only'){
       if(!process.env.PADS_ONLY){await desktop(browser);await touch(browser);await preferences(browser);await marathon(browser);}

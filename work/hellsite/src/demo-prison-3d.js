@@ -447,6 +447,26 @@
     pill(ctx,boss?`열쇠 ${state.keys.length}/3 · ${title}`:title,480,y,colors.gold);
   }
 
+  function prisonMood({state:s,mission,tools},i){
+    const t=s.elapsed,task=mission.active?.id,key=s.keys.at(-1);
+    if(s.lost)return 'lose';
+    if(key&&t-key.at<.61)return 'cheer';
+    if(s.opening!=null)return 'win';
+    if(task==='seal'&&t<s.seal.retryAt)return 'lose';
+    const trail=s.trails[i],event=s.feedback[i],peer=s.feedback[1-i];
+    if(task==='chain'){
+      if(trail.fallenAt>0&&t-trail.fallenAt<.45)return 'hurt';
+      if(peer&&!peer.good&&t-peer.at<.45)return 'shock';
+      if(trail.active)return t-trail.startedAt<.45?'shock':'action';
+    }
+    if(event&&t-event.at<.78)return event.good?'win':'lose';
+    if(task==='warden'){
+      if(s.warden.phase==='watch')return 'shock';
+      if(s.warden.phase==='shuffle'||s.warden.phase==='catch')return 'action';
+    }
+    if(s.seal.armed[i]!=null||tools[i].engaged||tools[i].fired>0)return 'action';
+  }
+
   function draw(ctx,data){
     const {state,forms,prompts,transform,upgrade,result,showPrompts=true}=data,{elapsed,keys}=state;
     const {chamberGlow,chamberHUD}=window.HellDemoScenes;
@@ -468,6 +488,7 @@
       return {...p,player:i,x,y:y+.11+lift[i],z,time:elapsed,size:window.HellDemoModels3D.chamberSize(forms[i],1.94),ry:i?-.20:.20};
     });
     poses.forEach((pose,i)=>{
+      if(!transform&&!upgrade)pose.mood=result||prisonMood(data,i);
       if(upgrade)window.HellDemoUpgrade3D.drawHero(scene,upgrade,pose);
       else if(!effect||effect.showPlayer(transform,i))window.HellDemoModels3D.hero(scene,forms[i],pose);
       if(playing)scene.ring(pose.x,.112+lift[i],pose.z,.42,.030,glow(roles[i]),'xz',18);

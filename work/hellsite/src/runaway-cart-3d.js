@@ -1110,9 +1110,27 @@
     return definitions;
   }
 
+  function cartMood(view,i,slot,form,event){
+    if(view.result)return view.result;
+    if(view.hit>0)return 'hurt';
+    if(view.flash>0)return 'cheer';
+    if(view.reset>0)return 'lose';
+    if(view.shieldGuard?.pulse>0)return form==='shield'?'action':'win';
+    if(event){
+      if(event.combo||event.type==='land')return 'cheer';
+      if(event.type==='dodge'||event.player===i)return 'win';
+    }
+    if(view.combat?.[i]||slot.action||view.attack?.[i]||slot.boarding&&!slot.boarded||
+        view.jumpTarget||view.laneHop>0||view.brake?.hold>0)return 'action';
+    if(view.enemyWindup||view.jumpCue?.ready)return 'shock';
+    return 'idle';
+  }
+
   function poseActors(view,cart,lowMotion) {
     const time=view.elapsed??0,actions=view.attack??[];
     const slots=view.actors??[{x:-.55,z:.13,boarded:true},{x:.55,z:.13,boarded:true}];
+    const event=view.events?.findLast(e=>time-e.at<.46&&(e.combo||e.type==='dodge'||e.type==='intercept'||
+      e.type==='break'||e.type==='rockBreak'||e.type==='land'&&e.kind==='pit'));
     return slots.map((slot,i)=>{
       const seat=slot.boarded, x=-(slot.x??(i===0?-.55:.55)),z=-(slot.z??.13);
       const climbing=smooth(clamp(slot.boarding??0));
@@ -1129,7 +1147,7 @@
         rx:seat?stroke*(form==='barrel'?1.85:form==='hammer'?1.35:form==='bucket'?.75:.12+drive)+counter*.17:0,
         ry:seat?stroke*twist:0,
         rz:seat?cart.roll+stroke*sweep:0,
-        mood:actions[i]>.09||counter>.05?'action':view.result??'idle'
+        mood:cartMood(view,i,slot,form,event)
       };
     });
   }

@@ -60,6 +60,16 @@ test('motion preference respects system changes and works without storage',()=>{
   assert.equal(document.documentElement.attributes['data-low-motion'],true);
   system.matches=false;system.change();assert.equal(display.lowMotion,false);
 });
+test('object faces start with hair, remember a switch without resetting motion, and work offline without storage',()=>{
+  const {display,choose,settings}=boot({saved:{'hell.display':'{"motion":1}'}});
+  assert.equal(display.faceArt,'faces');
+  choose('face',1);choose('quality',2);
+  const restored=boot({saved:settings}).display;
+  assert.equal(restored.faceArt,'reactions');assert.equal(restored.lowMotion,true);
+  const guest=boot({noStorage:true});
+  guest.choose('face',1);assert.equal(guest.display.faceArt,'reactions');
+  guest.choose('face',0);assert.equal(guest.display.faceArt,'faces');
+});
 test('reading waits for an installed Korean voice, respects the extra time for a story line and cancels on blur',()=>{
   const {advance,window,events}=boot({saved:{'hell.sound.mix':'{"voice":2}'}});
   const mix=window.HellSoundMix;

@@ -23,7 +23,7 @@
       const sign=i?1:-1,size=2.23,prep=low?0:.06*Math.sin(t*4+i);
       const hop=lift-.07*charge-.055*land,dx=sign*((human?1.37:1.46)+.13*charge-(human?.47:.584)*palm);
       d.ring(sign*1.27,.055,0,.77,.02,{color:colors[i],emissive:.45},'xz',48);
-      const face=a>-.27?'win':i===speaker?'action':'idle';
+      const face=!human&&a>=0?'cheer':a>-.27?'win':i===speaker?'action':'idle';
       const pose={player:i,billboard:false,anchored:true,time:clock,size,x:dx,y:.09+hop,z:0,
         lowMotion:low,ry:-sign*(human?.42:.21)+prep*(1-palm),mood:face,shadow:false};
       if(human){
@@ -160,7 +160,7 @@
       const hit=strike&&p>.27?Math.sin(Math.PI*limit((p-.27)/.70,0,1)):0;
       s.begin('throne',{eye:[Math.sin(t*.32)*.68+hit*.045*Math.sin(p*80),3.12,10.9-swipe*.73],target:[0,2.39,-1.45],fov:40},t);
       if(failed){obj('doors',0,2.3,-3,6.5,{open:0});}
-      else{window.HellDemoModels3D.witch(s,{x:-.42,y:.53-hit*.12,z:-3.36-hit*.23,size:4.02-hit*.22,rx:-hit*.12,action:hit*.87,time:t});}
+      else{window.HellDemoModels3D.witch(s,{x:-.42,y:.53-hit*.12,z:-3.36-hit*.23,size:4.02-hit*.22,rx:-hit*.12,recoil:hit,time:t});}
       const mood=i=>ending?'win':failed?'lose':strike||o.ready?.[i]?'action':'idle';
       const cutStrength=strike ? .82 : (o.ready?.[0] ? .52 : 0);
       const castStrength=strike ? .86 : (o.ready?.[1] ? .60 : 0);
@@ -239,11 +239,12 @@
   }
   const icons=new Map();
   function icon(id){
-    if(icons.has(id))return icons.get(id);
     const weapon=id==='sword'||id==='wand';
+    const face=weapon||id.startsWith('token-'),art=face?engine.faceArt():'',key=art+'/'+id;
+    if(icons.has(key))return icons.get(key);
     const out=document.createElement('canvas');out.width=out.height=weapon?256:128;render(out,id,.42);
-    const url=out.toDataURL('image/png'),skin=window.HellArt.get('expressions');
-    if((!weapon&&!id.startsWith('token-'))||(skin.complete&&skin.naturalWidth))icons.set(id,url);
+    const url=out.toDataURL('image/png');
+    if(!face||art)icons.set(key,url);
     return url;
   }
   function fitted(el,max=950){

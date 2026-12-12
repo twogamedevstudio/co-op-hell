@@ -124,6 +124,20 @@ function endpoint(host,code,ticket=''){
     received:m=>log.packets.push(JSON.stringify(m)),error:r=>log.error=r,lost:()=>log.lost++});
   return log;
 }
+async function oldTimeline(){
+  const code=wire.newCode(false),host=endpoint(true,code);
+  const guest=new Peer('previous-story');
+  try{
+    await until(()=>host.open,'new story host');
+    const channel=guest.connect('coophell-room-'+code,{label:'coophell-play',serialization:'raw'});
+    const response=new Promise(resolve=>channel.once('data',message=>resolve(JSON.parse(message))));
+    channel.once('open',()=>channel.send(JSON.stringify(['hello',4,''])));
+    const [reply,reason]=await response;
+    assert.equal(reply,'no','a guest with the shorter illustrated intro cannot share the new story clock');
+    assert.equal(reason,'version');
+    assert.equal(host.joins,0);
+  }finally{guest.destroy();host.room.close();}
+}
 async function session(relay){
   const code=wire.newCode(relay);
   assert.equal(wire.relay(code),relay);
@@ -181,6 +195,7 @@ async function main(){
   }
   const absent=endpoint(false,wire.newCode());
   await until(()=>absent.error==='missing','missing room');
+  await oldTimeline();
   await session(false);
   await session(true);
   assert.equal(topics.size,1);

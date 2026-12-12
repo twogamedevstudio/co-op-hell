@@ -327,12 +327,15 @@ body[data-view="title"] .surface::after,body[data-view="demo"] .surface::after{d
 .part-choice.selected .part-caption,.part-choice.chosen .part-caption{color:var(--seat)}
 .part-choice.chosen .part-float::after{border-color:#ffe29a;box-shadow:0 0 14px #ffd36e,inset 0 0 8px #ffd36e}
 .part-choice:disabled{cursor:default}
-.part-choice.collected{--aura:#ffcf5c}
-.part-choice.collected .part-float::before{opacity:.85}
-.part-choice.collected .part-art{filter:sepia(.55) saturate(1.5) brightness(1.08) drop-shadow(0 0 8px #ffd56a) drop-shadow(0 4px 4px #0008)}
-.part-choice.collected .part-caption small{color:#ffd978}
-.part-choice:disabled:not(.collected,.chosen){opacity:.42}
-.part-seats footer{margin:clamp(2px,.8cqh,7px) auto 0;color:var(--seat);text-align:center}
+.part-choice:disabled:not(.chosen){opacity:.42}
+.part-choices:has(> :last-child:nth-child(-n+2)){display:flex;justify-content:center;gap:3cqw}
+.part-choices .part-choice:is(:only-child,:first-child:nth-last-child(2),:nth-child(2):last-child){translate:0}
+.part-choices.complete svg{
+  width:var(--art);height:var(--art);padding:18px;stroke:var(--seat);stroke-width:2;fill:none;
+  border:1px solid var(--seat);border-radius:50%;background:radial-gradient(#ffdd873d,transparent)
+}
+.part-seats footer{display:flex;align-items:center;gap:5px;margin:clamp(2px,.8cqh,7px) auto 0;color:var(--seat)}
+.part-seats footer kbd+span:not(:last-child){margin-right:5px}
 @keyframes part-float{0%,100%{translate:0 0}50%{translate:0 -7%}}
 @media (prefers-reduced-motion: reduce){
   .part-float,.demo-card[data-layout="parts"]{animation:none}

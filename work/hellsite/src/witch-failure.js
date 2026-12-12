@@ -24,6 +24,42 @@
     return bounds().impact+(physical.duration-.50-physical.impact);
   }
 
+  function stage(spell){
+    const {impact}=bounds(),t=Math.min(impact,spell.storyTime??spell.elapsed);
+    const phase=(a,b)=>Math.min(1,Math.max(0,(t-a)/(b-a)));
+    const ease=(a,b)=>{const p=phase(a,b);return p*p*(3-2*p);};
+    const arc=(a,b)=>Math.sin(Math.PI*phase(a,b));
+    const side=spell.player?1:-1;
+    let gaze,motion,actionPhase;
+    function act(name,a,b){
+      if(t<a||t>b)return;
+      motion=name;actionPhase=phase(a,b);
+    }
+    switch(spell.vignette){
+      case 0:
+        gaze=-arc(.65,2.4)+ease(2.2,3.54);
+        act('laugh',.6,2.36);act('summon',2.38,4.07);act('taunt',4.07,5);
+        break;
+      case 1:
+        gaze=-arc(.8,2.8)+ease(2.75,3.6);
+        act('summon',.6,2.4);act('taunt',2.42,3.7);act('laugh',3.7,5);
+        break;
+      case 2:
+        gaze=-ease(.65,1.5)+2*ease(1.82,2.55)-2*ease(2.86,3.39)+2*ease(3.58,4.06);
+        act('taunt',.6,1.85);act('laugh',2.5,4.94);
+        break;
+      case 3:
+        gaze=-ease(.6,1.24)+2*ease(1.45,2.28)-arc(2.56,4.07);
+        act('taunt',.6,2.65);act('stagger',3.2,3.82);act('summon',3.82,5);
+        break;
+      case 4:
+        gaze=-ease(.6,1.6)+2*ease(1.97,3.24);
+        act('summon',.6,2);act('taunt',2.06,3.68);act('summon',3.7,5);
+        break;
+    }
+    return {t,side,phase,ease,arc,motion,actionPhase,gaze:side*gaze,lock:ease(4.68,command+.36)};
+  }
+
   function sample(elapsed,serial=0){
     const physical=sceneTiming();
     const timing=bounds();
@@ -57,5 +93,5 @@
     return {witchTalk,spellTime,done};
   }
 
-  window.HellWitchFailure=Object.freeze({sample,bounds,duration,skipElapsed});
+  window.HellWitchFailure=Object.freeze({sample,bounds,duration,skipElapsed,stage});
 })();

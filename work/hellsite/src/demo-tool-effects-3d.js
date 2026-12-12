@@ -452,8 +452,9 @@
     const yawBase=Math.atan2(scene.eye[0]-actor.x,scene.eye[2]-actor.z)+(actor.ry??0);
     const delta=Math.atan2(Math.sin(yaw-yawBase),Math.cos(yaw-yawBase));
     const pitch=-Math.asin(clamp(-scene.f[1],-1,1));
+    const mood=time<bind?(into<1?'action':'shock'):burst>0?'cheer':'win';
     models.hero(scene,form,{...actor,x,y,z,size,anchored:true,billboard:false,shadow:false,facing:undefined,moving:0,velocity:undefined,
-      action:0,held:false,mood:time>=bind?'win':'idle',time:low?0:time,
+      action:0,held:false,mood,time:low?0:time,
       rx:mix(actor.rx??0,pitch,focus),ry:yawBase+delta*focus,
       rz:mix(actor.rz??0,(player?1:-1)*burst*.13,focus)});
     if(focus>.02){

@@ -489,7 +489,7 @@
     const collapse=win?clamp(s.resultAge*.73,0,1):0;
     window.HellDemoModels3D.witch(v,{x:-.37+nod*.11,y:.64-collapse*.42,z:-3.43-nod*.15,
       size:3.50-.44*collapse,time:t,rx:nod*-.14-collapse*.16,
-      action:s.phase==='cast'?Math.sin(s.elapsed/.83*PI)*.94:impact?.85:lose?.50:0});
+      action:s.phase==='cast'?Math.sin(s.elapsed/.83*PI)*.94:lose?.50:0,recoil:nod+collapse});
     const shields=Math.max(0,3-s.wave-(impact?1:0));
     for(let j=0;j<shields;j++){
       const a=PI*(.30+.20*j),x=1.27*Math.cos(a),y=2.86+1.19*Math.sin(a);

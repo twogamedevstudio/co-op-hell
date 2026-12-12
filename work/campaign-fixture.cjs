@@ -26,7 +26,7 @@ module.exports=function campaignFixture(){
   const ctx=vm.createContext({window:w,document,performance:{now:()=>0},requestAnimationFrame:noop,
     Math:Object.assign(Object.create(Math),{random:()=>.99}),localStorage:{getItem:k=>storage.get(k)??null,
       setItem(k,v){storage.set(k,v);writes.push(k);}}});
-  for(const name of ['display','body-parts','demo-form-tools','demo-transform-3d','demo-combine-3d','cart-crossfire',
+  for(const name of ['display','body-parts','demo-form-tools','demo-transform-3d','witch-failure','demo-combine-3d','cart-crossfire',
     'runaway-cart','branch-minigames','endless','demo-b','demo-campaign','sound-mix','app']){
     const file=path.join(__dirname,'hellsite','src',name+'.js');
     vm.runInContext(fs.readFileSync(file,'utf8'),ctx,{filename:file});

@@ -6,6 +6,8 @@
   let mode = 'title', modal = '', returnFocus = null, onPopupBack, currentHUD, branchOverlay;
   let pauseAfterGate = false;
   let titleMode='story', album=null, duet=null;
+  const lab=window.HellQALab;
+  let qa=null;
   function chooseMode(value){
     titleMode=value;
     $('singleMode').setAttribute('aria-pressed',String(value==='single'));
@@ -25,7 +27,23 @@
     button.title=passMode?'옵션 · 결과 디버그 켜짐':'옵션';
     button.setAttribute('aria-label',button.title);
   }
-  function options(focusId){
+  function faceSample(button){
+    const atlas=window.HellArt.get(button.dataset.faceArt);
+    const pair=document.createElement('canvas');
+    pair.width=160;pair.height=80;pair.setAttribute('aria-hidden','true');
+    button.prepend(pair);
+    function paint(){
+      const c=pair.getContext('2d'),tile=atlas.naturalHeight/2;
+      for(let i=0;i<2;i++){
+        c.fillStyle=i?'#b3f4e6':'#ffe3a8';
+        c.beginPath();c.arc(40+i*80,40,38,0,Math.PI*2);c.fill();
+        c.drawImage(atlas,0,i*tile,tile,tile,80*i,0,80,80);
+      }
+    }
+    if(atlas.naturalWidth)paint();
+    else atlas.addEventListener('load',paint,{once:true});
+  }
+  function options(focusId,mapSelection){
     const endless=mode==='title'?titleMode==='endless':window.HellDemoCampaign?.endless;
     const buttons = [
       {id:'helpBtn',name:'조작법',fn:()=>help(()=>options('helpBtn')),secondary:true},
@@ -35,7 +53,7 @@
     ];
     if(mode!=='title')buttons.unshift({name:'일시정지',fn:pauseMenu,secondary:true});
     const presenterButtons=[
-      {id:'minigameBtn',name:'미니게임 선택',fn:()=>minigamePicker(undefined,()=>options('minigameBtn'))},
+      {id:'minigameBtn',name:'미니게임 선택 · QA',fn:()=>minigamePicker(qa?.target.key,()=>options('minigameBtn'))},
       ...(!endless?[{id:'branchMapBtn',name:'분기 마인드맵',fn:openBranchMap}]:[]),
     ];
     if(mode==='demo'&&window.HellDemoCampaign.canSealBossBoard()){
@@ -58,7 +76,14 @@
     }
     toolBox.append(toolNav);presenterTools.append(toolBox);
     $('popBody').prepend(presenterTools);$('popBody').hidden=false;
-    window.HellDisplay?.mount($('popBody'),()=>sound('flip'));
+    window.HellDisplay?.mount($('popBody'),id=>{
+      sound('flip');
+      if(id==='face'){
+        mountPaintings(document);
+        if(mode==='demo')window.HellDemoCampaign.redraw();
+      }
+    });
+    $('popBody').querySelectorAll('[data-face-art]').forEach(faceSample);
     const campaign=window.HellDemoCampaign;
     const launchDemo=(stage,state,extra)=>{
       const fromMap=modal==='branchmap';
@@ -68,7 +93,9 @@
     };
     function openBranchMap(){
       const back=()=>options('branchMapBtn');
-      branchOverlay=campaign.branchMap(launchDemo,back,closePopup);
+      branchOverlay=campaign.branchMap(launchDemo,back,closePopup,target=>{
+        selectMinigame(()=>launchQA(target),()=>options('branchMapBtn',target),true);
+      },mapSelection);
       modal='branchmap';onPopupBack=back;
       $('popup').hidden=true;
       document.body.append(branchOverlay);
@@ -108,6 +135,7 @@
       if(presenterTools.contains(target))presenterTools.open=true;
       target?.focus();
     }
+    if(mapSelection)openBranchMap();
   }
   try {muted = localStorage.getItem('hell.audio.v1') === 'off'} catch {}
   const keys = new Set(), touchKeys = new Set(), padKeys = new Set(), edges = new Set();
@@ -307,6 +335,8 @@
     document.activeElement?.blur?.();setMusic();
   }
   function title() {
+    qa=null;qaButton.textContent='QA';qaButton.title='미니게임 QA · F2';
+    delete document.body.dataset.qa;
     chooseMode('story');
     window.HellIntro?.stop();window.HellDemoCampaign?.exit();closePopup();view('title');$('runView').replaceChildren();
     hud(window.HellRun.preview());
@@ -500,36 +530,53 @@
   }
   function minigamePicker(previousId,back=closePopup) {
     sound('menu');
-    pop('minigames','미니게임 선택',
-      '<h3 class="game-set-heading">마녀 원정 · 변신 연습</h3><div class="practice-list minigame-list"></div>'+
-      '<div class="classic-heading"><h3 class="game-set-heading">기존 미니게임</h3><button type="button" class="legacy-start">기존 관문 원정</button></div>'+
-      '<div class="classic-list minigame-list"></div>',okay(back),back);
-    const returnToPicker=()=>minigamePicker(previousId,back);
-    const practice=$('popBody').querySelector('.practice-list');
-    window.HellDemoCampaign.stages.forEach((name,stage)=>{
-      const button=document.createElement('button');
-      button.type='button';button.textContent=name;button.dataset.stage=stage;
-      button.onclick=()=>selectMinigame(()=>{
-        activateAudio();sound('confirm');view('demo');
-        window.HellDemoCampaign.start(stage,true);
-      },returnToPicker);
-      practice.append(button);
+    pop('minigames','미니게임 QA','<div class="qa-lab"></div>',[],back);
+    const go=(target,launch)=>selectMinigame(launch,()=>minigamePicker(target,back),true);
+    lab.picker($('popBody').firstElementChild,previousId,{
+      play:target=>go(target.key,()=>launchQA(target)),
+      legacy:()=>go('legacy',()=>start('legacy')),
+      lesson:id=>go(id,()=>{
+        activateAudio();sound('confirm');view('minigame');window.HellRun.startMinigame(id);
+      }),
     });
-    $('popBody').querySelector('.legacy-start').onclick=()=>selectMinigame(()=>start('legacy'),returnToPicker);
-    const list=$('popBody').querySelector('.classic-list');
-    let initialButton;
-    window.HellMinis.games.forEach(game=>{
-      const button=document.createElement('button'),name=document.createElement('strong'),time=document.createElement('small');
-      button.type='button';name.textContent=game.name;time.textContent=game.duration+'초';
-      button.append(name,time);
-      button.onclick=()=>selectMinigame(()=>{
-        activateAudio();sound('confirm');view('minigame');
-        window.HellRun.startMinigame(game.id);
-      },returnToPicker);
-      list.append(button);
-      if(game.id===previousId)initialButton=button;
-    });
-    (initialButton||practice.firstElementChild)?.focus();
+  }
+  function launchQA(target){
+    closePopup();activateAudio();sound('confirm');
+    qa={target,outcome:null};
+    document.body.dataset.qa='';
+    qaButton.textContent='메모 F2';qaButton.title='일시정지 · 피드백 남기기';
+    view(target.legacy?'minigame':'demo');
+    if(target.legacy)window.HellRun.startMinigame(target.id,{qa:true,seed:target.seed});
+    else window.HellDemoCampaign.startQA(target);
+  }
+  function leaveQA(){
+    if(qa.target.legacy)window.HellRun.menu();else title();
+  }
+  function qaPicker(){
+    const {target}=qa;
+    leaveQA();
+    if(target.node)options('branchMapBtn',target);
+    else minigamePicker(target.review?'feedback':target.key);
+  }
+  function qaResult(outcome){
+    qa.outcome=outcome;
+    qaFeedback();
+  }
+  function qaFeedback(){
+    const {target,outcome}=qa;
+    const state=target.legacy?window.HellRun.inspect():window.HellDemoCampaign.inspect();
+    const back=outcome?qaPicker:closePopup;
+    const replay=next=>{leaveQA();launchQA(next);};
+    const actions=[
+      {name:target.node?'마인드맵':'목록',fn:qaPicker,secondary:true},
+      {name:'다음 판',fn:()=>replay(lab.next(target)),secondary:true},
+      {name:'같은 조건 재시작',fn:()=>replay(target),secondary:!outcome},
+    ];
+    if(!outcome)actions.push({name:'계속하기',fn:back});
+    const heading=outcome?(outcome==='win'?'성공':'실패'):'일시정지';
+    pop('qa-feedback',heading+' · '+target.name,'<div class="qa-lab"></div>',actions,back);
+    lab.feedback($('popBody').firstElementChild,target,state,outcome,passMode);
+    if(outcome)$('popFoot').lastElementChild.focus({preventScroll:true});
   }
   function help(back=closePopup) {
     const seat=(i,icon,keys,action,freeze)=>`<section class="manual-seat" aria-label="${i}P">
@@ -565,6 +612,15 @@
   function pauseMenu() {
     if(duet?.playing){duet.pause();return;}
     if(mode==='title')return;
+    if(qa){
+      pop('pause','QA 일시정지','',[
+        {name:'피드백 · F2',fn:qaFeedback},
+        {name:qa.target.node?'마인드맵':'목록',fn:qaPicker,secondary:true},
+        {name:'타이틀로',fn:leaveQA,secondary:true},
+        {name:'계속하기',fn:closePopup},
+      ]);
+      return;
+    }
     if(mode==='demo'&&window.HellDemoCampaign.inspect()?.practice){
       const state=window.HellDemoCampaign.inspect(),single=state.duel?'witch':state.single;
       pop('pause','일시정지','',[
@@ -634,6 +690,15 @@
   }
   window.addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey)return;
+    if(modal==='qa-feedback'&&(e.isComposing||e.keyCode===229))return;
+    if(e.code==='F2'&&!duet?.visible&&!duet?.playing&&(qa||mode==='title')&&(!modal||modal==='qa-feedback')){
+      e.preventDefault();
+      if(!e.repeat){
+        if(modal==='qa-feedback'){if(!qa.outcome)closePopup();else $('qaNote').focus();}
+        else qaButton.click();
+      }
+      return;
+    }
     if(!e.repeat){pad?.keyboard(e.code);resetPadFocus();}
     if(duet?.visible){
       if(e.code==='Escape'){e.preventDefault();if(!e.repeat)duet.back();}
@@ -665,8 +730,9 @@
       return;
     }
     if(modal){
+      if(e.target.closest?.('.qa-lab input,.qa-lab select,.qa-lab textarea'))return;
       if(e.repeat&&isActionKey(e.code))e.preventDefault();
-      if(['sound','options','pause','abandon'].includes(modal)&&padDirection[e.code]&&!e.target.closest?.('input,select,textarea')){
+      if(['sound','options','pause','abandon','minigames','qa-feedback'].includes(modal)&&padDirection[e.code]&&!e.target.closest?.('input,select,textarea')){
         e.preventDefault();if(!e.repeat)menuStep($('popup'),padDirection[e.code]);
       }
       return;
@@ -738,6 +804,11 @@
   document.addEventListener('play',event=>{if(event.target.tagName==='VIDEO')stopWitchLine();},true);
   $('surface').addEventListener('contextmenu',e=>e.preventDefault());
   $('albumBtn').onclick=openAlbum;
+  const qaButton=document.createElement('button');
+  qaButton.id='qaBtn';qaButton.type='button';qaButton.className='iconbtn';
+  qaButton.setAttribute('aria-keyshortcuts','F2');qaButton.setAttribute('aria-haspopup','dialog');
+  qaButton.onclick=()=>qa?qaFeedback():minigamePicker();
+  document.querySelector('.header-tools').prepend(qaButton);
   $('singleMode').onclick=()=>chooseMode('single');
   $('storyMode').onclick=()=>chooseMode('story');$('endlessMode').onclick=()=>chooseMode('endless');
   $('startBtn').onclick=()=>start(titleMode);$('bagBtn').onclick=bag;$('popClose').onclick=()=>onPopupBack();
@@ -807,6 +878,7 @@
     }
     if(modal){
       const area=$('popup');
+      if(modal==='qa-feedback'&&document.activeElement?.matches('input[type=text],textarea'))return;
       if(dir)menuStep(area,dir);
       else if(act&&area.contains(document.activeElement))document.activeElement.click();
       return;
@@ -903,7 +975,8 @@
         const canvas=$('titleModels'),low=window.HellDisplay?.lowMotion;
         titleTime+=dt;
         if(Hell3D.fit(canvas,1150)){
-          const identity=canvas.width+'/'+canvas.height+'/'+!!window.HellArt?.get?.('expressions')?.naturalWidth;
+          const art=window.HellDisplay?.faceArt;
+          const identity=low?canvas.width+'/'+canvas.height+'/'+art+'/'+window.HellArt.get(art).naturalWidth:'';
           if(!low||drawnTitle!==identity)Hell3D.poster(canvas,'title',low? .24:titleTime);
           drawnTitle=low?identity:'';
         }
@@ -933,6 +1006,6 @@
   delete document.body.dataset.loading;
   duet=window.HellDuet?.mount({activateAudio,sound,svg,read:readPair,apply:playPair,digest:pairDigest,
     pause:pausePair,launch:startPair,reset:resetPair,clearInput,optionButton});
-  window.HellApp={get online(){return duet?.playing?duet:null;},get network(){return duet?.info??null;},chooseBoard,cueDown,hud,sound,dialogueTone,readLine,witchLine,stopWitchLine,cartWheels,title,startCampaign,startOutro,openGate,closeGate,returnToTitle,showMinigames,showBag:bag,showHelp:help,passMode:()=>!duet?.playing&&passMode,refreshMusic:setMusic,clearInput};soundUI();title();duet?.invite();requestAnimationFrame(frame);
+  window.HellApp={get online(){return duet?.playing?duet:null;},get network(){return duet?.info??null;},chooseBoard,cueDown,hud,sound,dialogueTone,readLine,witchLine,stopWitchLine,cartWheels,title,startCampaign,startOutro,openGate,closeGate,returnToTitle,showMinigames,qaResult,showBag:bag,showHelp:help,passMode:()=>!duet?.playing&&passMode,refreshMusic:setMusic,clearInput};soundUI();title();duet?.invite();requestAnimationFrame(frame);
   window.HellArt.preload().then(()=>mountPaintings(document)).catch(e=>console.error('원화 로딩 오류',e));
 })();

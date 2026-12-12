@@ -61,14 +61,14 @@
   }
   class Sculpt {
     constructor(){
-      this.mat=identity;this.decals=Array.from({length:8},()=>[]);this.detailBoost=0;
-      this.stream=new Float32Array(4096);this.used=0;
+      this.mat=identity;this.decals=Array.from({length:16},()=>[]);this.detailBoost=0;
+      this.stream=new Float32Array(4096);this.used=0;this.surfaces=[];
       this.projected=new Float64Array(256);this.rings=new Map();
     }
     // One growable, interleaved 12-float stream per sculpt. The view stays writable
     // for rim lighting and is uploaded directly, without boxing an array per draw.
     get data(){return this.stream.subarray(0,this.used)}
-    reset(){this.mat=identity;this.used=0;for(const batch of this.decals)batch.length=0;}
+    reset(){this.mat=identity;this.used=0;this.surfaces.length=0;for(const batch of this.decals)batch.length=0;}
     reserve(extra){
       if(this.used+extra<=this.stream.length)return;
       const next=new Float32Array(Math.max(this.used+extra,this.stream.length*2));
@@ -101,8 +101,30 @@
           px*k,py*k,pz*k,raw[i+6],raw[i+7],raw[i+8],raw[i+9],raw[i+10],raw[i+11]);
       }
     }
-    group(o,make){const prev=this.mat;this.mat=mul(prev,local(o));try{make()}finally{this.mat=prev}}
+    group(o,make){const prev=this.mat;this.mat=mul(prev,o.matrix??local(o));try{make()}finally{this.mat=prev}}
     point(p){return trans(this.mat,p)}
+    textured(positions,normals,uvs,indices,id){
+      const m=this.mat,count=this.flatten?indices.length:positions.length/3;
+      this.reserve(count*12);
+      if(!this.flatten)this.surfaces.push({start:this.used,end:this.used+count*12,indices,id});
+      for(let j=0;j<count;j++){
+        const i=this.flatten?indices[j]:j,k=i*3;
+        const x=positions[k],y=positions[k+1],z=positions[k+2],a=normals[k],b=normals[k+1],c=normals[k+2];
+        const nx=m[0]*a+m[1]*b+m[2]*c,ny=m[4]*a+m[5]*b+m[6]*c,nz=m[8]*a+m[9]*b+m[10]*c;
+        const f=1/(Math.sqrt(nx*nx+ny*ny+nz*nz)||1);
+        this.vertex(m[0]*x+m[1]*y+m[2]*z+m[3],m[4]*x+m[5]*y+m[6]*z+m[7],m[8]*x+m[9]*y+m[10]*z+m[11],
+          nx*f,ny*f,nz*f,1,1,1,.3,uvs[i*2],uvs[i*2+1]);
+      }
+    }
+    batches(draw){
+      let start=0;
+      for(const surface of this.surfaces){
+        if(start<surface.start)draw(start,surface.start);
+        draw(surface.start,surface.end,surface);
+        start=surface.end;
+      }
+      if(start<this.used)draw(start,this.used);
+    }
     worldMesh(vertices,faces,color){
       const previous=this.mat;this.mat=identity;
       try{this.mesh(vertices,faces,color);}finally{this.mat=previous;}
@@ -169,7 +191,11 @@
     }
     box(x,y,z,w,h,d,c,rx=0,ry=0,rz=0){this.group({x,y,z,sx:w,sy:h,sz:d,rx,ry,rz},()=>this.mesh(cube,cubeFaces,c))}
     ball(x,y,z,rx,ry,rz,c,detail=1){const [v,f]=sphere(detail+this.detailBoost);this.group({x,y,z,sx:rx,sy:ry,sz:rz},()=>this.mesh(v,f,c,false,v))}
-    decal(vertices,tile){
+    decal(vertices,tile,time=0){
+      if((tile===0||tile===4)&&!window.HellDisplay?.lowMotion){
+        const phase=(time+(tile?1.2:0))%3.8;
+        if(phase>2.92&&phase<3.05)tile=tile?9:8;
+      }
       const out=this.decals[tile];
       for(const v of vertices){const p=trans(this.mat,v);out.push(p[0],p[1],p[2],v[3],v[4]);}
     }
@@ -248,7 +274,7 @@
       gl_Position=vec4(dot(rel,uR)*uLens.x,dot(rel,uU)*uLens.y,d*1.0024-.2403,d);
       vWorld=aPos;vN=aNormal;vTint=aTint;vDepth=d;vUV=aUV;}`;
   const fs=`precision highp float;varying vec3 vWorld,vN;varying vec4 vTint;varying float vDepth;varying vec2 vUV;uniform vec3 uEye,uMist;
-    uniform sampler2D uMat,uShadow;uniform float uStatic,uTimber,uShadows;
+    uniform sampler2D uMat,uShadow;uniform float uSurface,uTimber,uShadows;
     uniform float uCampaignEnabled,uLightClock,uSpotGain;
     uniform vec4 uSpot;
     uniform vec3 uGradeTint,uGradeLift;
@@ -275,17 +301,22 @@
       vec3 L=normalize(vec3(-.5,.92,.72));float diff=max(0.,dot(N,L));float back=max(0.,dot(N,normalize(vec3(.74,.27,-.67))));
       float rim=pow(1.-max(0.,dot(N,V)),3.);float gloss=pow(max(0.,dot(N,normalize(L+V))),34.);
       float grain=fract(sin(dot(floor(gl_FragCoord.xy*.92),vec2(12.713,78.21)))*4317.32);
-      vec3 base=vTint.rgb,an=abs(N);float lum=dot(base,vec3(.28,.56,.16));
-      float gild=smoothstep(.12,.32,base.r-base.b)*smoothstep(.22,.59,base.g);
-      float gem=smoothstep(.16,.46,base.g-base.r);
-      float silver=smoothstep(.44,.76,lum)*(1.-smoothstep(.10,.29,abs(base.r-base.b)));
-      float metal=max(gild,max(gem,silver))*(1.-smoothstep(.91,1.,lum));
-      vec2 planes=an.y>.63?vWorld.xz:(an.x>an.z?vWorld.zy:vWorld.xy);
-      vec2 coord=mix(vUV*1.3,planes*vec2(.37,.43),uStatic);
-      vec2 tile=uStatic>.5?vec2(uTimber*step(.55,an.y),0.):vec2(0.,1.);
-      if(gild>.57)tile=vec2(1.,1.);
-      float tex=dot(texture2D(uMat,(tile+mix(vec2(.003),vec2(.997),fract(coord)))*.5).rgb,vec3(.3,.55,.15));
-      float material=mix(.78,1.16,tex)+.26*(tex-.5);
+      vec3 base=vTint.rgb;float metal=0.,material=1.;
+      if(uSurface<0.){
+        base=texture2D(uMat,vUV,-.5).rgb;
+      }else{
+        vec3 an=abs(N);float lum=dot(base,vec3(.28,.56,.16));
+        float gild=smoothstep(.12,.32,base.r-base.b)*smoothstep(.22,.59,base.g);
+        float gem=smoothstep(.16,.46,base.g-base.r);
+        float silver=smoothstep(.44,.76,lum)*(1.-smoothstep(.10,.29,abs(base.r-base.b)));
+        metal=max(gild,max(gem,silver))*(1.-smoothstep(.91,1.,lum));
+        vec2 planes=an.y>.63?vWorld.xz:(an.x>an.z?vWorld.zy:vWorld.xy);
+        vec2 coord=mix(vUV*1.3,planes*vec2(.37,.43),uSurface);
+        vec2 tile=uSurface>.5?vec2(uTimber*step(.55,an.y),0.):vec2(0.,1.);
+        if(gild>.57)tile=vec2(1.,1.);
+        float tex=dot(texture2D(uMat,(tile+mix(vec2(.003),vec2(.997),fract(coord)))*.5).rgb,vec3(.3,.55,.15));
+        material=mix(.78,1.16,tex)+.26*(tex-.5);
+      }
       float occlusion=1.;
       if(uShadows>.5){vec3 q=lightSpace(vWorld)*.5+.5;float edge=min(min(q.x,q.y),min(1.-q.x,1.-q.y));
         if(edge>0.&&q.z>0.&&q.z<1.){float bias=.0014+.0018*(1.-diff);
@@ -337,25 +368,50 @@
   // Each cell has its own complete mip chain, including 1 × 1. An adjacent
   // expression therefore cannot contribute ink, even across a distant edge.
   const atlases=new WeakMap();
+  function faceArt(){
+    const art=window.HellArt;
+    const ready=id=>{
+      if(!art?.ids?.includes(id))return false;
+      const image=art.get(id);
+      return image?.complete&&image.naturalWidth;
+    };
+    if(window.HellDisplay?.faceArt==='faces'&&ready('faces'))return 'faces';
+    return ready('reactions')?'reactions':'';
+  }
   function expressionTile(index){
-    if(!window.HellArt?.ids.includes('expressions'))return null;
-    const image=window.HellArt.get('expressions');
-    if(!image?.complete||!image.naturalWidth)return null;
+    const id=faceArt();
+    if(!id)return null;
+    const image=window.HellArt.get(id);
     let cells=atlases.get(image);
     if(!cells){cells=[];atlases.set(image,cells);}
     if(!cells[index]){
-      const canvas=document.createElement('canvas'),w=image.naturalWidth/4,h=image.naturalHeight/2;
+      const canvas=document.createElement('canvas'),w=image.naturalWidth/8,h=image.naturalHeight/2;
       canvas.width=w;canvas.height=h;
-      canvas.getContext('2d').drawImage(image,index%4*w,(index>>2)*h,w,h,0,0,w,h);
+      const ctx=canvas.getContext('2d');
+      const row=index<8?index>>2:index%2,column=index<8?index%4:index>>1;
+      ctx.drawImage(image,column*w,row*h,w,h,0,0,w,h);
       cells[index]={canvas};
     }
     return cells[index];
   }
+  const faceCell=(player,mood)=>expressionTile(window.HellModels.faceTile(player,mood))?.canvas;
+  const albedos=new WeakMap();
+  function albedo(id){
+    const image=window.HellArt?.get(id);
+    if(!image?.complete||!image.naturalWidth)return null;
+    if(!albedos.has(image))albedos.set(image,{image});
+    return albedos.get(image);
+  }
   function pixelMips(tile){
     if(tile.mips)return tile.mips;
-    const source=tile.canvas,w=source.width,h=source.height;
+    const source=tile.canvas||document.createElement('canvas');
+    if(tile.image){
+      source.width=tile.image.naturalWidth;source.height=tile.image.naturalHeight;
+      source.getContext('2d').drawImage(tile.image,0,0);
+    }
+    const w=source.width,h=source.height;
     const rgba=source.getContext('2d').getImageData(0,0,w,h).data;
-    for(let k=0;k<rgba.length;k+=4){const a=rgba[k+3]/255;rgba[k]*=a;rgba[k+1]*=a;rgba[k+2]*=a;}
+    if(!tile.image)for(let k=0;k<rgba.length;k+=4){const a=rgba[k+3]/255;rgba[k]*=a;rgba[k+1]*=a;rgba[k+2]*=a;}
     const levels=[{w,h,rgba}];
     let previous=levels[0];
     while(previous.w>1||previous.h>1){
@@ -374,21 +430,25 @@
     const p=(iy*w+ix)*4,q=p+(ix+1<w?4:0),dy=iy+1<h?w*4:0;
     for(let k=0;k<4;k++)out[k]=(rgba[p+k]+fx*(rgba[q+k]-rgba[p+k]))*(1-fy)+(rgba[p+dy+k]+fx*(rgba[q+dy+k]-rgba[p+dy+k]))*fy;
   }
-  function rasterInk(a,b,c,levels,frame){
+  const src=[0,0,0,0],next=[0,0,0,0];
+  function rasterInk(a,b,c,levels,frame,scene){
     // Screen Y points down. Our front patch has CCW winding in world XY.
+    if(scene&&(b[0]-a[0])*(c[1]-a[1])>(b[1]-a[1])*(c[0]-a[0])){const t=b;b=c;c=t;}
     const ux=b[0]-a[0],uy=b[1]-a[1],vx=c[0]-a[0],vy=c[1]-a[1],area=ux*vy-uy*vx;
     if(area>=-.0001)return;
     const {w,h,depth,image}=frame,pixels=image.data;
     const left=Math.max(0,Math.ceil(Math.min(a[0],b[0],c[0])-.5)),right=Math.min(w-1,Math.floor(Math.max(a[0],b[0],c[0])-.5));
     const top=Math.max(0,Math.ceil(Math.min(a[1],b[1],c[1])-.5)),bottom=Math.min(h-1,Math.floor(Math.max(a[1],b[1],c[1])-.5));
     if(left>right||top>bottom)return;
-    const grad=(p,q,r)=>[(vy*(q-p)-uy*(r-p))/area,(ux*(r-p)-vx*(q-p))/area];
-    const [dxZ,dyZ]=grad(a[2],b[2],c[2]),[dxU,dyU]=grad(a[3],b[3],c[3]),[dxV,dyV]=grad(a[4],b[4],c[4]);
+    const bz=b[2]-a[2],cz=c[2]-a[2],bu=b[3]-a[3],cu=c[3]-a[3],bv=b[4]-a[4],cv=c[4]-a[4];
+    const dxZ=(vy*bz-uy*cz)/area,dyZ=(ux*cz-vx*bz)/area;
+    const dxU=(vy*bu-uy*cu)/area,dyU=(ux*cu-vx*bu)/area;
+    const dxV=(vy*bv-uy*cv)/area,dyV=(ux*cv-vx*bv)/area;
     const midZ=(a[2]+b[2]+c[2])/3,midU=(a[3]+b[3]+c[3])/(3*midZ),midV=(a[4]+b[4]+c[4])/(3*midZ);
     const tx=levels[0].w/midZ,ty=levels[0].h/midZ;
     const rho=Math.max(Math.hypot((dxU-dxZ*midU)*tx,(dxV-dxZ*midV)*ty),Math.hypot((dyU-dyZ*midU)*tx,(dyV-dyZ*midV)*ty));
-    const lod=Math.min(levels.length-1,Math.max(0,Math.log2(rho))),low=Math.floor(lod),mix=lod-low;
-    const L=levels[low],H=levels[Math.min(low+1,levels.length-1)],src=[0,0,0,0],next=[0,0,0,0];
+    const lod=Math.min(levels.length-1,Math.max(0,Math.log2(rho)-(scene ? .5 : 0))),low=Math.floor(lod),mix=lod-low;
+    const L=levels[low],H=levels[Math.min(low+1,levels.length-1)];
     const edgeA=vy<uy||(vy===uy&&vx>ux),edgeB=vy>0||(vy===0&&vx<0),edgeC=uy<0||(uy===0&&ux>0);
     for(let y=top;y<=bottom;y++){
       const py=y+.5-a[1],px=left+.5-a[0];
@@ -398,10 +458,20 @@
         const wa=area-wb-wc;
         if(wa>0||wb>0||wc>0||(wa===0&&!edgeA)||(wb===0&&!edgeB)||(wc===0&&!edgeC))continue;
         const pixel=y*w+x;
-        if(iz+Math.max(1e-9,iz*2e-6)<depth[pixel])continue;
+        if(iz+(scene?0:Math.max(1e-9,iz*2e-6))<depth[pixel])continue;
         const u=uq/iz,v=vq/iz;
         bilinear(L,u,v,src);
         if(mix>.001){bilinear(H,u,v,next);for(let k=0;k<4;k++)src[k]+=(next[k]-src[k])*mix;}
+        if(scene){
+          depth[pixel]=iz;
+          const light=(wa*a[5]+wb*b[5]+wc*c[5])/(area*iz),look=scene.roomLight;
+          const gray=look?(src[0]*.25+src[1]*.54+src[2]*.21)/255:0;
+          for(let k=0;k<3;k++){
+            const value=look?src[k]*(look.tint[k]*(1-.49*gray)+.49*gray)+255*look.lift[k]*(1-gray):src[k];
+            pixels[pixel*4+k]=value*light;
+          }
+          pixels[pixel*4+3]=255;continue;
+        }
         if(src[3]<.25)continue;
         const o=pixel*4,background=1-src[3]/255;
         for(let k=0;k<3;k++)pixels[o+k]=src[k]+pixels[o+k]*background;
@@ -424,7 +494,8 @@
       for(const name of ['aPos','aUV'])this.inkLoc[name]=gl.getAttribLocation(this.inkProg,name);
       for(const name of ['uEye','uR','uU','uF','uLens','uInk'])this.inkLoc[name]=gl.getUniformLocation(this.inkProg,name);
       this.loc={};for(const n of ['aPos','aNormal','aTint','aUV'])this.loc[n]=gl.getAttribLocation(this.p,n);
-      for(const n of ['uEye','uR','uU','uF','uLens','uMist','uMat','uShadow','uStatic','uTimber','uShadows',
+      this.indexBuffers=new WeakMap();
+      for(const n of ['uEye','uR','uU','uF','uLens','uMist','uMat','uShadow','uSurface','uTimber','uShadows',
         'uCampaignEnabled','uLightClock','uGradeTint','uGradeLift','uSpot','uSpotGain'])this.loc[n]=gl.getUniformLocation(this.p,n);
       this.loc.uPointOrigin=gl.getUniformLocation(this.p,'uPointOrigin[0]');
       this.loc.uPointColor=gl.getUniformLocation(this.p,'uPointColor[0]');
@@ -497,16 +568,48 @@
     }
     box(...args){this.ink.box(...args)} ball(...args){this.ink.ball(...args)} ring(...args){this.ink.ring(...args)}
     line(a,b,r,c){this.ink.line([a,b],r,c)}
-    paintBuffer(buffer,count){
-      if(!count)return;
+    bindInk(tile){
+      const gl=this.gl;
+      let texture=this.inkTextures.get(tile);
+      if(texture){gl.bindTexture(gl.TEXTURE_2D,texture);return;}
+      texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);
+      const source=tile.image||tile.canvas,w=source.naturalWidth||source.width,h=source.naturalHeight||source.height;
+      if(tile.canvas)gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
+      if(tile.canvas)gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      const mip=(w&(w-1))===0&&(h&(h-1))===0;
+      if(mip)gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,mip?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
+      this.inkTextures.set(tile,texture);
+    }
+    paintBuffer(buffer,start,end,shadow,surface){
+      if(start===end)return;
       const gl=this.gl,L=this.loc;gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-      for(const [n,size,off] of [['aPos',3,0],['aNormal',3,12],['aTint',4,24],['aUV',2,40]]){const at=L[n];gl.enableVertexAttribArray(at);gl.vertexAttribPointer(at,size,gl.FLOAT,false,48,off)}
-      gl.drawArrays(gl.TRIANGLES,0,count);
+      if(shadow)gl.vertexAttribPointer(this.depthPos,3,gl.FLOAT,false,48,start*4);
+      else{
+        gl.uniform1f(L.uSurface,surface?-1:buffer===this.stream?0:1);
+        if(surface){
+          const tile=albedo(surface.id);if(!tile)return;
+          this.bindInk(tile);
+        }else if(start)gl.bindTexture(gl.TEXTURE_2D,this.matTex);
+        for(const [n,size,off] of [['aPos',3,0],['aNormal',3,12],['aTint',4,24],['aUV',2,40]]){const at=L[n];gl.enableVertexAttribArray(at);gl.vertexAttribPointer(at,size,gl.FLOAT,false,48,start*4+off)}
+      }
+      if(!surface){gl.drawArrays(gl.TRIANGLES,0,(end-start)/12);return;}
+      const {indices}=surface;
+      let buf=this.indexBuffers.get(indices);
+      if(!buf){
+        buf=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buf);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
+        this.indexBuffers.set(indices,buf);
+      }else gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buf);
+      gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_SHORT,0);
     }
     paintInk(staticBatches,dynamicBatches){
       const gl=this.gl,L=this.inkLoc;
       let active=false;
-      for(let i=0;i<8;i++){
+      for(let i=0;i<dynamicBatches.length;i++){
         if(!staticBatches[i].length&&!dynamicBatches[i].length)continue;
         const tile=expressionTile(i);if(!tile)continue;
         if(!active){
@@ -521,17 +624,7 @@
           gl.enableVertexAttribArray(L.aPos);gl.vertexAttribPointer(L.aPos,3,gl.FLOAT,false,20,0);
           gl.enableVertexAttribArray(L.aUV);gl.vertexAttribPointer(L.aUV,2,gl.FLOAT,false,20,12);active=true;
         }
-        let texture=this.inkTextures.get(tile);
-        if(!texture){
-          texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);
-          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
-          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,tile.canvas);
-          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
-          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-          gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-          this.inkTextures.set(tile,texture);
-        }else gl.bindTexture(gl.TEXTURE_2D,texture);
+        this.bindInk(tile);
         for(const batch of [staticBatches[i],dynamicBatches[i]])if(batch.length){
           gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(batch),gl.DYNAMIC_DRAW);
           gl.drawArrays(gl.TRIANGLES,0,batch.length/5);
@@ -553,8 +646,8 @@
         gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,null);gl.bindFramebuffer(gl.FRAMEBUFFER,this.shadowFb);
         gl.viewport(0,0,1024,1024);gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
         gl.useProgram(this.depthProg);for(const name of ['aPos','aNormal','aTint','aUV'])gl.disableVertexAttribArray(L[name]);gl.enableVertexAttribArray(this.depthPos);
-        for(const [buf,len] of [[entry.buf,entry.data.length],[this.stream,dyn.length]])if(len){
-          gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.vertexAttribPointer(this.depthPos,3,gl.FLOAT,false,48,0);gl.drawArrays(gl.TRIANGLES,0,len/12);}
+        this.paintBuffer(entry.buf,0,entry.data.length,true);
+        this.ink.batches((start,end,surface)=>this.paintBuffer(this.stream,start,end,true,surface));
         gl.disableVertexAttribArray(this.depthPos);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
       }
       gl.viewport(0,0,this.canvas.width,this.canvas.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -588,8 +681,9 @@
       }
       gl.uniform1i(L.uMat,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.shadowTex);gl.uniform1i(L.uShadow,1);gl.uniform1f(L.uShadows,shadows?1:0);
       gl.uniform1f(L.uTimber,['rail','banquet','bridge','stage','market','tower'].includes(this.theme)?1:0);
-      gl.uniform1f(L.uStatic,1);this.paintBuffer(entry.buf,entry.data.length/12);
-      gl.uniform1f(L.uStatic,0);this.paintBuffer(this.stream,dyn.length/12);
+      gl.activeTexture(gl.TEXTURE0);
+      this.paintBuffer(entry.buf,0,entry.data.length,false);
+      this.ink.batches((start,end,surface)=>this.paintBuffer(this.stream,start,end,false,surface));
       this.paintInk(entry.decals,this.ink.decals);
     }
     software(staticData,dynamicData){
@@ -601,11 +695,14 @@
       }
       const frame=this.cpu,{pixels,depth}=frame,near=.12,focal=this.viewportLens*h*.5;
       const pack=(r,g,b)=>(255<<24)|(Math.min(255,b+.5)<<16)|(Math.min(255,g+.5)<<8)|Math.min(255,r+.5);
-      const cameraPoint=(data,k)=>{
+      const cameraPoint=(data,k,out=[0,0,0])=>{
         const x=data[k]-this.eye[0],y=data[k+1]-this.eye[1],z=data[k+2]-this.eye[2];
-        return [x*this.r[0]+y*this.r[1]+z*this.r[2],x*this.up[0]+y*this.up[1]+z*this.up[2],x*this.f[0]+y*this.f[1]+z*this.f[2]];
+        out[0]=x*this.r[0]+y*this.r[1]+z*this.r[2];out[1]=x*this.up[0]+y*this.up[1]+z*this.up[2];
+        out[2]=x*this.f[0]+y*this.f[1]+z*this.f[2];return out;
       };
-      const screen=p=>[w*.5+p[0]*focal/p[2],h*.5-p[1]*focal/p[2],1/p[2]];
+      const screen=(p,out=[0,0,0])=>{
+        out[0]=w*.5+p[0]*focal/p[2];out[1]=h*.5-p[1]*focal/p[2];out[2]=1/p[2];return out;
+      };
       function raster(a,b,d,color,tint){
         // Sort by screen Y for scan conversion. Reciprocal eye depth is linear across each projected triangle.
         if(a[1]>b[1])[a,b]=[b,a];if(b[1]>d[1])[b,d]=[d,b];if(a[1]>b[1])[a,b]=[b,a];
@@ -628,24 +725,42 @@
           }
         }
       }
-      const drawMesh=data=>{
+      const drawMesh=(data,surface)=>{
+        const lightAt=k=>{
+          let nx=data[k+3],ny=data[k+4],nz=data[k+5];
+          const vx=this.eye[0]-data[k],vy=this.eye[1]-data[k+1],vz=this.eye[2]-data[k+2];
+          const facing=vx*nx+vy*ny+vz*nz;
+          if(facing<0){nx=-nx;ny=-ny;nz=-nz;}
+          const edge=1-Math.min(1,Math.abs(facing)/(Math.hypot(vx,vy,vz)||1));
+          const lit=.63+.49*Math.max(0,-nx*.41+ny*.73+nz*.54)+edge*edge*.16;
+          const emission=data[k+9],light=lit+(1.12+.20*emission-lit)*emission;
+          if(!this.spot)return light;
+          const {x,y,z,r,gain}=this.spot,dy=data[k+1]-y;
+          const inside=Math.max(0,1-Math.hypot(data[k]-x-.12*dy,data[k+2]-z+.16*dy)/r);
+          const height=Math.max(0,1-Math.abs(dy)/(r*4));
+          return light*(1+gain*(-.74+1.8*inside*height));
+        };
+        if(surface){
+          const tile=albedo(surface.id);if(!tile)return;
+          const mips=pixelMips(tile),indices=surface.indices,points=frame.points??=[];
+          const vertex=k=>[...cameraPoint(data,k),data[k+10],data[k+11],lightAt(k)];
+          for(let i=0;i<data.length;i+=12){
+            const v=points[i/12]??=[0,0,0,0,0,0];
+            cameraPoint(data,i,v);
+            if(v[2]<near){v[2]=0;continue;}
+            screen(v,v);
+            v[3]=data[i+10]*v[2];v[4]=data[i+11]*v[2];v[5]=lightAt(i)*v[2];
+          }
+          for(let i=0;i<indices.length;i+=3){
+            const a=points[indices[i]],b=points[indices[i+1]],c=points[indices[i+2]];
+            if(a[2]&&b[2]&&c[2])rasterInk(a,b,c,mips,frame,this);
+            else if(a[2]||b[2]||c[2])clipInk([vertex(indices[i]*12),vertex(indices[i+1]*12),vertex(indices[i+2]*12)],mips,this);
+          }
+          return;
+        }
         for(let i=0;i<data.length;i+=36){
           const a=cameraPoint(data,i),b=cameraPoint(data,i+12),d=cameraPoint(data,i+24);
           if(a[2]<near&&b[2]<near&&d[2]<near)continue;
-          const lightAt=k=>{
-            let nx=data[k+3],ny=data[k+4],nz=data[k+5];
-            const vx=this.eye[0]-data[k],vy=this.eye[1]-data[k+1],vz=this.eye[2]-data[k+2];
-            const facing=vx*nx+vy*ny+vz*nz;
-            if(facing<0){nx=-nx;ny=-ny;nz=-nz;}
-            const edge=1-Math.min(1,Math.abs(facing)/(Math.hypot(vx,vy,vz)||1));
-            const lit=.63+.49*Math.max(0,-nx*.41+ny*.73+nz*.54)+edge*edge*.16;
-            const emission=data[k+9],light=lit+(1.12+.20*emission-lit)*emission;
-            if(!this.spot)return light;
-            const {x,y,z,r,gain}=this.spot,dy=data[k+1]-y;
-            const inside=Math.max(0,1-Math.hypot(data[k]-x-.12*dy,data[k+2]-z+.16*dy)/r);
-            const height=Math.max(0,1-Math.abs(dy)/(r*4));
-            return light*(1+gain*(-.74+1.8*inside*height));
-          };
           const smooth=data[i+3]!==data[i+15]||data[i+4]!==data[i+16]||data[i+5]!==data[i+17]||
             data[i+3]!==data[i+27]||data[i+4]!==data[i+28]||data[i+5]!==data[i+29];
           let red=data[i+6],green=data[i+7],blue=data[i+8];
@@ -686,24 +801,27 @@
         drawMesh(staticData);frame.background.set(pixels);frame.backgroundDepth.set(depth);
         frame.camera=camera;frame.world=staticData;
       }else{pixels.set(frame.background);depth.set(frame.backgroundDepth);}
-      drawMesh(dynamicData);
+      function clipInk(triangle,mips,scene){
+        const project=p=>{const v=screen(p);for(let i=3;i<p.length;i++)v[i]=p[i]/p[2];return v;};
+        const clip=[];let prev=triangle[2];
+        for(const vertex of triangle){
+          if((prev[2]<near)!==(vertex[2]<near)){
+            const f=(near-prev[2])/(vertex[2]-prev[2]);
+            clip.push(project(prev.map((v,k)=>v+(vertex[k]-v)*f)));
+          }
+          if(vertex[2]>=near)clip.push(project(vertex));prev=vertex;
+        }
+        for(let k=1;k+1<clip.length;k++)rasterInk(clip[0],clip[k],clip[k+1],mips,frame,scene);
+      }
+      this.ink.batches((start,end,surface)=>drawMesh(dynamicData.subarray(start,end),surface));
       for(const batches of [this.staticCache.get(this.theme).decals,this.ink.decals]){
-        for(let i=0;i<8;i++){
+        for(let i=0;i<batches.length;i++){
           const data=batches[i];if(!data.length)continue;
           const tile=expressionTile(i);if(!tile)continue;
           const mips=pixelMips(tile);
-          const project=p=>[...screen(p),p[3]/p[2],p[4]/p[2]];
           for(let j=0;j<data.length;j+=15){
             const triangle=[0,5,10].map(k=>[...cameraPoint(data,k+j),data[j+k+3],data[j+k+4]]);
-            const clip=[];let prev=triangle[2];
-            for(const vertex of triangle){
-              if((prev[2]<near)!==(vertex[2]<near)){
-                const f=(near-prev[2])/(vertex[2]-prev[2]);
-                clip.push(project(prev.map((v,k)=>v+(vertex[k]-v)*f)));
-              }
-              if(vertex[2]>=near)clip.push(project(vertex));prev=vertex;
-            }
-            for(let k=1;k+1<clip.length;k++)rasterInk(clip[0],clip[k],clip[k+1],mips,frame);
+            clipInk(triangle,mips);
           }
         }
       }
@@ -792,8 +910,9 @@
       canvas:{width:960,height:540},overlays:[],ink:new Sculpt(),staticCache:new Map(),canShadow:true,
     });
     scene.begin('transparent',{eye:[0,1,8],target:[0,1,0],fov:36},0);
+    scene.ink.flatten=true;
     draw(scene);
     return {vertices:scene.ink.data,faces:scene.ink.decals};
   }
-  window.Hell3D={capture,stage,buffer,withPlayfield,playfieldBounds,hudFloor,present,view:canvas=>new Scene(canvas)};
+  window.Hell3D={capture,stage,buffer,withPlayfield,playfieldBounds,hudFloor,present,faceArt,faceCell,view:canvas=>new Scene(canvas)};
 })();

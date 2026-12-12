@@ -122,10 +122,27 @@
     }
     return verts;
   }
-  const facePatches=[facePatch(bladeRings,bladeSection,4,.35,.305,1.28),facePatch(gemRings,gemSection,3,.39,.32,1.655)];
-  const expressionTiles={idle:0,action:1,win:2,lose:3};
-  function facialSurface(d,wand,mood,player=wand?1:0){
-    d.decal(facePatches[wand?1:0],(player===1?4:0)+(expressionTiles[mood]??0));
+  const weaponAnchors={sword:[0,1.305,.086],wand:[0,1.662,.144]};
+  const facePatches=[facePatch(bladeRings,bladeSection,4,.328,.325,weaponAnchors.sword[1]),
+    facePatch(gemRings,gemSection,3,.37,.337,weaponAnchors.wand[1])];
+  const expressionTiles={idle:0,action:1,win:2,lose:3,blink:8,shock:10,hurt:12,cheer:14};
+  function faceTile(player,mood){
+    const base=expressionTiles[mood]??0;
+    return base+(player===1?(base<8?4:1):0);
+  }
+  const headPatches=new WeakMap();
+  const directWindows=[[.325,.325],[.296,.296]];
+  function facialSurface(d,wand,mood,opt){
+    const i=wand?1:0;
+    let patch=facePatches[i];
+    if(window.Hell3D?.faceArt?.()==='faces'){
+      const fit=opt.headUV??directWindows[i];
+      if(!headPatches.has(fit))headPatches.set(fit,wand?
+        facePatch(gemRings,gemSection,3,...fit,weaponAnchors.wand[1]):
+        facePatch(bladeRings,bladeSection,4,...fit,weaponAnchors.sword[1]));
+      patch=headPatches.get(fit);
+    }
+    d.decal(patch,faceTile(opt.player??i,mood),opt.lowMotion?0:opt.time);
   }
   function weaponUpgrade(d,id,level){
     for(let tier=1;tier<=Math.min(3,Number(level)||0);tier++){
@@ -151,7 +168,7 @@
   function weaponTransform(kind,opt){
     const t=opt.time||0,a=clamp(opt.action||0,0,1),m=opt.face||'idle',lose=m==='lose';
     // winMix lets a caller ease the victory sway in, so switching the face to 'win' does not snap the weapon.
-    const w=lose?0:clamp(opt.winMix??Number(m==='win'),0,1),toWin=(base,won)=>base+(won-base)*w;
+    const w=lose?0:clamp(opt.winMix??Number(m==='win'||m==='cheer'),0,1),toWin=(base,won)=>base+(won-base)*w;
     if(kind==='wand'){
       const channel=opt.held||opt.pose==='channel';
       const lean=lose?-.08*Math.sin(t*23):toWin(channel?.08*a*Math.sin(t*14):.39*a,.12+.05*Math.sin(t*5));
@@ -193,7 +210,7 @@
       bezel(d,0,.745,.035,.096,'#cc2841','#ff6959','#89223e');
       window.HellModelFinish?.weapon(d,'sword',opt);
       weaponUpgrade(d,'sword',opt.level);
-      if(opt.inkFace!==false)facialSurface(d,false,m,opt.player);
+      if(opt.inkFace!==false)facialSurface(d,false,m,opt);
     });
   }
   function wand(d,opt){
@@ -241,7 +258,7 @@
       d.ball(.054,1.265,0,.040,.040,.045,'#2c9f92',1);
       window.HellModelFinish?.weapon(d,'wand',opt);
       weaponUpgrade(d,'wand',opt.level);
-      if(opt.inkFace!==false)facialSurface(d,true,m,opt.player);
+      if(opt.inkFace!==false)facialSurface(d,true,m,opt);
       if(a>.15&&channel){
         const pts=Array.from({length:11},(_,i)=>{const ang=t*5.5+i*.40;return [Math.cos(ang)*.255,1.59+Math.sin(ang)*.12,Math.sin(ang)*.23];});
         d.line(pts,.006,glow('#a0f7da',1),4);
@@ -625,8 +642,8 @@
   }
   const draws={sword,wand,chest,gear,key,crystal,shield,torch,bell,pumpkin,cauldron,padlock,boulder,bomb,ghost,skullball:skull,skull,
     target,mirror,coin,satchel,doors,door:doors,merchant,oracle,gambler,boss,throne:boss,die,dice:die,hourglass:gear};
-  const weaponAnchors={sword:[0,1.305,.086],wand:[0,1.662,.144]};
   window.HellModels=Object.freeze({
+    faceTile,
     draw(d,kind,opt={}){
       const fn=draws[kind];
       if(!fn)throw new Error('Unknown 3D model '+kind);

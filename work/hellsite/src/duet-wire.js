@@ -26,7 +26,7 @@
   // successful join, only the same in-memory ticket may reconnect to a match.
   function open({host,code,ticket='',ready,connected,received,lost,error}){
     if(!valid(code))throw new TypeError('room code');
-    const protocol=4,links=new Set();
+    const protocol=5,links=new Set();
     let stopped=false,transport,seat=null,admitted=false,reserved=!!ticket;
     const timeout=setTimeout(()=>fail('timeout'),relay(code)?16000:19000);
     function close(){

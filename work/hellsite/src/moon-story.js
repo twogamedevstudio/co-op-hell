@@ -1,21 +1,21 @@
 (() => {
   'use strict';
-  const spellTiming = Object.freeze({charge:200,fire:700,impact:995,spawn:1095,awaken:1480,settled:1730});
+  const spellTiming = Object.freeze({charge:200,fire:700,impact:995,split:1160,vanish:2220,spawn:3120,flight:3730,awaken:4520,settled:4800});
   const clearedThrone = 'intro-witch-cast-cleared';
   // One speaker per beat. Consecutive beats with the same set keep a continuous camera clock.
   const introShots = [
     {id:'swordsman',dwell:2520,scene:'성문 앞',who:'검사',role:'sword',art:'intro-swordsman',set:'gate',
-      line:'문은 내가 열게. 넌 뒤에서…',alt:'붉은 목도리를 두른 검사가 검을 어깨에 걸친다.'},
+      line:'문은 내가 열게. 넌 뒤에서…',alt:'붉은 망토를 두른 검사가 한발 앞서 검을 들어 보인다.'},
     {id:'mage',dwell:2870,scene:'성문 앞',who:'마법사',role:'wand',art:'intro-mage',set:'gate',
-      line:'또 혼자 가려고? 셋에 같이 뛰어!',alt:'금발 마법사가 청록색 보석 지팡이를 들고 웃는다.'},
+      line:'또 혼자 가려고? 셋에 같이 뛰어!',alt:'금발을 양갈래로 땋은 마법사가 청록색 보석 지팡이를 들고 검사를 향해 웃는다.'},
     {id:'throne',dwell:2470,scene:'왕좌의 방',who:'마녀',role:'witch',art:'intro-witch-throne',
-      line:'어머, 그럼 내가 세어 줄까?',alt:'은발 마녀가 왕좌에 앉아 한 손을 내민다.'},
+      line:'어머, 그럼 내가 세어 줄까?',alt:'달빛 아래 초승달 왕좌 위로 연보라색 머리의 마녀가 떠오른다.'},
     {id:'charge',dwell:1560,scene:'왕좌의 방',who:'검사',role:'sword',art:'intro-witch-charge',
       line:'간다! 하나, 둘…',alt:'검사와 마법사가 마녀를 향해 계단을 뛰어오른다.'},
-    {id:'cast',dwell:2720,scene:'왕좌의 방',who:'마녀',role:'witch',art:'intro-witch-cast',
+    {id:'cast',dwell:5670,scene:'왕좌의 방',who:'마녀',role:'witch',art:'intro-witch-cast',
       line:'셋! 리버스 인외!',alt:'마녀가 양손에서 두 사람에게 마법을 쏜다.'},
     {id:'witch-taunt',dwell:3420,scene:'왕좌의 방',who:'마녀',role:'witch',art:'intro-witch-taunt',
-      line:'둘이 한 판 이길 때마다 한 조각씩 돌려줄게.',alt:'마녀가 모자챙을 들어 올리며 웃는다.'},
+      line:'둘이 한 판 이길 때마다 한 조각씩 돌려줄게.',alt:'마녀가 고개를 기울이며 두 용사를 놀린다.'},
     {id:'reveal',dwell:2960,scene:'왕좌 아래',who:'검사',role:'sword',art:'intro-landing',set:'reveal',delay:510,
       line:'잠깐. 나 지금 칼자루로 서 있어?',alt:'눈과 입이 달린 검과 지팡이가 바닥에 툭 떨어진다.'},
     {id:'reveal-reply',dwell:3100,scene:'왕좌 아래',who:'마법사',role:'wand',art:'intro-landing',set:'reveal',

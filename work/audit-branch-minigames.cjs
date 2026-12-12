@@ -791,6 +791,7 @@ check('setForms / releaseInputs / draw delegate cleanly',()=>{
 // Renderer smoke test against recording stubs: every frame of a full win must draw without throwing or emitting NaN geometry.
 function numbers(value,label){
   if(typeof value==='number'){if(!Number.isFinite(value))throw new Error('non-finite geometry in '+label);return;}
+  if(ArrayBuffer.isView(value)&&!value.every(Number.isFinite))throw new Error('non-finite geometry in '+label);
   if(Array.isArray(value))for(const v of value)numbers(v,label);
 }
 function stubs(){
@@ -1344,7 +1345,7 @@ check('boss sectors share the boss audio feed and never time out on their own',(
 });
 
 // Witch boss with played branch boards, drawn through the real witch renderer against recording stubs.
-const bossWindow={matchMedia:()=>({matches:false})};
+const bossWindow={matchMedia:()=>({matches:false}),HellWitchSkin:require('./witch-skin-fixture.cjs')};
 const bossContext=vm.createContext({window:bossWindow,console});
 for(const name of ['body-parts','models3d','demo-models-3d','demo-transform-3d','witch-dialogue','demo-campaign','demo-form-tools',
   'cart-crossfire','runaway-cart','runaway-cart-3d','demo-tool-effects-3d','demo-scenes','cart-hud','demo-mine-forge-3d','demo-prison-3d',
@@ -1356,7 +1357,7 @@ function bossStage(){
   const record=name=>(...args)=>{calls++;args.forEach(a=>numbers(a,name));};
   const ink={point:p=>p,group:(o,fn)=>{numbers(Object.values(o).filter(v=>typeof v==='number'),'group');fn();},
     box:record('box'),ball:record('ball'),tube:record('tube'),line:record('line'),ring:record('ring'),mesh:record('mesh'),
-    worldMesh:record('worldMesh'),decal:record('decal')};
+    worldMesh:record('worldMesh'),decal:record('decal'),textured:record('textured')};
   const base={ink,viewHeight:540,viewWidth:960,fieldHeight:540,lens:1.6,eye:[0,13,18],r:[1,0,0],up:[0,1,0],f:[0,0,-1],time:0,
     begin:record('begin'),end(){},overlay(){},
     box:ink.box,ball:ink.ball,ring:ink.ring,line:(a,b,r,c)=>ink.line([a,b],r,c),

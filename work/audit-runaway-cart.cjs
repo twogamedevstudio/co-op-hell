@@ -377,6 +377,7 @@ function testStationBraking(){
 }
 
 function testTransformFaces(){
+  window.HellWitchSkin=require('./witch-skin-fixture.cjs');
   load(['render3d','models3d','demo-models-3d','demo-tool-effects-3d']);
   const mesh=name=>JSON.parse(fs.readFileSync(path.join(source,'../art/models',name+'.json'),'utf8'));
   const objects=mesh('demo-meshes');
@@ -387,7 +388,8 @@ function testTransformFaces(){
   const scene=window.Hell3D.view({width:960,height:540,getContext:()=>null});
   const actors=[{x:-.55,y:.72,z:0,size:1.43,player:0},{x:.55,y:.72,z:0,size:1.43,player:1}];
   const begin=()=>scene.begin('test',{eye:[-1.24,4.13,-6.91],target:[0,1.16,3.83],fov:47.4},1.22);
-  const playerInk=player=>scene.ink.decals.slice(player*4,player*4+4).flat();
+  const playerInk=player=>['idle','action','win','lose','blink','shock','hurt','cheer']
+    .flatMap(mood=>scene.ink.decals[window.HellModels.faceTile(player,mood)]);
   function verify(label,player){
     const {ink}=scene, decals=playerInk(player), triangles=[];
     assert.ok(decals.length>0,label+' has no expression');

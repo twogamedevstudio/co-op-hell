@@ -791,8 +791,7 @@
     };
   }
 
-  // True-ending finale beats (seconds): grab the dropped sword and wand, co-op strike, heads fly home and swap, victory pose.
-  const trueFinale = Object.freeze({grab:1.2, attack:1.5, impact:2.6, launch:3.1, swap:4.2, pose:4.9, duration:6.2});
+  const trueFinale = Object.freeze({launch:.38, swap:1.34, grab:2.28, attack:2.88, impact:5.28, pose:6.40, duration:7.95});
 
   // A correction has a known outcome. Keep the anticipation, hit and landing,
   // and spend only a short beat on the single-object reveal. Times in seconds.
@@ -1177,15 +1176,20 @@
           const previous=endTime;
           endTime=Math.min(finaleDuration,endTime+wall);
           const cue=trueEnding?.timeline??victory, reached=at=>previous<at&&endTime>=at;
-          if(trueEnding&&reached(cue.grab))audio.emit('coopCombo');
+          if(trueEnding&&reached(cue.launch))audio.emit('spell');
           if(reached(trueEnding?cue.swap:cue.bind)){
             forms.forEach((form,i)=>{forms[i]={...weapons[i],level:form.level??0};});
             for(const sector of sectors)sector.challenge.setForms(forms);
             if(trueEnding)audio.emit('cartUpgrade');
             audio.emit('note2');
           }
+          if(trueEnding&&reached(cue.grab))audio.emit('coopCombo');
           if(reached(cue.attack))audio.emit('spell');
-          if(reached(cue.impact))audio.emit('hit');
+          if(reached(cue.impact)){
+            audio.emit('hit');
+            if(trueEnding)audio.emit('forgeClang');
+          }
+          if(trueEnding&&reached(cue.pose))audio.emit('wardBreak');
           if(endTime<finaleDuration)return;
           phase='won';
           return 'win';

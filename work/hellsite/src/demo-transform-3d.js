@@ -17,9 +17,11 @@
   const id = form => typeof form==='string'?form:form?.id;
   const reduce = transform => transform.reducedMotion ?? (window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) ?? false;
   const eyeProgress = scene => scene.eye ?? [0,3,10];
+  const staged = spell => Number.isInteger(spell?.vignette)&&spell.vignette>=0&&spell.vignette<5;
 
   function showPlayer(transform,index,live=transform?.live??false) {
     if(!transform)return true;
+    if(!live&&staged(transform))return false;
     if(index!==transform.player&&!transform.changes?.some(c=>c.player===index))return live||transform.time>=timeline.impact;
     return live&&(transform.time<timeline.impact||transform.time>=timeline.bind);
   }
@@ -108,7 +110,7 @@
     }
   }
 
-  function portal(scene,witch,time,reduced,manifest,talk,live,wallTime,look,tint) {
+  function portal(scene,witch,time,reduced,manifest,talk,live,wallTime,look,tint,story) {
     const into=smooth(interval(time,.02,manifestTime));
     const out=smooth(interval(time,4.72,5.33));
     const landed=into*(1-out),height=witch.size;
@@ -121,15 +123,25 @@
     if(landed<=0)return {hands:witch.hands??witchHands(scene,witch)};
     const radius=height*(.17+.43*landed);
     const center=[witch.x,witch.y+.025,witch.z];
-    const beat=talk?witchGesture(talk,time,reduced):null;
+    const beat=story&&time>=timeline.impact?witchGesture({kind:'fail',step:2},time,reduced)
+      :talk?witchGesture(talk,time,reduced):null;
     const vocalClock=Number.isFinite(wallTime)?wallTime:talk&&talk.step<2
       ?.60+(talk.step??0)*1.27+(talk.progress??0)*1.27:time;
     const dialogue=window.HellWitchDialogue,models=window.HellDemoModels3D;
     const pose={...witch,y:witch.y-.25*(1-landed)+(beat?.lift??0),size:height*(.24+landed*.76),
       time:vocalClock,lowMotion:reduced,action:beat?.action??.88*pulse(time,.54,1.39),
       expression:talk?dialogue.expression(talk):undefined,speaking:!!talk,gaze:look??undefined,
+      taunt:talk?.step===0?talk.progress:undefined,
       rx:beat?.rx??0,ry:beat?.ry??0,rz:beat?.rz??(reduced?0:.065*Math.sin(time*2.5)*(1-into))};
     pose.rx+=witch.rx??0;
+    if(story){
+      pose.taunt=undefined;
+      if(!reduced){
+        const laugh=interval(time,timeline.impact+.48,timeline.lock);
+        pose.motion=laugh>0?'laugh':story.motion;
+        pose.actionPhase=laugh>0?laugh:story.actionPhase;
+      }
+    }
     if(look!==null){
       pose.ry+=look*(reduced?.18:.35);
       pose.rz-=look*(reduced?.04:.11);
@@ -150,6 +162,273 @@
 
   function cameraPoint(scene,depth,side,lift) {
     return scene.eye.map((c,i)=>c+scene.f[i]*depth+scene.r[i]*side+scene.up[i]*lift);
+  }
+
+  function failureCamera(spell,view,lowMotion=reduce(spell)){
+    if(lowMotion||!staged(spell)||spell.time>=timeline.bind)return view;
+    const {side,ease,arc,gaze}=window.HellWitchFailure.stage(spell);
+    const track=ease(.18,1.34),catchUp=ease(3.64,4.74),push=ease(4.78,5.84);
+    let x,y,z,pan,tilt,zoom;
+    switch(spell.vignette){
+      case 0:{
+        const chase=ease(.7,3.54),yank=ease(3.5,4.25);
+        x=-1.24*arc(.45,3.95)+.8*yank;y=-.82*chase+.7*yank;z=1.6*chase-1.8*yank;
+        pan=.65*yank;tilt=.18*chase;zoom=1.3*chase-3.8*yank;break;
+      }
+      case 1:{
+        const rise=arc(1.35,3.8);
+        x=-1.78*track+2.78*ease(1.95,4.16);y=-1.22*rise+.58*catchUp;z=-.69*track;
+        pan=.6*gaze*side;tilt=.66*rise+.21*catchUp;zoom=-1.42*track;break;
+      }
+      case 2:{
+        const pass=gaze*side;
+        x=-.65*pass;y=1.21*track-.86*catchUp;z=-.42*track;
+        pan=.72*pass;tilt=.2*track;zoom=-2.3*catchUp;break;
+      }
+      case 3:{
+        const sweep=arc(.26,3.6),rebound=arc(2.72,4.67);
+        x=2.42*sweep-1.74*rebound;y=-.66*sweep+.78*rebound;z=-.62*rebound;
+        pan=.42*side*gaze;tilt=.32*rebound;zoom=-2.58*rebound;break;
+      }
+      case 4:{
+        const lift=ease(3.68,4.8);
+        x=.94*track-.74*lift;y=2.12*track-2.65*lift;z=.46*track-.96*lift;
+        pan=.64*side*gaze;tilt=.15*track+.52*lift;zoom=-1.7*lift;break;
+      }
+    }
+    const {time}=spell,settle=smooth(interval(time,timeline.impact+.08,timeline.roulette+.91));
+    const follow=1-smooth(interval(time,timeline.lock,timeline.bind));
+    const hit=pulse(time,timeline.impact,timeline.impact+.22)*Math.sin((time-timeline.impact)*53);
+    const offset=(a,b)=>between(a,b,settle)*follow;
+    const eye=[side*offset(x,.63)+.035*hit,offset(y,.22)+.024*hit,offset(z-.42*push,-.18)];
+    const aim=[side*offset(.77*pan+.08*push,.37),offset(tilt+.1*push,.25),0];
+    return {...view,eye:view.eye.map((v,i)=>v+eye[i]),target:view.target.map((v,i)=>v+aim[i]),
+      fov:view.fov+offset(zoom-1.47*push,-1.5)};
+  }
+
+  function storyPose(spell,actor,story,low){
+    const {t,ease,arc,phase}=story,{player}=actor,side=player?1:-1,chosen=player===spell.player;
+    const post=chosen?0:spell.time-timeline.impact;
+    let x=0,y=0,z=0,lean=0,turn=0,pitch=0,squash=0,moving=0,mood='action',motion,actionPhase,caughtAt;
+    function gesture(a,b,sword,wand){
+      if(t<a||t>b)return;
+      motion=player?wand:sword;actionPhase=phase(a,b);
+    }
+    switch(spell.vignette){
+      case 0:{
+        const run=ease(.44,.95)*(1-ease(3.31,3.54));
+        const dash=ease(.58,3.65),snag=ease(3.58,4.18),tug=arc(3.57,4.44),stride=Math.sin(12*t+player*1.5)*run;
+        x=.64*dash-(chosen?1.02:.21)*snag+.1*stride;
+        z=1.75*dash-(chosen?1.22:.69)*snag;
+        y=(chosen?.42:.17)*tug;
+        lean=-.2*run+.1*stride+(chosen?-.36:.29)*tug+.12*snag;
+        turn=.37*run-.63*arc(1.8,2.93)-.38*snag;
+        pitch=.16*run-.21*tug;moving=run;squash=.08*snag-.09*tug;
+        gesture(3.54,5.7,'brace','wave');
+        caughtAt=3.58;
+        mood=t<.44?'action':t<1.26?'shock':'lose';break;
+      }
+      case 1:{
+        const bow=arc(.53,1.63),claim=chosen?ease(1.9,2.87):arc(1.32,2.81);
+        const jump=arc(chosen?2.04:1.54,chosen?3.07:2.24),bonk=arc(3.47,4.02);
+        x=-.41*claim;z=.51*claim;y=.47*jump+.12*arc(3.77,4.28);
+        pitch=.35*bow-.19*claim+.25*bonk;lean=.18*claim+(chosen?-.27:.18)*bonk;
+        squash=.14*bow+.21*bonk-.1*jump;turn=-.34*arc(2.9,4.92);
+        gesture(.51,1.64,'bow','wave');gesture(1.65,3.49,'cheer','cheer');gesture(3.52,4.96,'brace','wave');
+        caughtAt=3.51;
+        mood=t>=1.65&&chosen?'cheer':'win';break;
+      }
+      case 2:{
+        const receive=chosen?arc(2.27,2.91)+arc(3.85,4.39):arc(1.26,1.94)+arc(3.17,3.78);
+        const toss=chosen?arc(2.6,3.17):arc(1.52,2.25)+arc(3.37,3.98);
+        const startle=arc(4.25,4.98);
+        x=.24*receive-.38*toss+.31*startle;turn=-.32*ease(.47,1.27)+.22*startle;
+        lean=-.22*receive+.26*toss-.28*startle;pitch=.14*receive-.21*startle;
+        y=.19*toss+.34*startle;squash=.13*receive-.09*toss;
+        gesture(chosen?2.28:1.23,chosen?3.21:2.27,'rally','conjure');
+        gesture(chosen?3.92:3.16,chosen?4.92:4.05,'brace','spell');
+        caughtAt=4.24;
+        mood=receive>.3?'shock':toss>.4?'win':'action';break;
+      }
+      case 3:{
+        const fire=chosen?arc(1.97,2.92):arc(1,1.97),wind=chosen?arc(1.43,2.32):arc(.55,1.36);
+        const bounce=arc(4.03,4.76),recoil=chosen?bounce:.4*bounce;
+        x=.2*wind-.45*fire+.31*recoil;z=.33*fire+.59*recoil;
+        y=.22*fire+.28*recoil;lean=-.21*wind+.34*fire-.38*recoil;
+        turn=-.44*arc(.42,3.65);pitch=.22*fire-.31*recoil;squash=.12*wind-.09*fire;
+        gesture(chosen?1.56:.58,chosen?2.99:2.03,'rally','spell');gesture(3.81,4.98,'brace','wave');
+        caughtAt=4.11;
+        mood=t<2.61?'action':t<3.56?chosen?'cheer':'win':'shock';break;
+      }
+      case 4:{
+        const dodge=chosen?arc(2.07,3.63):arc(1.38,2.67),grip=ease(3.38,3.75);
+        const lift=ease(3.68,4.63),kick=Math.sin((t-4)*15)*lift;
+        x=.64*dodge-(chosen?.12:.59)*lift;z=.42*dodge;
+        y=.14*dodge+(chosen?.92*lift+.07*kick:.57*arc(4.09,4.95));
+        lean=-.24*dodge+(chosen?.17*kick:.27*lift);pitch=-.18*grip;
+        squash=chosen?.15*arc(3.39,3.94)-.1*lift:0;
+        gesture(1.28,2.61,'brace','wave');gesture(3.53,5.91,'rally','conjure');
+        caughtAt=3.38;
+        mood=dodge>.12?'shock':!chosen&&t>=2.67?'cheer':'lose';break;
+      }
+    }
+    const brace=chosen?ease(4.89,5.59):0;
+    if(t>=caughtAt)mood=t<caughtAt+.56?(chosen?'hurt':'shock'):(chosen?'lose':'action');
+    if(!chosen&&spell.time>=timeline.impact){
+      if(spell.time<timeline.bind)mood=post<.66?'shock':'action';
+      else mood=spell.time<timeline.bind+.42?'shock':'cheer';
+    }
+    if(low)return {...actor,anchored:true,shadow:false,lowMotion:true,time:0,mood,winMix:0};
+    const recover=chosen?0:smooth(interval(post,.02,.97));
+    const recoil=chosen?0:pulse(post,0,.59),watch=chosen?0:pulse(post,.26,3.92);
+    const greeting=chosen?0:interval(spell.time,timeline.bind,rejoinEnd);
+    const weight=1-recover;
+    const reset=chosen?0:ease(4.23,5.45);
+    if(chosen)gesture(4.96,6.45,'brace','wave');
+    if(!chosen&&post>0){
+      motion=player?'wave':greeting?'rally':'brace';actionPhase=greeting||interval(post,0,1.46);
+    }
+    const action=actionPhase==null?0:Math.sin(Math.PI*actionPhase);
+    return {...actor,anchored:!moving,shadow:false,lowMotion:false,time:t+Math.max(0,post),
+      x:actor.x+side*(x*weight*(1-reset)+.09*recoil-.25*watch),z:actor.z+z*weight*(1-reset),
+      y:actor.y+y*weight+.16*recoil+.1*Math.sin(Math.PI*greeting),rx:(pitch*(1-brace)-.06*brace)*weight,
+      ry:side*(turn*weight*(1-brace)-.33*watch),rz:side*((lean-.09*brace)*weight-.13*recoil+.15*watch),
+      squash:(squash+.07*brace)*weight,moving:moving*weight,jump:y*weight,
+      motion,actionPhase,action:.31*action,mood,winMix:Number(t<caughtAt&&
+        (spell.vignette===1||spell.vignette===3&&t>2.61))};
+  }
+
+  function storyProps(scene,spell,story,poses,faces,hands,low){
+    const {t,side,ease,arc,phase}=story,d=scene.ink,p=spell.player,other=1-p;
+    const hand=hands[other],quiet=low?0:1,fade=low?Number(t<5.72):1-ease(5.19,5.72);
+    if(!fade)return;
+    const at=(point,s,draw,rz=0,ry=0)=>{
+      if(s>0)d.group({x:point[0],y:point[1],z:point[2],sx:s,sy:s,sz:s,rz,ry},draw);
+    };
+    // Starter expressions tilt their sockets; static props must not follow that tilt.
+    const socket=i=>low?window.HellDemoModels3D.facePoint(scene,spell.forms[i],{...poses[i],mood:'idle'}):faces[i];
+    const beside=i=>{
+      const [x,y,z]=socket(i);
+      return [x+(i?-1:1)*.55,y-.33,z+.33];
+    };
+    const toss=(from,to,a,b,h,clock=t)=>{
+      const u=interval(clock,a,b),pos=lerp(from,to,u);
+      pos[1]+=Math.sin(Math.PI*u)*h;
+      return pos;
+    };
+    const top=i=>{
+      const [x,y]=socket(i);
+      return [x,Math.max(poses[i].y+poses[i].size*.94,y+.45),poses[i].z];
+    };
+    const brass='#ffbc54',ruby='#ea456f',shine=glow('#ffedac'),silk=glow('#ff7cb5',.55);
+    switch(spell.vignette){
+      case 0:{
+        if(!low)poses.forEach((a,i)=>{
+          if(!a.moving)return;
+          for(let k=0;k<4;k++){
+            const u=(t*2.4+k/4)%1;
+            const point=[a.x+(i?1:-1)*(.19-.47*u),.2+.14*u,a.z-1.26*u];
+            ray(scene,point,[point[0],point[1]+.04,point[2]+.45],.042*a.moving*(1-u),gold);
+          }
+        });
+        const throwLine=low?Number(t>=2.67):ease(2.67,3.62),pull=low?1:ease(3.59,3.96);
+        if(!throwLine)return;
+        const target=poses[p],end=lerp(hand,[target.x,target.y+.46,target.z],throwLine);
+        const radius=(.96-.48*pull)*throwLine*fade;
+        const points=Array.from({length:19},(_,i)=>{
+          const u=i/18,v=Math.sin(u*Math.PI);
+          const point=lerp(hand,end,u);
+          point[0]+=side*.53*v*(1-pull);
+          point[1]+=.77*v*(1-pull)+.08*v*quiet*Math.sin(t*17-u*8);
+          return point;
+        });
+        d.line(points,.038*fade,silk);
+        for(let i=0;i<2;i++)d.ring(end[0],end[1]+.13*i,end[2],radius,.028*fade,i?shine:silk,'xz',26);
+        spark(scene,[end[0],end[1],end[2]+radius],.31*fade,gold);break;
+      }
+      case 1:{
+        const award=low?Number(t>=.98):ease(.98,1.85),drop=low?1:ease(3.18,3.55);
+        const to=low?top(p):lerp(top(other),top(p),ease(2.08,3.11));
+        if(!low)to[1]+=.51*(1-drop)+.29*arc(2.08,3.11)+.19*arc(3.55,3.89);
+        at(lerp(hand,to,award),fade*award,()=>{
+          d.ring(0,0,0,.38,.072,brass,'xz',18);
+          d.ring(0,.12,0,.39,.045,shine,'xz',18);
+          for(let i=0;i<7;i++){
+            const a=tau*i/7,x=.38*Math.sin(a),z=.38*Math.cos(a);
+            d.tube([x,.09,z],[x*1.22,.41,z*1.22],.15,.013,brass,6);
+            d.ball(x*1.22,.41,z*1.22,.065,.065,.065,ruby,0);
+          }
+          d.ball(0,.08,.4,.09,.13,.07,silk);
+        },-.23*side*drop,quiet*(1-drop)*t*1.82);
+        if(!low&&drop>0)scatter(scene,to,{time:t,ratio:phase(3.5,4.67),width:.16*(1-ease(3.77,4.67)),tint:gold});
+        break;
+      }
+      case 2:{
+        const a=beside(other),b=beside(p),pop=low?Number(t>=4.19):ease(4.19,4.43);
+        const point=low?b:t<1.61?toss(hand,a,.77,1.61,.5):t<2.57?toss(a,b,1.78,2.57,.87):
+          t<3.43?toss(b,a,2.78,3.43,.7):toss(a,b,3.52,4.07,.51);
+        const spin=arc(1.78,2.57)-arc(2.78,3.43)+arc(3.52,4.07);
+        at(point,fade*(low?Number(t>=.63):ease(.63,1.05)),()=>{
+          d.box(0,0,0,.57,.46,.54,ruby);
+          d.box(0,0,0,.095,.47,.55,brass);
+          d.group({x:-side*.68*pop,y:.22+.81*pop,rz:side*pop*1.7},()=>{
+            d.box(0,0,0,.63,.12,.59,silk);
+            for(const k of [-1,1])d.ring(.11*k,.15,0,.107,.033,shine,'xy',12);
+          });
+          if(pop){
+            d.line(Array.from({length:32},(_,i)=>[.11*Math.sin(i),.16+pop*i*.023,.11*Math.cos(i)]),.025,brass);
+            spark(scene,[0,.2+.7*pop,0],.44*pop,gold);
+          }
+        },side*quiet*(-.62*spin+.1*arc(4.15,4.48)),.26*side);break;
+      }
+      case 3:{
+        const a=beside(other),b=beside(p),mirror=low?[0,1.65,0]:[hand[0],hand[1]+.16,hand[2]+.27];
+        const hit=low?Number(t>=4):ease(4,4.19);
+        const reflect=low?Number(t>=2.53&&t<4.49):ease(2.53,3.17)*(1-ease(3.88,4.49));
+        if(low&&reflect)d.line([a,mirror,b],.018,glow(gold));
+        at(mirror,reflect,()=>{
+          d.tube([0,-.86,0],[0,-.33,0],.085,.065,brass);
+          d.ball(0,0,0,.48,.48,.08,glow('#66dbe2',.58));
+          d.ring(0,0,0,.49,.071,brass,'xy',22);
+          for(const x of [-.12,.06])ray(scene,[x-.17,-.22,.09],[x+.17,.22,.09],.035,pale);
+        },side*(.36-.72*quiet*arc(3.25,3.84)),quiet*side*.67*arc(3.36,3.94));
+        const path=u=>u<2.46?toss(a,b,1.38,2.24,.34,u):u<3.56?toss(b,mirror,2.46,3.31,.42,u):toss(mirror,b,3.56,4.13,.39,u);
+        const ball=low?b:path(t),charge=(low?Number(t>=.85):ease(.85,1.38))*(1-hit);
+        if(charge){
+          d.ball(...ball,.18*charge,.18*charge,.18*charge,shine);
+          d.ring(...ball,.21*charge,.034*charge,glow(mint),'xy',14);
+          if(!low)d.line(Array.from({length:7},(_,i)=>path(t-.032*i)),.05*charge,glow(gold));
+        }
+        if(hit)for(let i=0;i<3;i++){
+          const a=tau*i/3+t*4*quiet,[x,y,z]=top(p);
+          spark(scene,[x+.54*Math.cos(a),y+.1+.11*Math.sin(a),z+.5*Math.sin(a)],.27*fade*hit,gold);
+        }
+        break;
+      }
+      case 4:{
+        if(low&&t<.7)return;
+        const clamp=low?Number(t>=3.27):ease(3.27,3.68),miss=quiet*arc(1.61,2.18);
+        const point=low?top(p):lerp(top(other),top(p),ease(1.93,3.03));
+        point[1]+=.45;
+        if(!low){
+          point[0]+=side*(.67*arc(1.38,2.67)-.64*arc(2.07,3.63));
+          point[1]+=2.8*(1-ease(.7,1.78))+.49*arc(2.01,3.17)+3*(1-fade);
+        }
+        at(point,1,()=>{
+          d.tube([0,0,0],[0,5,0],.046,.046,brass);
+          d.tube([0,-.08,0],[0,.25,0],.27,.14,'#493353',9);
+          d.ring(0,.03,0,.25,.043,shine,'xz',12);
+          d.ball(0,.02,.24,.083,.083,.054,silk);
+          for(const k of [-1,1]){
+            const spread=.84-.44*(clamp+miss);
+            const elbow=[k*spread,-.33,0],toe=[k*(spread-.13),-.89,.06];
+            d.line([[0,0,0],elbow,toe],.069,brass);
+            d.tube(toe,[toe[0]-k*.22,-.84,.06],.084,.008,shine);
+            d.ball(...elbow,.096,.096,.096,ruby);
+          }
+        });break;
+      }
+    }
   }
 
   function foregroundPose(scene,form,player,clock,flinch,weight,reduced) {
@@ -265,8 +544,15 @@
     }
   }
 
-  function hoveringFace(scene,player,origin,landing,time,reduced,scale,mood,fromSize,toSize) {
+  function hoveringFace(scene,player,origin,landing,time,reduced,scale,mood,fromSize,toSize,story) {
     const isTravel=time>=timeline.lock;
+    if(story)mood=time<timeline.impact+.42?'hurt':isTravel?'lose':'shock';
+    if(story&&reduced){
+      const [x,y,z]=isTravel?landing:origin;
+      if(isTravel)ray(scene,origin,landing,.015,lavender);
+      window.HellDemoModels3D.face(scene,{x,y,z,player,size:isTravel?toSize:fromSize,mood});
+      return;
+    }
     const hoverT=smooth(interval(time,timeline.impact,timeline.impact+.43));
     const camera=eyeProgress(scene), yaw=Math.atan2(camera[0]-origin[0],camera[2]-origin[2]);
     const drift=.29*hoverT;
@@ -275,10 +561,17 @@
       origin[1]+scale*.47*hoverT,
       origin[2]+Math.cos(yaw)*drift
     ];
+    if(story){
+      const float=smooth(interval(time,timeline.impact+.08,timeline.roulette+.92));
+      hover[0]=between(hover[0],story.side*1.86,float);
+      hover[1]=between(origin[1]+.41*hoverT,2.43,float);
+      hover[2]=between(hover[2],.46,float);
+    }
     const flight=interval(time,timeline.lock,timeline.bind), blend=smooth(flight);
     const point=isTravel?lerp(hover,landing,blend):hover.slice();
     if(isTravel) point[1]+=(reduced?.24:.73)*Math.sin(Math.PI*flight);
-    else if(!reduced && time>timeline.impact+.32) point[1]+=.064*Math.sin((time-timeline.impact)*5.3)*hoverT;
+    else if(!reduced && time>timeline.impact+.32) point[1]+=.064*Math.sin((time-timeline.impact)*5.3)*hoverT*
+      (story?pulse(time,timeline.impact+.32,timeline.lock):1);
     if(isTravel&&!reduced&&flight>.04&&flight<.97){
       for(let n=1;n<=6;n++){
         const behind=clamp(flight-n*.058);
@@ -287,7 +580,7 @@
         spark(scene,echo,.105-n*.010,n%2?lavender:plum);
       }
     }
-    const size=between(fromSize*(1+.31*hoverT),toSize,blend);
+    const size=between(between(fromSize,Math.max(story?.52:0,fromSize*1.31),hoverT),toSize,blend);
     window.HellDemoModels3D.face(scene,{x:point[0],y:point[1],z:point[2],player,size,mood});
   }
 
@@ -341,16 +634,20 @@
     const front=live?[destination.x,destination.y,destination.z]:cameraPoint(scene,depth,0,.11-midY*viewSize);
     const {r,up,f}=scene;
     const from=[anchor.x,anchor.y,anchor.z], to=[destination.x,destination.y,destination.z];
-    const [x,y,z]=live?front:lerp(lerp(from,front,into),to,rejoin);
+    const still=staged(transform)&&reduced&&!live;
+    const [x,y,z]=still?from:live?front:lerp(lerp(from,front,into),to,rejoin);
     const yaw=(px,pz)=>Math.atan2(scene.eye[0]-px,scene.eye[2]-pz);
     const turn=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
-    const size=live?viewSize:between(between(anchor.size,viewSize,into),destination.size,rejoin);
+    const size=still?anchor.size:live?viewSize:between(between(anchor.size,viewSize,into),destination.size,rejoin);
     const pitch=Math.asin(clamp(f[1],-1,1));
+    const reaction=staged(transform)&&!reduced?pulse(time,timeline.bind,rejoinStart):0;
+    const mood=staged(transform)?(time<timeline.bind+.3?'hurt':time<rejoinStart?'shock':'lose')
+      :transform.victory?'win':'action';
     if(!live)models.hero(scene,result,{
-      x,y,z,size,player,time,mood:transform.victory?'win':'action',anchored:true,billboard:false,shadow:false,
-      ry:turn(turn(anchor.ry??0,yaw(front[0],front[2]),into),yaw(destination.x,destination.z)+(destination.ry??0),rejoin),
-      rx:between(between(anchor.rx??0,pitch,into),destination.rx??0,rejoin),
-      rz:between(between(anchor.rz??0,0,into),destination.rz??0,rejoin)
+      x,y,z,size,player,time,mood,anchored:true,billboard:false,shadow:false,
+      ry:still?anchor.ry??0:turn(turn(anchor.ry??0,yaw(front[0],front[2]),into),yaw(destination.x,destination.z)+(destination.ry??0),rejoin),
+      rx:still?anchor.rx??0:between(between(anchor.rx??0,pitch,into),destination.rx??0,rejoin),
+      rz:between(between(anchor.rz??0,0,into),destination.rz??0,rejoin)+reaction*.13*Math.sin((time-timeline.bind)*11)
     });
     if(emphasis>.10){
       const center=[x,y,z].map((c,i)=>c+midY*size*up[i]),radius=size*span*(.58+.12*into);
@@ -376,34 +673,37 @@
     const models=window.HellDemoModels3D;
     const tint=player===0?gold:mint;
     const lowMotion=reduce(transform);
-    const clock=transform.elapsed??time, choosing=!live&&time<castTime&&witchTalk?.kind==='fail'&&witchTalk.step===1;
+    const story=!live&&staged(transform)?window.HellWitchFailure.stage(transform):null;
+    const clock=story?transform.storyTime??transform.elapsed:transform.elapsed??time;
+    const choosing=!story&&!live&&time<castTime&&witchTalk?.kind==='fail'&&witchTalk.step===1;
     const failCommand=witchTalk?.kind==='fail'&&witchTalk.step===2;
     const command=!live&&(failCommand||witchTalk?.kind!=='fail'&&time>=.58||time>=castTime);
-    const lock=choosing?smooth(witchTalk.gaze?.lock??0):command?(failCommand?1:smooth(interval(time,.58,castTime))):0;
+    const lock=story?story.lock:choosing?smooth(witchTalk.gaze?.lock??0):command?(failCommand?1:smooth(interval(time,.58,castTime))):0;
     const chosen=player?1:-1;
-    const look=choosing?between(lowMotion?0:witchTalk.gaze?.scan??-1,chosen,lock):command?chosen*lock:null;
+    const look=story?lowMotion?chosen*lock:story.gaze:choosing?between(lowMotion?0:witchTalk.gaze?.scan??-1,chosen,lock):command?chosen*lock:null;
     const flinch=i=>look===null?0:Math.max(0,(i?1:-1)*look);
     let faces,poses,oldPose={...old,player};
     if(!live){
       const settle=1-smooth(interval(time,timeline.impact-.07,timeline.impact));
-      poses=forms.map((form,i)=>foregroundPose(scene,form,i,clock,flinch(i),settle,lowMotion));
+      poses=forms.map((form,i)=>story?storyPose(transform,actors[i],story,lowMotion):foregroundPose(scene,form,i,clock,flinch(i),settle,lowMotion));
       oldPose=poses[player];
       if(time<timeline.impact){
         faces=poses.map((pose,i)=>models.facePoint(scene,forms[i],pose));
         poses.forEach((pose,i)=>{
           models.hero(scene,forms[i],pose);
-          sweat(scene,pose,faces[i],clock,flinch(i),lowMotion);
+          if(!story||pose.mood==='lose'&&!lowMotion)sweat(scene,pose,faces[i],clock,flinch(i),lowMotion);
         });
-      }
-      const retreat=smooth(interval(time,timeline.impact+.12,timeline.roulette+.84));
-      const depth=6.40,height=depth/scene.lens;
-      const center=cameraPoint(scene,depth,0,-height*.21);
+      }else if(story)models.hero(scene,forms[1-player],poses[1-player]);
+      const still=story&&lowMotion;
+      const retreat=still?0:smooth(interval(time,timeline.impact+.12,timeline.roulette+.84));
+      const depth=story?scene.eye[2]+1.65:6.40,height=depth/scene.lens;
+      const center=cameraPoint(scene,depth,story?-chosen*(still?1:lock)*.74:0,-height*.21);
       const reveal=smooth(interval(time,timeline.lock,timeline.bind+.22));
       const separate=transform.mutationId||transform.entrance ? .74+.26*reveal : reveal;
       const lead=[witch.x,witch.y,witch.z].map((v,i)=>v-scene.r[i]*chosen*2.32*separate);
       const position=lerp(center,lead,retreat),size=between(height*1.18,witch.size,retreat);
       const hat=scene.project(position.map((v,i)=>v+(i===1?size*1.03:0)));
-      const top=(scene.viewHeight-scene.fieldHeight)*.5+20;
+      const top=(scene.viewHeight-(scene.fieldHeight??scene.viewHeight))*.5+20;
       const drop=Math.max(0,top-hat.y)*2*hat.depth/(scene.viewHeight*scene.lens);
       const [x,y,z]=position.map((v,i)=>v-scene.up[i]*drop);
       witch={...witch,x,y,z,size,
@@ -420,13 +720,14 @@
     const lookFade=1-smooth(interval(time,timeline.impact+.08,timeline.roulette+.78));
     const activeLook=look===null||lookFade<=0?null:look*lookFade;
     const rig=portal(scene,witch,time,lowMotion,manifest,witchTalk,live,clock,activeLook,
-      transform.victory?gold:lock>.8?tint:lavender);
+      transform.victory?gold:lock>.8?tint:lavender,story);
     const {hands,eyes}=rig;
     if(!live&&witchTalk&&rig.head){
-      const keep=time<timeline.impact?poses.map((pose,i)=>actorFaceBounds(scene,forms[i],pose,faces[i])):[];
+      const keep=time<timeline.impact||story?poses.map((pose,i)=>actorFaceBounds(scene,forms[i],pose,faces?.[i])):[];
       scene.overlay(ctx=>window.HellWitchDialogue.anchor(ctx,rig.head,[rig.face,...keep]));
     }
     const casting=witchTalk?.kind!=='fail'||witchTalk.step===2;
+    if(story&&faces)storyProps(scene,transform,story,poses,faces,hands,lowMotion);
     if(eyes&&choosing)scanSpell(scene,eyes,hands[0],lerp(faces[0],faces[1],(look+1)/2),.31+.30*Math.abs(look),lowMotion);
     if(!live&&lock>.1&&time<timeline.impact){
       scene.spotlight?.(oldPose,.47*lock);
@@ -442,7 +743,7 @@
     shelfMarks(scene,transform,anchors,time,lowMotion);
     if(time>=timeline.impact&&time<timeline.bind){
       hoveringFace(scene,player,face,landing,time,lowMotion,oldPose.size,mood,
-        models.faceSize(forms[player],oldPose.size),models.faceSize(result,anchor.size));
+        models.faceSize(forms[player],oldPose.size),models.faceSize(result,anchor.size),story);
     }
     if(!live&&!lowMotion&&time>=timeline.impact&&time<timeline.bind+.38){
       const u=interval(time,timeline.impact,timeline.bind+.38),r=anchor.size*(.44+.12*Math.sin(u*Math.PI));
@@ -477,6 +778,6 @@
     timeline,victoryTimeline,victoryShift,showPlayer,showProp,propLook,restock,witchHands,witchGesture,handGlints,resultText,actorFaceBounds,
     propReveal:(transform,form)=>propLook(transform,form).reveal,
     propOutline:(transform,form)=>propLook(transform,form).outline,
-    draw
+    failureCamera,draw
   });
 })();

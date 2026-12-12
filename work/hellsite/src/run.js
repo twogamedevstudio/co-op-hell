@@ -88,7 +88,8 @@
   }
   function inspect() {
     if(!run)return {...preview(),phase};
-    if(run.minigame)return {...preview(),phase,route:[run.route[0].id]};
+    if(run.minigame)return {...preview(),phase,route:[run.route[0].id],qa:run.qa,seed:run.roomSeed,
+      remaining:clock,stats:{duration:current.duration,elapsed:current.duration-clock,progress:mini.progress()}};
     return {stage:run.stage,phase,boss:run.stage===4,hp:run.hp,maxHp:run.maxHp,coins:run.coins,cleared:run.cleared,
       score:run.score,mult:run.mult,combo:run.combo,best:best(),relics:[...run.relics],boosters:[...run.boosters],
       activeBoosters:[...run.activeBoosters],seed:run.seed,lastGain:run.lastGain,assisted:run.assisted,
@@ -126,10 +127,10 @@
       visits:shuffle(['shop','event']),cleanEligible:true,spentFrost:false,wagerStage:0,emergencyArmed:0,emergencyUsed:false,lastGain:null,strikes:[false,false],fails:0,assisted:false};
     paused=false;begin();
   }
-  function startMinigame(id){
+  function startMinigame(id,{qa=false,seed=Math.floor(Math.random()*0x100000000)>>>0}={}){
     const game=window.HellMinis.games.find(room=>room.id===id);
     if(!game)return;
-    run={minigame:true,stage:1,route:[game],roomSeed:Math.floor(Math.random()*0x100000000)>>>0,mods:{},boosters:[],relics:[]};
+    run={minigame:true,qa,stage:1,route:[game],roomSeed:seed,mods:{},boosters:[],relics:[]};
     paused=false;room();
   }
   function acquire(item){
@@ -185,7 +186,7 @@
     freezeTime=0;frostTime=0;clock=current.duration;testPass=false;bookmark=null;practiceStart=null;effectTime=0;
     openingPress=[false,false];milestone=0;beatUntil=0;
     echoWait=0;echoArmed=false;swordHold=0;enter('gateIntro');
-    lesson=boss()?window.HellFusionBoss.preview(run.route):window.HellLessons.create(current.id,mini);
+    lesson=run.qa?null:boss()?window.HellFusionBoss.preview(run.route):window.HellLessons.create(current.id,mini);
     paintIn=0;
     const gates='<div class="hr-gates">'+plate('portal','관문의 양쪽 문짝')+'</div>';
     const canPractice=!boss()&&run.boosters.some(item=>item.id==='ticket');
@@ -204,6 +205,11 @@
     if(practiceButton)practiceButton.onclick=()=>{if(phase==='demo'&&!paused)rehearsal();};
     host().querySelectorAll('[data-quick]').forEach(b=>b.onclick=()=>useItem(b.dataset.quick));refreshQuick();
     ctx=host().querySelector('.hr-gamecanvas').getContext('2d');
+    if(run.qa){
+      host().querySelector('.hr-roomtag b').textContent='QA';
+      enter('play');mini.draw(ctx);showClock();publish();
+      return;
+    }
     lesson.draw(ctx,{showHud:false});
     window.HellGateIntro.mount(host().querySelector('.hr-field'),current,startLesson,run.minigame?startSelected:null);
     showClock();publish();
@@ -223,6 +229,10 @@
   }
   function close(win){
     cleared=win;run.emergencyArmed=0;
+    if(run.qa){
+      enter('minigameResult');snd(win?'win':'lose');publish();app().qaResult(win?'win':'lose');
+      return;
+    }
     testPass=!run.minigame&&!win&&!!app().passMode?.();
     if(testPass)run.assisted=true;
     const f=host().querySelector('.hr-field');f.classList.remove('hr-opening');f.classList.add('hr-reaction');
@@ -383,8 +393,8 @@
         el.style.left=(row.offsetLeft+row.offsetWidth*.50+(i?1:-1)*el.offsetWidth*.56)+'px';
         el.style.top=(row.offsetTop+row.offsetHeight*.55)+'px';el.classList.toggle('is-locked',ready);
         el.setAttribute('aria-label',(i+1)+'P '+(i?'지팡이':'검')+' · '+row.dataset.label+(ready?' · 확정':' · 선택 중'));
-        const art='token-'+kind+'-'+(ready?'ready':'idle');
-        if(el.dataset.art!==art){el.querySelector('img').src=Hell3D.icon(art);el.dataset.art=art;}
+        const art='token-'+kind+'-'+(ready?'ready':'idle'),icon=el.querySelector('img');
+        if(icon.dataset.art!==art){icon.src=Hell3D.icon(art);icon.dataset.art=art;}
       });
       rows.forEach((el,i)=>{el.classList.toggle('focus',vote.cursor.includes(i));el.classList.toggle('both',vote.cursor.every(x=>x===i));});
     };

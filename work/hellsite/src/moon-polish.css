@@ -93,39 +93,10 @@
 }
 @container (max-width:660px){.gate-index,.demo-track .seed-chip{display:none}.demo-room .demo-card[data-layout=brief]{width:calc(100% - 22px)}}
 @media(prefers-reduced-motion:reduce){.quick-grid button,#titleView .mode-select button,.demo-room .unlock-label{transition:none!important}}
-/* The speaker rises through the gold rule by a few pixels, keeping the illustration clear. */
-.ci-shell .ci-dialog[data-portrait]{
-  --cameo:clamp(88px,14vh,139px);--cameo-w:var(--cameo);--side:clamp(18px,2.9vw,58px);
-  min-height:calc(var(--cameo) + 5px);padding-inline-start:calc(var(--side) + var(--cameo-w) + clamp(16px,2.3vw,44px));
-  background:radial-gradient(ellipse at 0% 5%,#513356,#251933 53%,#1e152a);
-}
-.ci-shell .ci-dialog[data-portrait=pair]{--cameo-w:calc(var(--cameo) * 1.54)}
-.ci-shell .ci-medallion{
-  position:absolute;left:var(--side);bottom:clamp(8px,1.7vh,16px);width:var(--cameo-w);height:var(--cameo);
-  border-radius:100px;box-shadow:0 0 0 3px #231532,0 0 0 4px #d8a27190,0 6px 18px #100920aa;
-  border:2px solid var(--ci-accent);background:radial-gradient(ellipse at 50% 90%,#af698e,#372146 81%);
-  clip-path:inset(-10% -15% -20% -15% round 10%);pointer-events:none;
-}
-.ci-medallion::after{content:'';position:absolute;inset:4px;border:1px solid #ffeaba55;border-radius:inherit;z-index:-1}
-.ci-shell .ci-actor{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit}
-.ci-shell[data-who=wand] .ci-medallion{background:radial-gradient(ellipse at 50% 90%,#4facaa,#202031 83%)}
-.ci-shell[data-who=sword] .ci-medallion{background:radial-gradient(ellipse at 50% 90%,#eb9c54,#4b263a 83%)}
 .ci-shell .ci-next{border-radius:8px;min-height:38px;padding-inline:16px}
 .ci-shell .ci-line{letter-spacing:-.02em}
 @media(max-height:550px) and (orientation:landscape){
- .ci-shell .ci-dialog[data-portrait]{--cameo:clamp(48px,16.2vh,78px);--side:14px}
  .ci-shell .ci-next{min-height:31px;padding-inline:12px}
-}
-@media(max-width:520px){
- .ci-shell .ci-medallion{display:none}
- .ci-shell .ci-dialog[data-portrait]{padding-inline-start:13px;min-height:0}
-}
-@media(prefers-reduced-motion:no-preference){
- .ci-enter-line .ci-medallion{animation:moonCameo .36s cubic-bezier(.22,1.38,.56,1) both}
- @keyframes moonCameo{from{transform:translateY(12%) rotate(-8deg) scale(.84);opacity:0}}
-}
-.ci-shell:not([data-art="swordsman"],[data-art="mage"],[data-art="reveal"]) .ci-scenery-art{
-  filter:blur(19px) saturate(.85) brightness(.46);transform:scale(1.09)
 }
 .ci-shell .ci-frame::after{pointer-events:none;position:absolute;inset:0;content:"";z-index:4;
   box-shadow:inset 0 0 50px #140c2360,inset 0 -1px #ffdda636}
@@ -139,8 +110,7 @@
 }
 .demo-room .part-choice.chosen::after{content:'✓';position:absolute;top:0;right:0;color:#262137;background:var(--seat);
   border-radius:0 14px 0 8px;padding:3px 8px;font:900 16px var(--ui)}
-.demo-room .part-choice[data-part$=Leg]:not(.collected) .part-art{filter:brightness(1.38) drop-shadow(0 5px 5px #0009)}
-.demo-room .part-choice.collected{opacity:.72}
+.demo-room .part-choice[data-part$=Leg] .part-art{filter:brightness(1.38) drop-shadow(0 5px 5px #0009)}
 .demo-room .part-choice.chosen{opacity:1}
 .demo-room .part-choices{row-gap:5px}
 .demo-room .part-caption{font-family:var(--ui);letter-spacing:-.035em}
@@ -189,6 +159,7 @@ body[data-loading] #titleView .album-open{display:none}
 .book-story{position:relative;isolation:isolate;min-height:clamp(137px,22vh,206px);border-radius:11px;overflow:hidden;
   display:flex;align-items:flex-end;background:#201629;border:1px solid #876487;box-shadow:0 2px 5px #13092161}
 .book-story img{position:absolute;z-index:-2;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 32%}
+.moon-book:has([data-figure=witch]) .book-story img{object-position:50% 73%}
 .book-story::before{content:'';position:absolute;z-index:-1;inset:0;background:linear-gradient(15deg,#140b21f7 7%,#201028ac 40%,transparent 69%)}
 .book-story>div{padding:12px 14px;text-shadow:0 2px 3px #110b1d,0 0 8px #12081e}
 .book-story small{color:var(--tint);font:700 14px/1.5 var(--ui)}
@@ -262,6 +233,15 @@ body[data-loading] #titleView .album-open{display:none}
   font-family:var(--ui);letter-spacing:-.025em}
 #runView .demo-room .demo-card[data-layout=brief] h2{line-height:1.28}
 #runView:has(.demo-room[data-campaign-phase=brief]) ~ .player-hud{visibility:hidden}
+.demo-room[data-campaign-phase=parts] :is(.demo-track,.demo-progress),
+.demo-room[data-cinematic] :is(.demo-track,.demo-time,.demo-progress),
+.surface:has(.demo-room[data-cinematic]) :is(.player-hud,.touch-controls,.parts-strip){visibility:hidden}
+@container(max-height:400px){
+  #runView:has(.demo-room[data-campaign-phase=parts]) ~ .player-hud{visibility:hidden}
+  .demo-room .demo-card[data-layout=parts] .demo-card-head small{display:none}
+}
+.touch-game .demo-room[data-cinematic][data-campaign-phase=play] .demo-stage,
+.demo-room[data-cinematic] .demo-stage{inset:0}
 .demo-room .demo-beat small:empty{display:none}
 #runView .demo-room .gate-index{padding-block:6px 4px}
 .demo-room .unlock-label b small{margin-left:7px}
@@ -425,21 +405,26 @@ body[data-loading] #titleView .album-open{display:none}
 }
 /* Display preferences live above the optional presenter controls. */
 #popup[data-dialog=options] .display-mix{margin-block:0 13px}
-.display-motion{grid-template-columns:minmax(74px,1fr) repeat(2,minmax(0,1.83fr))}
+.display-motion,.display-face{grid-template-columns:minmax(74px,1fr) repeat(2,minmax(0,1.83fr))}
+.display-face button{display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
+.display-face canvas{width:min(42%,64px);height:auto;filter:drop-shadow(0 1px 2px #25192a88);pointer-events:none}
 :root[data-low-motion] :is(#titleView,#introView,#runView,.popup-card) *,
 :root[data-low-motion] :is(#titleView,#introView,#runView,.popup-card) *::before,
 :root[data-low-motion] :is(#titleView,#introView,#runView,.popup-card) *::after{
   animation-duration:.001ms!important;animation-delay:0s!important;
   animation-iteration-count:1!important;transition-duration:0s!important;transition-delay:0s!important
 }
-:root[data-low-motion] :is(.ci-cut-in,.ci-ambush-mist,.ci-restore-flash,.ci-restore-rays,.ci-rush){display:none}
+:root[data-low-motion] :is(.ci-cut-in,.ci-restore-flash,.ci-restore-rays,.ci-rush){display:none}
 @media(max-height:500px),(max-width:590px){
  #popup[data-dialog=options]{padding:6px}
  #popup[data-dialog=options] :is(.popup-header,#popFoot){padding:5px 11px}
  #popup[data-dialog=options] #popBody{padding:6px 11px 2px}
  #popup[data-dialog=options] .display-mix{margin-bottom:7px;gap:5px}
- .display-motion{grid-template-columns:minmax(58px,.90fr) repeat(2,minmax(0,1.5fr))}
+ .display-motion,.display-face{grid-template-columns:minmax(64px,.90fr) repeat(2,minmax(0,1.5fr))}
+ .display-face button{gap:4px}
+ .display-face canvas{max-width:46px}
  #popup[data-dialog=options] :is(.mix-option,.pop-action){min-height:34px;font-size:13px;padding:4px 10px}
  #popup[data-dialog=options] .presenter-tools:not([open]){margin-block:0}
  #popup[data-dialog=options] .presenter-tools>summary{padding-block:7px}
 }
+@media(max-width:400px){.display-face canvas{display:none}}

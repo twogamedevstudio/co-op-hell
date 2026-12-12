@@ -5,10 +5,10 @@
   const faceWindows={
     magnet:[0,.685,.42,.294,.167],drum:[0,.438,.43,.32,.465],pan:[0,.60,.376,.28,.129],umbrella:[0,.69,.427,.258,.448],
     pickaxe:[-.127,.906,.145,.125,.017],cart:[0,.665,.39,.30,.23],lantern:[0,.376,.365,.302,.139],
-    crystal:[.012,.527,.283,.283,.12],rope:[0,.296,.343,.259,.30],hammer:[.028,.809,.286,.286,.012],
+    crystal:[.012,.527,.213,.185,.12],rope:[0,.296,.343,.259,.30],hammer:[.028,.809,.286,.264,.012],
     anvil:[0,.697,.39,.29,.09],bellows:[-.143,.388,.402,.298,.301],tongs:[.01,.462,.168,.133,.008],
-    bucket:[0,.322,.354,.273,.300],key:[-.003,.717,.108,.126,.026],shield:[0,.534,.401,.303,.158],
-    torch:[0,.583,.157,.178,.022],chain:[.024,.816,.068,.068,.054],barrel:[0,.466,.353,.27,.334],
+    bucket:[0,.322,.354,.273,.300],key:[-.003,.717,.081,.090,.026],shield:[0,.534,.401,.303,.158],
+    torch:[0,.583,.157,.178,.022],chain:[.024,.816,.060,.059,.054],barrel:[0,.466,.353,.27,.334],
   };
   const motions={
     magnet:[.085,.22,10],drum:[.175,.18,14],pan:[.11,.24,12],umbrella:[.165,.14,8],
@@ -25,20 +25,30 @@
     torch:'flare',lantern:'search',bucket:'pour',shield:'ram',anvil:'ram',barrel:'roll',cart:'roll',
     crystal:'refract',key:'unlock',bellows:'thrust',
   };
-  const moodTiles={idle:0,action:1,win:2,lose:3};
+  // Square in the fitted object frame, not in the unscaled mesh. Each span
+  // stays on the front enamel, blade or gem, including the tips of the hair.
+  const headSpan={
+    sword:.164,wand:.174,magnet:.288,drum:.298,pan:.286,umbrella:.235,
+    pickaxe:.102,cart:.36,lantern:.339,crystal:.16,rope:.278,hammer:.226,
+    anvil:.36,bellows:.205,tongs:.124,bucket:.271,key:.072,shield:.314,
+    torch:.214,chain:.064,barrel:.282,
+  };
   const outlineEdges=new WeakMap();
   const propBounds=new WeakMap();
   const facePatches=new WeakMap();
+  const headPatches=new WeakMap();
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const idOf=form=>typeof form==='string'?form:form?.id;
   const model=id=>window.HellDemoMeshes?.[id];
+  const playerSkin=player=>player?window.HellMageSkin:window.HellSwordsmanSkin;
   const playable=new Set('sword wand barrel rope lantern bucket hammer pickaxe shield crystal torch key'.split(' '));
   const squat=new Set(['bellows','magnet','drum','pan','umbrella']);
   const levelOf=form=>clamp(Math.floor(Number(form?.level)||0),0,3);
-  const faceTile=(player,mood)=>(player===1?4:0)+(moodTiles[mood]??0);
+  const fullHead=()=>window.Hell3D?.faceArt?.()==='faces';
   const faceSize=(form,size=1)=>{
     const id=idOf(form),w=faceWindows[id],{sx,sy}=bounds(form);
-    return size*Math.sqrt((w?w[2]*w[3]:id==='wand'?.39*.32/4:.35*.305/4)*sx*sy);
+    if(fullHead()&&headSpan[id])return size*headSpan[id];
+    return size*Math.sqrt((w?w[2]*w[3]:id==='wand'?.37*.337/4:.328*.325/4)*sx*sy);
   };
 
   function cut(points,axis,limit,sign){
@@ -58,12 +68,16 @@
   }
 
   function surfaceFace(id,asset){
-    if(facePatches.has(asset))return facePatches.get(asset);
-    const [x,y,w,h,back]=faceWindows[id],left=x-w*.5,top=y+h*.5;
+    const full=fullHead(),patches=full?headPatches:facePatches;
+    if(patches.has(asset))return patches.get(asset);
+    const [x,y,width,height,back]=faceWindows[id];
+    const w=full?headSpan[id]/bounds(id).sx:width,h=full?headSpan[id]/bounds(id).sy:height;
+    const left=x-w*.5,top=y+h*.5;
     const planes=[[0,left,1],[0,left+w,-1],[1,top-h,1],[1,top,-1],[2,back,1]];
     const vertices=[],body=asset.vertices.map(point=>point.map(Math.fround));
     let centerZ=back;
-    for(const face of asset.faces)for(let i=1;i+1<face.length;i++){
+    const shell=hardware[id]?shellPieces(asset,hardware[id])[0]:asset;
+    for(const face of shell.faces)for(let i=1;i+1<face.length;i++){
       const a=body[face[0]],b=body[face[i]],c=body[face[i+1]];
       const ax=b[0]-a[0],ay=b[1]-a[1],bx=c[0]-a[0],by=c[1]-a[1];
       const area=ax*by-ay*bx;
@@ -77,7 +91,7 @@
       }
     }
     const patch={vertices,point:[x,y,centerZ]};
-    facePatches.set(asset,patch);
+    patches.set(asset,patch);
     return patch;
   }
 
@@ -93,6 +107,58 @@
       }
     });
     const edges=Array.from(entries.values());outlineEdges.set(asset,edges);return edges;
+  }
+
+  // Independent pieces in moon-cast.json (inclusive vertex ranges, local hinge).
+  // The face plate, supporting shell and socket frame never inherit these poses.
+  const hardware={
+    magnet:[[354,578,0,.85,0]],drum:[[878,949,-.265,.76,-.011],[980,1051,.265,.76,-.011]],
+    umbrella:[[418,425,0,.94,0]],pan:[[364,483,.107,.809,.136]],
+    barrel:[[1426,1473,-.116,.93,.031]],rope:[[1644,1691,.362,.154,.156]],
+    lantern:[[180,254,0,.8,0]],bucket:[[924,1028,-.24,.64,.17],[1029,1098,.22,.66,-.04]],
+    shield:[[304,311,0,.787,.137],[320,327,0,.236,.137]],bellows:[[546,553,.410,.387,.292]],
+  };
+  const splitMeshes=new WeakMap();
+  function shellPieces(asset,hinges){
+    let pieces=splitMeshes.get(asset);
+    if(!pieces){
+      pieces=Array.from({length:hinges.length+1},()=>({vertices:asset.vertices,faces:[],colors:[]}));
+      asset.faces.forEach((face,i)=>{
+        const piece=pieces[1+hinges.findIndex(([a,b])=>face[0]>=a&&face[0]<=b)];
+        piece.faces.push(face);piece.colors.push(asset.colors[i]);
+      });
+      splitMeshes.set(asset,pieces);
+    }
+    return pieces;
+  }
+  function movingShell(d,asset,id,limbs,anchored){
+    const hinges=hardware[id],{time,phase,strength,action,held,actionPhase,lowMotion}=limbs;
+    if(!hinges||anchored||lowMotion){d.asset(asset);return;}
+    const pieces=shellPieces(asset,hinges);
+    d.asset(pieces[0]);
+    const beat=Number.isFinite(actionPhase)?Math.sin(Math.PI*actionPhase):action;
+    const power=Math.max(held?.65:0,beat),step=Math.sin(phase-.7)*strength;
+    hinges.forEach(([,,x,y,z],i)=>{
+      const side=i?1:-1;
+      let pose,emissive=0;
+      switch(id){
+        case 'magnet': pose={rz:.08*step+.17*power*Math.sin(time*17)};emissive=.32*power;break;
+        case 'drum': pose={rz:side*(.08*Math.sin(time*5+i*2)+.12*step-power*(.37+.29*Math.sin(time*16+i*Math.PI)))};break;
+        case 'umbrella': pose={ry:.5*Math.sin(time*2)+power*2,rz:.23*step};break;
+        case 'pan': {
+          const jiggle=.045*Math.sin(time*6)+.08*step+.12*power;
+          pose={sx:1+jiggle,sy:1-jiggle,y:.01*step};break;
+        }
+        case 'barrel': pose={rz:.09*Math.sin(time*4)-.24*step+.27*power};break;
+        case 'rope': pose={rz:.21*Math.sin(time*4.5)-.47*step+.7*power};break;
+        case 'lantern': pose={rx:.23*Math.sin(time*3.5)+.53*power,rz:-.31*step};break;
+        case 'bucket': pose={y:(.018+.023*strength+.041*power)*(1+Math.sin(time*6+side)),x:side*.025*power};break;
+        case 'shield': pose={rz:side*(.09*Math.sin(time*3)+power*.55)};emissive=.16+.11*Math.sin(time*3+i)+.38*power;break;
+        case 'bellows': pose={rz:time*1.4+power*2.6};break;
+      }
+      d.group({...pose,x:x+(pose.x??0),y:y+(pose.y??0),z},()=>
+        d.group({x:-x,y:-y,z:-z},()=>d.asset(pieces[i+1],{emissive})));
+    });
   }
 
   function silhouette(scene,asset,power){
@@ -154,6 +220,8 @@
     sword:measure('sword',[-.374,0,-.053],[.199,1,.055]),
     wand:measure('wand',[-.142,0,-.072],[.257,1,.072]),
   };
+  const starterUV=Object.fromEntries(Object.entries(starters).map(([id,{sx,sy}])=>
+    [id,[2*headSpan[id]/sx,2*headSpan[id]/sy]]));
   function bounds(form){
     const id=idOf(form),asset=model(id);
     if(!asset)return starters[id]??starters.sword;
@@ -249,7 +317,7 @@
     const motion=o.motion==='walk'?'move':o.motion;
     const strength=clamp(Math.abs(Number(moving))||(motion==='move'||facingYaw(movement)!==undefined?1:0),0,1);
     const hit=clamp(Number(action)||0,0,1),acting=hit||held||motion&&motion!=='idle'&&motion!=='move';
-    const mood=o.mood||(typeof face==='string'?face:acting?'action':'idle');
+    const mood=o.mood||(typeof face==='string'?face:motion==='hurt'?'hurt':acting?'action':'idle');
     const [spring,rock,tempo]=motions[id]||motions[player?'wand':'sword'];
     const starter=id==='wand'||id==='sword'?id:player?'wand':'sword';
     const parts=partsOf(o,player),target=stanceOf(id,starter,o.stanceParts??parts,parts,o,size,player);
@@ -351,16 +419,30 @@
     const d=scene.ink,start=d.data?.length;
     inRig(d,rig,()=>{
       if(!o.hideHead)d.group(rig.head,()=>{
-        if(o.humanHead)drawHumanHead(scene,player,mood,face!==false,{...o,time:limbs.time,lowMotion:limbs.lowMotion});
+        if(o.humanHead)playerSkin(player).head(d,{...o,mood,face:face!==false,time:limbs.time,lowMotion:limbs.lowMotion});
         else d.group(bounds(asset?id:starter),()=>{
           if(asset){
-            d.asset(asset);
+            movingShell(d,asset,id,limbs,o.anchored);
             if(level>0)formTrim(d,asset,id,level,player);
-            if(face!==false)d.decal(surfaceFace(id,asset).vertices,faceTile(player,mood));
-          }else scene.hero(starter,{...weapon,size:1,level});
+            if(face!==false)d.decal(surfaceFace(id,asset).vertices,window.HellModels.faceTile(player,mood),limbs.time);
+          }else scene.hero(starter,{...weapon,size:1,level,headUV:starterUV[starter]});
         });
       });
-      if(!onlyHead&&parts.length)inJoints(d,asset,rig,()=>bodyParts(d,parts,{...limbs,restored:o.humanHead}));
+      if(!onlyHead&&parts.length){
+        if(!o.humanHead&&!o.hideHead&&parts.includes('torso')){
+          const top=rig.head.y+rig.head.sy*bounds(id).bottom;
+          if(top>.32){
+            // The starter sword bobs independently above its socket.
+            d.tube([0,.32,0],[0,top+(asset?.012:.03),0],.054,.043,player?'#532c63':'#a53847',12);
+            d.ring(0,top-.008,0,.044,.006,'#ffc86b','xz',14);
+            if(id==='magnet'){
+              const pole=.266*rig.head.sx*bounds(id).sx;
+              d.tube([-pole,top,0],[pole,top,0],.018,.018,'#ffc86b',10);
+            }
+          }
+        }
+        inJoints(d,asset,rig,()=>bodyParts(d,parts,limbs,o.partAnchors));
+      }
     });
     if(start!==undefined)rimLight(scene,start,player);
   }
@@ -404,48 +486,10 @@
   // The wand shaft sinks into the capelet so the ribbon tails (model height .98,
   // drawn at half size by scene.hero) rest on the collar under the crystal head.
   const wandOnCollar={...objectOnCollar,y:objectOnCollar.y-.98*.5*starters.wand.sy*objectOnCollar.sy};
-  const headId=player=>player?'mage_head':'swordsman_head';
-  const headInk=[
-    {y:-.07714,z:.103883+.003,size:.14364},
-    {y:-.0922905,z:.093109+.003,size:.128743},
-  ];
-  // Layered face plates share their origins with Blender and the Unity prefab builder.
-  // Gaze, mouth, hat follow-through and individual locks remain independent of root motion.
-  function castHead(scene,index,o){
-    const d=scene.ink, key=['swordsman','mage','witch'][index], eye=[-.053,-.055,.012][index];
-    const t=o.time??0, low=!!o.lowMotion, hit=o.action??0, drift=low?0:Math.sin(t*3.15+index);
-    const get=part=>model(key+'_'+part);
-    const surprise=o.expression==='shock'||o.mood==='lose', win=o.mood==='win';
-    const open=low?1:o.open??1-.93*Math.max(0,1-Math.abs((t+.64*index)%3.57-2.7)/.09);
-    const squint=o.expression==='hurt'?.21:surprise?1.11:index===2&&!o.speaking?.84:1;
-    const laugh=o.speaking||surprise||win||o.mood==='action';
-    const bodyPaint={emissive:.17};
-    if(index)for(const s of [-1,1]){
-      d.group({rz:s*(.035*drift+.048*hit),rx:(low?0:.055*Math.sin(t*2.43+s))+.055*hit},
-        ()=>d.asset(get(s<0?'hairL':'hairR'),bodyPaint));
-    }
-    d.asset(get('head'),bodyPaint);
-    if(index)d.group({rz:.034*drift-hit*.033,rx:-.036-.038*drift+.035*hit},()=>d.asset(get('hat'),bodyPaint));
-    if(o.face===false)return;
-    const flat={emissive:.52};
-    d.group({x:clamp(o.gaze??0,-1,1)*.005,y:eye,sy:Math.max(.07,open*squint)},()=>d.asset(get('eyes'),flat));
-    const wave=low?0:(o.voice??0)*.35;
-    d.group({y:eye-.05,sx:surprise?.64:1,sy:surprise?1.48:1+wave},()=>d.asset(get(laugh?'laugh':'smile'),flat));
-  }
-  function drawHumanHead(scene,player,mood,face,pose={}){
-    if(model('swordsman_eyes'))return castHead(scene,player,{...pose,mood,face});
-    const d=scene.ink,mesh=model(headId(player)),stamp=headInk[player];
-    if(mesh)d.asset(mesh);
-    else{
-      d.box(0,-.05,0,.24,.28,2*(stamp.z-.003),player?'#ffe0c1':'#f4c29a');
-      d.ball(0,.082,-.014,.143,.115,.112,player?'#efc050':'#30222c',1);
-    }
-    if(face)drawFace(scene,{...stamp,player,mood,billboard:false});
-  }
   function humanHead(scene,player,o={}){
     const {x=0,y=0,z=0,size=1,rx=0,ry=0,rz=0,face=true,mood=typeof face==='string'?face:'idle',billboard=true}=o;
     const yaw=billboard?Math.atan2(scene.eye[0]-x,scene.eye[2]-z):0;
-    scene.ink.group({x,y,z,rx,ry:ry+yaw,rz,sx:size,sy:size,sz:size},()=>drawHumanHead(scene,player,mood,face!==false,o));
+    scene.ink.group({x,y,z,rx,ry:ry+yaw,rz,sx:size,sy:size,sz:size},()=>playerSkin(player).head(scene.ink,{...o,mood,face:face!==false}));
   }
   function partFrame(id){
     const asset=model(id),b=bounds(id),saved=partFrames.get(b);
@@ -462,22 +506,8 @@
     return frame;
   }
 
-  function bodyPart(d,id,player){
-    const mesh=model((player?'mage_':'swordsman_')+id);
-    if(id==='torso')d.tube([0,.19,0],[0,.251,0],.061,.049,player?'#f3b096':'#d58769',10);
-    if(mesh){d.asset(mesh);return;}
-    const cloth=player?'#327c87':'#a53847',metal=player?'#bbdae6':'#e4b76a';
-    if(id==='torso'){
-      d.ball(0,0,0,.20,.22,.14,cloth,1);
-      d.ball(0,.06,.115,.046,.059,.026,metal,0);
-    }else{
-      const leg=id.endsWith('Leg'),side=id.startsWith('left')?1:-1;
-      const joint=[leg?0:side*.12,-.17,.008],tip=[leg?0:side*.20,leg?-.33:-.28,.027];
-      d.ball(0,0,0,.068,.06,.063,metal,0);
-      d.tube([0,0,0],joint,.060,.044,cloth,7);
-      d.tube(joint,tip,.052,.044,metal,7);
-      d.ball(tip[0],tip[1],tip[2]+(leg?.036:0),.058,.05,leg?.095:.055,cloth,0);
-    }
+  function bodyPart(d,id,player,opt={}){
+    return playerSkin(player).part(d,id,opt);
   }
 
   const partThumbs=new Map();
@@ -509,7 +539,7 @@
     out.width=canvas.width;out.height=canvas.height;
     out.getContext('2d').drawImage(canvas,0,0);
     const url=out.toDataURL('image/png');
-    if(model((player?'mage_':'swordsman_')+id))partThumbs.set(key,url);
+    partThumbs.set(key,url);
     return url;
   }
 
@@ -572,44 +602,41 @@
     d.ring(...b,r*.93,.0075,{color:player?'#d8b45c':'#c99252',emissive:.42},leg?'xz':'yz',14);
   }
 
-  function partTell(d,id,opt){
+  function partTell(d,id,opt,anchors){
     const low=opt.lowMotion,t=low?0:opt.time??0,kind=partKind(id),color=buffTints[kind];
     const fresh=opt.dockFlex?.id===id?opt.dockFlex.power:0;
     if(kind==='leg'){
       const run=low?0:clamp(Number(opt.strength)||0,0,1);
-      d.ring(0,-.292,.02,.056+.012*fresh,.007+.004*run+.006*fresh,{color,emissive:.5+.35*run+.4*fresh},'xz',14);
-      if(run>.3)for(const k of [-1,1])d.line([[k*.032,-.335,-.05],[k*.032,-.325,-.05-.15*run]],.006*run,{color,emissive:.85},4);
+      const [x,y,z]=anchors.ankle;
+      d.ring(x,y,z,.056+.012*fresh,.007+.004*run+.006*fresh,{color,emissive:.5+.35*run+.4*fresh},'xz',14);
+      if(run>.3)for(const k of [-1,1])d.line([[x+k*.032,y-.043,z-.07],[x+k*.032,y-.033,z-.07-.15*run]],.006*run,{color,emissive:.85},4);
     }else if(kind==='arm'){
       const side=id.startsWith('left')?1:-1,busy=Math.max(fresh,clamp(Number(opt.action)||0,0,1));
-      d.group({x:side*.112,y:-.212,z:.062,rz:side*.49},()=>
+      const [x,y,z]=anchors.wrist;
+      d.group({x,y,z,rz:side*.49},()=>
         d.ring(0,0,0,.05+.012*busy,.0065+.006*busy,{color,emissive:.45+.55*busy},'xz',14));
     }else{
       const pulse=.5+.5*Math.sin(t*2.2);
-      d.ball(0,-.03,.142,.024+.01*fresh,.024+.01*fresh,.011,{color,emissive:.6+.3*pulse},0);
-      d.ring(0,-.03,.14,.04+.02*fresh,.0045+.004*fresh,{color,emissive:.5+.5*fresh},'xy',16);
+      const [x,y,z]=anchors.gem;
+      d.ball(x,y,z,.024+.01*fresh,.024+.01*fresh,.011,{color,emissive:.6+.3*pulse},0);
+      d.ring(x,y,z-.002,.04+.02*fresh,.0045+.004*fresh,{color,emissive:.5+.5*fresh},'xy',16);
     }
   }
 
-  function bodyParts(d,parts,opt={}){
+  function bodyParts(d,parts,opt={},partAnchors){
     if(!parts?.length)return;
     const frame=opt.frame??(parts.includes('torso')?bodyFrame:partFrame(idOf(opt.form)??(opt.player?'wand':'sword')));
     const open=1-(opt.joint??Number(frame===bodyFrame));
     for(const id of parts){
       const joint=socketPose(id,{...opt,frame});
       if(joint)d.group(joint,()=>{
-        const salute=opt.highFive!=null&&id===(opt.player?'rightArm':'leftArm')&&
-          model(opt.player?'mage_salute':'swordsman_salute');
-        if(salute)d.asset(salute);else bodyPart(d,id,opt.player);
+        const anchors=bodyPart(d,id,opt.player,opt);
+        if(partAnchors)partAnchors[id]=anchors;
         seamCollar(d,id,opt.player,open);
-        if(id==='torso'&&!opt.player&&model('swordsman_scarf')){
-          const time=opt.lowMotion?0:opt.time;
-          d.group({rz:.07*Math.sin(time*5)+.14*opt.strength,ry:.08*Math.cos(time*3.4)},()=>d.asset(model('swordsman_scarf')));
-        }
-        if(!opt.restored)partTell(d,id,opt);
+        if(!opt.restored)partTell(d,id,opt,anchors);
         if(id==='rightArm'&&(opt.heldWeapon==='sword'||opt.heldWeapon==='wand')){
-          const x=opt.player?-.151:-.143,z=opt.player?.043:.079;
-          d.group({x,y:-.257,z,rx:.28,rz:.37,sx:.46,sy:.46,sz:.46},()=>
-            d.group({y:-.32},()=>window.HellModels.draw(d,opt.heldWeapon,{time:0,inkFace:false})));
+          anchors.hold(()=>d.group({rx:.28,rz:.37,sx:.46,sy:.46,sz:.46},()=>
+            d.group({y:-.32},()=>window.HellModels.draw(d,opt.heldWeapon,{time:0,inkFace:false}))));
         }
       });
     }
@@ -672,7 +699,10 @@
     const rig=heroPose(scene,id,o),{starter,weapon,size}=rig;
     let point;
     inRig(d,rig,()=>d.group(rig.head,()=>{
-      if(o.humanHead){const {y,z}=headInk[rig.player];point=d.point([0,y,z]);}
+      if(o.humanHead){
+        const {time,lowMotion}=rig.limbs;
+        point=d.point(playerSkin(rig.player).facePoint({...o,mood:rig.mood,face:rig.face!==false,time,lowMotion}));
+      }
       else d.group(bounds(asset?id:starter),()=>{
         if(asset)point=d.point(surfaceFace(id,asset).point);
         else d.group({sx:.5,sy:.5,sz:.5},()=>{point=window.HellModels.facePoint(d,starter,weapon);});
@@ -690,7 +720,7 @@
     const d=scene.ink,half=size/2,origin=[x,y+rise,z];
     const quad=[[-half,-half,0,1],[half,-half,1,1],[half,half,1,0],[-half,half,0,0]];
     const vertices=quad.map(([u,v,s,t])=>[u,v,0,s,t]);
-    const stamp=p=>d.decal([p[0],p[1],p[2],p[0],p[2],p[3]],faceTile(player,mood));
+    const stamp=p=>d.decal([p[0],p[1],p[2],p[0],p[2],p[3]],window.HellModels.faceTile(player,mood),o.lowMotion?0:o.time);
     if(!billboard){
       d.group({x,y:y+rise,z,rx,ry,rz},()=>stamp(vertices));
       return;
@@ -700,308 +730,36 @@
   }
 
   const tau=Math.PI*2;
-  const velvet=['#241331','#612670','#441959','#251334','#6a2a81','#9556ad'];
-  const satin=['#702884','#e3a7ef','#8b3b9c','#39234e'];
-  const gold='#f5c584',antique='#ac7760',parchment='#ffebbb',violet='#efaafc',aqua='#a0f9de';
-  const skin='#f9cabe',shadowSkin='#b67b87',shadowHair='#a47083',silverHair='#ecd4bb',lightHair='#fff0d5';
-  const ink='#351d34';
+  const parchment='#ffebbb',violet='#efaafc',aqua='#a0f9de';
   const light=(color,emissive=.58)=>({color,emissive});
   const arc=(n,draw)=>Array.from({length:n},(_,i)=>draw(i,i*tau/n));
-  const add=(a,b,k=1)=>a.map((v,i)=>v+b[i]*k);
-  const shift=([x,y,z])=>({x,y,z});
-  const speechPoint=[.006,-.038,.122],eyePoint=[0,.012,.132];
-  const faceFrame=[[-.126,-.106,.075],[.126,-.106,.075],[-.148,.099,.090],[.148,.099,.090]];
 
   function witchRig(scene,o){
     const {x=0,y=0,z=0,size=3,time=scene.time??0,action=0,rx=0,ry=0,rz=0,billboard=true}=o;
-    const low=o.lowMotion??(window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)??false;
-    const t=low?0:time,cast=clamp(Number(action)||0,0,1),wave=Math.sin(t*3.8);
-    const expression=o.expression??(cast>=.48?'cast':'smirk');
-    const scan=expression==='scan',shock=expression==='shock',hurt=expression==='hurt';
-    const strain=clamp(o.strain??0,0,1);
-    const gaze=clamp(o.gaze??(scan?Math.sin(t*3.6):.29*Math.sin(t*1.65)-ry),-1,1);
-    const speaking=o.speaking===true,voice=speaking&&!low?Math.sin(t*22)**2:0;
-    const open=low?1:1-.94*Math.max(0,1-Math.abs((t+.71)%3.73-1.86)/.11);
+    const low=!!(o.lowMotion??window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const t=low?0:time,cast=clamp(Number(action)||0,0,1);
     const yaw=ry+(billboard?Math.atan2(scene.eye[0]-x,scene.eye[2]-z):0);
-    const root={x,y:y+size*(.023+.018*wave+.034*cast),z,
-      rx:rx-.06*cast,ry:yaw+.09*Math.sin(t*2.6)+.10*cast,rz:rz+.035*wave-.10*cast,
-      sx:size,sy:size,sz:size};
-    const head={y:.665,z:.048,rx:-.09-.10*Number(shock)-.11*Number(hurt)+.08*cast,ry:gaze*.22,
-      rz:scan?-.07*gaze:.055+.025*wave};
-    const reach=cast+.24*Number(shock);
-    const arms=[
-      {shoulder:[.135,.541,0],elbow:[.235,.445+.041*reach,.032+.034*reach],
-        wrist:[.276+.030*reach,.505+.101*reach,.111+.098*reach+.010*wave],
-        pitch:-.23-.87*reach,roll:-.76+.71*reach},
-      {shoulder:[-.135,.541,0],elbow:[-.227,.437-.020*cast,.019],
-        wrist:[-.276-.043*cast,.449+.030*cast+.009*wave,.115+.021*cast],
-        pitch:.10+.32*cast,roll:.19-.22*cast},
-    ];
-    return {root,head,arms,expression,gaze,cast,t,open,voice,speaking,strain};
+    const root={x,y,z,rx,ry:yaw,rz,sx:size,sy:size,sz:size};
+    return {root,t,cast,skin:window.HellWitchSkin.pose(o,t,cast,low)};
   }
 
-  const palmPoint=[0,.034,.011];
-  const gripPoint=[0,.023,.017];
   function witchAnchors(scene,pose={}){
-    const d=scene.ink,{root,head,arms}=witchRig(scene,pose);
-    let hands,eyes,mouth,face;
+    const d=scene.ink,{root,skin}=witchRig(scene,pose);
+    const world=point=>d.point(point);
+    let anchors;
     d.group(root,()=>{
-      hands=arms.map(({wrist,pitch,roll},i)=>{
-        let hand;
-        d.group({...shift(wrist),rx:pitch,rz:roll},()=>{hand=d.point(i===0?palmPoint:gripPoint);});
-        return hand;
-      });
-      d.group(head,()=>{
-        eyes=d.point(eyePoint);mouth=d.point(speechPoint);
-        face=faceFrame.map(point=>d.point(point));
-      });
+      anchors={hands:skin.hands.map(world),eyes:world(skin.eyes),head:world(skin.head),face:skin.face.map(world)};
     });
-    return {hands,eyes,head:mouth,face};
+    return anchors;
   }
 
-  function witchLoft(d,levels,colors,n=16){
-    const points=levels.flatMap(([y,w,h,x=0,z=0])=>arc(n,(_,a)=>[x+w*Math.sin(a),y,z+h*Math.cos(a)]));
-    const faces=colors.map(()=>[]);
-    for(let j=0;j<levels.length-1;j++)for(let i=0;i<n;i++){
-      const p=j*n+i,q=j*n+(i+1)%n;
-      faces[(i+(i>>1))%colors.length].push([p,q,q+n,p+n]);
-    }
-    faces[0].push(arc(n,i=>n-1-i),arc(n,i=>points.length-n+i));
-    faces.forEach((f,i)=>d.mesh(points,f,colors[i],false));
-  }
-
-  function witchRibbon(d,path,widths,base,edge,trim){
-    const rows=path.map(([x,y,z],i)=>{
-      const a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)];
-      const dx=b[0]-a[0],dy=b[1]-a[1],w=widths[i]/Math.hypot(dx,dy);
-      return [[x+dy*w,y-dx*w,z],[x,y,z+widths[i]*.45],[x-dy*w,y+dx*w,z-.002]];
-    });
-    const points=rows.flat(),left=[],right=[];
-    for(let i=0;i<rows.length-1;i++){
-      const j=i*3;
-      left.push([j,j+3,j+4,j+1]);right.push([j+1,j+4,j+5,j+2]);
-    }
-    d.mesh(points,left,base,false);d.mesh(points,right,edge,false);
-    if(trim)d.line(rows.map(row=>row[1]),.0025,trim,4);
-  }
-
-  function witchJewel(d,[x,y,z],w,h,depth,color){
-    const vertices=[[x,y+h,z],[x+w,y,z],[x,y-h,z],[x-w,y,z],
-      [x-w*.16,y+h*.11,z+depth],[x,y,z-depth*.66]];
-    d.mesh(vertices,[[0,4,1],[1,4,2],[2,4,3],[3,4,0],[0,1,5],[1,2,5],[2,3,5],[3,0,5]],color,false);
-    d.mesh([vertices[0],vertices[4],vertices[3]],[[0,1,2]],light('#f4e3ff',.83),false);
-  }
-
-  function witchStar(d,x,y,z,r,color,horizontal=false){
+  function witchStar(d,x,y,z,r,color){
     const points=arc(8,(i,a)=>{
       const k=r*(i%2?.26:1),u=k*.76*Math.sin(a),v=k*Math.cos(a);
-      return horizontal?[x+u,y,z+v]:[x+u,y+v,z];
+      return [x+u,y+v,z];
     });
     points.unshift([x,y,z]);
     d.mesh(points,arc(8,i=>[0,1+i,1+(i+1)%8]),light(color,.77),false);
-  }
-
-  function witchHat(d,t,cast){
-    const brim=(a,r,layer=0)=>{
-      const c=Math.cos(a),curl=.015*Math.sin(a*2-.5)+.027*c+.051*Math.sin(a-.55)**2;
-      return [.271*r*Math.sin(a),.122+r*r*curl+layer,.011+.193*r*c];
-    };
-    const n=32,bands=[.40,.60,.83,1];
-    for(const [layer,colors] of [[-.010,['#673850','#9b536e','#ab657b']], [0,['#345464','#1c374b','#294a5a']]]){
-      const rows=bands.flatMap(r=>arc(n,(_,a)=>brim(a,r,layer)));
-      colors.forEach((c,j)=>d.mesh(rows,arc(n,i=>{
-        const p=j*n+i,q=j*n+(i+1)%n;
-        return layer?[p,q,q+n,p+n]:[p,p+n,q+n,q];
-      }),c,false));
-    }
-    const seam=arc(n+1,i=>brim(i*tau/n,1,-.004));
-    d.line(seam,.005,light(gold,.45),4);
-    for(let i=0;i<18;i++){
-      const a=i*tau/18,r=i%2?.69:.87;
-      witchStar(d,...brim(a,r,-.011),i%3?.009:.016,i%2?parchment:violet,true);
-      witchStar(d,...brim(a,1-r*.38,.002),i%3?.007:.012,gold,true);
-    }
-    const wobble=.026*Math.sin(t*4.4-.5)+.035*cast;
-    witchLoft(d,[[.113,.119,.103,0,-.008],[.166,.104,.086,-.007,-.013],
-      [.230,.078,.068,-.024,-.020],[.285,.058,.052,-.060,-.024],
-      [.322,.038,.038,-.104-wobble*.27,-.024],[.333+wobble*.26,.024,.025,-.150-wobble*.60,-.019],
-      [.303+wobble,.0009,.0009,-.224-wobble,-.009]],velvet,14);
-    witchLoft(d,[[.132,.122,.106,-.002,-.007],[.161,.112,.094,-.006,-.011],
-      [.169,.110,.092,-.008,-.013]],[gold,'#994b65','#b46579'],16);
-    d.group({x:.008,y:.149,z:.105,rz:-.13},()=>{
-      d.line([[-.035,-.017,0],[.033,-.017,0],[.039,.013,0],[.030,.023,0],[-.031,.023,0],
-        [-.039,.013,0],[-.035,-.017,0]],.0045,gold,5);
-      witchJewel(d,[.003,.003,.005],.016,.023,.011,light(aqua,.74));
-    });
-    d.tube([-.224-wobble,.304+wobble,-.009],[-.226-wobble,.278+wobble,-.006],.002,.002,gold,4);
-    witchJewel(d,[-.226-wobble,.268+wobble,-.003],.009,.012,.006,light(violet));
-  }
-
-  function cheekWidth(y){
-    return 1-.33*clamp((.014-y)/.112,0,1);
-  }
-
-  function faceDepth(x,y){
-    return .103*Math.sqrt(Math.max(0,1-(x/(.110*cheekWidth(y)))**2-((y-.018)/.113)**2));
-  }
-
-  function faceInk(d,shape,color,lift=.003){
-    const middle=shape.reduce((p,q)=>add(p,q,1/shape.length),[0,0]);
-    const point=([x,y])=>[x,y,faceDepth(x,y)+lift];
-    const rim=shape.flatMap((a,i)=>[a,add(a,add(shape[(i+1)%shape.length],a,-1),.5)]).map(point);
-    d.mesh([point(middle),...rim],rim.map((_,i)=>[0,i+1,1+(i+1)%rim.length]),light(color,.62),false);
-  }
-
-  function witchHead(d,rig){
-    const {expression,gaze,t,open,voice,speaking,strain}=rig;
-    const shock=expression==='shock',hurt=expression==='hurt',cast=expression==='cast'||expression==='rage',scan=expression==='scan';
-    d.ball(0,.046,-.042,.120,.119,.102,shadowHair,2);
-    const n=24,rows=14;
-    const mask=Array.from({length:rows+1},(_,j)=>arc(n,(_,a)=>{
-      const b=Math.PI*(.001+.998*j/rows),y=.018+Math.cos(b)*.113,r=Math.sin(b);
-      return [Math.sin(a)*.110*r*cheekWidth(y),y,Math.cos(a)*.103*r];
-    })).flat();
-    const quads=mask.slice(n).map((_,i)=>{
-      const after=(i+1)%n===0?i+1-n:i+1;
-      return [i,after,after+n,i+n];
-    });
-    d.mesh(mask,quads,light(skin,.36),false);
-    d.tube([0,-.124,-.012],[0,-.060,-.002],.039,.044,shadowSkin,10);
-    for(const s of [-1,1]){
-      d.ball(s*.096,-.004,-.010,.018,.026,.021,shadowSkin,1);
-      for(let i=0;i<4;i++){
-        const drift=(.013+.004*i)*Math.sin(t*3.7+i*.92+s),x=s*(.107+i*.013),z=.034-i*.028;
-        witchRibbon(d,[[s*(.066+i*.013),.124-i*.005,z-.004],[x,.052,z-.014],
-          [x*1.04,-.054,z-.010],[x*1.28+drift,-.148-i*.019,z-.014],
-          [x*(1.13+i*.16)+drift*2,-.239-i*.016,z-.065-i*.01]],
-        [.018,.020,.025,.020,.001],i%2?silverHair:shadowHair,i%2?lightHair:silverHair);
-      }
-      d.ring(s*.106,-.050,.058,.017,.0028,gold,'xy',10);
-      witchJewel(d,[s*.109,-.078,.061],.009,.015,.008,light(aqua));
-      const blink=open*(hurt?.22:1),lid=(shock?.017:cast?.011:.014)*blink;
-      const eye=points=>points.map(([x,y])=>[s*(.046+x),.024+y+x*(cast?.40:.23)]);
-      faceInk(d,eye([[-.031,-.002],[-.017,lid*.67+.004],[.004,lid+.005],[.026,lid*.54+.004],
-        [.040,.010],[.030,-.004],[.012,-lid*.67-.005],[-.012,-lid*.55-.004]]),ink);
-      if(blink>.25){
-        faceInk(d,eye([[-.026,-.001],[-.011,lid*.77],[.010,lid*.85],[.025,lid*.34],[.021,-lid*.45],
-          [.001,-lid*.66],[-.016,-lid*.49]]),'#fff3e6',.0048);
-        const iris=.001+s*gaze*.009;
-        faceInk(d,eye(arc(12,(_,a)=>[iris+.010*Math.cos(a),.001+lid*.76*Math.sin(a)])),strain>.5?'#c43b64':'#367f74',.0065);
-        faceInk(d,eye(arc(8,(_,a)=>[iris+.0045*Math.cos(a),.001+lid*.61*Math.sin(a)])),ink,.0073);
-        faceInk(d,eye(arc(6,(_,a)=>[iris-s*.004+.0030*Math.cos(a),lid*.34+.0030*Math.sin(a)])),'#fff5e8',.008);
-      }
-      const brow=shock?.028:scan&&s*gaze>.1?.024:.016;
-      faceInk(d,eye([[-.030,brow+(cast?0:.004)],[-.007,brow+.017],[.013,brow+.018],
-        [.031,brow+.010],[.009,brow+.011],[-.014,brow+.007]]),'#855266');
-      faceInk(d,[[s*.043,-.018],[s*.064,-.013],[s*.082,-.014],[s*.069,-.023],[s*.053,-.025]],'#db9291',.0022);
-    }
-    witchRibbon(d,[[-.031,.131,.025],[-.016,.120,.082],[-.052,.107,.087],[-.090,.083,.057],[-.111,.055,.026]],
-      [.027,.029,.023,.012,.001],silverHair,lightHair);
-    witchRibbon(d,[[-.027,.128,.027],[.021,.127,.074],[.056,.108,.081],[.091,.078,.052],[.113,.050,.019]],
-      [.025,.028,.023,.014,.001],shadowHair,silverHair);
-    faceInk(d,[[-.001,.017],[-.013,-.010],[.003,-.017],[.014,-.007],[.005,-.007]],'#d58f8f',.004);
-    const wide=shock?.015:cast||scan?.022:.032,lip=(shock?.017:hurt?.004:cast?.009:.005)+(speaking?.008*voice:0);
-    const smile=shock||hurt||cast||scan?0:.009;
-    const mouth=(u,v)=>[.006+wide*u,-.043+v+u*smile];
-    faceInk(d,[mouth(-1,0),mouth(-.41,.55*lip),mouth(.12,.65*lip),mouth(.62,.43*lip),mouth(1,.006),
-      mouth(.64,-.63*lip),mouth(.12,-lip),mouth(-.44,-.75*lip)],'#893850',.0048);
-    if(!shock&&!hurt)faceInk(d,[mouth(-.63,0),mouth(.58,.001),mouth(.32,-lip*.36),mouth(-.34,-lip*.31)],'#ffe1cf',.006);
-    faceInk(d,arc(7,(_,a)=>[.065+.003*Math.cos(a),-.033+.003*Math.sin(a)]),ink,.003);
-    witchHat(d,t,rig.cast);
-  }
-
-  function witchGown(d,t,cast){
-    witchLoft(d,[[.026,.239,.144,0,-.028],[.077,.235,.148,0,-.028],[.212,.178,.127,0,-.023],
-      [.346,.126,.099,0,-.011],[.445,.090,.078]],velvet,18);
-    witchLoft(d,[[.035,.242,.148,0,-.028],[.049,.242,.149,0,-.028]],[antique,'#593951'],18);
-    witchLoft(d,[[.375,.110,.085],[.433,.094,.079],[.499,.116,.096],[.552,.140,.089],
-      [.579,.102,.065]],['#893f56','#62334b','#a65666','#412b3e'],16);
-    d.tube([0,.555,0],[0,.588,0],.060,.052,ink,12);
-    d.tube([0,.583,0],[0,.592,0],.053,.048,gold,12);
-    const rows=[.402,.433,.465,.496,.527,.551],profile=[.084,.083,.095,.100,.099,.090];
-    const laces=[[],[]];
-    rows.forEach((y,i)=>{
-      for(const s of [-1,1]){
-        const x=s*(.032+.007*Math.sin(i*.65)),z=profile[i];
-        d.ball(x,y,z,.0055,.0055,.0045,gold,0);
-        laces[s===1?0:1].push([x*(i%2?1:-1),y,z+.005]);
-      }
-    });
-    laces.forEach(line=>d.line(line,.0022,parchment,4));
-    witchJewel(d,[0,.563,.093],.019,.024,.012,light('#a46bf1',.51));
-    for(const s of [-1,1]){
-      const drift=Math.sin(t*3.2+s*.8)*.028;
-      const panel=[[s*.058,.444,.068],[s*.084,.351,.104],[s*.100,.232,.123],
-        [s*.136+drift,.114,.130],[s*.164+drift,.040,.106]];
-      witchRibbon(d,panel,[.016,.023,.038,.043,.032],light('#dca77e',.27),light('#eed6a6',.31),gold);
-      witchRibbon(d,[[s*.108,.548,-.025],[s*.163,.416,-.118],[s*.239,.280,-.172],
-        [s*.279+drift,.135,-.190-cast*.042],[s*.314+drift*2,.063,-.207-cast*.073]],
-      [.020,.024,.032,.025,.001],satin[1],velvet[3],gold);
-    }
-    const capeRows=[[.562,.133,.074,-.012],[.454,.183,.095,-.039],
-      [.299,.236,.123,-.073],[.141,.277,.157,-.106],[.045,.294,.161,-.132]];
-    const n=20,cape=capeRows.flatMap(([y,w,h,z],j)=>Array.from({length:n},(_,i)=>{
-      const a=.98+i*4.32/(n-1),weight=j/(capeRows.length-1),pleat=Math.cos(a*11)*.014*weight;
-      return [(w+pleat)*Math.sin(a)+.045*weight*Math.sin(t*2.7+a),y+weight*weight*(.025*Math.sin(a*3+t*3.1)+.064*cast),
-        z+(h+pleat)*Math.cos(a)-cast*.080*weight];
-    }));
-    const faces=satin.map(()=>[]);
-    for(let j=0;j<capeRows.length-1;j++)for(let i=0;i<n-1;i++){
-      const q=j*n+i;
-      faces[i%satin.length].push([q,q+n,q+n+1,q+1]);
-    }
-    faces.forEach((f,i)=>d.mesh(cape,f,satin[i],false));
-    d.line(cape.slice(-n),.0034,antique,4);
-  }
-
-  function witchStaff(d,t,cast){
-    const ends=[[-.036,-.372,-.025],gripPoint,[-.029,.280,.007]];
-    d.tube(ends[0],ends[1],.009,.013,'#473149',9);
-    d.tube(ends[1],ends[2],.013,.017,'#69466a',9);
-    for(const u of [-.31,-.15,0,.050,.205,.248]){
-      const x=u<0?u*.092:-u*.105,z=.014-Math.abs(u)*.083;
-      d.tube([x,u-.005,z],[x,u+.006,z],.016,.016,gold,8);
-    }
-    d.group({x:-.035,y:.337,z:.009},()=>{
-      const n=20;
-      for(let i=0;i<n;i++){
-        const p=j=>{
-          const u=j/n,a=-1.12+u*4.87;
-          return [[.076*Math.sin(a),-.080*Math.cos(a),0],.002+.015*Math.sin(u*Math.PI)**.63];
-        };
-        const [a,r]=p(i),[b,s]=p(i+1);
-        d.tube(a,b,r,s,i%4===0?parchment:gold,7);
-      }
-      d.group({y:.006+.007*Math.sin(t*5),ry:t*1.45},()=>{
-        witchJewel(d,[.010,0,0],.029+.010*cast,.046+.010*cast,.027,light('#b880ff',.67+.28*cast));
-        witchStar(d,.003,.006,.034,.017,aqua);
-      });
-    });
-  }
-
-  function witchArm(d,arm,staff,t,cast){
-    const {shoulder,elbow,wrist,pitch,roll}=arm;
-    const cuff=add(elbow,add(wrist,elbow,-1),.81);
-    d.ball(...shoulder,.065,.060,.055,velvet[1],1);
-    d.tube(shoulder,elbow,.049,.033,velvet[2],10);
-    d.ball(...elbow,.035,.033,.033,velvet[2],1);
-    d.tube(elbow,cuff,.034,.056,satin[2],10);
-    d.tube(cuff,add(cuff,add(wrist,cuff,-1),.19),.057,.056,gold,10);
-    d.tube(cuff,wrist,.025,.021,shadowSkin,8);
-    d.group({...shift(wrist),rx:pitch,rz:roll},()=>{
-      if(staff)witchStaff(d,t,cast);
-      d.ball(0,.021,.009,.023,.028,.019,velvet[0],1);
-      for(let i=0;i<4;i++){
-        const x=(i-1.5)*.011,y=.045+.004*(i===1||i===2);
-        const root=[x,.026,.013],joint=staff?[x,y-.013,.036]:[x*1.34,y,.018],
-          tip=staff?[x,y-.024,.035]:[x*1.63,y+.017+.009*cast,.013+.017*cast];
-        d.tube(root,joint,.0052,.0044,velvet[0],5);
-        d.tube(joint,tip,.0045,.0028,velvet[0],5);
-        if(!staff)d.ball(...tip,.0034,.005,.0034,violet,0);
-      }
-      d.tube([-.015,.015,.015],[-.032,.027,staff?.036:.024],.008,.005,velvet[0],5);
-      if(!staff)witchJewel(d,palmPoint,.006,.009,.009,light(violet));
-    });
   }
 
   function witchOrbit(d,t,cast){
@@ -1045,17 +803,11 @@
   }
 
   function witch(scene,o={}){
-    const rig=witchRig(scene,o),{root,head,arms,t,cast}=rig,d=scene.ink;
-    if(!(root.sx>0))return false;
+    if(o.size!==undefined&&!(o.size>0))return false;
+    const {root,skin,t,cast}=witchRig(scene,o),d=scene.ink;
     if(o.shadow&&!scene.canShadow)scene.shadow(root.x,root.z,root.sx*.25,root.sx*.17,o.y??0);
     d.group(root,()=>{
-      if(model('witch_dress')){
-        d.group({ry:.032*Math.sin(t*2.67),rz:-.019*Math.sin(t*3.8)},()=>d.asset(model('witch_dress'),{emissive:.115}));
-        d.group(head,()=>castHead(scene,2,{...rig,time:t,action:cast,lowMotion:o.lowMotion}));
-      }else{
-        witchGown(d,t,cast);d.group(head,()=>witchHead(d,rig));
-      }
-      arms.forEach((arm,i)=>witchArm(d,arm,i===1,t,cast));
+      skin.draw(d);
       witchOrbit(d,t,cast);
     });
     return true;

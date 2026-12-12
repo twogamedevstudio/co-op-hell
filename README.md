@@ -4,6 +4,8 @@
 
 [플레이 파일](work/hellsite/dist/index.html)을 내려받아 최신 데스크톱 브라우저로 여세요. 그래픽, 글꼴, 음악이 들어 있어 오프라인에서도 실행됩니다. GitHub에서 볼 때는 파일을 저장한 뒤 여세요.
 
+**옵션 → 변신 얼굴**에서 머리카락과 홍조가 있는 **얼굴 전체**(기본)와 **표정만**을 바꿀 수 있습니다. **변신 도감**에서 물건을 골라 **동작 보기**를 누르면 공격·성공·실패와 놀람·피격·환호 표정을 비교할 수 있습니다. 도감의 검사나 마법사를 선택하면 인트로 전체와 해금한 엔딩도 다시 볼 수 있습니다.
+
 ## 서로 다른 기기에서 온라인 2인
 
 두 기기에서 같은 HTML을 열고 **온라인 2인**을 누르세요. 휴대폰은 HTTPS 주소를 열고 가로로 두세요.
@@ -54,12 +56,22 @@
 | 4 | **병아리 뽑기** · 자석으로 들어 올리고 별 위에 둥지 펴기 | **쿵! 유령 깨우기** · 북채를 당겼다 놓고 초록 원에 맞춰 울리기 |
 | 5 | **우산 속 오리 행진** · 우산을 함께 쓰고 빗속 오리 구하기 | **날아라 팬케이크** · 뒤집은 팬케이크를 우산으로 조종해 접시에 받기 |
 
+## 빠른 미니게임 검수
+
+1. 타이틀에서 **QA** 또는 `F2`를 누르고 게임과 물건 조합을 고르세요. 경로를 재현하려면 **옵션 → 시연자 도구 → 분기 마인드맵 → QA 한 판**을 선택하세요. QA는 원정 기록에 반영되지 않습니다.
+2. 플레이 도중 **메모 F2**로 멈추거나 결과 화면에서 분류와 한 줄 메모를 저장하세요. 얼굴 모드와 모션 감소 여부도 기록합니다. 화면 첨부는 선택입니다. **같은 조건 재시작**은 같은 시드, 부위와 물건으로 새 판을 엽니다. 입력 녹화가 아닙니다.
+3. **피드백** 탭에서 저장한 판을 재검수하세요. **미처리 복사**는 완료되지 않은 메모만, **JSON 저장**은 첨부를 포함한 전체 이력을 내보냅니다. 지원 브라우저에서는 **파일 연결**로 이번 창의 피드백을 새 JSON에 저장할 수 있습니다.
+
+기록은 이 브라우저에 남습니다. 파일을 옮기거나 다른 기기에서 작업하기 전에 내보내세요. 복사한 내용이나 JSON을 Mixdog 또는 Codex에 전달해야 수정 작업이 시작됩니다.
+
 ## 개발과 검수
 
 저장소 루트에서 Python 3.10 이상과 Node.js로 빌드합니다. 기존 웹 빌드가 있는 일반 작업 사본은 추가 패키지 없이 빌드됩니다.
 
 ```sh
 python work/hellsite/build.py
+node --test work/campaign-scenes.test.cjs work/character-acting.test.cjs work/gameplay-faces.test.cjs work/combine-3d.test.cjs work/failure-vignettes.test.cjs work/audit-ward-clock.cjs
+node work/audit-qa-inbox.cjs
 node work/audit-coop-controls.cjs
 node work/audit-classic-guides.cjs
 node work/audit-gamepads.cjs
@@ -72,6 +84,8 @@ node work/audit-duet-latency.cjs
 ```
 
 산출물은 `work/hellsite/dist/index.html`입니다. 공개용 후보를 갱신할 때만 동일 파일을 `dist/index.html`에 복사해 두 파일의 해시를 비교합니다. 작업 브랜치 푸시와 사이트 배포는 별도 작업입니다.
+
+Chrome과 `playwright-core`가 준비된 환경에서는 `node --test work/qa-lab.test.cjs`로 메모와 재검수를, `node work/audit-expressions.cjs`로 WebGL·Canvas의 얼굴 부착을 검사합니다.
 
 - [공동 작업 안내](AGENTS.md)와 [개발 인수인계](AI_HANDOFF.md)에 현재 구조, 시드 생성 및 변경 위치가 있습니다.
 - [Unity 가져오기](unity/README.md)와 [포팅 체크리스트](UNITY_PORT_CHECKLIST.md)에 데이터 내보내기, 테스트 씬과 자동 검사 명령이 있습니다.

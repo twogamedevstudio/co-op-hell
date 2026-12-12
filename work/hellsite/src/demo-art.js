@@ -2,17 +2,9 @@
   'use strict';
 
   const baseForms = ['sword', 'wand'];
-  const faceColors = ['#ffc478', '#83f0df'];
+  const faceColors = ['#ff9a23', '#ae63fa'];
   const sprites = new Map();
-  const bodies = new Map();
   const portraits = new Map();
-  const moods = {idle:0, action:1, win:2, lose:3};
-  const faceAnchors = {
-    pickaxe:[.54,.25,.28],cart:[.53,.52,.44],lantern:[.5,.49,.41],crystal:[.51,.47,.36],
-    rope:[.49,.50,.38],hammer:[.51,.25,.31],anvil:[.53,.47,.40],bellows:[.54,.50,.43],
-    tongs:[.50,.53,.33],bucket:[.52,.62,.44],key:[.49,.30,.36],shield:[.50,.47,.45],
-    torch:[.51,.52,.32],chain:[.49,.49,.34],barrel:[.51,.53,.45],
-  };
   // Taller weapons snap up and lean. Heavy forms stay close to the floor
   // while rope and light-casting forms visibly spring or hover.
   const motions = {
@@ -25,19 +17,11 @@
   const canvas = (width,height) => Object.assign(document.createElement('canvas'), {width,height});
   const clamp = (v,lo,hi) => Math.max(lo,Math.min(hi,v));
 
-  function faceTexture() {
-    const art = window.HellArt;
-    if (!art?.ids.includes('expressions')) return null;
-    const atlas = art.get('expressions');
-    return atlas.complete && atlas.naturalWidth ? atlas : null;
-  }
-
   function face(ctx,player,x,y,size,mood='idle') {
-    const atlas = faceTexture();
+    const cell=window.Hell3D?.faceCell?.(player,mood);
     const index = player === 1 ? 1 : 0, half = size/2;
-    if (atlas) {
-      const w = atlas.naturalWidth/4, h = atlas.naturalHeight/2;
-      ctx.drawImage(atlas, (moods[mood]??0)*w, index*h, w, h, x-half, y-half, size, size);
+    if (cell) {
+      ctx.drawImage(cell,x-half,y-half,size,size);
       return;
     }
     ctx.save();
@@ -121,57 +105,12 @@
     return output;
   }
 
-  function bodySprite(id) {
-    if (bodies.has(id)) return bodies.get(id);
-    const renderer = window.Hell3D;
-    if (!renderer?.buffer || !window.HellWorld || !window.HellModels) return null;
-    const square = 208, output = canvas(square,square);
-    const {canvas:source,scene} = renderer.buffer(square,square);
-    scene.begin('transparent',{eye:[.2,1.21,3.2],target:[0,.98,0],fov:38},.22);
-    scene.hero(id,{size:2,billboard:false,shadow:false});
-    const patch = scene.ink.decals.find(vertices=>vertices.length);
-    const faceBounds = {minX:Infinity,minY:Infinity,maxX:-Infinity,maxY:-Infinity};
-    for (let i=0;i<(patch?.length||0);i+=5) {
-      const point=scene.project(patch[i],patch[i+1],patch[i+2]);
-      faceBounds.minX=Math.min(faceBounds.minX,point.x);
-      faceBounds.maxX=Math.max(faceBounds.maxX,point.x);
-      faceBounds.minY=Math.min(faceBounds.minY,point.y);
-      faceBounds.maxY=Math.max(faceBounds.maxY,point.y);
-    }
-    for (const decal of scene.ink.decals) decal.length=0;
-    scene.end();
-    const paint = output.getContext('2d');
-    paint.drawImage(source,0,0);
-    const pixels = paint.getImageData(0,0,square,square).data;
-    let x0=square, y0=square, x1=0, y1=0;
-    for (let y=0;y<square;y++) for (let x=0;x<square;x++) {
-      if (pixels[(y*square+x)*4+3]<32) continue;
-      x0=Math.min(x,x0);
-      x1=Math.max(x,x1);
-      y0=Math.min(y,y0);
-      y1=Math.max(y,y1);
-    }
-    if (x1<=x0||y1<=y0) return null;
-    const image = canvas(x1-x0+1,y1-y0+1);
-    image.getContext('2d').drawImage(output,x0,y0,image.width,image.height,0,0,image.width,image.height);
-    const {minX,minY,maxX,maxY}=faceBounds;
-    const anchor = Number.isFinite(minX) ? [
-      ((minX+maxX)/2-x0)/image.width,
-      ((minY+maxY)/2-y0)/image.height,
-      Math.max(maxX-minX,maxY-minY)/image.height*1.22,
-    ] : [.50,id==='sword'?.38:.20,.26];
-    const item={image,anchor};
-    bodies.set(id,item);
-    return item;
-  }
-
   function sprite(id,turn) {
-    if (baseForms.includes(id)) return bodySprite(id);
     const mesh = window.HellDemoMeshes?.[id];
     if (!mesh?.vertices.length || !mesh.faces.length) return null;
     const key=id+'/'+turn;
     if (!sprites.has(key)) {
-      sprites.set(key,{image:meshSprite(mesh,turn),anchor:faceAnchors[id]||[.50,.45,.37]});
+      sprites.set(key,meshSprite(mesh,turn));
     }
     return sprites.get(key);
   }
@@ -197,7 +136,7 @@
     if (!(size>0)) return;
     const {
       player,time=0,moving=false,action=false,face:showFace=true,
-      mood=action?'action':'idle',maxWidth=Infinity,
+      mood=typeof showFace==='string'?showFace:action?'action':'idle',maxWidth=Infinity,
     }=opts;
     const witch = id==='witch', active = player===0||player===1;
     const [spring,rock,frequency]=motions[id]||[.13,.12,10];
@@ -206,7 +145,9 @@
     const animated = active||witch;
     const step = Math.sin(phase), bounce = Math.abs(step);
     const turn = animated ? Math.round(Math.sin(phase*.35)*(witch?1.35:1+strength*.58)) : 1;
-    const art=sprite(id,turn), ratio=art?art.image.width/art.image.height:.64;
+    const painted=active&&showFace;
+    const model=painted||baseForms.includes(id)?portraitSprite(id,player??0,painted?mood:false,turn):null;
+    const art=model||sprite(id,turn), ratio=art?art.width/art.height:.64;
     const h=Math.max(1,Math.min(size,maxWidth/ratio)), w=h*ratio;
     const lift = animated ? h*spring*(witch ? .58+.42*step : .15+bounce*(.20+.65*strength)+(action?.21:0)) : 0;
     const tilt = animated ? rock*(step*(.20+.80*strength)+(action?(player===0?-.84:.84):0)) : 0;
@@ -221,20 +162,17 @@
       const squash = .06*(1-bounce)*strength;
       ctx.scale(1+squash,1-squash);
     }
-    if (art) ctx.drawImage(art.image,-w/2,-h,w,h);
+    if (art) ctx.drawImage(art,-w/2,-h,w,h);
     else fallback(ctx,id,w,h);
-    if (active && showFace) {
-      const [fx,fy,ratio]=art?.anchor||[.50,.45,.36];
-      face(ctx,player,(fx-.5)*w,(fy-1)*h,Math.max(8,h*ratio),mood);
-    }
+    if (painted&&!model) face(ctx,player,0,-h*.55,Math.min(w*.8,h*.36),mood);
     ctx.restore();
   }
 
-  function portrait(ctx,form,player){
+  function portraitSprite(form,player,mood,turn){
     const id=typeof form==='string'?form:form.id;
-    const key=[id,form.level||0,player].join('/');
     const models=window.HellDemoModels3D,renderer=window.Hell3D;
-    const ready=faceTexture();
+    const ready=renderer?.faceArt?.();
+    const key=[ready,id,form.level||0,player,mood,turn].join('/');
     let crop=portraits.get(key);
     if(!crop&&renderer&&models){
       const resolution=256,output=canvas(resolution,resolution);
@@ -244,12 +182,14 @@
       const extent=asset?Math.max(...asset.vertices.map(p=>Math.abs(p[0])))*2:1;
       const distance=2.78*Math.max(1,extent);
       scene.begin('transparent',{eye:[distance*.13,.5+distance*.22,distance],target:[0,.51,0],fov:28},.32);
-      const pose={player,size:1,time:.32,anchored:true,shadow:false,mood:'idle'};
+      const pose={player,size:1,time:.32,anchored:true,shadow:false,parts:[],face:mood,ry:-turn*.17};
       models.hero(scene,form,pose);
-      const anchor=scene.project(models.facePoint(scene,form,pose));
       scene.end();
       layer.drawImage(source,0,0);
-      if(!ready)face(layer,player,anchor.x,anchor.y,models.faceSize(form)*resolution/(distance*.5));
+      if(mood&&!ready){
+        const anchor=scene.project(models.facePoint(scene,form,pose));
+        face(layer,player,anchor.x,anchor.y,models.faceSize(form)*resolution/(distance*.5),mood);
+      }
       const pixels=layer.getImageData(0,0,resolution,resolution).data;
       let minX=resolution,minY=resolution,maxX=-1,maxY=-1;
       for(let y=0;y<resolution;y++)for(let x=0;x<resolution;x++){
@@ -260,12 +200,20 @@
         const width=maxX-minX+1,height=maxY-minY+1;
         crop=canvas(width,height);
         crop.getContext('2d').drawImage(output,minX,minY,width,height,0,0,width,height);
-        if(ready&&portraits.size<96)portraits.set(key,crop);
+        if(ready){
+          if(portraits.size>=96)portraits.delete(portraits.keys().next().value);
+          portraits.set(key,crop);
+        }
       }
     }
+    return crop;
+  }
+
+  function portrait(ctx,form,player,mood='idle'){
+    const crop=portraitSprite(form,player,mood,0);
     const {width,height}=ctx.canvas;
     if(!crop){
-      draw(ctx,id,width/2,height*.88,height*.74,{player,maxWidth:width*.86});
+      draw(ctx,typeof form==='string'?form:form.id,width/2,height*.88,height*.74,{player,mood,maxWidth:width*.86});
       return;
     }
     const scale=Math.min(width*.92/crop.width,height*.91/crop.height);

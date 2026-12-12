@@ -6,11 +6,10 @@
   const names={torso:'몸통',leftArm:'왼팔',rightArm:'오른팔',leftLeg:'왼다리',rightLeg:'오른다리'};
   const seats=[0,1],colors=['#ffcc69','#72ede9'],edges=['#fff0bd','#c49cff'],gold='#ffd36b',cream='#fffbe7',violet='#b07cff',hex='#ff5f8a';
   const values={arm:'+18%',leg:'+15%',torso:'5초'};
-  const tau=2*Math.PI,glow=(color,emissive=.95)=>({color,emissive});
+  const tau=2*Math.PI,stageDepth=3.1,glow=(color,emissive=.95)=>({color,emissive});
   const clamp=t=>Math.min(1,Math.max(0,t)),phase=(t,a,b)=>clamp((t-a)/(b-a));
   const ease=t=>t*t*(3-2*t),mix=(a,b,t)=>a+(b-a)*t,lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
   const backOut=t=>1+2.70158*Math.pow(t-1,3)+1.70158*Math.pow(t-1,2);
-  const brake=u=>1-Math.pow(1-clamp(u/.8),3);
   const kindOf=id=>id==='torso'?'torso':id.endsWith('Leg')?'leg':'arm';
   const sideOf=id=>id.startsWith('left')?1:id.startsWith('right')?-1:0;
   const tintOf=id=>window.HellDemoModels3D?.buffTints?.[kindOf(id)]??cream;
@@ -51,12 +50,16 @@
       const dx=.03*hit*Math.sin(s*41),dy=-.025*hit*Math.cos(s*29),move=p=>p.map((v,i)=>v+r[i]*dx+(i===1?dy:0));
       return {eye:move(view.eye),target:move(view.target),fov:view.fov-grip};
     }
-    let zoom=1.7*ease(phase(t,.15,T.align))*(1-ease(phase(t,T.recoil,T.duration-.15))),dx=0,dy=0;
-    if(kinds.includes('torso'))zoom+=1.6*hit*Math.cos(s*11);
-    if(kinds.includes('leg'))dy-=.035*hit*Math.cos(s*32);
-    if(kinds.includes('arm'))dx+=.025*hit*Math.sin(s*36);
-    const move=p=>p.map((v,i)=>v+r[i]*dx+(i===1?dy:0));
-    return {eye:move(view.eye),target:move(view.target),fov:view.fov-zoom};
+    const solo=Number(!!combine.picks[1])-Number(!!combine.picks[0]);
+    const push=ease(phase(t,.08,T.touch))*(1-ease(phase(t,T.recoil,T.duration-.1)));
+    const arc=Math.sin(Math.PI*phase(t,0,T.pose))**2;
+    const sweep=(solo||1)*.14*arc,crane=.16*arc;
+    const dx=solo*.074*push+(kinds.includes('arm')?.022*hit*Math.sin(s*37):0);
+    const dy=-.036*push-(kinds.includes('leg')?.044*hit*Math.sin(s*33):0);
+    const zoom=1.35*push+(kinds.includes('torso')?1.7*hit*Math.sin(s*23):0);
+    // Orbit the foreground pair, not the chapel's distant vanishing point.
+    const move=(p,k)=>p.map((v,i)=>v+r[i]*(dx+sweep*k)+(i===1?dy+crane*k:0));
+    return {eye:move(view.eye,1),target:move(view.target,1-Math.hypot(...sub(view.target,view.eye))/stageDepth),fov:view.fov-zoom};
   }
 
   function frameOf(view,scene){
@@ -85,44 +88,56 @@
     });
   }
 
-  function reticle(scene,p,r,color){
-    for(const x of [-1,1])for(const y of [-1,1]){
-      const at=(a,b)=>offset(scene,p,x*r*a,y*r*b,-r*.65);
-      scene.ink.line([at(.47,1),at(1,1),at(1,.47)],r*.085,glow(color),4);
-    }
+  function star(scene,p,r,color){
+    const at=(x,y)=>offset(scene,p,r*x,r*y);
+    const points=[p,at(0,1),at(.18,.2),at(.76,0),at(.18,-.2),at(0,-1),at(-.18,-.2),at(-.76,0),at(-.18,.2)];
+    scene.ink.mesh(points,Array.from({length:8},(_,i)=>[0,1+(i+1)%8,i+1]),glow(color,.8),false);
   }
 
-  // Per-seat hero motion. Every term settles to zero by the end so lowMotion matches the last frame.
-  // Arms: lean in to receive, spring back. Legs: high hop, stomp on the dock frame. Torso: hop while the object
-  // rises onto the new collar.
-  function rhythm(t,pick,low){
-    const T=timeline,out={hop:0,squash:0,tilt:0,lean:0,recoil:0,flex:0,pulse:0,blend:1};
+  function rhythm(t,pick,low,player){
+    const T=timeline,out={hop:0,squash:0,tilt:0,lean:0,turn:0,counter:0,recoil:0,flex:0,pulse:0,blend:1};
     if(low)return out;
-    const kind=pick&&kindOf(pick),reach=kind==='arm'?-sideOf(pick):0,bounce=(u,n)=>Math.abs(Math.sin(Math.PI*u*n));
+    const kind=pick&&kindOf(pick),arm=kind==='arm',leg=kind==='leg',torso=kind==='torso';
+    const side=pick?sideOf(pick):0,reach=arm?-side:0,lift=(leg||torso)?.58:0;
+    out.counter=.18*reach*(1-ease(phase(t,T.align,T.dock)));
     if(pick)out.blend=ease(phase(t,T.touch,T.dock));
     if(t<T.approach){
       const u=t/T.approach,s=Math.sin(Math.PI*Math.min(1,u/.78));
       out.hop=.38*Math.pow(s,.72);out.squash=-.05*s*s+.10*ease(phase(u,.78,1));
     }else if(t<T.align){
       const u=phase(t,T.approach,T.align),coil=ease(u);
-      out.squash=.10+.05*coil+(pick?.014*Math.sin(t*40)*coil:0);
-      out.lean=.10*reach*coil;
+      out.hop=lift*ease(phase(u,.25,.95));
+      out.squash=.10+(.015-.23*lift)*coil;
+      out.lean=.12*reach*coil;
+      out.turn=-.34*side*coil;
     }else if(t<T.dock){
-      const u=phase(t,T.align,T.dock),arc=Math.sin(Math.PI*u),spring=.15*(1-ease(clamp(u/.16)));
-      const [hop,stretch]=!pick?[.18,.05]:kind==='leg'?[.58,.08]:kind==='torso'?[.40,.07]:[.16,.04];
-      out.hop=hop*Math.pow(arc,.75);out.squash=spring-stretch*arc;
-      out.lean=reach*(.10+.08*arc);
+      const release=ease(phase(t,T.touch,T.dock)),arc=Math.sin(Math.PI*phase(t,T.align,T.dock));
+      out.hop=lift*(1-release)+.19*arc;
+      out.squash=(.115-.23*lift)*(1-ease(phase(t,T.align,T.touch)))-.055*arc;
+      out.lean=reach*(.12+.07*arc)*(1-release);
+      out.turn=-.34*side*(1-release);
     }else{
-      const s=t-T.dock,decay=Math.exp(-s*8),k=pick?1:.45,slam=kind==='leg'?1.45:kind==='torso'?1.2:1;
-      out.recoil=decay*k;out.pulse=decay;
-      out.squash=.26*k*slam*decay*Math.cos(s*26);out.tilt=.17*k*decay*Math.sin(s*21);
-      out.lean=.10*reach*decay*Math.cos(s*17);
-      if(pick)out.flex=ease(phase(t,T.dock+.04,T.recoil))*(1-ease(phase(t,T.duration-.6,T.duration-.1)));
-      const u=phase(t,T.recoil,T.duration-.12),hs=bounce(u,2);
-      const env=ease(phase(t,T.recoil,T.recoil+.12))*(1-ease(phase(u,.88,1)));
-      out.hop=.50*Math.pow(hs,.72)*(1-.35*u)*env;
-      out.squash+=(.12*Math.pow(1-hs,3)-.06*hs*hs)*env;
-      out.tilt+=.07*Math.sin(Math.PI*u*2)*env;
+      const s=t-T.dock,decay=Math.exp(-s*9),kick=(pick?1:.4)*decay*Math.sin(s*27);
+      out.recoil=1.34*kick;out.pulse=decay;
+      out.squash=(leg?.38:torso?.31:.24)*kick;
+      out.lean=-.23*reach*kick;
+      const u=phase(t,T.recoil,T.duration-.1),liftOff=ease(phase(u,0,.24)),land=ease(phase(u,.67,1));
+      const hold=liftOff*(1-land),bounce=Math.sin(Math.PI*u);
+      if(leg){
+        out.hop=.68*Math.abs(Math.sin(tau*u))*(1-.35*u);
+        out.tilt=.13*Math.sin(tau*u);
+        out.flex=hold;
+      }else if(torso){
+        out.hop=.48*hold;out.tilt=.07*hold;
+        out.flex=.58*hold;
+      }else{
+        out.hop=(arm?.4:.24)*bounce;out.tilt=.09*bounce;
+        out.turn=-.24*side*hold;
+        out.flex=(pick==='leftArm'?.22:.72)*hold;
+      }
+      out.squash+=.09*Math.sin(4*Math.PI*u)*bounce-.09*out.hop;
+      out.motion=arm?(pick==='leftArm'?(player?'wave':'salute'):(player?'conjure':'brace')):'cheer';
+      out.actionPhase=torso?(liftOff+land)*.5:u;
     }
     return out;
   }
@@ -145,53 +160,49 @@
       d.tube(seamPoint(plane,R*1.02,k*tau/4).map((v,i)=>i===1?v+.07*(1-close):v),seamPoint(plane,R*1.02,k*tau/4),.012*fade,.012*fade,glow(edge),4);
   }
 
-  function twistOf(id,t){
-    const T=timeline,kind=kindOf(id);
-    if(kind==='arm')return {rx:-sideOf(id)*Math.PI/2*(t<T.touch?1:1-backOut(phase(t,T.touch,T.dock)))};
-    if(kind==='leg')return {ry:1.4*(1-ease(phase(t,T.align,T.touch)))};
-    return {rx:.5*(1-ease(phase(t,T.align,T.dock)))};
+  function twistOf(kind,side,t){
+    const T=timeline,u=ease(phase(t,T.approach,T.align)),swing=Math.sin(Math.PI*u);
+    const loose=1-ease(phase(t,T.align,T.touch));
+    if(kind==='arm')return {rx:-side*(.34+.49*u)*(1-backOut(phase(t,T.touch,T.dock))),
+      ry:-side*(.52*(1-u)+.58*swing),rz:side*(.07+.47*swing)*loose};
+    if(kind==='leg')return {rx:-.58*swing,ry:side*(.6+.56*u)*loose,rz:side*(.28*(1-u)-.51*swing)};
+    return {ry:side*(.54*(1-u)-.41*swing),rz:side*.14*swing,rx:.14*loose};
   }
 
-  // Materialise overhead, fly in along a braking spiral to the hover point, pull back, then thrust down the
-  // insertion axis so the part meets the socket exactly at touch; the lock beat presses it home by the dock frame.
+  // The final pull is along the live joint axis. After contact only the twist and stance can change.
   function track(scene,t,start,hover,socket,height,side,kind){
     const T=timeline;
-    if(t<T.approach)return offset(scene,start,side*height*.24,height*.025*Math.sin(tau*t/T.approach));
+    if(t<T.approach)return offset(scene,start,0,height*.034*Math.sin(tau*t/T.approach));
     if(t<T.align){
-      const u=phase(t,T.approach,T.align),e=brake(u);
-      const bend=offset(scene,hover,side*height*.7,height*.55,-height*.3);
-      const a=lerp(lerp(start,bend,e),lerp(bend,hover,e),e);
-      const r=height*.24*(1-e),spin=e*tau*1.5,drift=u>.8?Math.sin((u-.8)*tau*2.5)*(1-u)*height*.06:0;
-      return offset(scene,a,side*Math.cos(spin)*r,Math.sin(spin)*r+drift);
+      const u=ease(phase(t,T.approach,T.align)),bow=height*Math.sin(Math.PI*u);
+      const [dx,dy,dz]=kind==='leg'?[.23,-.15,-.12]:kind==='arm'?[.05,.11,-.12]:[.16,-.03,-.09];
+      return offset(scene,lerp(start,hover,u),side*dx*bow,dy*bow,dz*bow);
     }
     if(t<T.touch){
       const v=phase(t,T.align,T.touch);
       return lerp(hover,socket,v<.25?-.10*ease(v/.25):-.10+1.10*Math.pow((v-.25)/.75,2.2));
     }
-    const press={leg:.12,torso:.07,arm:.03}[kind];
-    return lerp(hover,socket,1+press*Math.sin(Math.PI*phase(t,T.touch,T.dock)));
+    return socket;
   }
 
   function materialize(scene,p,t,height,color,edge){
-    const d=scene.ink,u=phase(t,0,timeline.approach),fade=1-ease(phase(u,.75,1));
+    const u=phase(t,0,timeline.approach),fade=1-ease(phase(u,.75,1));
     if(fade<=0)return;
-    for(let k=0;k<8;k++){
-      const a=k*tau/8+t*4,r=height*(.04+.30*(1-ease(u))),s=height*.011*(.5+u)*fade;
-      d.ball(...offset(scene,p,Math.cos(a)*r,Math.sin(a)*r),s,s,s,glow(k%2?edge:color),0);
+    for(let k=0;k<6;k++){
+      const a=k*tau/6+t*3,r=height*(.18+.16*(1-ease(u))),s=height*(k%2?.026:.047)*fade;
+      star(scene,offset(scene,p,Math.cos(a)*r,Math.sin(a)*r),s,k%2?edge:color);
     }
-    screenRing(scene,p,height*(.05+.16*(1-u)),height*.006*fade,color);
+    screenRing(scene,offset(scene,p,0,0,.18*height),height*(.23+.10*(1-u)),height*.005*fade,color);
   }
 
-  function ribbons(scene,t,at,height,color,edge){
-    const T=timeline,fade=1-phase(t,T.align,T.align+.14);
-    if(fade<=0)return;
-    for(let i=0;i<3;i++){
-      const ribbon=[];
-      for(let j=0;j<=7;j++){
-        const age=j/7,a=age*5+t*11+i*tau/3,r=height*(.02+.06*age);
-        ribbon.push(offset(scene,at(Math.max(T.approach,t-age*.18)),Math.cos(a)*r,Math.sin(a)*r));
-      }
-      scene.ink.line(ribbon,height*(i?.004:.008)*fade,glow(i?edge:color),5);
+  function magnet(scene,t,now,socket,height,color,tint){
+    const T=timeline,u=phase(t,T.approach,T.touch),power=ease(phase(u,.24,.62))*(1-ease(phase(u,.9,1)));
+    if(!power)return;
+    const dir=unit(sub(now,socket)),bow=unit(cross(scene.f,dir));
+    for(const side of [-1,1]){
+      const at=v=>lerp(now,socket,v).map((x,i)=>x+side*bow[i]*height*.064*power*Math.sin(v*Math.PI));
+      scene.ink.line(Array.from({length:9},(_,i)=>at(i/8)),height*.004*power,glow(side>0?color:tint,.66),4);
+      star(scene,at((u*3+side*.25)%1),height*.036*power,cream);
     }
   }
 
@@ -201,54 +212,45 @@
     const T=timeline,d=scene.ink,kind=kindOf(id),color=colors[player],edge=edges[player],{axis,reach,r,plane}=sockets[id];
     let socket,hover;
     models.withPartSocket(scene,form,pose,id,()=>{
-      socket=d.point([0,0,0]);hover=d.point(axis.map(v=>v*reach));
-      const ping=t*2.4%1;
-      d.ring(0,0,0,r*(1.15+.15*Math.sin(t*16)),.010,glow(color),plane,16);
-      d.ring(0,0,0,r*(1.2+1.3*ping),.012*(1-ping),glow(edge),plane,16);
-      const close=ease(phase(t,T.touch-.04,T.dock));
-      if(close>0)clamps(d,id,close,1,color,edge);
+      socket=d.point([0,0,0]);hover=d.point(axis.map(v=>v*reach*(kind==='arm'?.65:1)));
+      const close=ease(phase(t,T.touch,T.dock)),ready=ease(phase(t,T.approach,T.align));
+      d.ring(0,0,0,r*(1+.3*(1-ready)),.009,glow(color),plane,16);
+      if(ready>0)clamps(d,id,close,ready,color,edge);
     });
-    const lock=backOut(phase(t,0,T.approach*.8));
-    reticle(scene,socket,pose.size*(.09+.30*(1-lock))*(1+.05*Math.sin(t*22)),color);
-    const lateral=hover[0]-socket[0],side=Math.abs(lateral)>pose.size*.02?Math.sign(lateral):player?1:-1;
-    const start=offset(scene,[pose.x,pose.y+pose.size*1.12,pose.z],side*pose.size*.62,0,-pose.size*.2);
-    const at=s=>track(scene,s,start,hover,socket,height,side,kind);
-    const now=at(t),delta=now.map((v,j)=>v-socket[j]),outward=hover.map((v,j)=>v-socket[j]);
-    if(t<T.approach)materialize(scene,at(t),t,height,color,edge);
-    else ribbons(scene,t,at,height,color,edge);
-    const guide=phase(t,mix(T.approach,T.align,.6),T.align)*(1-phase(t,T.align+.05,T.align+.15));
-    if(guide>0)for(let k=0;k<4;k++){
-      d.line([lerp(hover,socket,k/4+.04),lerp(hover,socket,k/4+.16)],height*.006*guide,glow(edge),4);
-    }
-    const streak=Math.sin(Math.PI*phase(phase(t,T.align,T.touch),.25,1));
-    if(streak>0)for(let k=-1;k<=1;k++){
-      const base=offset(scene,now,k*height*.025,-k*height*.018);
-      d.line([base,base.map((v,j)=>v+outward[j]*(.45+.15*Math.abs(k)))],height*.005*streak,glow(k?edge:color),4);
-    }
-    const e=brake(phase(t,T.approach,T.align)),grow=ease(phase(t,.04,.36))*backOut(phase(t,.04,.40))||.001;
-    const aligned=phase(t,mix(T.approach,T.align,.7),T.align);
+    const torso=kind==='torso',side=sideOf(id)||(player?-1:1),tint=tintOf(id);
+    const start=offset(scene,[pose.x,pose.y,pose.z],side*height*(torso?.30:kind==='arm'?.47:.41),height*(torso?1.03:1.10),-.04*height);
+    const now=track(scene,t,start,hover,socket,height,side,kind),delta=sub(now,socket);
+    if(t<T.approach)materialize(scene,offset(scene,now,0,torso?0:-height*.13),t,height,color,tint);
+    else magnet(scene,t,now,socket,height,color,tint);
+    const loose=1-ease(phase(t,T.approach,T.align));
+    const grow=backOut(phase(t,.04,.36))*(1+loose*(torso?.08:.38))||.001;
     d.group({x:delta[0],y:delta[1],z:delta[2]},()=>{
-      models.withPartSocket(scene,form,pose,id,()=>d.group({ry:side*tau*(1-e),rz:side*.74*(1-e)},()=>{
-        d.group({...twistOf(id,t),sx:grow,sy:grow,sz:grow},()=>models.bodyPart(d,id,player));
-        if(t>=T.approach&&t<T.align)d.ring(0,0,0,r*(2.6-1.0*aligned),.011,glow(aligned>.5?color:edge),plane,16);
+      models.withPartSocket(scene,form,pose,id,()=>d.group({...twistOf(kind,side,t),sx:grow,sy:grow,sz:grow},()=>{
+        models.bodyPart(d,id,player,pose);
+        if(t>T.approach&&t<T.touch)d.ring(0,0,0,r*1.15,.008,glow(tint),plane,16);
       }));
     });
   }
 
-  function impact(scene,p,pad,size,h,color,id,beam=gold){
-    const d=scene.ink,w=1-h,kind=kindOf(id),front=offset(scene,p,0,0,-size*.13);
+  function impact(scene,p,pad,size,h,color,id,lost=false){
+    const d=scene.ink,w=1-h,kind=kindOf(id);
+    const front=offset(scene,p,0,0,-size*.13),halo=lost?front:offset(scene,p,0,0,size*.21);
     const flash=1-phase(h,0,.42),heavy=kind==='torso'?1.5:1;
-    if(flash>0){const glare=size*(.05+.09*flash)*flash*heavy;d.ball(...front,glare,glare,glare,glow(cream),1);}
+    if(flash>0){
+      if(lost){const glare=size*(.05+.09*flash)*flash*heavy;d.ball(...front,glare,glare,glare,glow(cream),1);}
+      else star(scene,front,size*.125*flash,cream);
+    }
     const r=size*(.09+.55*ease(h));
-    screenRing(scene,front,r,size*.016*w,color);
-    d.ring(...p,r*1.16,size*.012*w,glow('#fff5ce'),'xz',20);
-    const out=kind==='arm'?-sideOf(id):0;
+    screenRing(scene,halo,r,size*(lost?.016:.008)*w,color);
+    d.ring(...p,r*1.16,size*(lost?.012:.006)*w,glow('#fff5ce'),'xz',20);
+    const out=kind==='arm'?(lost?-1:1)*sideOf(id):0;
     for(let k=0;k<12;k++){
       const a=k*tau/12+.37*Math.sin(k*5.1),dist=size*(.30+.045*(k*7%5))*ease(Math.min(1,h*1.6)),drop=size*.20*h*h;
       const fan=out?Math.cos(a)*.5+out*.7:Math.cos(a);
-      const tip=offset(scene,front,fan*dist,Math.sin(a)*dist-drop);
-      const tail=offset(scene,front,fan*dist*.55,Math.sin(a)*dist*.55-drop*.6);
-      d.tube(tail,tip,size*.016*w,0,glow(k%3?cream:color),4);
+      const tip=offset(scene,halo,fan*dist,Math.sin(a)*dist-drop);
+      const tail=offset(scene,halo,fan*dist*.55,Math.sin(a)*dist*.55-drop*.6);
+      if(!lost&&k%2)star(scene,tip,size*.061*Math.sin(h*Math.PI),k%3?cream:tintOf(id));
+      else d.tube(tail,tip,size*(lost?.016:.01)*w,0,glow(k%3?cream:color),4);
     }
     if(kind==='leg'){
       const R=size*(.25+.95*ease(h));
@@ -261,11 +263,11 @@
     }else if(kind==='torso'){
       for(let k=0;k<10;k++){
         const a=k*tau/10+h*.6,len=size*(.25+.95*ease(h));
-        d.line([offset(scene,front,Math.cos(a)*len*.35,Math.sin(a)*len*.35),offset(scene,front,Math.cos(a)*len,Math.sin(a)*len)],
-          size*.014*w,glow(k%2?cream:color),4);
+        d.line([offset(scene,halo,Math.cos(a)*len*.35,Math.sin(a)*len*.35),offset(scene,halo,Math.cos(a)*len,Math.sin(a)*len)],
+          size*(lost?.014:.007)*w,glow(k%2?cream:color),4);
       }
       const back=offset(scene,pad,0,0,size*.35);
-      d.tube(back,offset(scene,back,0,size*2.3),size*.05*w,size*.01*w,glow(beam,.9),10);
+      d.tube(back,offset(scene,back,0,size*2.3),size*.05*w,size*.01*w,glow(lost?violet:gold,.9),10);
     }else{
       for(let k=0;k<3;k++){
         const a0=k*tau/3+out*h*5,rr=size*(.12+.22*ease(h));
@@ -281,20 +283,23 @@
     if(life<=0)return;
     const clock=low?0:t;
     if(kind==='leg'){
-      const y=pose.y+pose.size*.05,R=pose.size*.34;
+      let ankle;
+      models.withPartSocket(scene,form,pose,id,()=>{ankle=d.point(pose.partAnchors[id].ankle);});
+      const [x,y,z]=ankle,R=pose.size*.16;
       for(let k=0;k<3;k++){
         const a0=clock*(9+k)+k*2.1,grow=1+.14*k;
         d.line(Array.from({length:7},(_,j)=>{const a=a0+j*.17;
-          return [pose.x+Math.cos(a)*R*grow,y+pose.size*.06*k,pose.z+Math.sin(a)*R*.55*grow];}),pose.size*.011*life,glow(tint),4);
+          return [x+Math.cos(a)*R*grow,y+pose.size*.04*k,z+Math.sin(a)*R*.65*grow];}),pose.size*.008*life,glow(tint),4);
       }
     }else if(kind==='arm'){
-      models.withPartSocket(scene,form,pose,id,()=>d.group({x:sideOf(id)*.14,y:-.27,z:.07},()=>{
+      const [x,y,z]=pose.partAnchors[id]?.grip??[sideOf(id)*.14,-.27,.07];
+      models.withPartSocket(scene,form,pose,id,()=>d.group({x,y,z},()=>{
         for(let k=0;k<2;k++)d.group({rx:clock*14+k*1.6,rz:k*1.1},()=>d.ring(0,0,0,.09,.008*life,glow(tint),'xz',18));
         for(let k=0;k<4;k++){const a=clock*16+k*tau/4,s=.013*life;d.ball(Math.cos(a)*.115,Math.sin(a)*.115,0,s,s,s,glow(cream),0);}
       }));
     }else{
       let core;
-      models.withPartSocket(scene,form,pose,id,()=>{core=d.point([0,0,.05]);});
+      models.withPartSocket(scene,form,pose,id,()=>{core=d.point(pose.partAnchors[id].gem);});
       const R=pose.size*.30,sweep=low?1:ease(phase(t,T.pose,T.pose+.55)),hand=Math.PI/2-tau*sweep;
       screenRing(scene,core,R,pose.size*.008*life,tint,32);
       for(let k=0;k<12;k++){
@@ -440,7 +445,7 @@
 
   // Where each hero stands for a ceremony, measured from the unmoved view.
   function placement(frame,actor,i,enter,scale){
-    const depth=3.1,height=depth/frame.lens,side=i?1:-1;
+    const depth=stageDepth,height=depth/frame.lens,side=i?1:-1;
     const target=offset(frame,frame.eye,side*height*Math.min(frame.aspect,1.8)*.43,-height*.55,depth);
     const [x,y,z]=target.map((v,j)=>mix(actor?.[['x','y','z'][j]]??v,v,enter));
     return {x,y,z,height,size:mix(actor?.size??height,height*scale,enter)};
@@ -465,14 +470,19 @@
     const poses=[];
     for(const i of seats){
       const side=i?1:-1,form=c.forms[i],pick=c.picks[i];
-      const before=c.beforeParts[i],after=c.afterParts[i],beat=rhythm(t,pick,lowMotion);
+      const before=c.beforeParts[i],after=c.afterParts[i],beat=rhythm(t,pick,lowMotion,i);
       const bodyScale=mix(torsoScale(before),torsoScale(after),beat.blend);
-      const {x,y,z,size,height}=placement(frame,actors[i],i,enter,(.96+.075*poseUp)*bodyScale);
+      const placed=placement(frame,actors[i],i,enter,(.96+.075*poseUp)*bodyScale);
+      const {size,height}=placed;
+      const [x,y,z]=offset(frame,[placed.x,placed.y,placed.z],beat.counter*height*enter,0);
+      const mood=lowMotion?'cheer':pick&&t>=T.touch&&t<T.recoil?'shock':
+        !locked?'action':t<T.duration-.35?'cheer':'win';
       const base={x,y,z,size,player:i,time:clock,anchored:true,shadow:false,billboard:false,lowMotion,winMix,
-        rx:pitch*.74-.18*beat.recoil,ry:yaw-side*(.10+.20*poseUp),rz:side*(.025+beat.tilt)+beat.lean,
-        mood:locked?'win':'action',action:poseUp*.68,hop:beat.hop,squash:beat.squash};
+        rx:pitch*.74-.18*beat.recoil,ry:yaw-side*(.10+.15*poseUp)+beat.turn,rz:side*(.025+beat.tilt)+beat.lean,
+        mood,motion:beat.motion,actionPhase:beat.actionPhase,
+        action:lowMotion?.68:Math.sin(Math.PI*(beat.actionPhase??0))*.68,hop:beat.hop,squash:beat.squash};
       // Old stance until the part touches; then the body settles onto the new frame while the part rides its socket.
-      const pose={...base,parts:locked?after:before,stanceParts:after,stanceFrom:before,stanceMix:beat.blend,
+      const pose={...base,parts:locked?after:before,partAnchors:{},stanceParts:after,stanceFrom:before,stanceMix:beat.blend,
         dockFlex:pick&&beat.flex>0?{id:pick,power:beat.flex}:undefined};
       platform(scene,pose,clock*side,colors[i],edges[i],beat.pulse);
       models.hero(scene,form,pose);
@@ -482,14 +492,14 @@
       else approach(scene,models,form,pose,pick,t,height,i);
     }
     const [a,b]=poses;
-    if(flash>0)scene.lightCampaign?.('witch',[0,1,0],1+1.8*flash*flash);
+    if(flash>0)scene.lightCampaign?.('witch',[0,1,0],1+.75*flash*flash);
     scene.spotlight?.({x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2,
-      size:a.size+Math.hypot(b.x-a.x,b.z-a.z)*.5},.43*enter+.3*flash);
+      size:a.size+Math.hypot(b.x-a.x,b.z-a.z)*.5},.43*enter+.16*flash);
     const fits=poses.map(p=>screenFit(scene,frame,p)),centers=fits.map(f=>f.center),halfs=fits.map(f=>f.half);
     scene.overlay(ctx=>{
       const bounds=window.Hell3D.playfieldBounds(ctx);
       ctx.save();
-      flare(ctx,bounds,vignette(ctx,bounds,centers),flash,'255,251,231');
+      flare(ctx,bounds,vignette(ctx,bounds,centers),.60*flash,'255,239,203');
       readout(ctx,bounds,c,centers,halfs,{
         show:lowMotion?1:backOut(phase(t,T.recoil,T.pose+.1)),
         pop:lowMotion?1:backOut(phase(t,T.pose-.05,T.pose+.25))*(1-ease(phase(t,T.duration-.25,T.duration))),
@@ -582,9 +592,11 @@
       const side=i?1:-1,form=c.forms[i],pick=c.picks[i],before=c.beforeParts[i],after=c.afterParts[i];
       const beat=strain(t,pick,lowMotion);
       const {x,y,z,size,height}=placement(frame,actors[i],i,enter,.96*mix(torsoScale(before),torsoScale(after),beat.blend));
+      const mood=!ripped?(pick&&t>=L.grip?'shock':'action'):
+        t<L.fly?(pick?'hurt':'shock'):(pick?'lose':'action');
       const base={x,y,z,size,player:i,time:clock,anchored:true,shadow:false,billboard:false,lowMotion,winMix:0,
         rx:pitch*.74+.16*beat.recoil,ry:yaw-side*.10,rz:side*(.025+beat.tilt)+beat.lean,
-        mood:ripped&&pick?'lose':'action',action:0,hop:beat.hop,squash:beat.squash};
+        mood,action:0,hop:beat.hop,squash:beat.squash};
       const pose={...base,parts:ripped?after:before.filter(id=>id!==pick),stanceParts:after,stanceFrom:before,stanceMix:beat.blend};
       platform(scene,pose,clock*side,pick?violet:colors[i],edges[i],beat.pulse);
       models.hero(scene,form,pose);
@@ -592,7 +604,7 @@
       if(!pick||!sockets[pick])continue;
       const socket=torn(scene,models,form,{...base,parts:before,stanceParts:before},pick,t,height,i,lowMotion);
       const h=phase(t,L.tear,L.tear+.42);
-      if(ripped&&!lowMotion&&h<1)impact(scene,socket,[x,y,z],size,h,violet,pick,violet);
+      if(ripped&&!lowMotion&&h<1)impact(scene,socket,[x,y,z],size,h,violet,pick,true);
     }
     const [a,b]=poses;
     if(flash>0)scene.lightCampaign?.('witch',[0,1,0],1+1.2*flash*flash);

@@ -415,6 +415,59 @@
   }
 
   const noticeLife=1.15;
+  function branchMood({state:s,branchId,tools},i){
+    const t=s.elapsed, recent=(at,life)=>at!=null&&t-at<life;
+    const own=s.feedback[i],peer=s.feedback[1-i];
+    const event=peer&&(!own||peer.at>own.at)?peer:own;
+    switch(branchId){
+      case 'barrelBlast':
+        if(!s.barrel.lit&&(recent(s.guard?.hitAt,.4)||recent(s.barrel.bonkAt,.4)||recent(s.barrel.snuffAt,.4)))
+          return i?'shock':'hurt';
+        if(s.barrel.lit&&recent(s.ignitedAt,.45))return i?'win':'shock';
+        break;
+      case 'lanternLabyrinth':{
+        const slash=s.slashes.at(-1);
+        if(slash)return slash.hit?'win':i?'shock':'lose';
+        break;
+      }
+      case 'shieldVolley':
+        if(t<s.stun[i])return recent(s.hits[i],.6)?'hurt':'lose';
+        if(s.bolt?.hit&&recent(s.bolt.at,.3))return s.bolt.perfect?'cheer':'win';
+        break;
+      case 'ghostTether':
+        if(s.ghosts.some(o=>o.cursed&&o.snared)||recent(s.line.snapAt,.45))return 'shock';
+        break;
+      case 'steamSluice':
+        if(s.bolts.some(b=>recent(b.cutAt,.4)))return 'win';
+        if(s.bolts.some(b=>recent(b.hotAt,.4)))return i?'shock':'hurt';
+        break;
+      case 'sledGale':
+        if(t<s.sled.dazedUntil)return 'hurt';
+        break;
+      case 'magnetCrane':
+        if(s.drop!=null)return s.accept?'action':'shock';
+        if(s.carry)return 'action';
+        break;
+      case 'ghostDrum':
+        if(s.wrong>0)return i?'lose':'shock';
+        break;
+      case 'duckParade':
+        if(s.slip>0)return i?'shock':'hurt';
+        if(s.soaked>0)return 'shock';
+        break;
+      case 'cakeFlight':
+        if(s.lift>0)return i?'shock':'action';
+        if(s.fly)return s.glide?'action':'shock';
+        break;
+    }
+    if(event&&recent(event.at,.55)){
+      if(event.good)return 'win';
+      return event===own?'lose':'shock';
+    }
+    if(tools?.[i]?.engaged||tools?.[i]?.fired>0||s.beatPhase==='fly'||s.line?.taut)return 'action';
+    if(s.shield&&!s.shield.hidden&&s.turrets[s.active]?.phase==='warn')return 'shock';
+  }
+
   function notices(state,add,low){
     for(const event of state.feedback){
       const age=event?state.elapsed-event.at:noticeLife;
@@ -1232,11 +1285,14 @@
     const poses=scenes[branchId](scene,data,playing,add);
     if(playing)poses.forEach((pose,i)=>d.ring(pose.x,.1,pose.z,.42,.03,glow(roles[i]),'xz',18));
     if(playing&&showPrompts)spots(d,branchId,state,prompts,add,t,low);
-    if(state.flash>0&&!transform&&!upgrade){
+    if(!transform&&!upgrade){
       poses.forEach((pose,i)=>{
+        pose.mood=result||(state.lost?'lose':state.flash>0&&age<.57?'cheer':
+          state.flash>0||state.done!=null?'win':branchMood(data,i));
+        if(!state.flash)return;
         const u=unit((age-i*.073)/.57),jump=low?0:Math.sin(Math.PI*u);
         pose.y+=.51*jump;pose.rz=(i?1:-1)*.14*jump;pose.squash=-jump*.063;
-        pose.mood='win';pose.motion='idle';pose.action=0;pose.held=false;
+        pose.motion='idle';pose.action=0;pose.held=false;
       });
     }
     heroes(scene,data,poses,playing&&showPrompts);

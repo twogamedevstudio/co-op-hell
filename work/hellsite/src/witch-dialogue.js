@@ -17,8 +17,15 @@
     magnet:'얼마나 찰싹 붙나 볼까?', drum:'네가 박자를 맞춰 봐!',
     umbrella:'비가 올 것 같지 않니?', pan:'뒤집는 건 잘하겠지?',
   });
+  const vignettes=[
+    ['둘 다 꽁지 빠지게 뛰네?', '꼬리가 없으면 묶어 줄게!', '딱 걸렸어!'],
+    ['우승자에겐 왕관을!', '꼴찌도 1등은 1등이지.', '폐하, 변신!'],
+    ['선물이야. 받아!', '마지막에 든 애가 임자야!', '깜짝이야!'],
+    ['둘이서 마법도 쓰니?', '반사는 반칙이랬나?', '도로 가져가!'],
+    ['한 번에 하나만 뽑아야지.', '오, 이건 발버둥도 치네?', '당첨!'],
+  ];
   const portraits = Object.freeze({
-    smirk:['intro-witch-taunt',2.94,52,44],
+    smirk:['intro-witch-taunt',2.94,50,54],
     scan:['demo-witch-defeat',3.86,26,49],
     shock:['outro-witch-shock',3.80,49,35],
     cast:['demo-witch',4.12,28,35],
@@ -33,13 +40,18 @@
     if(cue.rewrite)return lines.rewrite[cue.step]??'';
     if(cue.adjust&&cue.both)return '둘 다, 갈아입을 시간!';
     if(cue.adjust)return taunts[cue.form?.id]??'이번엔 이걸 써 봐!';
+    if(cue.kind==='fail'&&vignettes[cue.vignette])return vignettes[cue.vignette][cue.step]??'';
     if(cue.kind==='fail'&&cue.step===1&&Object.hasOwn(taunts,cue.mutationId))return taunts[cue.mutationId];
     return lines[cue.kind][cue.step] ?? '';
   }
 
   function expression(cue) {
     if (cue.kind === 'restore') return 'shock';
-    if (cue.kind === 'fail') return ['smirk', 'scan', 'cast'][cue.step] ?? 'smirk';
+    if (cue.kind === 'fail'){
+      if(cue.step===1&&cue.vignette===3)return 'shock';
+      if(cue.step===1&&(cue.vignette===1||cue.vignette===2))return 'smirk';
+      return ['smirk', 'scan', 'cast'][cue.step] ?? 'smirk';
+    }
     if (cue.step === 1) return 'cast';
     return cue.kind === 'curse' ? 'shock' : 'smirk';
   }
@@ -102,7 +114,7 @@
         clear();
         return;
       }
-      const key = JSON.stringify([cue.kind, cue.serial, cue.step]);
+      const key = JSON.stringify([cue.kind, cue.serial, cue.step, cue.vignette]);
       if (shown === key) return;
       shown = key;
 

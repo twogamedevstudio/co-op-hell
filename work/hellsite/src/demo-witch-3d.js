@@ -21,6 +21,7 @@
   const stone = ['#343048','#3c314c','#4e3b5c'];
   const clamp = (number,min=0,max=1)=>Math.max(min,Math.min(max,number));
   const smooth = value => value*value*(3-2*value);
+  const ease = (t,start,end)=>smooth(clamp((t-start)/(end-start)));
   const interpolate = (a,b,mix) => a+(b-a)*mix;
   const blend = (from,to,mix)=>from.map((number,index)=>interpolate(number,to[index],mix));
   const glow = (color,emissive=.86)=>({color,emissive});
@@ -558,14 +559,15 @@
   }
 
   const hardware=[mine,forge,prison];
-  function buildSector(scene,data,{active=false,incoming=false,elapsed=0,closing=0,motion=null,shrink=1,add=()=>{}}={}) {
+  function buildSector(scene,data,{active=false,incoming=false,elapsed=0,closing=0,motion=null,shrink=1,twist=0,add=()=>{}}={}) {
     wedge(scene,data,active,incoming,elapsed);
     const poseMotion=data.stage===1&&closing>0?{tail:closing*.90}:motion;
     const branch=data.branchId&&window.HellBranchGames3D?.drawSector;
     let target;
     const build=()=>{target=data.sealed?[0,floor+1.14,5.10]:branch?branch(scene,data.branchId,data,active,elapsed,add):
       hardware[data.stage](scene,data,active,elapsed,add,poseMotion);};
-    if(shrink<1)scene.ink.group({y:floor*(1-shrink),z:4.8*(1-shrink),sx:shrink,sy:shrink,sz:shrink},build);
+    if(shrink<1)scene.ink.group({y:floor+.56*(1-shrink),z:4.8,ry:twist,sx:shrink,sy:shrink,sz:shrink},
+      ()=>scene.ink.group({y:-floor,z:-4.8},build));
     else build();
     if(data.sealed||closing>0)sealShutter(scene,data,data.sealed?1:closing);
     return target;
@@ -632,13 +634,37 @@
   }
 
   function mineMotion(battle,stage,lowMotion){
-    if(stage!==0)return null;
+    if(stage!==0||battle.interference?.parked===stage)return null;
     if(battle.stage===0&&battle.phase==='active')return {tail:0,lowMotion};
     let tail=Infinity;
     if(battle.turn?.from===0)tail=battle.turn.progress*1.34;
     else if(battle.closing?.stage===0)tail=battle.closing.progress*.90;
     else if(battle.stage===0&&battle.spell)tail=battle.spell.time;
     return tail<.40?{tail,lowMotion}:null;
+  }
+
+  function reaction(battle,index){
+    const {phase,stage,turn,spell,sectors,impact}=battle;
+    if(phase==='lost')return 'lose';
+    if(phase==='finishing'||phase==='won'){
+      const cue=battle.trueEnding?.timeline??window.HellDemoTransform3D.victoryTimeline;
+      return battle.endTime>=cue.impact?'cheer':null;
+    }
+    if(turn?.forced||battle.interference?.warning)return 'shock';
+    if(turn?.resuming)return 'win';
+    if(spell){
+      const {impact,lock,bind}=window.HellDemoTransform3D.timeline;
+      const target=spell.changes?.some(change=>change.player===index)??spell.player===index;
+      if(spell.time<impact)return 'shock';
+      if(spell.time<bind)return target&&spell.time<lock?'hurt':'shock';
+      if(spell.fix)return target?'shock':'win';
+    }
+    if(battle.closing||impact?.stage===stage)return 'cheer';
+    if(phase!=='active')return null;
+    const board=sectors[stage];
+    if(board.actors?.[index]?.motion==='hurt'||stage===0&&board.state.hit>0)return 'hurt';
+    if(stage===0&&board.state.shieldGuard?.pulse>0)return 'win';
+    return null;
   }
 
   function actorStage(battle,index,lowMotion) {
@@ -660,7 +686,7 @@
     const a=(turn.from-rotation)*angleStep,b=(turn.to-rotation)*angleStep;
     const movingFrom=putActor(from,a),movingTo=putActor(to,b);
     const [x,,z]=blend([movingFrom.x,movingFrom.y,movingFrom.z],[movingTo.x,movingTo.y,movingTo.z],ease);
-    const sway=lowMotion?0:.26*Math.sin(t*Math.PI);
+    const sway=lowMotion?0:(turn.forced?.84:turn.resuming?.62:.26)*Math.sin(t*Math.PI);
     const descent=fromData.sealed?smooth(clamp((t-.45)/.55)):ease;
     return {
       ...movingFrom,x:interpolate(x,interpolate(from.x,to.x,ease),.87*Math.sin(t*Math.PI)),
@@ -682,20 +708,33 @@
 
   // The paused clock stays on its own rotating wedge, even after the camera changes sides.
   function wardClock(scene,battle,quiet){
-    const tint='#96eeff',y=floor+.095,z=4.88;
-    const s=battle.interference.warning==='turn'?smooth(clamp((battle.witchTalk?.progress??0)*3)):
-      battle.turn?.resuming?1-smooth(clamp((battle.turn.progress-.67)*3)):1;
+    const tint='#96eeff',y=floor+.19,z=4.88;
+    const resume=battle.turn?.resuming?ease(battle.turn.progress,.54,.98):0;
+    const s=quiet?1:battle.interference.warning==='turn'?ease(battle.witchTalk.progress,0,.39):1-resume;
     if(s<.04)return;
-    const pulse=quiet?0:Math.sin(battle.elapsed*5)*.045;
-    const radius=(1.88+pulse)*s;
+    const radius=1.88*s;
     scene.ring(0,y,z,radius,.049,glow(tint,.88),'xz',32);
     for(let i=0;i<12;i++){
       const a=i*tau/12,w=i%3?.12:.27;
       scene.ink.line([0,w].map(d=>[Math.sin(a)*(radius-d*s),y,Math.cos(a)*(radius-d*s)+z]),.032*s,glow(cream),4);
     }
-    const lift=2.34+pulse;
-    scene.ring(0,lift,z,.44*s,.068*s,glow(tint,.82),'xy',16);
-    for(const dx of [-.12,.12])scene.box(dx*s,lift,z,.114*s,.47*s,.108*s,glow(cream,.98));
+    for(const side of [-1,1]){
+      const a=.94*side;
+      scene.line(polar(inner+.16,y,a),polar(rim-.16,y,a),.046*s,glow(tint));
+      for(let i=0;i<4;i++){
+        const [x,,depth]=polar(3.15+i*1.18,0,a);
+        crystal(scene,x,depth,floor+.06,(i%2?.49:.8)*s,glow(i%2?cream:tint));
+      }
+    }
+    const cart=cartPose(battle.sectors[0].state);
+    const [x,,depth]=offRails([cart.x,cart.y,cart.z]);
+    const lift=2.61;
+    scene.ring(x,lift,depth,.44*s,.068*s,glow(tint,.82),'xy',16);
+    for(const dx of [-.12,.12])scene.box(x+dx*s,lift,depth,.114*s,.47*s,.108*s,glow(cream,.98));
+    if(resume&&!quiet)for(let i=0;i<3;i++){
+      const head=depth-resume*2.5+i*.45;
+      scene.ink.line([[x-.32,y,head+.23],[x,y,head],[x+.32,y,head+.23]],.06*Math.sin(resume*Math.PI),glow(mint),5);
+    }
   }
 
   function runeWave(scene,battle,quiet){
@@ -704,7 +743,7 @@
     const release=1-smooth(clamp((t-bind)/.6)),power=rise*release;
     if(power<.05)return;
     const swell=quiet?0:Math.sin(battle.elapsed*5)*.05;
-    const pivot=quiet?0:battle.elapsed*(warning?.35:-.85), deck=4.8;
+    const pivot=quiet?0:warning?.65*battle.witchTalk.progress:.65-1.35*t, deck=4.8;
     const bright=1-smooth(clamp(Math.abs(t-bind)/.44)),radius=1.86+swell+bright*.63;
     const spot=(a,r,y)=>[Math.sin(a)*r,y+floor+.1,Math.cos(a)*r+deck];
     const d=scene.ink;
@@ -782,7 +821,60 @@
     return ['마녀의 결계','마녀의 반격','마녀의 격노'][sealed]??'결계 붕괴';
   }
 
-  function centralWitch(scene,battle,recoil,ward,lowMotion,fall=0) {
+  function coronation(scene,witch,shot){
+    const {t,light,charge,quiet}=shot;
+    if(light<.01)return;
+    const {x,y,z,size,hands}=witch;
+    const center=[x,y+size*.56,z].map((v,i)=>v+scene.f[i]*size*.4);
+    const point=(a,r)=>center.map((v,i)=>v+r*(scene.r[i]*Math.sin(a)+scene.up[i]*Math.cos(a)));
+    const span=quiet?1:ease(t,0,.34);
+    for(let i=0;i<24;i++){
+      const a=tau*i/24+(quiet?0:.22*(1-span));
+      const tip=2.14+(.26+(i%3?0:.52)+.48*charge)*span*light;
+      const color=i%3?violet:gold;
+      scene.line(point(a,2.04),point(a,tip),light*(i%3?.013:.029),glow(color));
+      if(i%3===0)spark(scene,...point(a,tip+.14),.2*light,cream);
+    }
+    if(quiet)return;
+    for(let i=0;i<30;i++){
+      const p=(i*.37+t*1.26)%1,a=tau*i/30+2.1*p;
+      const r=1.7+.73*p+.11*(i%4),h=.84+p*4.94;
+      const k=Math.sin(Math.PI*p)*light;
+      const end=polar(r,h,a),color=i%3===0?gold:i%2?violet:mint;
+      spark(scene,...end,.16*k,color);
+      scene.line(polar(r,h-k*(.18+.6*charge),a-.04*k),end,.011*k,glow(color));
+    }
+    window.HellDemoTransform3D.handGlints(scene,hands,size,charge,t*2.7,false,true);
+    for(let i=0;i<3;i++){
+      const p=ease(t,.54+i*.046,.84+i*.046);
+      if(!p||p===1)continue;
+      const power=Math.sin(p*Math.PI),angle=i*angleStep,r=inner+p*(rim-inner);
+      const tint=rooms[i].accent;
+      section(scene,r-.17,r,floor+.12,floor+.12,angle-.96,angle+.96,glow(tint));
+      for(const side of [-1,1]){
+        const end=polar(r,floor+.25,angle+side*.79);
+        beam(scene,hands[side===1?0:1],end,tint,t*2.7,.036*power);
+        spark(scene,...end,.31*power,cream);
+      }
+    }
+  }
+
+  function panicMarks(scene,eyes,size,power,quiet){
+    const point=(x,y)=>eyes.map((v,k)=>v+size*(scene.r[k]*x+scene.up[k]*y-scene.f[k]*.07));
+    const side=.103,drop=quiet?0:(1-power)*.032;
+    const bead=point(side,-.017-drop),ice=glow('#74ddff');
+    scene.ink.tube(point(side-.005,.014-drop),bead,0,.012*size*power,ice,8);
+    scene.ball(...bead,.012*size*power,.013*size*power,.012*size*power,ice);
+    scene.ball(...point(side-.004,-.014-drop).map((v,k)=>v-.012*size*scene.f[k]),
+      .004*size*power,.005*size*power,.004*size*power,glow(cream));
+    for(let i=-1;i<=1;i++){
+      const ray=(r,bend)=>point(-.138-r*power,.056+(i*.59+.35)*r*power+bend);
+      scene.ink.line([ray(0,0),ray(.028,.007),ray(.036,-.004),ray(i?.064:.088,.007)],
+        .004*size*power,glow(i?gold:cream),5);
+    }
+  }
+
+  function centralWitch(scene,battle,recoil,ward,lowMotion,fall,shot) {
     const {elapsed,phase,turn,spell,visitTime,witchTalk}=battle;
     const system=window.HellDemoTransform3D;
     const talk=witchTalk??(turn?{kind:'turn',step:1,progress:turn.progress,direction:turn.direction}:spell?{kind:'curse',step:1}:null);
@@ -797,14 +889,61 @@
       x:-recoil*.68-flinch*.40,y:.84-recoil*.39+beat.lift+ward.anger*.10-fall*1.05,z:-.22-recoil*.48-flinch*.26,size:(4.50-recoil*.63)*(1-.18*fall),
       action:cast,rx:-recoil*.07+beat.rx-flinch*.08-fall*.35,ry:beat.ry-flinch*.17+fall*(lowMotion?.6:tau),rz:-recoil*.41+beat.rz-flinch*.20-fall*.75,
       time:elapsed,lowMotion,
+      hit:hurt,recoil,taunt:talk?.step===0?talk.progress:undefined,
       strain:ward.anger,expression:recoil>.23?'hurt':recoil>.04?'shock':hurt>.30?'hurt':
         talk?dialogue.expression(talk):ward.anger>.59?'rage':undefined,
       speaking:!!witchTalk
     };
+    if(phase==='finishing'||phase==='won'){
+      const {endTime:t,trueEnding}=battle;
+      const {attack,impact}=trueEnding?.timeline??system.victoryTimeline;
+      const start=trueEnding?attack+.82:attack-.18;
+      const shock=lowMotion?Number(t>=start):ease(t,start,start+.22);
+      pose.panic=shock;
+      pose.pain=lowMotion?Number(t>=impact):ease(t,impact+.04,impact+.18);
+      pose.action*=1-shock;
+      if(t<impact&&shock){
+        pose.expression='shock';
+        pose.ry+=.24*shock;
+        pose.gaze=-shock;
+        pose.y+=.16*shock;
+        pose.z-=.22*shock;
+      }else if(t>=impact&&!lowMotion){
+        pose.motion='stagger';
+        pose.actionPhase=clamp((t-impact)/.92);
+        pose.recoil=recoil*ease(t,impact+.52,impact+.91);
+        pose.expression='hurt';
+        pose.ry+=.24*(1-recoil);
+        pose.y+=.16*(1-recoil);
+        pose.z-=.22*(1-recoil);
+      }
+      if(trueEnding)pose.y-=2.38*fall*fall;
+    }else if(shot&&!lowMotion){
+      const {t,charge}=shot, laugh=t<.39;
+      pose.motion=laugh?'laugh':'summon';
+      pose.actionPhase=laugh?t/.39:clamp((t-.39)/.54);
+      pose.y+=-.49*(1-ease(t,0,.26))+.29*ease(t,.04,.31)*(1-ease(t,.58,.92))+.33*charge;
+      pose.ry+=-.63*(1-ease(t,0,.36))+.18*charge;
+      pose.rz+=.1*charge;
+      pose.gaze=.68*(1-ease(t,0,.29));
+    }else if(!lowMotion&&(turn?.forced||turn?.resuming||talk?.forced||talk?.rewrite||spell?.changes)){
+      if(talk?.step===0){
+        pose.action=0;
+        pose.castProgress=.2*ease(talk.progress,.65,1);
+      }else if(turn){
+        pose.castProgress=.2+.8*ease(turn.progress,0,.66);
+        pose.gaze=turn.direction*(1-ease(turn.progress,.18,.75));
+      }else if(spell?.changes){
+        const {impact,lock}=window.HellDemoB.fixTiming;
+        const start=spell.rewrite?.2:0;
+        pose.castProgress=start+(.62-start)*ease(spell.fixAge,0,impact)+.38*ease(spell.fixAge,impact,lock);
+      }
+    }
     const models=window.HellDemoModels3D;
-    if(recoil<.59)models.witchHalo(scene,pose,ward.tint,Math.max(ward.anger,cast),lowMotion?0:elapsed*(1+ward.anger),ward.open);
+    if(recoil<.59)models.witchHalo(scene,pose,ward.tint,Math.max(ward.anger,cast,shot?.light??0),lowMotion?0:elapsed*(1+ward.anger),ward.open);
     models.witch(scene,pose);
-    const {hands,head,face}=models.witchAnchors(scene,pose);
+    const {hands,head,face,eyes}=models.witchAnchors(scene,pose);
+    if(pose.panic>.42&&pose.pain<1)panicMarks(scene,eyes,pose.size,pose.panic*(1-pose.pain),lowMotion);
     if(talk&&!spell)system.handGlints(scene,hands,pose.size,beat.charge,elapsed,lowMotion,talk.kind==='curse');
     return {...pose,hands,head,face};
   }
@@ -829,6 +968,28 @@
 
   function turnEffect(scene,witch,battle,angles,lowMotion) {
     const {turn,witchTalk,elapsed}=battle;
+    const cue=turn??witchTalk;
+    if(cue.forced||cue.resuming){
+      const {direction,to}=cue,t=cue.progress;
+      const power=turn?1-ease(t,.72,1):ease(t,.08,.48);
+      if(!power)return;
+      const color=cue.resuming?mint:rooms[to].accent;
+      const a=angles[to],r=6.54,head=a-direction*.82;
+      if(!lowMotion&&turn&&t<.56){
+        const end=polar(2.45+ease(t,0,.39)*4,floor+.29,head);
+        beam(scene,witch.hands[direction>0?0:1],end,color,elapsed,.057*(1-ease(t,.29,.56)));
+        spark(scene,...end,.23*power,cream);
+      }
+      const path=Array.from({length:17},(_,i)=>polar(r,floor+.32,head+direction*i*.09));
+      scene.ink.line(path,.033*power,glow(color),5);
+      for(let i=0;i<4;i++){
+        const tip=head+direction*(i*.29+(lowMotion?0:.22*(1-t)));
+        const tail=tip+direction*.064;
+        scene.ink.line([polar(r-.34,floor+.34,tail),polar(r,floor+.34,tip),polar(r+.34,floor+.34,tail)],
+          .073*power,glow(i?color:cream),5);
+      }
+      return;
+    }
     if(!turn){
       if(witchTalk?.kind==='turn'&&witchTalk.step===0){
         const direction=witchTalk.direction??1,p=clamp(witchTalk.progress??0),y=floor+.054;
@@ -864,51 +1025,71 @@
     const gather=lowMotion?Number(time>=.30):smooth(clamp(time/.48));
     const strike=lowMotion?Number(time>=impact):smooth(clamp((time-attack)/(impact-attack)));
     const recovery=lowMotion?Number(time>=impact+.44):smooth(clamp((time-impact)/.44));
-    const leap=player?0:strike*(1-.54*recovery),sign=player?1:-1;
+    const leap=strike*(1-recovery),sign=player?1:-1;
     const aim=clamp((time-bind-.13)/(impact-bind-.13));
     const active=time>=bind+.13&&time<impact+.44;
     const actionPhase=lowMotion?(time<impact?.27:.58):time<impact?.58*aim:.58+.42*clamp((time-impact)/.44);
-    return {...pose,x:interpolate(pose.x,sign*(player?1.46:1.32),gather)+.20*leap,
-      y:interpolate(pose.y,floor+.53,gather)+.54*leap+(lowMotion?0:.21*Math.sin(Math.PI*leap)),
-      z:interpolate(pose.z,3.64,gather)-1.52*leap,size:interpolate(pose.size,1.36,gather),
-      rz:0,ry:sign*-.28,billboard:true,velocity:null,
-      facing:[-sign*.5,0,-1],moving:false,ground:gather===0,time:lowMotion?0:pose.time,lowMotion,
-      action:active?.84:0,actionPhase:active?actionPhase:undefined,motion:active?'strike':'idle',mood:active?'action':'win'};
+    return {...pose,x:interpolate(pose.x,sign*1.32,gather)-sign*(.51*leap+.42*recovery),
+      y:interpolate(pose.y,deckY,gather)+.42*leap+(lowMotion?0:(player?.23:.59)*Math.sin(Math.PI*leap)),
+      z:interpolate(pose.z,3.64,gather)-(player?1.16:1.96)*leap,size:interpolate(pose.size,1.36,gather),
+      rz:sign*.14*leap,ry:0,billboard:false,velocity:null,
+      facing:-sign*(.36+.71*leap-.24*recovery),moving:false,ground:gather===0,time:lowMotion?0:pose.time,lowMotion,
+      action:active?.84:0,actionPhase:active?actionPhase:undefined,motion:active?'strike':'idle',
+      mood:time>=impact?'cheer':active?'action':'win',winMix:active?0:1};
   }
 
-  function victoryAttack(scene,witch,actors,time,lowMotion){
-    const {attack,impact}=window.HellDemoTransform3D.victoryTimeline;
-    if(time<attack-.38||time>=impact+.57)return;
-    const [sword,wand]=actors;
-    const target=[witch.x,witch.y+witch.size*.40,witch.z+.42], origin=[wand.x,wand.y+wand.size*.89,wand.z-.14];
-    const travel=clamp((time-attack)/(impact-attack));
-    if(time<attack)spark(scene,...origin,.12+.28*clamp((time-attack+.38)/.38),mint);
-    else if(time<impact){
-      const head=blend(origin,target,lowMotion?1:travel);
-      const tail=blend(origin,target,lowMotion?0:Math.max(0,travel-.52));
-      beam(scene,tail,head,mint,lowMotion?0:time,.088);
-      spark(scene,...head,.34,cream);
-    }
-    if(time>=impact-.09){
-      const age=clamp((time-impact)/.57),power=1-age;
-      const cut=[target[0]-.64,target[1]-.12,target[2]+.33];
-      const arc=[];
-      for(let i=0;i<=14;i++){
-        const t=i/14, bend=Math.sin(t*Math.PI);
-        arc.push([interpolate(sword.x-.68,cut[0],t),interpolate(sword.y+.62,cut[1],t)+bend*.44,
-          interpolate(sword.z,cut[2],t)]);
+  function victoryAttack(scene,witch,actors,time,lowMotion,T){
+    const {attack,impact}=T;
+    const start=T.grab?attack:attack-.46,leap=T.grab?impact-.84:attack;
+    if(time<start||time>=impact+.63)return;
+    const target=[witch.x,witch.y+witch.size*.43,witch.z+.48];
+    const arc=(from,via,to,progress,r,color)=>{
+      const path=Array.from({length:17},(_,k)=>bezier(from,via,to,k/16*progress));
+      scene.ink.line(path,r,glow(color),6);
+      scene.ink.line(path.map(([x,y,z])=>[x,y+.54*r,z+.44*r]),r*.48,glow(cream),5);
+      return path.at(-1);
+    };
+    if(time<impact){
+      const [edge,gem]=actors.map((pose,i)=>pose.tip??window.HellDemoModels3D.clinkPoint(scene,finaleWeapons[i],pose));
+      const link=lowMotion?1:ease(time,start,interpolate(start,leap,.48));
+      const shoot=lowMotion?1:ease(time,leap,impact);
+      const bend=blend(gem,edge,.5);bend[1]+=.66;
+      const pulse=lowMotion?1:.9+.1*Math.sin(time*22);
+      spark(scene,...gem,.28*pulse,mint);
+      if(link>0&&shoot<1){
+        const head=arc(gem,bend,edge,link,.059*pulse*(1-shoot),mint);
+        spark(scene,...head,.34,cream);
+        if(!lowMotion)for(let i=0;i<6;i++)
+          spark(scene,...bezier(gem,bend,edge,((time*1.35+i/6)%1)*link),.14,i%2?mint:gold);
       }
-      scene.ink.line(arc,.090*power,glow(gold),6);
-      scene.ink.line(arc.map(([x,y,z])=>[x,y+.057,z]),.037*power,glow(cream),5);
-      if(time>=impact){
-        spark(scene,...cut,.37*power,gold);
-        scene.ring(...target,.28+.95*age,.039*power,glow(mint),'xy',24);
-        const count=lowMotion?4:12;
-        for(let i=0;i<count;i++){
-          const a=i*tau/count,r=.18+(lowMotion?.36:age)*1.3;
-          spark(scene,target[0]+Math.cos(a)*r,target[1]+Math.sin(a)*r,target[2]+.10,.24*power,i%2?gold:mint);
-        }
+      if(link===1){
+        scene.ring(...edge,.31*pulse,.031,glow(mint),'xy',12);
+        spark(scene,...edge,.43*pulse,gold);
       }
+      if(shoot>0){
+        arc(gem,[1.72,3.86,1.85],target,shoot,.075,mint);
+        arc(edge,[-.63,4.06,.91],target,shoot,.12,gold);
+      }
+    }else{
+      const age=clamp((time-impact)/.63),power=1-age;
+      const flash=lowMotion?.52:ease(age,0,.58);
+      spark(scene,...target,.62*power,cream);
+      for(const sign of [-1,1]){
+        const r=.53+flash*1.5;
+        const tint=sign>0?gold:mint;
+        arc([target[0]-r,target[1]-sign*r*.68,target[2]+.23],target,
+          [target[0]+r,target[1]+sign*r*.68,target[2]+.23],1,.13*power,tint);
+        scene.ring(...target,.4+flash*(sign>0?1.58:1.1),.055*power,glow(tint),'xy',28);
+      }
+      const count=lowMotion?4:14;
+      for(let i=0;i<count;i++){
+        const a=i*tau/count,r=.38+(lowMotion?.38:age)*(i%2?3.16:2.3);
+        const end=[target[0]+Math.cos(a)*r,target[1]+Math.sin(a)*r,target[2]+.1];
+        const color=i%2?gold:mint;
+        scene.line(blend(target,end,.63),end,.037*power,glow(color));
+        spark(scene,...end,.27*power,color);
+      }
+      window.HellRunawayCart3D?.shockRing(scene,[witch.x,floor+.06,witch.z+.6],age,lowMotion,1.4,gold);
     }
   }
 
@@ -931,63 +1112,65 @@
     return hit&&hit.stage===battle.stage?hit.fade**2:0;
   }
 
-  // True ending (all 10 parts): pick up the dropped sword and wand, co-op finisher, then the real heads fly home
-  // and knock the object heads off. Beats come from HellDemoB.trueFinale via battle.trueEnding.timeline.
-  const finaleWeapons=['sword','wand'], humanHeads=['swordsman_head','mage_head'];
+  const finaleWeapons=['sword','wand'];
   const deckY=floor+1.12;
-  const weaponSpot=player=>[(player?1:-1)*1.0,deckY+.09,2.78];
   const bezier=(a,b,c,t)=>a.map((v,i)=>(1-t)*(1-t)*v+2*(1-t)*t*b[i]+t*t*c[i]);
-  const headPoint=pose=>[pose.x,pose.y+pose.size*.88,pose.z];
+  const headPoint=pose=>[pose.x,pose.y+pose.size*.81,pose.z];
 
   function trueActor(pose,player,t,T,lowMotion){
     const sign=player?1:-1, step=(a,b)=>lowMotion?Number(t>=b):smooth(clamp((t-a)/(b-a)));
-    const gather=step(0,.45), dash=step(.55,T.grab), [wx,,wz]=weaponSpot(player);
-    let x=interpolate(interpolate(pose.x,sign*1.4,gather),wx+sign*.18,dash);
-    let z=interpolate(interpolate(pose.z,3.64,gather),wz+.32,dash);
-    let y=interpolate(pose.y,deckY,gather);
-    const strike=step(T.impact-.42,T.impact), recover=step(T.impact,T.impact+.45);
-    if(!player){
-      const leap=strike*(1-recover);
-      y+=.62*leap+(lowMotion?0:.24*Math.sin(Math.PI*leap));z-=1.25*leap;x+=.25*leap;
-    }
-    if(t>=T.pose&&!lowMotion)y+=.12*Math.abs(Math.sin((t-T.pose)*5));
-    const active=t>=T.attack&&t<T.impact+.45, pick=t>=T.grab-.12&&t<T.grab+.2, dashing=t>.55&&t<T.grab;
-    const actionPhase=active?(player?clamp((t-T.attack)/(T.impact-T.attack)):t<T.impact?.58*strike:.58+.42*recover):pick?.5:undefined;
-    // Turn to the camera for the 10/10 roll call, back to the witch to grab, and again once the real heads land.
-    const rollCall=lowMotion?0:smooth(clamp(t/.2))*(1-smooth(clamp((t-.62)/.3)));
-    const faceCamera=Math.max(rollCall,step(T.swap,T.swap+.45));
-    return {...pose,x,y,z,size:interpolate(pose.size,1.36,gather),rz:0,ry:sign*-.28*(1-faceCamera),billboard:true,velocity:null,boarded:false,
-      facing:[interpolate(-sign*.5,-sign*.12,faceCamera),0,interpolate(-1,1,faceCamera)],moving:dashing,ground:gather===0,time:lowMotion?0:pose.time,lowMotion,
-      heldWeapon:t>=T.grab?finaleWeapons[player]:undefined,humanHead:t>=T.swap,
-      action:active||pick?.84:0,actionPhase,motion:active?(player&&t<T.impact?'charge':'strike'):dashing?'move':'idle',
-      mood:active||pick?'action':'win'};
+    const gather=step(0,.53),look=step(T.swap+.09,T.swap+.46)*(1-step(T.grab-.27,T.grab+.12));
+    const lift=step(T.grab,T.attack+.33), jump=step(T.impact-.84,T.impact),land=step(T.impact,T.pose-.08);
+    const flight=jump*(1-land),arc=lowMotion?0:Math.sin(Math.PI*flight);
+    const ready=lift*(1-jump),joy=step(T.pose-.14,T.pose+.39);
+    const cheer=lowMotion?0:clamp((t-T.pose-.11*player)/1.28);
+    const nod=lowMotion?0:Math.sin(Math.PI*clamp((t-T.swap)/.53));
+    const x=interpolate(pose.x,sign*(1.08+.18*ready+.68*arc-.37*flight-.42*land),gather);
+    const y=interpolate(pose.y,deckY,gather)+.13*nod+.32*flight+arc*(player?.55:1.13)
+      +.23*Math.sin(Math.PI*clamp(cheer*2.4));
+    const z=interpolate(pose.z,3.75,gather)-(player?1.51:2.37)*flight;
+    const active=t>=T.grab&&t<T.pose;
+    const prepare=player?.34*ready:.32*step(T.grab,T.attack-.13)*(1-step(T.attack-.13,T.attack+.38))+.13*ready;
+    const actionPhase=active?prepare+.57*flight+land:cheer;
+    const facing=-sign*(.13+.69*look+(player?.18:.57)*ready+1.27*flight-.09*joy);
+    return {...pose,x,y,z,size:interpolate(pose.size,1.73,gather),anchored:true,
+      rx:-.14*nod+.15*flight,ry:0,rz:sign*(.11*look+(player?.12:.34)*ready+.17*arc-.085*joy),
+      billboard:false,velocity:null,boarded:false,jump:arc,facing,moving:false,ground:gather===0,time:lowMotion?0:pose.time,lowMotion,
+      heldWeapon:t>=T.grab?finaleWeapons[player]:undefined,humanHead:t>=T.swap,partAnchors:{},
+      expression:t>=T.swap&&t<T.swap+.31?'shock':undefined,gaze:-sign*look,
+      action:active?.84:0,actionPhase,motion:active?'strike':'cheer',mood:active?'action':'win'};
   }
 
-  function headProp(scene,player,p,size,spin){
-    const models=window.HellDemoModels3D;
-    if(typeof models.humanHead==='function'){
-      models.humanHead(scene,player,{x:p[0],y:p[1],z:p[2],size,ry:spin,billboard:false,face:false});
-      scene.ring(...p,size*.32,.03,glow(gold,1),'xy',16);
-      return;
+  function victoryCamera(T,t,quiet){
+    const frame={eye:[0,4.55,11.58],target:[0,2.67,1.82],fov:35};
+    const pair={eye:[0,2.78,7.94],target:[0,2.39,3.75],fov:34};
+    if(quiet)return T.pose&&t>=T.pose?pair:frame;
+    const pan=(a,b,p)=>({eye:blend(a.eye,b.eye,p),target:blend(a.target,b.target,p),fov:interpolate(a.fov,b.fov,p)});
+    const opening=pan(overviewFrame,frame,ease(t,0,.77));
+    if(!T.swap){
+      const swing=ease(t,T.bind,T.impact)*(1-ease(t,T.impact,T.duration));
+      opening.eye[0]-=2.2*swing;
+      opening.eye[2]-=1.3*swing;
+      return pan(opening,{eye:[0,3.69,9],target:[0,2.4,3.6],fov:36},ease(t,T.impact+.25,T.duration));
     }
-    const id=humanHeads[player];
-    const drawn=window.HellDemoMeshes?.[id]&&models.prop(scene,id,{x:p[0],y:p[1]-size*.45,z:p[2],size,ry:spin});
-    if(!drawn)scene.ink.ball(...p,size*.38,size*.42,size*.38,glow(playerColors[player],1),0);
-    scene.ring(...p,size*.62,.03,glow(gold,1),'xy',16);
-  }
-
-  // Camera for the restoration: follow the heads home, hold the close-up through the swap, ease back for the pose.
-  // An opening close-up holds the 10/10 roll call, releases for the strike, then returns for the swap.
-  function finaleClose(T,t,lowMotion){
-    if(lowMotion)return t>=T.swap?.8:0;
-    const call=.7*smooth(clamp(t/.35))*(1-smooth(clamp((t-.85)/(T.grab-.75))));
-    return Math.max(call,.9*smooth(clamp((t-T.swap+.55)/.65))-.2*smooth(clamp((t-T.pose)/(T.duration-T.pose))));
+    if(t<T.attack+1){
+      const orbit=ease(t,T.swap,T.attack+.98);
+      const close={eye:[-1.08+2.52*orbit,3.08-.65*orbit,8.32+.43*orbit],target:[0,2.51,3.74],fov:34};
+      return pan(opening,close,ease(t,T.launch+.43,T.swap+.21));
+    }
+    if(t<T.impact-.84){
+      const pull=ease(t,T.attack+1,T.impact-.84);
+      return {eye:[.28-.62*pull,3.58,3.26-.46*pull],target:[0,3.73,.28],fov:36};
+    }
+    const swing=ease(t,T.impact-.84,T.impact+.24);
+    const impact={eye:[-1.56+3.37*swing,3.95-.38*swing,10.11-2.06*swing],target:[0,2.93,1.29],fov:36};
+    return pan(impact,pair,ease(t,T.impact+.31,T.pose+.13));
   }
 
   function finaleFlash(scene,t,T,lowMotion){
     const hit=t>=T.impact?clamp((t-T.impact)/.38):1, land=t>=T.swap?clamp((t-T.swap)/.5):1;
-    const fade=smooth(clamp((t-T.duration+.5)/.45));
-    const white=lowMotion?0:.85*(1-hit)**2, warm=lowMotion?0:.38*(1-land)**2;
+    const fade=lowMotion?0:ease(t,T.duration-.23,T.duration);
+    const white=lowMotion?0:.49*(1-hit)**2, warm=lowMotion?0:.38*(1-land)**2;
     if(white<=0&&warm<=0&&fade<=0)return;
     scene.overlay(ctx=>{
       const {left,right,top,bottom}=window.Hell3D.playfieldBounds(ctx);
@@ -1018,65 +1201,39 @@
     scene.ring(x,deckY+.05,z,.35+.9*u,.05*(1-u),glow(tint,1),'xz',28);
   }
 
-  function trueFinale(scene,witch,actors,t,{timeline:T,heads},lowMotion){
-    const models=window.HellDemoModels3D, rigged=typeof models.humanHead==='function', fx=window.HellRunawayCart3D;
+  function recoverWeapon(scene,pose,i,form,t,T,quiet){
+    const d=scene.ink,id=finaleWeapons[i],arm=pose.partAnchors.rightArm,tint=playerColors[i];
+    let hand;
+    window.HellDemoModels3D.withPartSocket(scene,form,pose,'rightArm',()=>{
+      hand=d.point(arm.grip);
+      // Match the resting grip in bodyParts, then follow the animated wrist into the blade or gem.
+      if(pose.heldWeapon)arm.hold(()=>d.group({rx:.28,rz:.37,sx:.46,sy:.46,sz:.46},()=>
+        d.group({y:-.32},()=>{pose.tip=window.HellModels.meetingPoint(d,id);})));
+    });
+    if(t<T.grab){
+      const p=quiet?0:ease(t,T.swap+.23,T.grab);
+      const [x,y,z]=blend([(i?1:-1)*1.42,deckY+.16,4.4],hand,p);
+      const size=pose.size*.43;
+      d.group({x,y,z,rz:interpolate(i?-1.51:1.51,.37,p),rx:.28*p,sx:size,sy:size,sz:size},()=>
+        d.group({y:-.32},()=>window.HellModels.draw(d,id,{time:0,inkFace:false})));
+      scene.ring(x,deckY+.04,z,.44,.032,glow(tint),'xz',18);
+      spark(scene,x,y,z,.16,tint);
+    }else if(t<T.grab+.4){
+      const age=quiet?.5:(t-T.grab)/.4;
+      scene.ring(...hand,.1+.45*age,.035*(1-age),glow(tint),'xy',18);
+      for(let k=0;k<6;k++){
+        const a=k*tau/6+i;
+        spark(scene,hand[0]+Math.cos(a)*.35*age,hand[1]+Math.sin(a)*.35*age,hand[2],.16*(1-age),k%2?cream:tint);
+      }
+    }
+  }
+
+  function trueFinale(scene,witch,actors,forms,t,{timeline:T,heads},lowMotion){
+    const models=window.HellDemoModels3D;
     const burst=[witch.x,witch.y+witch.size*.45,witch.z+.3];
     finaleFlash(scene,t,T,lowMotion);
     if(t<1)actors.forEach((pose,i)=>bodyRollCall(scene,pose,i,t,lowMotion));
-    if(t>=T.grab&&t<T.grab+.4)actors.forEach((pose,i)=>{
-      const age=lowMotion?.5:(t-T.grab)/.4, hand=[pose.x-.24*pose.size,pose.y+.45*pose.size,pose.z+.12];
-      scene.ring(...hand,.1+.45*age,.035*(1-age),glow(playerColors[i],1),'xy',18);
-      for(let k=0;k<6;k++){const a=k*tau/6+i;spark(scene,hand[0]+Math.cos(a)*.35*age,hand[1]+Math.sin(a)*.35*age,hand[2],.16*(1-age),k%2?cream:playerColors[i]);}
-    });
-    if(t>=T.attack&&t<T.impact){
-      const wand=actors[1], tip=[wand.x,wand.y+wand.size*.89,wand.z-.14], charge=lowMotion?1:clamp((t-T.attack)/(T.impact-T.attack));
-      const orb=.06+.16*charge;
-      scene.ink.ball(...tip,orb,orb,orb,glow(cream,1),1);
-      if(!lowMotion)for(let k=0;k<5;k++){
-        const a=t*9+k*tau/5,r=orb*2.4*(1-.4*charge);
-        spark(scene,tip[0]+Math.cos(a)*r,tip[1]+Math.sin(a)*r,tip[2],.12,k%2?mint:violet);
-      }
-    }
-    if(t>=T.impact-.12&&t<T.impact+.4){
-      const age=lowMotion?.5:clamp((t-T.impact+.12)/.52), arc=[];
-      for(let k=0;k<=10;k++){
-        const a=interpolate(2.4,-.5,k/10*Math.min(1,age*2.2));
-        arc.push([burst[0]+Math.cos(a)*1.25,burst[1]+Math.sin(a)*1.0,burst[2]+.5]);
-      }
-      scene.ink.line(arc,.09*(1-age)+.01,glow(gold,1),6);
-      for(let k=0;k<10;k++){
-        const a=k*tau/10+.2,len=.6+2.6*smooth(age);
-        scene.ink.line([[burst[0]+Math.cos(a)*len*.35,burst[1]+Math.sin(a)*len*.35,burst[2]+.4],
-          [burst[0]+Math.cos(a)*len,burst[1]+Math.sin(a)*len,burst[2]+.4]],.05*(1-age),glow(k%2?cream:gold,1),4);
-      }
-    }
-    finaleWeapons.forEach((id,i)=>{
-      if(t>=T.grab)return;
-      const [x,y,z]=weaponSpot(i), tint=playerColors[i], pulse=lowMotion?1:.8+.2*Math.sin(t*7+i);
-      scene.ring(x,deckY+.04,z,.42*pulse,.035,glow(tint,1),'xz',20);
-      scene.ring(x,deckY+.04,z,.62,.02,glow(cream,.8),'xz',20);
-      scene.ink.tube([x,deckY+.04,z],[x,deckY+1.6,z],.05,0,glow(tint,.7),6);
-      if(!models.prop(scene,id,{x,y,z,size:.62,rz:Math.PI/2,ry:i?-.4:.4}))
-        scene.ink.tube([x-.32,y,z],[x+.32,y,z],.05,.02,glow(cream,.9),6);
-    });
-    // Until demo-models-3d draws held weapons and human heads itself, place them as props on the rig.
-    if(!rigged)actors.forEach((pose,i)=>{
-      if(pose.heldWeapon)models.prop(scene,pose.heldWeapon,{x:pose.x+(i?.32:-.32)*pose.size,y:pose.y+pose.size*.48,z:pose.z-.1,
-        size:.5*pose.size,rz:i?.5:-.5});
-      if(pose.humanHead)headProp(scene,i,headPoint(pose),.5*pose.size,0);
-    });
-    if(t>=T.attack+.2&&t<T.impact){
-      const wand=actors[1], tip=[wand.x,wand.y+wand.size*.89,wand.z-.14];
-      const reach=lowMotion?1:clamp((t-T.attack-.2)/(T.impact-T.attack-.2));
-      beam(scene,tip,blend(tip,burst,reach),violet,lowMotion?0:t,.07);
-      spark(scene,...tip,.3,mint);
-    }
-    if(t>=T.impact&&t<T.impact+.6){
-      const age=clamp((t-T.impact)/.6), power=1-age;
-      for(const [r,tint] of [[.5,gold],[.9,mint],[1.3,violet]])
-        scene.ring(...burst,r+(lowMotion?.6:age*2.4),.06*power,glow(tint,1),'xy',28);
-      fx?.shockRing(scene,[witch.x,floor+.06,witch.z+.6],age,lowMotion,1.4,gold);
-    }
+    if(t>=T.swap&&t<T.impact)actors.forEach((pose,i)=>recoverWeapon(scene,pose,i,forms[i],t,T,lowMotion));
     if(t>=T.launch&&t<T.launch+.5){
       const age=clamp((t-T.launch)/.5);
       scene.ring(...burst,.4+age*1.6,.05*(1-age),glow(gold,1),'xy',24);
@@ -1085,8 +1242,11 @@
     if(t>=T.launch&&t<T.swap){
       const travel=lowMotion?Number(t>=T.swap-.35):smooth(clamp((t-T.launch)/(T.swap-T.launch)));
       actors.forEach((pose,i)=>{
-        const home=headPoint(pose), peak=[(i?1:-1)*2.3,witch.y+witch.size+1.2,1.4];
-        headProp(scene,i,bezier(burst,peak,home,travel),rigged?pose.size:.5*pose.size,lowMotion?0:t*9);
+        const home=headPoint(pose), peak=[(i?1:-1)*2.3,5.09,1.4];
+        const [x,y,z]=bezier(burst,peak,home,travel);
+        models.humanHead(scene,i,{x,y,z,size:pose.size,ry:lowMotion?0:(i?1:-1)*(1-travel)*tau,
+          billboard:false,mood:'win',time:pose.time,lowMotion});
+        scene.ring(x,y,z,pose.size*.32,.03,glow(playerColors[i]),'xy',16);
         if(!lowMotion)for(let k=1;k<=5;k++)
           spark(scene,...bezier(burst,peak,home,Math.max(0,travel-k*.05)),.16*(1-k*.15),i?mint:gold);
       });
@@ -1103,13 +1263,13 @@
             spark(scene,head[0]+Math.cos(angle)*r,head[1]+Math.sin(angle)*r,head[2]+.1,.2*(1-a),k%2?cream:tint);
           }
         }
-        if(age<1.3&&heads?.[i]){
-          const k=lowMotion?1:clamp(age/1.1);
+        if(age<.85&&heads?.[i]&&!lowMotion){
+          const k=clamp(age/.85);
           const y=Math.max(deckY+.15,head[1]+1.4*k-2.6*k*k);
           // Same scale the object had as a head, so squat or wide forms do not balloon when knocked off.
           const fit=models.bounds(heads[i]),scale=Math.min(fit.sx,fit.sy)/.94;
-          models.prop(scene,heads[i],{x:head[0]+sign*2.6*k,y,z:head[2]+.4*k,size:.42*pose.size*scale,
-            rx:lowMotion?0:k*5,rz:lowMotion?sign*.9:sign*k*8});
+          models.prop(scene,heads[i],{x:head[0]+sign*2.6*k,y,z:head[2]+.4*k,size:.42*pose.size*scale*(1-ease(k,.63,1)),
+            rx:k*5,rz:sign*k*8});
         }
       });
     }
@@ -1118,14 +1278,13 @@
       scene.ink.tube([pose.x,deckY+.03,pose.z-.3],[pose.x,head[1]+2.2,pose.z-.3],.16*(1-age)+.02,.03*(1-age),glow(tint,.95),12);
       scene.ring(pose.x,deckY+.05,pose.z,.4+1.4*smooth(age),.06*(1-age),glow(cream,1),'xz',28);
     });
-    if(t>=T.swap&&!lowMotion)for(let k=0;k<18;k++){
+    if((t>=T.swap&&t<T.grab||t>=T.pose)&&!lowMotion)for(let k=0;k<18;k++){
       const fall=((t-T.swap)*.55+k*.137)%1,x=-2.6+5.2*((k*.618)%1),sway=.12*Math.sin(t*3+k);
       spark(scene,x+sway,deckY+3.4-3.2*fall,2.4+.9*((k*.37)%1),.10*(1-fall*.6),[gold,mint,cream,violet][k%4]);
     }
     if(t>=T.pose)actors.forEach((pose,i)=>{
       const tint=i?mint:gold, glowUp=lowMotion?1:smooth(clamp((t-T.pose)/.4));
       scene.ring(pose.x,deckY+.04,pose.z,.55*glowUp,.04,glow(tint,1),'xz',22);
-      scene.ring(pose.x,pose.y+pose.size*.5,pose.z,.7*glowUp,.03,glow(tint,.9),'xz',22);
       if(!lowMotion)for(let k=0;k<4;k++){
         const rise=((t-T.pose)*.8+k*.25)%1, angle=k*tau/4+t;
         spark(scene,pose.x+Math.cos(angle)*.5,pose.y+rise*pose.size*1.2,pose.z+Math.sin(angle)*.5,.14*(1-rise),k%2?cream:tint);
@@ -1212,24 +1371,26 @@
     const target=sectors[stage],finished=phase==='won'||phase==='finishing',lost=phase==='lost';
     const tint=finished?gold:lost?pink:turn?rooms[turn.to].accent:rooms[stage].accent;
     let heading;
-    if(finished&&battle.trueEnding){
-      const T=battle.trueEnding.timeline, t=battle.endTime;
-      heading=t>=T.pose?'완전한 인간으로!':t>=T.launch?'진짜 얼굴로!':t>=T.grab?'합동 필살기!':'검과 지팡이를 잡아라!';
-    }else if(finished){
+    if(finished&&battle.trueEnding)return;
+    if(finished){
       const {attack,impact}=window.HellDemoTransform3D.victoryTimeline;
-      heading=battle.endTime>=impact?null:battle.endTime>=attack?'합동 공격!':'원래 모습으로!';
+      if(battle.endTime>=attack&&battle.endTime<impact)heading='합동 공격!';
     }
-    else if(battle.interference?.warning==='turn')heading='광차 정지  →  '+roomName(sectors,battle.witchTalk.to);
+    else if(battle.interference?.warning==='turn'){
+      const {direction,to}=battle.witchTalk,room=roomName(sectors,to);
+      heading=direction===1?room+'  ←  광차 일시 정지':'광차 일시 정지  →  '+room;
+    }
+    else if(turn?.forced)heading=roomName(sectors,turn.to)+'부터 도전!';
     else if(battle.interference?.target){
       const info=window.HellBranchGames.get(battle.interference.target);
-      heading=phase==='omen'?roomName(sectors,stage)+'  →  '+info.routeName:info.title;
+      heading=phase==='omen'||spell?.fixAge<window.HellDemoB.fixTiming.bind?roomName(sectors,stage)+'  →  '+info.routeName:info.title;
     }
     else if(phase==='refit')heading=window.HellBranchGames.get(target.branchId).title;
     else if(phase==='countdown'&&battle.interference){
       heading=target.branchId?window.HellBranchGames.get(target.branchId).objective:
         stage===0&&battle.interference.rotations?'광차 이어 타기!':null;
     }
-    else if(turn?.resuming)heading='광차  ·  이어 하기';
+    else if(turn?.resuming)heading='광차로 복귀!';
     else if(turn&&!battle.interference)heading=(turn.direction===1?'← ':'→ ')+roomName(sectors,turn.to);
     else if(phase==='closing')heading=roomName(sectors,stage)+' · 봉인 파괴!';
     else if(phase==='reward')heading='봉인 보상!';
@@ -1300,7 +1461,7 @@
   // Use the actual low-poly loadout, so no extra instruction line is needed.
   const previewArt=new Map();
   function preview(ctx,form,i,x,y,size){
-    const key=i+'/'+form.id+'/'+(form.level??0);
+    const key=[window.Hell3D.faceArt?.(),i,form.id,form.level??0].join('/');
     let icon=previewArt.get(key);
     if(!icon){
       icon=document.createElement('canvas');
@@ -1324,7 +1485,7 @@
       card(ctx,-75,-28,150,56,tint,'#161222f2');
       const from=spell.forms[i],before=side*30,after=side*-41;
       text(ctx,(i+1)+'P',side*59,0,{size:15,tint});
-      ctx.save();ctx.globalAlpha*=.76;
+      ctx.save();ctx.globalAlpha*=.88-.55*ease(t,bind-.19,bind+.1);
       preview(ctx,from,i,before,0,34);ctx.restore();
       for(let j=0;j<2;j++){
         const lead=quiet?0:((t*2)%1)*4;
@@ -1335,7 +1496,9 @@
       ctx.beginPath();ctx.arc(after,0,23+3*pop,0,tau);
       ctx.fillStyle=tint+'22';ctx.fill();
       if(pop>.08){ctx.strokeStyle=tint;ctx.lineWidth=2*pop;ctx.stroke();}
-      preview(ctx,result,i,after,-2*pop,48+9*pop);
+      const bound=t>=bind;
+      preview(ctx,result,i,after,(bound?-7:0)-2*pop,(bound?36:44)+8*pop);
+      if(bound)text(ctx,result.name,after,17,{size:12,tint,width:62});
       ctx.restore();
     }
   }
@@ -1344,6 +1507,53 @@
     const board=boardFrames[stage];
     return {eye:blend(overviewFrame.eye,board.eye,focus),target:blend(overviewFrame.target,board.target,focus),
       fov:interpolate(overviewFrame.fov,board.fov,focus)};
+  }
+
+  function openingShot(t,quiet){
+    const light=1-ease(t,.67,.96);
+    const charge=quiet?0:ease(t,.42,.65)*(1-ease(t,.72,.92));
+    const pull=ease(t,.36,1),arc=ease(t,0,.73);
+    const eye=[-2.9+7.8*arc,2.52+1.44*arc,6.94+.64*arc];
+    const target=[-1.16,3.23+.53*ease(t,0,.28)+.32*charge,0];
+    return {t,quiet,light,charge,frame:quiet?overviewFrame:{
+      eye:blend(eye,overviewFrame.eye,pull),target:blend(target,overviewFrame.target,pull),
+      fov:interpolate(37,overviewFrame.fov,pull)
+    }};
+  }
+
+  function openingTitle(ctx,{left,right,top,bottom},{t,light,quiet}){
+    const reveal=ease(t,.07,.24),alpha=reveal*(1-ease(t,.61,.79));
+    const veil=ctx.createRadialGradient(512,244,198,512,244,588);
+    veil.addColorStop(0,'#240f4100');veil.addColorStop(1,'#140721db');
+    ctx.save();ctx.globalAlpha*=light;ctx.fillStyle=veil;
+    ctx.fillRect(left,top,right-left,bottom-top);ctx.restore();
+    if(!alpha)return;
+    ctx.save();ctx.globalAlpha*=alpha;
+    ctx.translate(211,414+(quiet?0:(1-reveal)*19));
+    const shade=ctx.createLinearGradient(-212,0,196,0);
+    shade.addColorStop(0,'#150b25ac');shade.addColorStop(.55,'#231138db');shade.addColorStop(1,'#28133200');
+    ctx.fillStyle=shade;ctx.fillRect(left-211,-49,430-left,97);
+    for(const side of [-1,1]){
+      const length=quiet?147:147*reveal;
+      ctx.strokeStyle=gold;ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.moveTo(side*27,-44);ctx.lineTo(side*length,-44);
+      ctx.lineTo(side*(length+13),-33);ctx.lineTo(side*(length+34),-33);
+      ctx.moveTo(side*29,39);ctx.lineTo(side*(length+7),39);ctx.stroke();
+    }
+    ctx.fillStyle=gold;ctx.beginPath();
+    ctx.arc(0,-49,18,-.23,Math.PI+.23);ctx.arc(0,-57,21,Math.PI-.63,.63,true);ctx.fill();
+    ctx.save();ctx.translate(0,-55);ctx.scale(.53,1);ctx.rotate(Math.PI/4);ctx.fillRect(-6,-6,12,12);ctx.restore();
+    for(let i=0;i<3;i++){
+      ctx.save();ctx.translate((i-1)*15,39);ctx.rotate(Math.PI/4);
+      ctx.fillStyle=rooms[i].accent;ctx.fillRect(-4,-4,8,8);ctx.restore();
+    }
+    const foil=ctx.createLinearGradient(0,-24,0,29);
+    foil.addColorStop(0,cream);foil.addColorStop(.49,'#fff8cd');foil.addColorStop(1,'#ffad67');
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+    ctx.font='900 43px "Noto Serif KR", "Batang", serif';
+    ctx.strokeStyle='#1d0a28';ctx.lineWidth=5;ctx.fillStyle=foil;
+    ctx.strokeText('초승달의 마녀',0,3,294);ctx.fillText('초승달의 마녀',0,3,294);
+    ctx.restore();
   }
 
   function draw(ctx,battle) {
@@ -1359,17 +1569,22 @@
     const focus=lowMotion?Number(phase!=='countdown'&&!battle.framing.overview):smooth(battle.framing.boardFocus);
     const casting=!lowMotion&&spell?.changes&&spell.rewrite;
     const surge=casting?smooth(clamp((spell.fixAge-.2)/1.27))*(1-smooth(clamp((spell.fixAge-1.48)/.56))):0;
-    const wide=camera(stage,focus+.22*surge);
-    const push=cinematic?(lowMotion?Number(endTime>=.30):smooth(clamp((endTime-.14)/.64))):0;
+    const shot=phase==='countdown'&&battle.entrance!=null?openingShot(battle.entrance,lowMotion):null;
+    const wide=shot?.frame??camera(stage,focus+.22*surge);
+    if(!lowMotion&&(turn?.forced||turn?.resuming)){
+      const follow=Math.sin(Math.PI*turn.progress)**2;
+      wide.eye[0]+=turn.direction*2.76*follow;
+      wide.eye[1]-=1.37*follow;
+      wide.target[0]+=turn.direction*.52*follow;
+    }
     const finale=cinematic?battle.trueEnding:null, T=finale?.timeline;
-    const kick=lowMotion?0:finale?(endTime>=T.impact?(1-clamp((endTime-T.impact)/.35))**2:0):
+    const impactAt=T?.impact??victory.impact;
+    const kick=lowMotion?0:cinematic?(endTime>=impactAt?(1-clamp((endTime-impactAt)/.35))**2:0):
       phase==='active'||phase==='closing'?synergyKick(battle):0;
-    const close=finale?finaleClose(T,endTime,lowMotion):0;
-    const eye=blend(blend(wide.eye,[.38,5.65,11.8],push),[0,deckY+1.35,8.3],close);
-    eye[1]-=.22*kick;eye[2]-=.42*kick;
-    scene.begin('witch-rotor',{eye,target:blend(blend(wide.target,[0,2.52,1.80],push),[0,deckY+.85,3.1],close),
-      fov:interpolate(interpolate(wide.fov,38,push),36,close)},elapsed);
-    scene.lightCampaign?.('witch',[0,3.3,1.9],.70+.48*ward.anger+.41*ward.hit);
+    const frame=cinematic?victoryCamera(T??victory,endTime,lowMotion):wide;
+    if(kick){frame.eye[1]-=.22*kick;frame.eye[2]-=.42*kick;}
+    scene.begin('witch-rotor',frame,elapsed);
+    scene.lightCampaign?.('witch',[0,3.3,1.9],.70+.48*ward.anger+.41*ward.hit+(shot?.charge??0)*.48);
     machinery(scene,lowMotion?0:elapsed,rotation);
     arcaneSeal(scene,battle,lowMotion,ward);
 
@@ -1381,13 +1596,16 @@
       const incoming=(turn?.to===i&&turn.progress>.28)||(i===stage&&phase==='active'&&battle.visitTime<.38);
       scene.ink.group({ry:angles[i]},()=>{
         const changing=i===stage&&spell?.rewrite,marked=i===stage&&battle.interference?.target;
-        const shrink=changing&&!lowMotion?.09+.91*smooth(clamp(Math.abs(spell.fixAge-window.HellDemoB.fixTiming.bind)/.4)):1;
+        const age=changing?spell.fixAge-window.HellDemoB.fixTiming.bind:0;
+        const shrink=changing&&!lowMotion?.09+.91*ease(Math.abs(age),0,.46):1;
+        const parked=battle.interference?.parked===i;
         const target=buildSector(scene,{...data,forms},{
-          active,shrink,incoming:incoming||!!marked,closing:closing?.stage===i?closing.progress:0,elapsed:lowMotion?0:elapsed,motion:mineMotion(battle,i,lowMotion),
+          active,shrink,twist:-Math.sign(age)*(1-shrink)*1.36,incoming:incoming||!!marked,closing:closing?.stage===i?closing.progress:0,
+          elapsed:lowMotion||parked?0:elapsed,motion:mineMotion(battle,i,lowMotion),
           add:(value,point,tint,size,opts)=>labels.push({value,point:scene.ink.point(point),tint,size,alpha:opts?.alpha??1,pop:!!opts?.pop})
         });
         if(!cinematic&&phase!=='lost'){
-          if(battle.interference?.parked===i)wardClock(scene,battle,lowMotion);
+          if(parked)wardClock(scene,battle,lowMotion);
           if(marked)runeWave(scene,battle,lowMotion);
         }
         if(active||closing?.stage===1&&i===1||lingering&&i===impact.stage){
@@ -1401,15 +1619,22 @@
       else shelves(scene,sectors[i],angles[i],null);
     }
 
-    const impactAt=T?.impact??victory.impact;
     const recoil=cinematic?(lowMotion?Number(endTime>=impactAt):smooth(clamp((endTime-impactAt)/.43))):0;
     const fall=finale?(lowMotion?Number(endTime>=impactAt+.3):smooth(clamp((endTime-impactAt-.1)/.9))):0;
-    const witch=centralWitch(scene,battle,recoil,ward,lowMotion,fall);
+    const witch=centralWitch(scene,battle,recoil,ward,lowMotion,fall,shot);
+    if(shot){
+      scene.spotlight?.(witch,.39*shot.light);
+      coronation(scene,witch,shot);
+    }else if(finale&&!lowMotion){
+      const glow=ease(endTime,T.launch,T.swap)*(1-ease(endTime,T.attack+.68,T.attack+1))+ease(endTime,T.impact+.32,T.pose);
+      scene.spotlight?.({x:0,y:deckY,z:3.75,size:2.64},.31*glow);
+    }
     if(!cinematic)breakEffect(scene,witch,battle,ward,angles,lowMotion);
     if((turn||witchTalk?.kind==='turn')&&!spell&&!cinematic)turnEffect(scene,witch,battle,angles,lowMotion);
 
     const actors=[0,1].map(index=>{
       const pose=actorStage(battle,index,lowMotion);
+      pose.mood=reaction(battle,index)??pose.mood;
       pose.size=window.HellDemoModels3D.chamberSize(forms[index],pose.size);
       if(closing){
         const exit=smooth(clamp(closing.progress*2.1)), angle=angles[closing.stage];
@@ -1422,12 +1647,10 @@
     });
     const markGround=stage!==1||phase!=='active'||sectors[stage].state.phase!=='strike';
     actors.forEach((pose,index)=>drawActor(scene,pose,forms[index],system.showPlayer(spell,index,true),markGround));
-    if(finale){
-      victoryAttack(scene,witch,actors,endTime-(T.impact-victory.impact),lowMotion);
-      trueFinale(scene,witch,actors,endTime,finale,lowMotion);
-    }else if(cinematic){
-      actors.forEach(pose=>system.victoryShift(scene,pose,endTime,lowMotion));
-      victoryAttack(scene,witch,actors,endTime,lowMotion);
+    if(cinematic){
+      if(finale)trueFinale(scene,witch,actors,forms,endTime,finale,lowMotion);
+      else actors.forEach(pose=>system.victoryShift(scene,pose,endTime,lowMotion));
+      victoryAttack(scene,witch,actors,endTime,lowMotion,T??victory);
     }
     const fx=window.HellRunawayCart3D;
     if(!cinematic)fx?.freezeAura(scene,[0,floor+.06,0],inner+.3,battle.timeFreeze,elapsed,lowMotion);
@@ -1459,6 +1682,11 @@
     ctx.save();
     window.Hell3D.present(ctx,canvas);
     const bounds=window.Hell3D.playfieldBounds(ctx),left=302,right=658;
+    if(shot){
+      openingTitle(ctx,bounds,shot);
+      ctx.restore();
+      return;
+    }
     const top=Math.max(bounds.top+10,window.Hell3D.hudFloor(ctx,left,right)+6);
     const header={left,right,top,bottom:top+43};
     const head=scene.project(witch.head);
@@ -1484,5 +1712,5 @@
     ctx.restore();
   }
 
-  window.HellDemoWitch3D=Object.freeze({draw,buildEnvironment,buildSector,buildShelves:shelves});
+  window.HellDemoWitch3D=Object.freeze({draw,buildEnvironment,buildSector,buildShelves:shelves,reaction});
 })();
