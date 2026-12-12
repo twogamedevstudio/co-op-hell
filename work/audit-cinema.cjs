@@ -37,9 +37,11 @@ for(const [player,hero] of heroes.entries())w.Hell3D.capture(scene=>{
     assert.ok(vertices.length&&vertices.every(Number.isFinite),`Invalid detached ${hero} ${id}`);
     detached[player].set(id,mapping);
   }
+  const ink=scene.ink.decals,rest=ink[w.HellModels.faceTile(player,'idle')].length;
+  assert.ok(rest,`The restored ${hero} must wear the same resting expression as the objects`);
   const [blank]=heroDraws(scene,hero,()=>cast.humanHead(scene,player,{face:false,billboard:false}));
   assert.deepEqual(blank.mapping[1],detached[player].get('head')[1]);
-  assert.notDeepEqual(blank.mapping[0],detached[player].get('head')[0],`The returning ${hero} head must not show the restored expression yet`);
+  assert.equal(ink.flat().length,rest,`The returning ${hero} head must not show the restored expression yet`);
 });
 for(const [player,form] of [[0,'sword'],[0,'magnet'],[1,'drum']]){
   const {vertices}=w.Hell3D.capture(scene=>cast.hero(scene,form,{

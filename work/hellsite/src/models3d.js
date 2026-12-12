@@ -130,19 +130,9 @@
     const base=expressionTiles[mood]??0;
     return base+(player===1?(base<8?4:1):0);
   }
-  const headPatches=new WeakMap();
-  const directWindows=[[.325,.325],[.296,.296]];
   function facialSurface(d,wand,mood,opt){
     const i=wand?1:0;
-    let patch=facePatches[i];
-    if(window.Hell3D?.faceArt?.()==='faces'){
-      const fit=opt.headUV??directWindows[i];
-      if(!headPatches.has(fit))headPatches.set(fit,wand?
-        facePatch(gemRings,gemSection,3,...fit,weaponAnchors.wand[1]):
-        facePatch(bladeRings,bladeSection,4,...fit,weaponAnchors.sword[1]));
-      patch=headPatches.get(fit);
-    }
-    d.decal(patch,faceTile(opt.player??i,mood),opt.lowMotion?0:opt.time);
+    d.decal(facePatches[i],faceTile(opt.player??i,mood),opt.lowMotion?0:opt.time);
   }
   function weaponUpgrade(d,id,level){
     for(let tier=1;tier<=Math.min(3,Number(level)||0);tier++){

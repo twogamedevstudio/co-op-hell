@@ -27,22 +27,6 @@
     button.title=passMode?'옵션 · 결과 디버그 켜짐':'옵션';
     button.setAttribute('aria-label',button.title);
   }
-  function faceSample(button){
-    const atlas=window.HellArt.get(button.dataset.faceArt);
-    const pair=document.createElement('canvas');
-    pair.width=160;pair.height=80;pair.setAttribute('aria-hidden','true');
-    button.prepend(pair);
-    function paint(){
-      const c=pair.getContext('2d'),tile=atlas.naturalHeight/2;
-      for(let i=0;i<2;i++){
-        c.fillStyle=i?'#b3f4e6':'#ffe3a8';
-        c.beginPath();c.arc(40+i*80,40,38,0,Math.PI*2);c.fill();
-        c.drawImage(atlas,0,i*tile,tile,tile,80*i,0,80,80);
-      }
-    }
-    if(atlas.naturalWidth)paint();
-    else atlas.addEventListener('load',paint,{once:true});
-  }
   function options(focusId,mapSelection){
     const endless=mode==='title'?titleMode==='endless':window.HellDemoCampaign?.endless;
     const buttons = [
@@ -76,14 +60,7 @@
     }
     toolBox.append(toolNav);presenterTools.append(toolBox);
     $('popBody').prepend(presenterTools);$('popBody').hidden=false;
-    window.HellDisplay?.mount($('popBody'),id=>{
-      sound('flip');
-      if(id==='face'){
-        mountPaintings(document);
-        if(mode==='demo')window.HellDemoCampaign.redraw();
-      }
-    });
-    $('popBody').querySelectorAll('[data-face-art]').forEach(faceSample);
+    window.HellDisplay?.mount($('popBody'),()=>sound('flip'));
     const campaign=window.HellDemoCampaign;
     const launchDemo=(stage,state,extra)=>{
       const fromMap=modal==='branchmap';
@@ -975,8 +952,7 @@
         const canvas=$('titleModels'),low=window.HellDisplay?.lowMotion;
         titleTime+=dt;
         if(Hell3D.fit(canvas,1150)){
-          const art=window.HellDisplay?.faceArt;
-          const identity=low?canvas.width+'/'+canvas.height+'/'+art+'/'+window.HellArt.get(art).naturalWidth:'';
+          const identity=low?canvas.width+'/'+canvas.height+'/'+Hell3D.faceArt():'';
           if(!low||drawnTitle!==identity)Hell3D.poster(canvas,'title',low? .24:titleTime);
           drawnTitle=low?identity:'';
         }

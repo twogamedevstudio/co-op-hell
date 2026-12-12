@@ -79,8 +79,7 @@ def build():
         ("FONT_DISPLAY_URI", heading(), "font/ttf"),
     ]:
         styles = styles.replace(key, data_uri(file, mime))
-    # These original plates are still source assets, not layers of the real-time web scenes.
-    source_only = {"expressions", "cover", "intro-witch-cast", "intro-witch-cast-cleared",
+    source_only = {"expressions", "faces", "cover", "intro-witch-cast", "intro-witch-cast-cleared",
                    "intro-witch-charge", "true-ending-ambush"}
     paintings = {file.stem:data_uri(file,"image/webp") for file in sorted((ART / "v3").rglob("*.webp"))
                  if file.stem not in source_only}

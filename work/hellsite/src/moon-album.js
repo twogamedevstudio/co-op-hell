@@ -143,14 +143,17 @@
       const ry=rotation+.15*Math.sin(t*1.57)+power*(which===1?-.28:.24),shift=low||!burst?0:power*.14;
       const shared={time:t,lowMotion:low,ry,y:.05+shift,shadow:false,billboard:false,rx:-.035,motion,actionPhase:gesture?u:undefined};
       if(which===2)models.witch(scene,{...shared,size:2.81,gaze:.61*Math.cos(t*2.63),speaking:motion==='cast',
-        panic:motion==='stagger'?power:0,pain:motion==='stagger'&&u>.42?power:0,
+        panic:motion==='stagger'?power:0,pain:motion==='stagger'?Math.min(1,Math.max(0,(u-.27)/.22)):0,
         action:motion==='cast'?power*.82:0,castProgress:motion==='cast'?u:undefined});
       else if(isRole){
         const id=which?'wand':'sword';
+        const spring=!low&&motion==='cheer'?Math.sin(Math.PI*Math.min(1,Math.max(0,(u-.17)/.48))):0;
+        const wind=low?0:Math.sin(Math.PI*2*u)*power;
         models.hero(scene,id,{...shared,player:which,size:which?2.56:2.77,parts:parts.ORDER,humanHead:true,heldWeapon:id,
           action:burst?power*.82:0,gaze:.65*Math.sin(t*2.22),mood:motion==='cheer'?'cheer':burst?'action':motion==='wave'?'win':'idle',
-          speaking:burst&&power>.04,voice:power,anchored:true,
-          rz:low?0:.032*Math.sin(t*3.5+which),hop:shift*.45});
+          speaking:burst&&power>.04,voice:power,anchored:true,y:.05+.25*spring,jump:spring,
+          rx:motion==='bow'?.28*power:motion==='brace'?.11*power:.09*wind,
+          rz:low?0:.018*Math.sin(t*3.5+which)+(which?-.06:.06)*wind});
       }else{
         const dims=models.bounds(item.id),size=Math.min(2.55,2.18/Math.max(.05,dims.span));
         const dance=motion==='win'||motion==='cheer'?power:0,droop=motion==='lose'||motion==='hurt'?power:0;

@@ -25,29 +25,23 @@
     torch:'flare',lantern:'search',bucket:'pour',shield:'ram',anvil:'ram',barrel:'roll',cart:'roll',
     crystal:'refract',key:'unlock',bellows:'thrust',
   };
-  // Square in the fitted object frame, not in the unscaled mesh. Each span
-  // stays on the front enamel, blade or gem, including the tips of the hair.
-  const headSpan={
-    sword:.164,wand:.174,magnet:.288,drum:.298,pan:.286,umbrella:.235,
-    pickaxe:.102,cart:.36,lantern:.339,crystal:.16,rope:.278,hammer:.226,
-    anvil:.36,bellows:.205,tongs:.124,bucket:.271,key:.072,shield:.314,
-    torch:.214,chain:.064,barrel:.282,
-  };
   const outlineEdges=new WeakMap();
   const propBounds=new WeakMap();
   const facePatches=new WeakMap();
-  const headPatches=new WeakMap();
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const idOf=form=>typeof form==='string'?form:form?.id;
   const model=id=>window.HellDemoMeshes?.[id];
   const playerSkin=player=>player?window.HellMageSkin:window.HellSwordsmanSkin;
+  const faceFrames=[[0,.738,.225,.246],[.005,.781,.223,.219]];
+  function drawHead(d,player,o){
+    const tile=window.HellModels.faceTile(player,o.expression||o.mood);
+    playerSkin(player).head(d,{...o,paint:{frame:faceFrames[player],tile,blink:window.HellModels.faceTile(player,'blink')}});
+  }
   const playable=new Set('sword wand barrel rope lantern bucket hammer pickaxe shield crystal torch key'.split(' '));
   const squat=new Set(['bellows','magnet','drum','pan','umbrella']);
   const levelOf=form=>clamp(Math.floor(Number(form?.level)||0),0,3);
-  const fullHead=()=>window.Hell3D?.faceArt?.()==='faces';
   const faceSize=(form,size=1)=>{
     const id=idOf(form),w=faceWindows[id],{sx,sy}=bounds(form);
-    if(fullHead()&&headSpan[id])return size*headSpan[id];
     return size*Math.sqrt((w?w[2]*w[3]:id==='wand'?.37*.337/4:.328*.325/4)*sx*sy);
   };
 
@@ -68,10 +62,8 @@
   }
 
   function surfaceFace(id,asset){
-    const full=fullHead(),patches=full?headPatches:facePatches;
-    if(patches.has(asset))return patches.get(asset);
-    const [x,y,width,height,back]=faceWindows[id];
-    const w=full?headSpan[id]/bounds(id).sx:width,h=full?headSpan[id]/bounds(id).sy:height;
+    if(facePatches.has(asset))return facePatches.get(asset);
+    const [x,y,w,h,back]=faceWindows[id];
     const left=x-w*.5,top=y+h*.5;
     const planes=[[0,left,1],[0,left+w,-1],[1,top-h,1],[1,top,-1],[2,back,1]];
     const vertices=[],body=asset.vertices.map(point=>point.map(Math.fround));
@@ -91,7 +83,7 @@
       }
     }
     const patch={vertices,point:[x,y,centerZ]};
-    patches.set(asset,patch);
+    facePatches.set(asset,patch);
     return patch;
   }
 
@@ -220,8 +212,6 @@
     sword:measure('sword',[-.374,0,-.053],[.199,1,.055]),
     wand:measure('wand',[-.142,0,-.072],[.257,1,.072]),
   };
-  const starterUV=Object.fromEntries(Object.entries(starters).map(([id,{sx,sy}])=>
-    [id,[2*headSpan[id]/sx,2*headSpan[id]/sy]]));
   function bounds(form){
     const id=idOf(form),asset=model(id);
     if(!asset)return starters[id]??starters.sword;
@@ -328,7 +318,7 @@
     const {assembled,frame,stand}=stance;
     // 0 keeps limbs in the starter weapon's face rig, 1 in the torso frame; blended so docking a torso never snaps them.
     const joint=settle<1?blend(Number(from.assembled),Number(target.assembled),settle):Number(assembled);
-    const phase=time*(tempo+3*strength)+player*1.65,step=low?0:Math.sin(phase),bounce=Math.abs(step);
+    const phase=o.stridePhase??time*(tempo+3*strength)+player*1.65,step=low?0:Math.sin(phase),bounce=Math.abs(step);
     const arc=Math.pow(bounce,.72),land=Math.pow(1-bounce,3);
     const [pitch,turn,lean,rise,press,lunge]=anchored?[0,0,0,0,0,0]:actionPose(id,{...o,time},hit,player?1:-1);
     // Limbs and a torso make the body taller, so its hop needs a higher floor to read as the same bounce.
@@ -347,8 +337,8 @@
       rx:rx+pitch+(anchored?0:.08*step*strength),ry:yaw,
       rz:rz+lean+(anchored?0:sway*step*(.15+.85*strength)),sx:1+squash,sy:1-squash,sz:1+squash};
     const weapon={size,billboard:false,face:mood,inkFace:face!==false,shadow:false,action:hit,held,pose,time,player,winMix:o.winMix};
-    const limbs={player,frame,time,phase,strength:anchored?0:strength,action:hit,held,motion,heldWeapon:o.heldWeapon,highFive:o.highFive,restored:o.humanHead,
-      actionPhase:o.actionPhase,lowMotion:low,jump:o.jump??o.hop??o.airborne,boarded:o.boarded,dockFlex:flexOf(o,low),joint};
+    const limbs={player,frame,time,phase,strength:anchored&&o.stridePhase==null?0:strength,action:hit,held,motion,heldWeapon:o.heldWeapon,pickup:o.pickup,highFive:o.highFive,restored:o.humanHead,
+      actionPhase:o.actionPhase,lowMotion:low,jump:o.jump??o.hop??o.airborne,boarded:o.boarded,dockFlex:flexOf(o,low),joint,carryLow:o.carryLow};
     const bob=assembled&&!low&&!anchored?strength:0,nod=joint*jolt,rest=stance.head;
     const head=bob||nod?{...rest,y:(rest.y??0)+(.014*arc-.03*land)*bob-.04*nod,
       rx:(rest.rx??0)+.10*Math.cos(phase)*bob+.12*nod,rz:(rest.rz??0)-.11*step*bob}:rest;
@@ -419,13 +409,13 @@
     const d=scene.ink,start=d.data?.length;
     inRig(d,rig,()=>{
       if(!o.hideHead)d.group(rig.head,()=>{
-        if(o.humanHead)playerSkin(player).head(d,{...o,mood,face:face!==false,time:limbs.time,lowMotion:limbs.lowMotion});
+        if(o.humanHead)drawHead(d,player,{...o,mood,face:face!==false,time:limbs.time,lowMotion:limbs.lowMotion});
         else d.group(bounds(asset?id:starter),()=>{
           if(asset){
             movingShell(d,asset,id,limbs,o.anchored);
             if(level>0)formTrim(d,asset,id,level,player);
             if(face!==false)d.decal(surfaceFace(id,asset).vertices,window.HellModels.faceTile(player,mood),limbs.time);
-          }else scene.hero(starter,{...weapon,size:1,level,headUV:starterUV[starter]});
+          }else scene.hero(starter,{...weapon,size:1,level});
         });
       });
       if(!onlyHead&&parts.length){
@@ -489,7 +479,7 @@
   function humanHead(scene,player,o={}){
     const {x=0,y=0,z=0,size=1,rx=0,ry=0,rz=0,face=true,mood=typeof face==='string'?face:'idle',billboard=true}=o;
     const yaw=billboard?Math.atan2(scene.eye[0]-x,scene.eye[2]-z):0;
-    scene.ink.group({x,y,z,rx,ry:ry+yaw,rz,sx:size,sy:size,sz:size},()=>playerSkin(player).head(scene.ink,{...o,mood,face:face!==false}));
+    scene.ink.group({x,y,z,rx,ry:ry+yaw,rz,sx:size,sy:size,sz:size},()=>drawHead(scene.ink,player,{...o,mood,face:face!==false}));
   }
   function partFrame(id){
     const asset=model(id),b=bounds(id),saved=partFrames.get(b);
@@ -564,6 +554,10 @@
         const back=(opt.player===1)===(side>0);
         return {...f,rx:(back?.86:-.28)*tuck,rz:side*(.085+(back?.53:.115)*tuck)};
       }
+      if(opt.restored&&opt.heldWeapon){
+        const back=side*(opt.player?1:-1)>0;
+        return {...f,rx:.32*stride+(back?.68:-.33)*tuck,rz:side*(.065+.08*tuck)};
+      }
       const kick=own*(.35+.75*Math.max(0,pump));
       return {...f,rx:.95*stride-1.05*tuck-.30*arc-kick,rz:side*(.04+.13*arc+.05*land+.16*own)};
     }
@@ -578,7 +572,10 @@
           rz:side*(-.91*(1-amount))}:
           {...f,rx:.24+idle+.23*amount,ry:-side*.29,rz:side*(.02+(mage?.36:.53)*amount+.048*beat)};
       }
-      // Present the recovered prop first. Let the free arm counterbalance the torso.
+      if(opt.heldWeapon){
+        if(main)return {...f,rx:idle*.45+.06-.12*stride+1.23*(opt.carryLow??0),ry:.08,rz:-.05+.023*beat};
+        return {...f,rx:idle-.31*stride-.13*busy,ry:.08*busy,rz:.04+.08*busy+.03*beat};
+      }
       const raise=main?(mage?.28:.21)+busy*(mage?.48:.63):.01+.16*busy;
       return {...f,rx:.75*idle-.67*stride-raise-.12*arc,
         ry:side*(main?.16+.10*busy:.14*busy),
@@ -623,6 +620,35 @@
     }
   }
 
+  function pickupFlight(d,{origin,yaw,progress:p},draw){
+    // Undo the grip's rotation, keeping its uniform scale. The deck pose is fixed in world space.
+    const m=d.mat,s=Math.hypot(m[0],m[1],m[2]);
+    const inverse=[m[0],m[4],m[8],0,m[1],m[5],m[9],0,m[2],m[6],m[10],0].map(v=>v/s);
+    const [x,y,z]=origin.map((v,k)=>(v-m[k*4+3])*(1-p)/s);
+    const pitch=Math.atan2(-m[6],Math.hypot(m[4],m[5])),arc=.23*Math.sin(Math.PI*p)/s;
+    d.group({matrix:inverse},()=>d.group({
+      x:x-arc,y:y+arc,z,
+      rx:-Math.PI/2*(1-p)+pitch*p,ry:yaw*(1-p)+Math.atan2(m[2],m[10])*p,rz:Math.atan2(m[4],m[5])*p
+    },draw));
+  }
+
+  function heldProp(d,anchors,{heldWeapon:id,pickup}){
+    const mage=id==='wand',scale=mage?.50:.46;
+    function draw(){
+      if(pickup)anchors.approach=d.point([0,0,0]);
+      d.group({y:mage?-.56:-.36},()=>{
+        const model={time:0,inkFace:false};
+        window.HellModels.draw(d,id,model);
+        anchors.tip=window.HellModels.meetingPoint(d,id,model);
+      });
+    }
+    anchors.hold(()=>d.group({rx:.12,rz:mage?.19:.47,sx:scale,sy:scale,sz:scale},()=>{
+      anchors.hand=d.point([0,0,0]);
+      if(pickup)pickupFlight(d,pickup,draw);
+      else draw();
+    }));
+  }
+
   function bodyParts(d,parts,opt={},partAnchors){
     if(!parts?.length)return;
     const frame=opt.frame??(parts.includes('torso')?bodyFrame:partFrame(idOf(opt.form)??(opt.player?'wand':'sword')));
@@ -634,10 +660,7 @@
         if(partAnchors)partAnchors[id]=anchors;
         seamCollar(d,id,opt.player,open);
         if(!opt.restored)partTell(d,id,opt,anchors);
-        if(id==='rightArm'&&(opt.heldWeapon==='sword'||opt.heldWeapon==='wand')){
-          anchors.hold(()=>d.group({rx:.28,rz:.37,sx:.46,sy:.46,sz:.46},()=>
-            d.group({y:-.32},()=>window.HellModels.draw(d,opt.heldWeapon,{time:0,inkFace:false}))));
-        }
+        if(id==='rightArm'&&(opt.heldWeapon==='sword'||opt.heldWeapon==='wand'))heldProp(d,anchors,opt);
       });
     }
     if(fullSet(parts)&&!opt.restored){

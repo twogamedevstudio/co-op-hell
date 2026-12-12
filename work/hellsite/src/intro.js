@@ -52,7 +52,7 @@
     ['awaken','금빛 검과 민트빛 지팡이가 둥실 떠올라 놀란 눈으로 서로를 바라본다.'],
     ['flight','두 표정이 각각 검과 지팡이로 날아간다.'],
     ['spawn','표정 없는 검과 지팡이가 떠오른다.'],
-    ['vanish','두 사람의 얼굴만 허공에 남았다.'],
+    ['vanish','두 사람의 표정만 허공에 남았다.'],
     ['impact','마법에 동시에 맞은 두 사람의 몸이 조각조각 흩어져 별빛이 된다.']
   ];
   function animate(frame,canvas,shot){
@@ -63,7 +63,7 @@
       if(!low&&time-last<1000/30-.6)return;
       const {width,height}=canvas;
       if(!window.Hell3D.fit(canvas,1280))return;
-      const art=window.HellDisplay?.faceArt;
+      const art=window.Hell3D.faceArt();
       if(low&&ms===still&&art===faceArt&&canvas.width===width&&canvas.height===height)return;
       last=time;still=low?ms:undefined;faceArt=art;
       stage.draw(canvas,shot,ms,time,low);

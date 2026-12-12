@@ -21,9 +21,14 @@ function bindMageSkin(skin) {
         turn(b.LeftLowerArm,0,-.48*lift,.36*lift);
         turn(b.LeftHand,-.91*lift,0,.39*sweep);
         turn(b.RightUpperArm,.28*lift,.29*lift,-.29*lift);
-        turn(b.RightHand,0,.24*sweep,-.59*sweep);
+        turn(b.RightHand,-.15*lift,.21*sweep,.21*lift-.18*sweep);
         b.Lids.scale[1]*=1-.73*beat(p,.08,.27,.38,.54);
       }
+    },
+    carry(lift,release){
+      turn(b.RightHand,.36*lift,-.36*lift,.78*release);
+      turn(b.RightHand,-.54*release);
+      turn(b.RightUpperArm,0,.22*lift,-.15*lift);
     },
     accent(power,wind,release){
       turn(b.Head,.17*wind,-.19*power,-.09*release);

@@ -370,13 +370,9 @@
   const atlases=new WeakMap();
   function faceArt(){
     const art=window.HellArt;
-    const ready=id=>{
-      if(!art?.ids?.includes(id))return false;
-      const image=art.get(id);
-      return image?.complete&&image.naturalWidth;
-    };
-    if(window.HellDisplay?.faceArt==='faces'&&ready('faces'))return 'faces';
-    return ready('reactions')?'reactions':'';
+    if(!art?.ids?.includes('reactions'))return '';
+    const image=art.get('reactions');
+    return image?.complete&&image.naturalWidth?'reactions':'';
   }
   function expressionTile(index){
     const id=faceArt();

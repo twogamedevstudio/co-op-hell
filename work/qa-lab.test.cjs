@@ -83,7 +83,7 @@ test('Saved QA history preserves independent notes and statuses across two windo
   await first.evaluate(()=>{
     const entry=HellQALab.catalog().current[0];
     const old=['왼쪽','오른쪽'].map(text=>({text,key:entry.key,gameId:entry.id,gameName:entry.name,legacy:false,
-      category:'bug',status:'open',seed:12,createdAt:'2026-05-01T05:00:00Z'}));
+      category:'bug',status:'open',seed:12,createdAt:'2026-05-01T05:00:00Z',device:{faceArt:'faces'}}));
     localStorage.setItem('hell.qa.feedback.v1',JSON.stringify(old));
   });
   async function editor(page){
@@ -115,6 +115,9 @@ test('Saved QA history preserves independent notes and statuses across two windo
   await Promise.all([add(first,'1P 이동'),add(second,'2P 점프')]);
   await Promise.all([editor(first),editor(second)]);
   assert.deepEqual(await report(first),[['왼쪽','done'],['오른쪽','retest'],['1P 이동','open'],['2P 점프','open']].sort());
+  const note=text=>first.getByRole('article').filter({hasText:text}).innerText();
+  assert.match(await note('왼쪽'),/얼굴 전체/);
+  assert.match(await note('1P 이동'),/표정만/);
   await first.evaluate(()=>localStorage.clear());
   await second.getByText('아직 저장한 피드백이 없어요.',{exact:true}).waitFor();
   await add(second,'새 검수');
@@ -168,7 +171,6 @@ test('QA pauses inputs, preserves a variant across retries and reload, and expor
     return {stageSeed,seed,cycle,forms:forms.map(f=>f.id),parts:HellBodyParts.activeState.get().parts,boards,assisted,qa};
   });
   const progress=()=>page.evaluate(()=>Object.entries(localStorage).filter(([k])=>!k.startsWith('hell.qa.')));
-  await click('옵션');await click('표정만');await page.keyboard.press('Escape');
   const before=await progress();
   await page.keyboard.press('F2');
   await page.locator('[data-key="cakeFlight:sword:umbrella"]').click();

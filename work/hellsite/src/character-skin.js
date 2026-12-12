@@ -73,8 +73,23 @@ function bindCharacterSkin(model,buffer,imageId) {
       }
     }
   }
-  function draw(ink,meshName=defaultMesh,hideFace=false){
-    const {pos,normal,uv,blank,indices,joints,weights,vertices,normals}=meshes.get(meshName);
+  function facePatch({pos,uv,blank,indices},[cx,cy,width,height]){
+    // TEXCOORD_1 separates the painted face from the hair. UVs stay in bind space as the jaw and lids move.
+    const patch=[],points=new Map();
+    for(let i=0;i<indices.length;i+=3){
+      const a=indices[i];
+      if(uv[2*a+1]===blank[2*a+1])continue;
+      for(let j=i;j<i+3;j++){
+        const k=indices[j]*3;
+        if(!points.has(k))points.set(k,[0,0,0,.5+(pos[k]-cx)/width,.5-(pos[k+1]-cy)/height]);
+        patch.push(points.get(k));
+      }
+    }
+    return {patch,points};
+  }
+  function draw(ink,meshName=defaultMesh,hideFace=false,expression){
+    const mesh=meshes.get(meshName);
+    const {pos,normal,uv,blank,indices,joints,weights,vertices,normals}=mesh;
     for(let i=0,j=0;i<pos.length;i+=3,j+=4){
       const x=pos[i],y=pos[i+1],z=pos[i+2],nx=normal[i],ny=normal[i+1],nz=normal[i+2];
       let a=0,b=0,c=0,u=0,v=0,w=0;
@@ -90,7 +105,14 @@ function bindCharacterSkin(model,buffer,imageId) {
       vertices[i]=a;vertices[i+1]=b;vertices[i+2]=c;
       normals[i]=u;normals[i+1]=v;normals[i+2]=w;
     }
-    ink.textured(vertices,normals,hideFace?blank:uv,indices,imageId);
+    ink.textured(vertices,normals,hideFace||expression?blank:uv,indices,imageId);
+    if(expression&&!hideFace){
+      const {patch,points}=mesh.face??=facePatch(mesh,expression.frame);
+      for(const [k,v] of points){
+        v[0]=vertices[k];v[1]=vertices[k+1];v[2]=vertices[k+2];
+      }
+      ink.decal(patch,expression.tile);
+    }
   }
   function point({matrix:m},x,y,z){
     return [m[0]*x+m[1]*y+m[2]*z+m[3],m[4]*x+m[5]*y+m[6]*z+m[7],m[8]*x+m[9]*y+m[10]*z+m[11]];

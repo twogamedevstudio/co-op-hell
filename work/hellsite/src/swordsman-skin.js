@@ -21,10 +21,15 @@ function bindSwordsmanSkin(skin) {
         turn(b.LeftLowerArm,0,-.43*block,.54*block);
         turn(b.LeftFingers,0,0,-1.11*block);
         turn(b.RightUpperArm,.32*lift,.35*block,-.23*lift);
-        turn(b.RightHand,0,0,-.66*block);
+        turn(b.RightHand,-.33*block,0,.17*block);
         turn(b.RightUpperLeg,0,0,-.22*lift);
         b.Lids.scale[1]*=1-.46*block;
       }
+    },
+    carry(lift,release){
+      turn(b.RightHand,.25*lift,-.52*lift,.75*release);
+      turn(b.RightHand,-.89*release);
+      turn(b.RightUpperArm,0,.16*lift,-.24*release);
     },
     accent(power,wind,release){
       turn(b.Head,.12*wind-.06*release,-.15*wind+.12*release);

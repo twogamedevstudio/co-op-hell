@@ -890,7 +890,7 @@
       action:cast,rx:-recoil*.07+beat.rx-flinch*.08-fall*.35,ry:beat.ry-flinch*.17+fall*(lowMotion?.6:tau),rz:-recoil*.41+beat.rz-flinch*.20-fall*.75,
       time:elapsed,lowMotion,
       hit:hurt,recoil,taunt:talk?.step===0?talk.progress:undefined,
-      strain:ward.anger,expression:recoil>.23?'hurt':recoil>.04?'shock':hurt>.30?'hurt':
+      strain:ward.anger,expression:recoil>.23?'hurt':recoil>.04?'shock':
         talk?dialogue.expression(talk):ward.anger>.59?'rage':undefined,
       speaking:!!witchTalk
     };
@@ -926,17 +926,20 @@
       pose.ry+=-.63*(1-ease(t,0,.36))+.18*charge;
       pose.rz+=.1*charge;
       pose.gaze=.68*(1-ease(t,0,.29));
-    }else if(!lowMotion&&(turn?.forced||turn?.resuming||talk?.forced||talk?.rewrite||spell?.changes)){
-      if(talk?.step===0){
-        pose.action=0;
+    }else if(!lowMotion){
+      if(talk?.step===0&&(talk.kind==='turn'||talk.kind==='curse')){
+        if(talk.forced||talk.rewrite)pose.action=0;
         pose.castProgress=.2*ease(talk.progress,.65,1);
       }else if(turn){
         pose.castProgress=.2+.8*ease(turn.progress,0,.66);
         pose.gaze=turn.direction*(1-ease(turn.progress,.18,.75));
-      }else if(spell?.changes){
-        const {impact,lock}=window.HellDemoB.fixTiming;
-        const start=spell.rewrite?.2:0;
-        pose.castProgress=start+(.62-start)*ease(spell.fixAge,0,impact)+.38*ease(spell.fixAge,impact,lock);
+        pose.bank=turn.direction*(ease(turn.progress,0,.34)-ease(turn.progress,.42,.95));
+      }else if(spell){
+        // A correction remaps the same spell clock to a shorter wind-up and recovery.
+        const {cast,impact,roulette,lock}=system.timeline;
+        const start=spell.fix&&!spell.rewrite?0:.2;
+        pose.castProgress=start+(.54-start)*ease(spell.time,cast-.32,cast)
+          +.09*ease(spell.time,cast,impact)+.37*ease(spell.time,impact,spell.fix?lock:roulette+.32);
       }
     }
     const models=window.HellDemoModels3D;
@@ -1050,7 +1053,7 @@
       return path.at(-1);
     };
     if(time<impact){
-      const [edge,gem]=actors.map((pose,i)=>pose.tip??window.HellDemoModels3D.clinkPoint(scene,finaleWeapons[i],pose));
+      const [edge,gem]=actors.map((pose,i)=>pose.partAnchors?.rightArm.tip??window.HellDemoModels3D.clinkPoint(scene,finaleWeapons[i],pose));
       const link=lowMotion?1:ease(time,start,interpolate(start,leap,.48));
       const shoot=lowMotion?1:ease(time,leap,impact);
       const bend=blend(gem,edge,.5);bend[1]+=.66;
@@ -1121,22 +1124,29 @@
     const sign=player?1:-1, step=(a,b)=>lowMotion?Number(t>=b):smooth(clamp((t-a)/(b-a)));
     const gather=step(0,.53),look=step(T.swap+.09,T.swap+.46)*(1-step(T.grab-.27,T.grab+.12));
     const lift=step(T.grab,T.attack+.33), jump=step(T.impact-.84,T.impact),land=step(T.impact,T.pose-.08);
-    const flight=jump*(1-land),arc=lowMotion?0:Math.sin(Math.PI*flight);
+    const reach=step(T.grab-.42,T.grab-.07)*(1-step(T.grab,T.grab+.28));
+    const crouch=lowMotion?0:ease(t,T.impact-1.15,T.impact-.85)*(1-ease(t,T.impact-.85,T.impact-.61));
+    const settle=lowMotion?0:Math.sin(Math.PI*clamp((t-T.pose+.26)/.34));
+    const flight=jump*(1-land),arc=lowMotion?0:Math.sin(Math.PI*(.62*jump+.38*land));
     const ready=lift*(1-jump),joy=step(T.pose-.14,T.pose+.39);
     const cheer=lowMotion?0:clamp((t-T.pose-.11*player)/1.28);
     const nod=lowMotion?0:Math.sin(Math.PI*clamp((t-T.swap)/.53));
-    const x=interpolate(pose.x,sign*(1.08+.18*ready+.68*arc-.37*flight-.42*land),gather);
-    const y=interpolate(pose.y,deckY,gather)+.13*nod+.32*flight+arc*(player?.55:1.13)
+    const x=interpolate(pose.x,sign*(1.08+.18*ready+.24*arc-.22*flight-.38*land),gather);
+    const y=interpolate(pose.y,deckY,gather)+.13*nod+.1*flight+arc*(player?.38:.78)-.09*crouch-.08*settle
       +.23*Math.sin(Math.PI*clamp(cheer*2.4));
     const z=interpolate(pose.z,3.75,gather)-(player?1.51:2.37)*flight;
     const active=t>=T.grab&&t<T.pose;
-    const prepare=player?.34*ready:.32*step(T.grab,T.attack-.13)*(1-step(T.attack-.13,T.attack+.38))+.13*ready;
-    const actionPhase=active?prepare+.57*flight+land:cheer;
-    const facing=-sign*(.13+.69*look+(player?.18:.57)*ready+1.27*flight-.09*joy);
+    const prepare=.25*step(T.grab,T.attack-.23)+(player?.3:.24)*step(T.attack-.23,T.attack+.39);
+    const actionPhase=active?interpolate(interpolate(prepare,.63,jump),1,land):cheer;
+    const facing=-sign*(.13+.57*look+(player?.16:.19)*ready+(player?.49:.8)*flight-.09*joy);
+    const pickup=t>=T.swap&&t<T.grab?{
+      origin:player?[.17,deckY+.16,4.1]:[-1.74,deckY+.16,3.63],yaw:.33,
+      progress:step(T.swap+.23,T.grab),close:step(T.grab-.16,T.grab)
+    }:null;
     return {...pose,x,y,z,size:interpolate(pose.size,1.73,gather),anchored:true,
-      rx:-.14*nod+.15*flight,ry:0,rz:sign*(.11*look+(player?.12:.34)*ready+.17*arc-.085*joy),
+      rx:-.14*nod+.17*reach+.15*flight+.19*crouch+.11*settle,ry:0,rz:sign*(.08*look+.06*ready+.12*arc-.055*joy),
       billboard:false,velocity:null,boarded:false,jump:arc,facing,moving:false,ground:gather===0,time:lowMotion?0:pose.time,lowMotion,
-      heldWeapon:t>=T.grab?finaleWeapons[player]:undefined,humanHead:t>=T.swap,partAnchors:{},
+      heldWeapon:t>=T.swap?finaleWeapons[player]:undefined,pickup,humanHead:t>=T.swap,partAnchors:{},
       expression:t>=T.swap&&t<T.swap+.31?'shock':undefined,gaze:-sign*look,
       action:active?.84:0,actionPhase,motion:active?'strike':'cheer',mood:active?'action':'win'};
   }
@@ -1201,22 +1211,11 @@
     scene.ring(x,deckY+.05,z,.35+.9*u,.05*(1-u),glow(tint,1),'xz',28);
   }
 
-  function recoverWeapon(scene,pose,i,form,t,T,quiet){
-    const d=scene.ink,id=finaleWeapons[i],arm=pose.partAnchors.rightArm,tint=playerColors[i];
-    let hand;
-    window.HellDemoModels3D.withPartSocket(scene,form,pose,'rightArm',()=>{
-      hand=d.point(arm.grip);
-      // Match the resting grip in bodyParts, then follow the animated wrist into the blade or gem.
-      if(pose.heldWeapon)arm.hold(()=>d.group({rx:.28,rz:.37,sx:.46,sy:.46,sz:.46},()=>
-        d.group({y:-.32},()=>{pose.tip=window.HellModels.meetingPoint(d,id);})));
-    });
+  function recoverWeapon(scene,pose,i,t,T,quiet){
+    const {hand,approach}=pose.partAnchors.rightArm,tint=playerColors[i];
     if(t<T.grab){
-      const p=quiet?0:ease(t,T.swap+.23,T.grab);
-      const [x,y,z]=blend([(i?1:-1)*1.42,deckY+.16,4.4],hand,p);
-      const size=pose.size*.43;
-      d.group({x,y,z,rz:interpolate(i?-1.51:1.51,.37,p),rx:.28*p,sx:size,sy:size,sz:size},()=>
-        d.group({y:-.32},()=>window.HellModels.draw(d,id,{time:0,inkFace:false})));
-      scene.ring(x,deckY+.04,z,.44,.032,glow(tint),'xz',18);
+      const [x,y,z]=approach;
+      scene.ring(x,deckY+.04,z,.44,.032*(1-pose.pickup.progress),glow(tint),'xz',18);
       spark(scene,x,y,z,.16,tint);
     }else if(t<T.grab+.4){
       const age=quiet?.5:(t-T.grab)/.4;
@@ -1228,12 +1227,12 @@
     }
   }
 
-  function trueFinale(scene,witch,actors,forms,t,{timeline:T,heads},lowMotion){
+  function trueFinale(scene,witch,actors,t,{timeline:T,heads},lowMotion){
     const models=window.HellDemoModels3D;
     const burst=[witch.x,witch.y+witch.size*.45,witch.z+.3];
     finaleFlash(scene,t,T,lowMotion);
     if(t<1)actors.forEach((pose,i)=>bodyRollCall(scene,pose,i,t,lowMotion));
-    if(t>=T.swap&&t<T.impact)actors.forEach((pose,i)=>recoverWeapon(scene,pose,i,forms[i],t,T,lowMotion));
+    if(t>=T.swap&&t<T.grab+.4)actors.forEach((pose,i)=>recoverWeapon(scene,pose,i,t,T,lowMotion));
     if(t>=T.launch&&t<T.launch+.5){
       const age=clamp((t-T.launch)/.5);
       scene.ring(...burst,.4+age*1.6,.05*(1-age),glow(gold,1),'xy',24);
@@ -1648,7 +1647,7 @@
     const markGround=stage!==1||phase!=='active'||sectors[stage].state.phase!=='strike';
     actors.forEach((pose,index)=>drawActor(scene,pose,forms[index],system.showPlayer(spell,index,true),markGround));
     if(cinematic){
-      if(finale)trueFinale(scene,witch,actors,forms,endTime,finale,lowMotion);
+      if(finale)trueFinale(scene,witch,actors,endTime,finale,lowMotion);
       else actors.forEach(pose=>system.victoryShift(scene,pose,endTime,lowMotion));
       victoryAttack(scene,witch,actors,endTime,lowMotion,T??victory);
     }

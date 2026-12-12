@@ -405,9 +405,7 @@ body[data-loading] #titleView .album-open{display:none}
 }
 /* Display preferences live above the optional presenter controls. */
 #popup[data-dialog=options] .display-mix{margin-block:0 13px}
-.display-motion,.display-face{grid-template-columns:minmax(74px,1fr) repeat(2,minmax(0,1.83fr))}
-.display-face button{display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
-.display-face canvas{width:min(42%,64px);height:auto;filter:drop-shadow(0 1px 2px #25192a88);pointer-events:none}
+.display-motion{grid-template-columns:minmax(74px,1fr) repeat(2,minmax(0,1.83fr))}
 :root[data-low-motion] :is(#titleView,#introView,#runView,.popup-card) *,
 :root[data-low-motion] :is(#titleView,#introView,#runView,.popup-card) *::before,
 :root[data-low-motion] :is(#titleView,#introView,#runView,.popup-card) *::after{
@@ -420,11 +418,8 @@ body[data-loading] #titleView .album-open{display:none}
  #popup[data-dialog=options] :is(.popup-header,#popFoot){padding:5px 11px}
  #popup[data-dialog=options] #popBody{padding:6px 11px 2px}
  #popup[data-dialog=options] .display-mix{margin-bottom:7px;gap:5px}
- .display-motion,.display-face{grid-template-columns:minmax(64px,.90fr) repeat(2,minmax(0,1.5fr))}
- .display-face button{gap:4px}
- .display-face canvas{max-width:46px}
+ .display-motion{grid-template-columns:minmax(64px,.90fr) repeat(2,minmax(0,1.5fr))}
  #popup[data-dialog=options] :is(.mix-option,.pop-action){min-height:34px;font-size:13px;padding:4px 10px}
  #popup[data-dialog=options] .presenter-tools:not([open]){margin-block:0}
  #popup[data-dialog=options] .presenter-tools>summary{padding-block:7px}
 }
-@media(max-width:400px){.display-face canvas{display:none}}

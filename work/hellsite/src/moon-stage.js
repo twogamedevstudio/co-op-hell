@@ -222,7 +222,8 @@
       size:2.56,gaze:sin(4*t)*.7,rz:.032*sin(t*3),rx:.056*speech.voice,ry:.14*sin(2*t)};
     if(id==='cast'){
       const fold=ease(ms,cue.split,cue.vanish);
-      pose.castProgress=ms/(cue.split+285);pose.action=between(ms,cue.charge,cue.fire,cue.split,1700);
+      pose.castProgress=.54*ramp(ms,0,cue.fire)+.46*ramp(ms,cue.fire,cue.split+285);
+      pose.action=between(ms,cue.charge,cue.fire,cue.split,1700);
       pose.y+=.36*pose.action;pose.z+=.52*pose.action;pose.ry=0;pose.size*=1-.26*fold;
     }else if(id==='throne'){
       pose.y-=.57*(1-ease(ms,0,1240));pose.motion='summon';pose.actionPhase=ramp(ms,0,2320);
@@ -236,6 +237,7 @@
       pose.rz=.08*sin(t*8);pose.y+=.3*(1-pose.actionPhase);pose.ry=.24*cos(t*4);
     }else if(id==='outro-witch-flee'){
       const away=ramp(ms,970,2490),dash=away*away;
+      pose.flight=ease(ms,760,1900);
       pose.motion='taunt';pose.actionPhase=ramp(ms,0,1030);pose.ry=.13+1.17*ease(ms,540,1370);
       pose.x=-.76*sin(PI*away)+12*dash;pose.z+=1.03-.62*away;
       pose.y+=3.15*dash-.39*sin(PI*away);pose.rz=.17-.38*away;
@@ -253,6 +255,15 @@
     return {player:i,parts:window.HellBodyParts.ORDER,humanHead:true,heldWeapon:pair[i],size:2.18,
       time:t+i*.17,lowMotion:low,billboard:false,anchored:true,shadow:false};
   }
+  function travel(pose,phase,strength){
+    if(pose.lowMotion)return;
+    pose.stridePhase=phase;
+    pose.moving=strength;
+    pose.y+=.074*sin(phase)**2*strength;
+    pose.ry+=.075*sin(phase)*strength;
+    pose.rz+=.041*cos(phase)*strength;
+    pose.rx+=.095*strength;
+  }
   function leads(s,shot,ms,t,low){
     const cast=window.HellDemoModels3D,id=shot.id;
     for(const [i,form] of pair.entries()){
@@ -261,21 +272,25 @@
       if(shot.set==='gate'){
         const reply=id==='mage',step=ease(ms,0,reply?740:930);
         const arrive=own?step:1,turn=ease(ms,1310,2350);
-        pose.x+=side*(1-arrive)*.72;pose.z=own?.26-(1-arrive)*1.24:-.37;
-        pose.moving=low?0:(1-arrive)*.62;pose.anchored=!pose.moving;
+        pose.x+=side*((1-arrive)*.72+(own?0:.15));pose.z=own?.26-(1-arrive)*1.24:-.37;
         pose.ry=-side*(own?.17+.48*turn:.65-.26*turn);
         pose.motion=i?(own?'wave':'conjure'):(own?'salute':'brace');
         if(reply)pose.mood=i?(ms<740?'action':ms<2190?'win':'action'):(ms<650?'shock':ms<1450?'idle':'action');
         else pose.mood=i?(ms<1210?'idle':'action'):(ms<930?'action':'win');
-        if(pose.anchored)pose.actionPhase=ramp(ms,own?(reply?740:930):1210,own?2190:2870);
+        pose.actionPhase=ramp(ms,own?(reply?740:930):1210,own?2190:2870);
         pose.gaze=-side*(own?turn:.94);pose.rx=.049*speech.voice;
         pose.rz=side*(own?.05*sin(3*t):.057*turn);
-        if(reply)pose.ry-=side*1.85*ease(ms,2330,2890);
+        if(own)travel(pose,arrive*2*PI,.82*sin(arrive*PI));
+        if(reply){
+          pose.ry-=side*1.85*ease(ms,2330,2890);
+          pose.carryLow=ease(ms,2240,2550);
+        }
       }else if(id==='charge'){
         const run=ramp(ms,0,shot.dwell);
         pose.z=6.5-7.19*run+.42*i;
-        pose.x=side*(.96+.18*run);pose.ry=-side*(PI-.105);pose.moving=1;pose.anchored=false;
-        pose.rx=.16;pose.jump=.35*sin(PI*run)**2;pose.action=.16;pose.mood='action';
+        pose.x=side*(.96+.18*run);pose.ry=-side*(PI-.105);
+        pose.rx=.075;pose.rz=0;pose.mood='action';
+        travel(pose,run*8*PI+i*1.65,1);
       }else if(shot.set==='reveal'){
         const reply=id==='reveal-reply',age=ms-(i?610:468),fall=reply?1:ramp(age,-470,0);
         const bounce=reply?0:Math.abs(sin(age*.01))*.34*Math.exp(-Math.max(0,age)*.004);
@@ -287,17 +302,20 @@
           x:side*.94,y:.21+hop+1.92*(1-fall*fall)+bounce,z:0,
           ry:-side*(.1+.32*look),rz:side*(.12+hop+.42*(1-fall)+.05*sin(t*4+i)),mood};
       }else if(id==='outro-true-victory'||id==='outro-true-ambush'){
-        const ambush=id==='outro-true-ambush',jump=sin(PI*ramp(ms,290+i*170,920+i*170));
+        const ambush=id==='outro-true-ambush',age=ms-i*170;
+        const jump=low||ambush?0:sin(PI*ramp(age,290,920));
+        const land=low||ambush?0:sin(PI*ramp(age,920,1190));
         pose.x=side*(ambush?.99:1.12);pose.z=ambush?.72:0;
-        pose.ry=side*(ambush?.26+.65*ease(ms,1800,3650):.23-.71*ease(ms,1010,2200));
+        pose.ry=side*(ambush?.19+.23*ease(ms,1800,3650):.23-.71*ease(ms,1010,2200));
         pose.gaze=ambush?side:-side*.94;
         if(ambush){
           const heard=ms-shot.delay-i*170;
           pose.mood=heard<0?'win':heard<580?'shock':'action';
         }else pose.mood=ms<290+i*170?'shock':jump>.4?'cheer':'win';
-        pose.rz=side*.07*sin(t*3+i);pose.y+=.29*jump;pose.jump=jump;
+        pose.rz=side*.055*sin(t*3+i);pose.y+=.29*jump-.065*land;pose.jump=jump;
+        pose.rx=.12*land-.06*jump;
         pose.motion=ambush?(i?'spell':'rally'):'cheer';
-        pose.actionPhase=ambush?.44+.16*sin(t*3+i):.56*ease(ms,i*160,870+i*160)+.31*ease(ms,1320,2600);
+        pose.actionPhase=ambush?.55*ease(age,shot.delay,shot.delay+890):.56*ease(age,0,870)+.44*ease(age,1120,2510);
       }else{
         const shock=id==='outro-witch-shock';
         pose={player:i,parts:shot.pieces[i],anchored:true,time:t,lowMotion:low,billboard:false,
@@ -347,6 +365,7 @@
       const pose={...human(i,Math.min(t,cue.split*.001),low),x:side*1.42,y:.06+.18*shock,z:-.14,
         ry:-side*(2.73-2.49*ease(ms,75,cue.impact)),rz:side*.08*shock,rx:-.16*shock,
         motion:i?'conjure':'brace',actionPhase:.36+.34*shock,gaze:-side*.78,
+        carryLow:1-ease(ms,cue.impact*.66,cue.impact),
         mood:ms<cue.fire?'action':ms<cue.impact?'shock':'hurt'};
       const chest=[pose.x,pose.y+1.21,pose.z+.16];
       if(ms<cue.split)cast.hero(s,form,pose);

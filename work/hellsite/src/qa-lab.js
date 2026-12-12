@@ -120,7 +120,7 @@
       activeParts:active?.parts,battle:state.battle,cart:state.cart,phase:state.phase,outcome,
       remaining:state.remaining,...state.stats,score:state.stats?.score??null,
       device:{browser:navigator.userAgent,viewport:[innerWidth,innerHeight],pixelRatio:devicePixelRatio,
-        faceArt:window.HellDisplay?.faceArt,lowMotion:window.HellDisplay?.lowMotion,
+        faceArt:'reactions',lowMotion:window.HellDisplay?.lowMotion,
         touch:navigator.maxTouchPoints>0,gamepads:[1,2].filter(i=>document.documentElement.classList.contains('controller-'+i))},
     };
   }

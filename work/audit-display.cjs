@@ -60,15 +60,16 @@ test('motion preference respects system changes and works without storage',()=>{
   assert.equal(document.documentElement.attributes['data-low-motion'],true);
   system.matches=false;system.change();assert.equal(display.lowMotion,false);
 });
-test('object faces start with hair, remember a switch without resetting motion, and work offline without storage',()=>{
-  const {display,choose,settings}=boot({saved:{'hell.display':'{"motion":1}'}});
-  assert.equal(display.faceArt,'faces');
-  choose('face',1);choose('quality',2);
-  const restored=boot({saved:settings}).display;
-  assert.equal(restored.faceArt,'reactions');assert.equal(restored.lowMotion,true);
-  const guest=boot({noStorage:true});
-  guest.choose('face',1);assert.equal(guest.display.faceArt,'reactions');
-  guest.choose('face',0);assert.equal(guest.display.faceArt,'faces');
+test('older face preferences keep the saved resolution and reduced motion',()=>{
+  for(const face of [0,1]){
+    const {display,choose,settings}=boot({saved:{'hell.display':JSON.stringify({quality:2,motion:1,face})}});
+    assert.equal(display.scale(1280,720),.62);
+    assert.equal(display.lowMotion,true);
+    choose('quality',1);
+    const restored=boot({saved:settings}).display;
+    assert.equal(restored.scale(1280,720),1);
+    assert.equal(restored.lowMotion,true);
+  }
 });
 test('reading waits for an installed Korean voice, respects the extra time for a story line and cancels on blur',()=>{
   const {advance,window,events}=boot({saved:{'hell.sound.mix':'{"voice":2}'}});

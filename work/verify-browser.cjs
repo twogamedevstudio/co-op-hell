@@ -37,33 +37,37 @@ const checkBounds=async(page,selector)=>{
 async function preferences(browser){
   const page=await open(browser);
   const q=s=>page.locator(s);
+  const expressionsOnly=()=>page.evaluate(async()=>{
+    await HellArt.preload();
+    const atlas=HellArt.get('reactions'),cell=document.createElement('canvas');
+    cell.width=cell.height=atlas.naturalHeight/2;
+    const ctx=cell.getContext('2d'),size=cell.width;
+    return [0,1].every(player=>{
+      ctx.clearRect(0,0,size,size);
+      ctx.drawImage(atlas,0,player*size,size,size,0,0,size,size);
+      return Hell3D.faceCell(player,'idle').toDataURL()===cell.toDataURL();
+    });
+  });
   await q('#optionsBtn').click();
   await checkBounds(page,'[data-display],#mixBtn,#creditsBtn,#helpBtn');
   await q('[data-display="quality"][data-value="2"]').click();
   await q('[data-display="motion"][data-value="1"]').click();
-  await page.getByRole('button',{name:'표정만',exact:true}).click();
   await q('#mixBtn').click();
   await checkBounds(page,'.mix-row,.mix-option');
   await q('[data-track="music"][data-value="1"]').click();
   await q('[data-track="effects"][data-value="0"]').click();
   await q('[data-track="voice"][data-value="2"]').click();
   await shot(page,'12-mix');
+  await page.evaluate(()=>{
+    const settings=JSON.parse(localStorage.getItem('hell.display'));
+    localStorage.setItem('hell.display',JSON.stringify({...settings,face:0}));
+  });
   await page.reload();await page.waitForFunction(()=>window.HellApp);
   const levels=await page.evaluate(()=>[HellSoundMix.music,HellSoundMix.effects,HellSoundMix.voice]);
   assert.deepEqual(levels,[.42,0,2]);
   assert.deepEqual(await page.evaluate(()=>[HellDisplay.lowMotion,HellDisplay.scale(1280,720)]),[true,.62]);
-  await page.evaluate(async()=>{
-    await HellArt.preload([HellDisplay.faceArt]);
-    await new Promise(requestAnimationFrame);
-    window.firstTitle=document.getElementById('titleModels').toDataURL();
-  });
-  await q('#optionsBtn').click();
-  assert.equal(await page.getByRole('button',{name:'표정만',exact:true}).getAttribute('aria-pressed'),'true');
-  await page.getByRole('button',{name:'얼굴 전체',exact:true}).click();
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(()=>document.getElementById('titleModels').toDataURL()!==window.firstTitle);
-  await page.evaluate(()=>{delete window.firstTitle;});
-  console.log('PASS  switching faces repaints the reduced-motion title after reload');
+  assert.ok(await expressionsOnly(),'legacy portrait setting must show the original expressions on both objects');
+  console.log('PASS  both expression decals survive a saved portrait preference and reduced-motion reload');
   await page.evaluate(()=>{
     // Test a browser that lists remote voices first and a late onstart callback.
     window.recorded=[];window.cancels=0;

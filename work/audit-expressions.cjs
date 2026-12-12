@@ -10,11 +10,8 @@ const chrome=process.env.CHROME_PATH||['C:/Program Files/Google/Chrome/Applicati
 
 async function audit(browser,backend){
   const page=await browser.newPage();
-  const sources={};
-  for(const id of ['reactions','faces']){
-    const image=fs.readFileSync(path.join(root,'art/v3',id+'.webp')).toString('base64');
-    sources[id]='data:image/webp;base64,'+image;
-  }
+  const image=fs.readFileSync(path.join(root,'art/v3/reactions.webp')).toString('base64');
+  const sources={reactions:'data:image/webp;base64,'+image};
   const art=fs.readFileSync(path.join(root,'src/art.js'),'utf8');
   await page.addScriptTag({content:art.replace('/* EMBEDDED_PAINTINGS */ {}',JSON.stringify(sources))});
   const meshes={};
@@ -26,7 +23,7 @@ async function audit(browser,backend){
     await page.addScriptTag({path:path.join(root,'src',name+'.js')});
   }
   const report=await page.evaluate(async ({backend,capture})=>{
-    await HellArt.preload(['reactions','faces']);
+    await HellArt.preload();
     const forms=['sword','wand',...Object.keys(HellBodyParts.MUTATIONS),
       'cart','crystal','pickaxe','hammer','anvil','tongs','key','torch','chain'];
     const moods=['idle','action','win','lose','blink','shock','hurt','cheer'],models=HellDemoModels3D;
@@ -42,7 +39,7 @@ async function audit(browser,backend){
     const scene=Hell3D.view(surface);
     if(scene.backend!==backend)throw Error(backend+' unavailable');
     const columns=moods.length+1;
-    const failures=[],captures={},original=new Map();
+    const failures=[],firstPlayer=new Map();
     const crop=canvas(256,256).getContext('2d');
     const source=canvas(256,256).getContext('2d',{willReadFrequently:true});
     const sample=canvas(256,256).getContext('2d',{willReadFrequently:true});
@@ -52,8 +49,8 @@ async function audit(browser,backend){
       const pixels=ctx.getImageData(0,0,side,side).data;
       // Sample the supplied front views, allowing for filtering at HUD resolution.
       const features=player?
-        [[37,80,187,134,200],[120,80,199,149,214],[36,95,253,168,149],[122,95,253,184,167],[79,115,252,131,116]]:
-        [[45,81,253,197,110],[115,81,254,194,94],[39,93,254,178,151],[121,93,254,181,153],[79,114,254,150,125]];
+        [[37,80,187,134,200],[120,80,199,149,214],[79,115,252,131,116]]:
+        [[45,81,253,197,110],[115,81,254,194,94]];
       for(const [n,[u,v,r,g,b]] of features.entries()){
         const x=Math.floor(side*u/160),y=Math.floor(side*v/160);
         let present=false;
@@ -61,19 +58,34 @@ async function audit(browser,backend){
           const i=(j*side+k)*4;
           if(pixels[i+3]>200&&Math.max(Math.abs(pixels[i]-r),Math.abs(pixels[i+1]-g),Math.abs(pixels[i+2]-b))<18)present=true;
         }
-        if(!present)failures.push(`P${player+1} missing original ${['left iris','right iris','left blush','right blush','mouth'][n]}`);
+        if(!present)failures.push(`P${player+1} missing original ${['left iris','right iris','smile'][n]}`);
       }
     }
-    function compare(mode,label,frame){
-      if(mode==='reactions')original.set(label,frame);
-      else if(typeof frame==='string'?original.get(label)===frame:!frame.some((v,i)=>v!==original.get(label)[i]))
-        failures.push(label+' did not change when switching artwork');
+    function expressionShape(player,mood,pixels){
+      const alpha=(x,y)=>pixels[(Math.floor(y*256/160)*256+Math.floor(x*256/160))*4+3];
+      const cheeks=player?[36,122]:[39,121];
+      // The widened lower lid reaches y=94 on the 160px sheet, before resampling.
+      if(cheeks.some(x=>alpha(x-3,99)||alpha(x,99)||alpha(x+3,99)))
+        failures.push(`P${player+1} ${mood} paints over the cheeks`);
+      if(!player&&(mood==='idle'||mood==='blink')){
+        const lip=x=>{
+          for(let y=132;y>92;y--)if(alpha(x,y)>128)return y;
+          return null;
+        };
+        const [left,middle,right]=[67,79,91].map(lip);
+        if(middle===null||!(left>middle&&right>middle))failures.push(`P1 ${mood} mouth does not frown`);
+      }
     }
-    function playerSheet(mode,player,sheet){
-      const atlas=HellArt.get(mode),weapon=player?'wand':'sword';
-      compare(mode,weapon+' icon',Hell3D.icon(weapon));
-      compare(mode,weapon+' token',Hell3D.icon(`token-${weapon}-ready`));
-      if(mode==='reactions')originalFeatures(player);
+    function comparePlayers(player,label,frame){
+      if(!player)firstPlayer.set(label,frame);
+      else if(frame.every((v,i)=>v===firstPlayer.get(label)[i]))
+        failures.push(label+' gives both players the same expression');
+    }
+    function playerSheet(player,sheet){
+      const atlas=HellArt.get('reactions'),weapon=player?'wand':'sword';
+      if(Hell3D.icon(`token-${weapon}-idle`)===Hell3D.icon(`token-${weapon}-ready`))
+        failures.push(weapon+' token does not react when ready');
+      originalFeatures(player);
       for(const [col,mood] of moods.entries()){
         // Match the canvas compositing pass so translucent edges round the same way.
         crop.clearRect(0,0,256,256);
@@ -84,7 +96,8 @@ async function audit(browser,backend){
         HellDemoArt.face(sample,player,128,128,256,mood);
         const expected=source.getImageData(0,0,256,256).data;
         const actual=sample.getImageData(0,0,256,256).data;
-        if(!actual.every((v,i)=>v===expected[i]))failures.push(`${mode} P${player+1} ${mood} uses wrong Canvas tile`);
+        expressionShape(player,mood,actual);
+        if(!actual.every((v,i)=>v===expected[i]))failures.push(`P${player+1} ${mood} uses wrong Canvas tile`);
       }
       for(const [row,id] of forms.entries())for(const [column,mood] of moods.entries()){
         const form={id,level:column%4};
@@ -110,8 +123,8 @@ async function audit(browser,backend){
           if(Math.abs(painted[i]-base[i])+Math.abs(painted[i+1]-base[i+1])+Math.abs(painted[i+2]-base[i+2])>90)
             halves[Number((i/4)%side>=side/2)]++;
         }
-        const key=`${id} P${player+1} ${mood}`,label=mode+' '+key;
-        compare(mode,key,painted);
+        const label=`${id} P${player+1} ${mood}`;
+        comparePlayers(player,id+' '+mood,painted);
         if(detached)failures.push(label+' spills off its mesh');
         if(!halves.every(Boolean))failures.push(label+' loses half its face');
         if(capture)sheet.drawImage(ctx.canvas,(columns*player+column)*side,row*side);
@@ -133,21 +146,17 @@ async function audit(browser,backend){
         HellDemoArt.portrait(ctx,form,player);
         const hud=ctx.getImageData(0,0,side,side).data;
         if(!hud.some(v=>v))failures.push(label+' missing HUD portrait');
-        compare(mode,key+' HUD',hud);
+        comparePlayers(player,id+' HUD',hud);
         if(capture)sheet.drawImage(ctx.canvas,(columns*player+moods.length)*side,row*side);
       }
     }
-    for(const mode of ['reactions','faces']){
-      window.HellDisplay={faceArt:mode};
-      const sheet=capture?canvas(side*columns*2,side*forms.length).getContext('2d'):null;
-      for(const player of [0,1])playerSheet(mode,player,sheet);
-      if(capture)captures[mode]=sheet.canvas.toDataURL();
-    }
-    return {failures,count:forms.length*2*moods.length*2,captures};
+    const sheet=capture?canvas(side*columns*2,side*forms.length).getContext('2d'):null;
+    for(const player of [0,1])playerSheet(player,sheet);
+    return {failures,count:forms.length*2*moods.length,capture:sheet?.canvas.toDataURL()};
   },{backend,capture:!!process.argv[2]});
   await page.close();
-  for(const [mode,png] of Object.entries(report.captures))
-    fs.writeFileSync(path.join(process.argv[2],`${backend}-${mode}.png`),Buffer.from(png.split(',')[1],'base64'));
+  if(report.capture)
+    fs.writeFileSync(path.join(process.argv[2],`${backend}-reactions.png`),Buffer.from(report.capture.split(',')[1],'base64'));
   console.log(backend,report.count,'face attachments');
   return report.failures.map(f=>backend+': '+f);
 }

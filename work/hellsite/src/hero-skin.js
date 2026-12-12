@@ -16,9 +16,9 @@ function bindHeroSkin(skin,profile) {
       play(HighFive,HighFive.duration*.5,1);
       return;
     }
-    const stride=o.lowMotion||o.boarded?0:clamp(o.strength??0);
+    const stride=o.lowMotion||o.boarded?0:clamp(o.strength??0),step=o.phase??t*9;
     if(stride){
-      const cycle=(o.phase??t*9)/(2*Math.PI);
+      const cycle=step/(2*Math.PI);
       play(Stride,(cycle-Math.floor(cycle))*Stride.duration,stride);
     }
     const phase=Number.isFinite(o.actionPhase)?clamp(o.actionPhase):null;
@@ -32,7 +32,21 @@ function bindHeroSkin(skin,profile) {
     }
     if(action||stride){
       const trail=phase==null?action:beat(phase,.16,.55,.76,1);
-      profile.follow(trail,stride*Math.sin(o.phase??t*9),phase==null?0:trail*Math.sin(phase*Math.PI*4));
+      profile.follow(trail,stride*Math.sin(step),phase==null?0:trail*Math.sin(phase*Math.PI*4));
+    }
+    if(o.heldWeapon){
+      const swing=stride*Math.sin(step);
+      const lift=phase==null?0:beat(phase,.12,.47,.64,.96);
+      const release=phase==null?0:beat(phase,.32,.49,.63,.88);
+      if(gesture){
+        const reach=o.motion==='cheer'?lift:0;
+        turn(byName.RightHand,0,0,.52*reach);
+      }else{
+        profile.carry(lift,release);
+      }
+      turn(byName.LeftLowerArm,0,.29*swing,.44*stride);
+      turn(byName.RightLowerArm,0,.28*stride,-.14*stride);
+      turn(byName.RightHand,-.21*swing,0,.12*stride);
     }
   }
   const gestures={
@@ -58,16 +72,19 @@ function bindHeroSkin(skin,profile) {
       byName.Jaw.scale[1]+=.36*punch;
     }
   };
-  function place(d,id,pivot,k,hidden=false){
+  function place(d,id,pivot,k,hidden=false,expression){
     const [x,y,z]=pivot;
-    d.group({x:-x*k,y:-y*k,z:-z*k,sx:k,sy:k,sz:k},()=>draw(d,id,hidden));
+    d.group({x:-x*k,y:-y*k,z:-z*k,sx:k,sy:k,sz:k},()=>draw(d,id,hidden,expression));
     return (joint,...position)=>point(joint,...position).map((v,i)=>(v-pivot[i])*k);
   }
   function part(d,id,o={}){
     pose(o);
     if(id==='rightArm'&&o.heldWeapon&&o.highFive==null){
       const q=byName.RightFingers.rotation;
-      q[0]=q[1]=0;q[2]=Math.sin(.62);q[3]=Math.cos(.62);
+      const close=o.pickup?.close??1;
+      q[0]*=1-close;q[1]*=1-close;
+      q[2]+=(Math.sin(.62)-q[2])*close;
+      q[3]+=(Math.cos(.62)-q[3])*close;
     }
     update();
     if(id==='torso'){
@@ -102,33 +119,37 @@ function bindHeroSkin(skin,profile) {
     const open=o.lowMotion?1:o.open??Lids.scale[1];
     Lids.scale[1]=open;
     Jaw.scale[0]=1;
+    // The ink already carries the pose; only accent it, so closed lashes and teeth stay legible.
     if(mood==='shock'){
-      Lids.scale[1]=1.21;
-      Jaw.scale[0]=.62;Jaw.scale[1]=1.27;
+      Lids.scale[1]=1.05;
+      Jaw.scale[0]=.96;Jaw.scale[1]=1.08;
     }else if(mood==='hurt'){
-      Lids.scale[1]=.11;
-      Jaw.scale[0]=.9;Jaw.scale[1]=.34;
+      Lids.scale[1]=.85;
+      Jaw.scale[0]=.93;Jaw.scale[1]=.86;
     }else if(mood==='lose'){
-      Lids.scale[1]=.65*open;
-      Jaw.scale[0]=.73;Jaw.scale[1]=.56;
+      Lids.scale[1]=.88*open;
+      Jaw.scale[0]=.91;Jaw.scale[1]=.9;
     }else if(mood==='action'){
       const strike=o.motion==='strike'||o.motion==='rally'||o.motion==='spell';
       const shout=strike?beat(o.actionPhase??0,.34,.53,.65,.92):0;
-      Lids.scale[1]=open*(.73+.22*shout);
-      Jaw.scale[0]=.92;Jaw.scale[1]=.45+.69*shout;
+      Lids.scale[1]=open*(.9+.13*shout);
+      Jaw.scale[0]=.98;Jaw.scale[1]=.9+.28*shout;
     }else if(mood==='win'||mood==='cheer'){
       const delight=mood==='cheer'?1:o.highFive!=null?clamp((o.highFive-.62)/.38):
         o.motion==='cheer'?beat(o.actionPhase??0,.16,.34,.62,.86):0;
-      Lids.scale[1]=open*(.92-.77*delight);
-      Jaw.scale[0]=1.13+.09*delight;Jaw.scale[1]=1.02+.2*delight;
-    }else if(mood==='blink')Lids.scale[1]=.14;
-    if(o.speaking&&!o.lowMotion&&mood!=='hurt'&&mood!=='shock')Jaw.scale[1]=.49+.73*talk;
+      Lids.scale[1]=mood==='cheer'?.96:open*(1-.27*delight);
+      Jaw.scale[0]=1.03+.05*delight;Jaw.scale[1]=1.02+.09*delight;
+    }else if(mood==='blink'||mood==='idle'&&open<.5){
+      if(o.paint)o.paint.tile=o.paint.blink;
+      Lids.scale[1]=.91;
+    }
+    if(o.speaking&&!o.lowMotion&&mood!=='hurt'&&mood!=='shock')Jaw.scale[1]=.68+.49*talk;
     update();
     const [a,b,h]=point(Head,...profile.neck);
     return [a,b+profile.headLift,h-profile.neck[2]];
   }
   function head(d,o={}){
-    place(d,'head',headPose(o),profile.headScale,o.face===false);
+    place(d,'head',headPose(o),profile.headScale,o.face===false,o.paint);
   }
   function facePoint(o){
     const origin=headPose(o);

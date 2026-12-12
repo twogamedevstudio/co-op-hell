@@ -102,7 +102,7 @@ def feature(face, points):
     return polygon(points, face["origin"], (SIZE, SIZE))
 
 
-def masks(face):
+def masks(face, blush=True):
     ox, oy = face["origin"]
 
     def oval(box, radius):
@@ -117,6 +117,9 @@ def masks(face):
         eyes[i] = ImageChops.lighter(eyes[i], lid)
     x, y = face["nose"]
     cheeks = oval((x-1, y-1, x+1, y+1), .5)
+    features = [*brows, *eyes[:2], feature(face, face["mouth"])]
+    if not blush:
+        return [cheeks, *features]
     for a, b, c, d in face["blush"]:
         cheek = oval((a+4, b+4, c-4, d-4), 3.6)
         limit = oval((a, b, c, d), 1)
@@ -126,7 +129,7 @@ def masks(face):
         cheeks = ImageChops.subtract(cheeks, eye.filter(ImageFilter.MaxFilter(3)))
     for fringe in face["fringe"]:
         cheeks = ImageChops.subtract(cheeks, feature(face, fringe).filter(ImageFilter.MaxFilter(5)))
-    return [cheeks, *brows, *eyes[:2], feature(face, face["mouth"])]
+    return [cheeks, *features]
 
 
 def read_sheet(path):
@@ -209,9 +212,10 @@ def pose(original, regions, mood):
 MOODS = ("idle", "action", "win", "lose", "blink", "shock", "hurt", "cheer")
 
 
-def reaction(original, regions, lashes, teeth, mood):
+def reaction(original, regions, lashes, teeth, mood, scowl=False):
     # Source scales (negative flips vertically), inward rotation and brow displacement.
     brows, eyes, mouth = {
+        "idle":   ((1,1,0,0), (1,1,0), (1,1)),
         "action": ((1,1.2,-14,6), (.95,.7,-13), (.96,.98)),
         "win":    ((1,1,14,-4), (1,1,0), (1.14,1.11)),
         "lose":   ((1,1.1,54,-3), (.94,.89,15), (.74,-.47)),
@@ -220,16 +224,24 @@ def reaction(original, regions, lashes, teeth, mood):
         "hurt":   ((1,1.2,62,3), (.86,.92,-22), (.96,-.67)),
         "cheer":  ((1,1,25,-2), (.9,1,0), (1.2,1.22)),
     }[mood]
+    if scowl:
+        brows = (1.06,1.32,-10,4)
+        eyes = (.92,-.8,-7) if mood == "blink" else (1,.91,-7)
     result = Image.new("RGBA", original.size)
     for index, side in enumerate((1,-1)):
         sx, sy, angle, dy = brows
-        place(result, original, regions[1+index], sx, sy, angle*side, 0 if mood == "blink" else 4*side, dy)
+        place(result, original, regions[1+index], sx, sy, angle*side, 0 if not scowl and mood in ("idle","blink") else 4*side, dy)
         eye = regions[3+index]
         closed = mood in ("blink", "hurt", "cheer") or (mood == "win" and index == 1)
         sx, sy, angle = (.92,.92,3) if closed and mood == "win" else eyes
         place(result, original, lashes[index] if closed else eye, sx, sy, angle*side,
               dx=2*side if mood == "shock" else 0, dy=2 if closed else 0, center=eye.getbbox())
-    place(result, original, teeth if mood == "action" else regions[5], *mouth, center=regions[5].getbbox())
+    if scowl:
+        lip = polygon([(60,114),(62,109),(68,105),(75,102),(84,102),(94,106),(99,112),
+                       (99,115),(93,112),(84,109),(76,108),(67,111),(62,115)], (0,0), result.size)
+        result.paste((65,21,32,255), mask=lip)
+    else:
+        place(result, original, teeth if mood == "action" else regions[5], *mouth, center=regions[5].getbbox())
     return result
 
 
@@ -258,22 +270,21 @@ def build_heads(sheets):
         head = Image.open(path).convert("RGBA")
         x, y = (a-b for a,b in zip(face["origin"], face["frame"]))
         source = head.crop((x, y, x+SIZE, y+SIZE))
-        original = Image.open(folder / (name + ".png")).convert("RGBA")
-        regions = masks(face)
+        regions = masks(face, blush=False)
         lashes = [feature(face, p) for p in face["lashes"]]
         teeth = feature(face, face["teeth"])
         cheekline = feature(face, face["cheekline"])
         skin = Image.composite(bare_skin(source, face, regions), source, cheekline)
         for column, mood in enumerate(MOODS):
             portrait = head.copy()
-            if mood == "idle":
-                parts = original
-            else:
-                moving = reaction(source, regions, lashes, teeth, mood)
+            moving = reaction(source, regions, lashes, teeth, mood)
+            if mood != "idle":
                 portrait.paste(Image.alpha_composite(skin, moving), (x,y))
-                parts = Image.new("RGBA", original.size)
-                place(parts, original, regions[0])
-                parts.alpha_composite(moving)
+            if name == "swordsman" and mood in ("idle","blink"):
+                moving = reaction(source, regions, lashes, teeth, mood, scowl=True)
+            parts = Image.new("RGBA", source.size)
+            place(parts, source, regions[0])
+            parts.alpha_composite(moving)
             for atlas, tile in ((faces, portrait), (reactions, parts)):
                 atlas.paste(tile.resize((TILE,TILE), Image.Resampling.LANCZOS), (column*TILE, row*TILE))
     for atlas, name in ((faces, "faces"), (reactions, "reactions")):
