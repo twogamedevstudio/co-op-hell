@@ -9,22 +9,24 @@
   const glyph = text => text.replace(/↑ ← ↓ →|←\/→|방향키|\b(?:A\/D|WASD|SPACE|ENTER|[WASD])\b|[↑←↓→]/g, key => glyphs[key]);
   let mobile = false;
   const gamepads=[false,false];
+  let networkSeat=-1;
+  const padFor=i=>networkSeat<0?gamepads[i]:networkSeat===i&&gamepads.some(Boolean);
   const stick={WASD:'Ⓛ',W:'↑',A:'←',S:'↓',D:'→','A/D':'←/→','방향키':'Ⓛ','↑ ← ↓ →':'Ⓛ',
     SPACE:'Ⓐ',ENTER:'Ⓐ','←/→':'←/→',Q:'Ⓧ','⇧ 우측':'Ⓧ'};
   function cue(text){
     if(!gamepads[0]&&!gamepads[1])return mobile?glyph(text):text;
     return text.replace(/↑ ← ↓ →|←\/→|방향키|⇧ 우측|\b(?:A\/D|WASD|SPACE|ENTER|[WASDQ])\b|[↑←↓→]/g,key=>{
       const seat=/^(ENTER|방향키|⇧ 우측|[←↑↓→])/.test(key)?1:0;
-      return gamepads[seat]?(stick[key]??key):mobile?(glyphs[key]??key):key;
+      return padFor(seat)?(stick[key]??key):mobile?(glyphs[key]??key):key;
     });
   }
   function refresh(){
+    for(const i of [0,1])document.documentElement.classList.toggle('controller-'+(i+1),padFor(i));
     document.querySelectorAll('[data-input-cue]').forEach(el=>{el.textContent=cue(el.dataset.inputCue);});
   }
   function setPad(i,on){
     if(gamepads[i]===on)return;
     gamepads[i]=on;
-    document.documentElement.classList.toggle('controller-'+(i+1),on);
     refresh();
   }
 
@@ -102,9 +104,14 @@
       pads.forEach(reset => reset());
       menuTaps.clear();
     };
+    // Some desktop browsers report a coarse primary pointer when no mouse
+    // is detected. Only show touch prompts if touch is really available.
+    let touched = false;
     function sync() {
-      const changed=mobile!==device.matches;
-      mobile = device.matches;
+      const capable = touched || window.navigator?.maxTouchPoints > 0 || 'ontouchstart' in window;
+      const next = capable && device.matches;
+      const changed = mobile !== next;
+      mobile = next;
       root.classList.toggle('touch-game', mobile);
       if(changed)refresh();
     }
@@ -113,6 +120,14 @@
       sync();
       if (mobile && portrait.matches) pause();
     }
+    // A private browser may hide the touch-point count. Real contact can
+    // confirm it. Physical keys never release somebody else's held finger.
+    document.addEventListener('pointerdown', event => {
+      if (event.isTrusted && event.pointerType === 'touch' && !touched) {
+        touched = true;
+        sync();
+      }
+    }, true);
     const menuButton = node => node.closest('#optionsBtn, #popup button, .part-choice');
     document.addEventListener('pointerdown', event => {
       if (!mobile || event.pointerType !== 'touch') return;
@@ -152,5 +167,7 @@
     return {clear};
   };
 
-  window.HellTouchControls = {connect, cue, glyph, setPad, usesStick:i=>mobile||gamepads[i]};
+  window.HellTouchControls = {connect, cue, glyph, setPad, usesStick:i=>mobile||padFor(i),
+    onlineSeat(i){networkSeat=i;refresh();}
+  };
 })();

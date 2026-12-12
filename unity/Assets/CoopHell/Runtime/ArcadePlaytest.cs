@@ -76,9 +76,9 @@ namespace CoopHell
             index=selected;stage=new GameObject(Ids[index]).transform;stage.SetParent(transform,false);
             status="";
             bool gallery=index==Gallery;paused=false;
-            gameCamera.transform.position=gallery?new Vector3(0,1.75f,-8.4f):new Vector3(0,14.15f,-16.4f);
-            gameCamera.transform.LookAt(gallery?new Vector3(0,1.51f,0):new Vector3(0,.48f,.05f));
-            gameCamera.fieldOfView=gallery?34:28.6f;
+            gameCamera.transform.position=gallery?new Vector3(-.24f,1.75f,-8.4f):new Vector3(0,14.15f,-16.4f);
+            gameCamera.transform.LookAt(gallery?new Vector3(-.24f,1.51f,0):new Vector3(0,.48f,.05f));
+            gameCamera.fieldOfView=gallery?35.5f:28.6f;
             if(gallery)
             {
                 game=null;Spawn("room_moon-chapel");
@@ -204,7 +204,12 @@ namespace CoopHell
             int mode=JourneyKey(ref a,ref b);
             if(mode>0){StartJourney(mode);return;}
             if(CinemaKeys(a.Pressed||b.Pressed,freeze))return;
-            if(journey!=null){JourneyInput(a,b,retry,cycle,freeze);return;}
+            if(journey!=null)
+            {
+                if(preview&&modeId==4&&witchDuets)ToggleRehearsal();
+                else JourneyInput(a,b,retry,cycle,freeze);
+                return;
+            }
             if(game==null){GalleryPose(a.Held&&b.Held?1:0);return;}
             if(preview&&duets){ToggleExample();return;}
             if(retry||(cycle&&game.Board.roles.Length>1)){Open(index,variant+(cycle?1:0));return;}

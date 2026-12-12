@@ -5,7 +5,7 @@
   const menuBackground = document.querySelectorAll('.header-tools, #runStatus, #surface > :not(#popup,#campaignGate,#touchControls)');
   let mode = 'title', modal = '', returnFocus = null, onPopupBack, currentHUD, branchOverlay;
   let pauseAfterGate = false;
-  let titleMode='story', album=null;
+  let titleMode='story', album=null, duet=null;
   function chooseMode(value){
     titleMode=value;
     $('singleMode').setAttribute('aria-pressed',String(value==='single'));
@@ -122,13 +122,22 @@
   // In-world keycaps use the same merged state as actual gameplay.
   const cueCodes={W:'KeyW',A:'KeyA',S:'KeyS',D:'KeyD','←':'ArrowLeft','↑':'ArrowUp','↓':'ArrowDown','→':'ArrowRight',
     SPACE:'Space',ENTER:'Enter',Q:'KeyQ','/':'Slash'};
-  const cueDown=key=>!!cueCodes[key]&&held(cueCodes[key]);
+  const cuePair=[['A','D','W','S','SPACE','Q'],['←','→','↑','↓','ENTER','/']];
+  let peerInput=null;
+  function cueDown(key){
+    if(!duet?.playing)return !!cueCodes[key]&&held(cueCodes[key]);
+    const side=cuePair[1].includes(key)?1:0,k=cuePair[side].indexOf(key);
+    if(k<0)return false;
+    if(side===duet.seat)return held(cueCodes[cuePair[0][k]])||held(cueCodes[cuePair[1][k]]);
+    const p=peerInput;
+    return !!p&&[p.x<0,p.x>0,p.y<0,p.y>0,p.held||p.action,p.freeze][k];
+  }
   function updateKeycap(code){
     const key=inputCode(code);
     keycaps.get(key)?.classList.toggle('key-held',held(key));
   }
   const clearInput = () => {
-    touch.clear();pad?.clear();keys.clear();touchKeys.clear();padKeys.clear();edges.clear();
+    peerInput=null;touch.clear();pad?.clear();keys.clear();touchKeys.clear();padKeys.clear();edges.clear();
     keycaps.forEach(cap=>cap.classList.remove('key-held'));
   };
   const playing = () => ['run','minigame','demo'].includes(mode);
@@ -318,8 +327,8 @@
     });
     if(window.HellGateIntro.active)sound('door');
   }
-  function startCampaign(losses) {
-    const body=window.HellBodyParts,seed=body?.randomSeed();
+  function startCampaign(losses,seed=window.HellBodyParts?.randomSeed()) {
+    const body=window.HellBodyParts;
     body?.nextCycle(seed);
     window.HellDemoCampaign.start(0,false,null,losses,body?.createState(),{seed});
   }
@@ -328,13 +337,13 @@
     const trueEnding=window.HellBodyParts?.isComplete?.()??false,collected=window.HellBodyParts?.count?.()??0;
     const campaign=window.HellDemoCampaign?.inspect?.();
     const pieces=window.HellBodyParts?.activeState.get().parts.map(list=>list.slice());
-    if(campaign&&!campaign.assisted&&!campaign.practice&&!passMode){
+    if(campaign&&!campaign.assisted&&!campaign.practice&&(!passMode||duet?.playing)){
       try{
         localStorage.setItem('hell.story.'+(trueEnding?'true':'normal'),String(collected));
         if(!trueEnding)localStorage.setItem('hell.story.normal.parts',JSON.stringify(pieces));
       }catch{}
     }
-    window.HellIntro.startOutro(title,{...options,trueEnding,collected,total:10,pieces});
+    window.HellIntro.startOutro(duet?.playing?()=>duet.ended():title,{...options,trueEnding,collected,total:10,pieces});
   }
   function openGate(done) {
     gate('open',null,done);
@@ -409,7 +418,8 @@
   // A single board for a pair who want to try a particular transformation.
   // This screen has no debug outcomes and does not write story or endless progress.
   function launchSingle(id){
-    closePopup();activateAudio();sound('confirm');view('demo');window.HellDemoCampaign.single(id);
+    closePopup();activateAudio();sound('confirm');view('demo');
+    if(id==='witch')window.HellDemoCampaign.duel();else window.HellDemoCampaign.single(id);
   }
   function openAlbum(){
     if(mode!=='title')return;
@@ -437,8 +447,16 @@
     chooseMode('single');
     const games=window.HellBranchGames.LIST;
     const order=[3,4,0,1,2].flatMap(cycle=>games.filter(g=>g.cycle===cycle));
-    pop('single','둘이서 한 판','<div class="quick-grid"></div>',[],closePopup);
-    const grid=$('popBody').querySelector('.quick-grid');
+    pop('single','둘이서 한 판','<button type="button" class="quick-duel">'+
+      '<img alt="" src="'+window.HellArt.url('intro-witch-taunt')+'"><b>마녀전</b><span>회전 결계</span>'+svg('ward')+'</button>'+
+      '<div class="quick-grid"></div>',[],closePopup);
+    const grid=$('popBody').querySelector('.quick-grid'),duel=$('popBody').querySelector('.quick-duel');
+    duel.onclick=()=>launchSingle('witch');
+    duel.onkeydown=e=>{
+      if(!['ArrowDown','KeyS','ArrowUp','KeyW'].includes(e.code))return;
+      e.preventDefault();(e.code==='KeyW'||e.code==='ArrowUp'?grid.lastElementChild:grid.firstElementChild).focus();
+      sound('flip');
+    };
     for(const game of order){
       const button=document.createElement('button');
       button.type='button';button.dataset.board=game.id;
@@ -453,9 +471,10 @@
       const d={ArrowLeft:-1,ArrowRight:1,ArrowDown:2,ArrowUp:-2,KeyA:-1,KeyD:1,KeyS:2,KeyW:-2}[e.code];
       if(!d)return;
       e.preventDefault();const i=buttons.indexOf(document.activeElement);
-      buttons[(i+d+buttons.length)%buttons.length].focus();sound('flip');
+      const next=Math.abs(d)===2&&!buttons[i+d]?duel:buttons[(i+d+buttons.length)%buttons.length];
+      next.focus();sound('flip');
     };
-    (buttons.find(b=>b.dataset.board===previous)||buttons[0]).focus({preventScroll:true});
+    (previous==='witch'?duel:buttons.find(b=>b.dataset.board===previous)||buttons[0]).focus({preventScroll:true});
   }
   function showMinigames(previousId) {
     if(mode==='demo')title();
@@ -544,9 +563,10 @@
     mountPaintings($('popBody'));
   }
   function pauseMenu() {
+    if(duet?.playing){duet.pause();return;}
     if(mode==='title')return;
     if(mode==='demo'&&window.HellDemoCampaign.inspect()?.practice){
-      const single=window.HellDemoCampaign.inspect().single;
+      const state=window.HellDemoCampaign.inspect(),single=state.duel?'witch':state.single;
       pop('pause','일시정지','',[
         single?{name:'다른 게임',fn:()=>leaveDemo(()=>chooseBoard(single))}:
           {name:'관문 선택',fn:()=>minigamePicker(undefined,pauseMenu)},
@@ -600,6 +620,7 @@
   }
   function press(code, source=keys) {
     if(!hold(code,source))return;
+    if(mode==='intro'&&duet?.playing){if(isActionKey(code))duet.choice('next');return;}
     if(mode==='intro'){if(isActionKey(code)){sound('flip');window.HellIntro.advance()}return}
     if(mode==='title'){
       if(['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(code)){
@@ -614,6 +635,25 @@
   window.addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey)return;
     if(!e.repeat){pad?.keyboard(e.code);resetPadFocus();}
+    if(duet?.visible){
+      if(e.code==='Escape'){e.preventDefault();if(!e.repeat)duet.back();}
+      else if(!e.target.closest?.('input')&&padDirection[e.code]){
+        e.preventDefault();if(!e.repeat)menuStep($('duet'),padDirection[e.code]);
+      }else if(e.repeat&&isActionKey(e.code))e.preventDefault();
+      return;
+    }
+    if(duet?.playing&&e.code==='Escape'){
+      e.preventDefault();if(!e.repeat)duet.pause();return;
+    }
+    if(duet?.playing&&mode==='demo'&&isActionKey(e.code)&&
+      !e.target.closest?.('.header-tools')&&document.querySelector('.demo-card[data-layout=result]:not([hidden])')){
+      e.preventDefault();
+      if(!e.repeat&&window.HellDemoCampaign.cardReadable&&!duet.seat){
+        const chosen=e.target.closest?.('.demo-actions button')??document.querySelector('.demo-actions [data-demo-next]');
+        chosen?.click();
+      }
+      return;
+    }
     if(e.code==='Escape'){
       e.preventDefault();
       if(!e.repeat){
@@ -669,19 +709,21 @@
   window.addEventListener('resize',()=>{if(mode==='demo')window.HellDemoCampaign.redraw()});
   window.addEventListener('pointerdown',e=>{
     if(e.button!==0)return;activateAudio();
+    if(duet?.visible)return;
     if(modal){if(e.target===$('popup'))onPopupBack();return}
     if(window.HellGateIntro.active||playing()||e.target.closest('button,a,summary,details,[data-intro-control]'))return;
-    if(mode==='intro'){e.preventDefault();sound('flip');window.HellIntro.advance();}
+    if(mode==='intro'){e.preventDefault();sound('flip');if(duet?.playing)duet.choice('next');else window.HellIntro.advance();}
   });
   window.addEventListener('pointerup',e=>{if(e.pointerType==='touch')activateAudio();},true);
   function loseFocus(){
     stopWitchLine();clearInput();
+    if(duet?.playing){duet.focusLost();return;}
     if(window.HellGateIntro.active)pauseAfterGate=true;
     else if(playing()&&!modal)pauseMenu();
   }
   const touch=window.HellTouchControls.connect((code,down,cancelled)=>{
     if(!down)release(code,touchKeys,cancelled);
-    else if(playing()&&!modal){
+    else if(playing()&&!modal&&!duet?.visible){
       pad?.keyboard(code);
       if(window.HellGateIntro.active)hold(code,touchKeys);
       else press(code,touchKeys);
@@ -699,7 +741,7 @@
   $('singleMode').onclick=()=>chooseMode('single');
   $('storyMode').onclick=()=>chooseMode('story');$('endlessMode').onclick=()=>chooseMode('endless');
   $('startBtn').onclick=()=>start(titleMode);$('bagBtn').onclick=bag;$('popClose').onclick=()=>onPopupBack();
-  $('soundBtn').onclick=toggleSound;$('optionsBtn').onclick=()=>options();optionButton();
+  $('soundBtn').onclick=toggleSound;$('optionsBtn').onclick=()=>duet?.playing?duet.pause():options();optionButton();
   document.querySelector('.header-tools').addEventListener('click',e=>{
     if(e.detail&&playing()&&e.currentTarget.contains(document.activeElement))document.activeElement.blur();
   });
@@ -747,6 +789,13 @@
     activateAudio();
     document.documentElement.classList.add('pad-focus');
     const act=isActionKey(code),dir=padDirection[code];
+    if(duet?.visible){
+      if(code==='Back'||code==='Menu')duet.back();
+      else if(dir)menuStep($('duet'),dir);
+      else if(act&&$('duet').contains(document.activeElement))document.activeElement.click();
+      return;
+    }
+    if(duet?.playing&&(code==='Back'||code==='Menu')){duet.pause();return;}
     if(code==='Back'||code==='Menu'){
       if(modal)onPopupBack();
       else if(window.HellGateIntro.active)window.HellGateIntro.skip();
@@ -766,12 +815,15 @@
     if(mode==='title'){
       if(joined&&act){$('startBtn').focus();sound('confirm');return;}
       if(dir?.[1]){(dir[1]<0?$('albumBtn'):$('startBtn')).focus();sound('flip');return;}
+      if(dir?.[0]&&document.activeElement?.closest('.title-tools')){(dir[0]<0?$('onlineBtn'):$('albumBtn')).focus();sound('flip');return;}
+      if(act&&document.activeElement===$('onlineBtn')){$('onlineBtn').click();return;}
       if(act&&document.activeElement===$('albumBtn')){$('albumBtn').click();return;}
     }
     if(mode==='demo'&&window.HellDemoCampaign.cardReadable){
       const panel=document.querySelector('.demo-card[data-layout=result]:not([hidden]) .demo-actions');
       if(panel&&dir){menuStep(panel,dir);return;}
       if(panel&&act&&panel.contains(document.activeElement)){document.activeElement.click();return;}
+      if(duet?.playing&&panel&&act){panel.querySelector('[data-demo-next]')?.click();return;}
     }
     press(code,padKeys);
   }
@@ -788,6 +840,53 @@
       if(modal==='pause')$('popTitle').textContent=(i+1)+'P 패드 연결 끊김';
     }
   });
+  function startPair(id,seed){
+    window.HellTouchControls.onlineSeat(duet.seat);
+    closePopup();clearInput();stopWitchLine();cartWheels(0);
+    const c=window.HellDemoCampaign;
+    window.HellGateIntro.cancel();window.HellIntro.stop();c.exit();
+    menuBackground.forEach(el=>{el.inert=false;});
+    if(id==='story'){
+      view('intro');
+      // A saved solo intro preference must not select a different scene on one device.
+      window.HellIntro.start(()=>{view('demo');startCampaign(undefined,seed);},false);
+      return;
+    }
+    view('demo');
+    if(id==='endless')c.startEndless({seed});
+    else if(id==='witch')c.duel(seed);
+    else c.single(id,seed);
+  }
+  function resetPair(){
+    window.HellTouchControls.onlineSeat(-1);
+    window.HellGateIntro.cancel();pauseAfterGate=false;
+    menuBackground.forEach(el=>{el.inert=false;});
+    title();optionButton();
+  }
+  function readPair(){
+    const c=window.HellDemoCampaign,one=player(duet.seat+1),alt=player(duet.seat?1:2);
+    // Either keyboard layout or the first paired controller drives only this device's seat.
+    const current={x:one.x||alt.x,y:one.y||alt.y};
+    for(const key of ['left','right','up','down','action','held','freeze'])current[key]=one[key]||alt[key];
+    current.held||=c.gateHeld(duet.seat);
+    return window.HellDuetSync.pack(current);
+  }
+  function playPair(dt,input,render){
+    peerInput=duet.seat?input.p1:input.p2;
+    if(mode==='intro')window.HellIntro.drive(dt,input,render);
+    else if(window.HellGateIntro.active)window.HellGateIntro.update(dt,render);
+    else window.HellDemoCampaign.playLinked(dt,input,render);
+  }
+  function pausePair(value){
+    clearInput();window.HellDemoCampaign.suspend(value);
+    window.HellIntro.suspend(value);window.HellMusic?.pause(value||document.hidden);
+    if(!value){last=performance.now();document.activeElement?.blur?.();}
+  }
+  function pairDigest(){
+    return mode==='intro'?window.HellIntro.frameId:
+      (window.HellGateIntro.active?'gate/':'')+window.HellDemoCampaign.fingerprint();
+  }
+
   function resetPadFocus(){document.documentElement.classList.remove('pad-focus');}
   window.addEventListener('pointerdown',resetPadFocus,true);
   let last=performance.now(),titleTime=0,drawnTitle='';
@@ -797,6 +896,8 @@
       pad?.scan();
       window.HellDisplay?.observe(elapsed,!document.hidden&&!modal&&!window.HellGateIntro.active&&
         (playing()||mode==='title'&&!window.HellDisplay.lowMotion));
+      if(duet?.playing){if(!document.hidden)duet.frame(elapsed);return;}
+      if(duet?.visible)return;
       if(modal==='album'&&!document.hidden)album?.tick(dt);
       if(mode==='title'&&!modal&&!document.hidden){
         const canvas=$('titleModels'),low=window.HellDisplay?.lowMotion;
@@ -828,8 +929,10 @@
   mountPaintings(document);
   // The reaction face also appears in canvas text. Ask the document for it before the first event.
   document.fonts?.load?.('400 24px "Coop Hell Reactions"','쿵! 성공!').catch(()=>{});
-  document.querySelectorAll('.header-tools,.mode-select,#albumBtn').forEach(el=>{el.inert=false;});
+  document.querySelectorAll('.header-tools,.mode-select,#albumBtn,#onlineBtn').forEach(el=>{el.inert=false;});
   delete document.body.dataset.loading;
-  window.HellApp={chooseBoard,cueDown,hud,sound,dialogueTone,readLine,witchLine,stopWitchLine,cartWheels,title,startCampaign,startOutro,openGate,closeGate,returnToTitle,showMinigames,showBag:bag,showHelp:help,passMode:()=>passMode,refreshMusic:setMusic,clearInput};soundUI();title();requestAnimationFrame(frame);
+  duet=window.HellDuet?.mount({activateAudio,sound,svg,read:readPair,apply:playPair,digest:pairDigest,
+    pause:pausePair,launch:startPair,reset:resetPair,clearInput,optionButton});
+  window.HellApp={get online(){return duet?.playing?duet:null;},get network(){return duet?.info??null;},chooseBoard,cueDown,hud,sound,dialogueTone,readLine,witchLine,stopWitchLine,cartWheels,title,startCampaign,startOutro,openGate,closeGate,returnToTitle,showMinigames,showBag:bag,showHelp:help,passMode:()=>!duet?.playing&&passMode,refreshMusic:setMusic,clearInput};soundUI();title();duet?.invite();requestAnimationFrame(frame);
   window.HellArt.preload().then(()=>mountPaintings(document)).catch(e=>console.error('원화 로딩 오류',e));
 })();

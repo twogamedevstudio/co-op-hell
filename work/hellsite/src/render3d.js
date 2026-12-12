@@ -483,9 +483,10 @@
       try{this.ink.group({...o,sx:a[0],sy:a[1],sz:a[2]},()=>window.HellModels.draw(this.ink,kind,{time:this.time,...o}));}
       finally{this.ink.detailBoost=0;}
     }
+    get dynamicShadows(){return this.canShadow&&!window.HellDisplay?.economy;}
     hero(kind,o={}){
       const {x=0,y=0,z=0,size=2,ry=0}=o;
-      if(o.shadow!==false&&!this.canShadow)this.shadow(x,z,size*.26,size*.16,y);
+      if(o.shadow!==false&&!this.dynamicShadows)this.shadow(x,z,size*.26,size*.16,y);
       const yaw=o.billboard===false?0:Math.atan2(this.eye[0]-x,this.eye[2]-z);
       this.ink.detailBoost=size*this.lens*this.viewHeight*.5/Math.max(.12,this.project(x,y,z).depth)>220?1:0;
       try{this.ink.group({...o,x,y,z,ry:yaw+ry,sx:size/2,sy:size/2,sz:size/2},()=>window.HellModels.draw(this.ink,kind,{time:this.time,...o}));}
@@ -547,7 +548,7 @@
       if(!this.gl){this.software(entry.data,dyn);return}
       const gl=this.gl,L=this.loc, themed=this.palette, look=this.roomLight;
       if(dyn.length){gl.bindBuffer(gl.ARRAY_BUFFER,this.stream);gl.bufferData(gl.ARRAY_BUFFER,dyn,gl.DYNAMIC_DRAW)}
-      const shadows=this.canShadow&&!themed.transparent;
+      const shadows=this.dynamicShadows&&!themed.transparent;
       if(shadows){
         gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,null);gl.bindFramebuffer(gl.FRAMEBUFFER,this.shadowFb);
         gl.viewport(0,0,1024,1024);gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);

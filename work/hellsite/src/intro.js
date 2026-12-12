@@ -461,7 +461,7 @@
     shell.querySelector('.ci-place').textContent=shot.scene??'';
     shell.querySelector('.ci-speaker').textContent=shot.who??'';
     lineFor(shot);
-    shell.querySelector('.ci-continue').textContent=shot.title?'타이틀로':shot.id==='cast'?'변신 보기':page===shots.length-1?'출발':'다음';
+    shell.querySelector('.ci-continue').textContent=shot.title?(linked()?'대기실로':'타이틀로'):shot.id==='cast'?'변신 보기':page===shots.length-1?'출발':'다음';
     for (const [i,step] of Array.from(shell.querySelectorAll('.ci-step')).entries()) step.classList.toggle('ci-lit',i<=page);
     const dialogue = shell.querySelector('.ci-dialog');
     dialogue.classList.remove('ci-enter-line');
@@ -473,7 +473,9 @@
     lastTime=performance.now();
   }
 
+  const linked=()=>!!window.HellApp?.online;
   function accrue(now) {
+    if(linked())return;
     // Do not discard a complete spoken line when a shader first compiles on a slow GPU.
     const delta=Math.min(220,Math.max(0,now-lastTime));
     lastTime=Math.max(now,lastTime);
@@ -483,16 +485,25 @@
   }
 
   function schedule() {
-    if(shell && !frozen && !animationFrame) animationFrame=requestAnimationFrame(tick);
+    if(!linked()&&shell&&!frozen&&!animationFrame)animationFrame=requestAnimationFrame(tick);
   }
 
-  function tick(now) {
+  function drive(dt,input,render){
+    if(!shell)return;
+    if(input.p1.skip){finish('skip');return;}
+    if(input.p1.next||input.p2.next||input.p1.action||input.p2.action)advance();
+    if(!shell)return;
+    elapsed+=dt*1000;
+    if(auto)remaining=Math.max(0,remaining-dt*1000);
+    tick(lastTime,render);
+  }
+  function tick(now,renderFrame=true) {
     animationFrame=0;
-    if(!shell || frozen) return;
+    if(!shell||frozen&&!linked())return;
     accrue(now);
     if(fadeStart!==null){
       if(elapsed-fadeStart>=(shots[page].fadeOut??titleFade))jump();
-    }else if(auto && remaining===0 && !shots[page].title && !window.HellSoundMix?.reading) {
+    }else if(auto && remaining===0 && !shots[page].title && (linked()||!window.HellSoundMix?.reading)) {
       lastAutoCut=performance.now();
       next('auto');
       if(!shell) return;
@@ -505,8 +516,10 @@
         if(elapsed-at<118)window.HellApp?.dialogueTone?.(shots[page].role,beat);
       }else if(elapsed-at<440)window.HellApp?.sound?.(id);
     }
-    drawModel?.(setTime+elapsed);
-    drawSpeaker?.(elapsed);
+    if(renderFrame){
+      drawModel?.(setTime+elapsed);
+      drawSpeaker?.(elapsed);
+    }
     const progress=shots[page].dwell?Math.round((1-remaining/shots[page].dwell)*100):0;
     if(progress!==lastProgress) {
       shell.style.setProperty('--ci-progress',String(progress/100));
@@ -517,7 +530,7 @@
 
   function syncFocus() {
     if(!shell) return;
-    const hold=document.hidden||popupOpen||unfocused||lifecyclePaused;
+    const hold=document.hidden||popupOpen||!linked()&&unfocused||lifecyclePaused;
     if(hold===frozen) return;
     accrue(performance.now());
     frozen=hold;
@@ -554,12 +567,17 @@
     host.setAttribute('aria-label',isOpening()?'인트로':'아웃트로');
     onDone=typeof callback==='function' ? callback : null;
     page=firstPage;
-    auto=true;popupOpen=false;unfocused=!document.hasFocus();frozen=document.hidden||unfocused||lifecyclePaused;
+    auto=true;popupOpen=false;unfocused=!document.hasFocus();frozen=document.hidden||!linked()&&unfocused||lifecyclePaused;
     lastAutoCut=-Infinity;
     shell=el('div','ci-shell');
     shell.lang='ko';
     shell.dataset.auto='true';shell.dataset.frozen=String(frozen);
     shell.innerHTML='<div class="ci-header"><div class="ci-heading"><span class="ci-knot" aria-hidden="true">✦</span><span class="ci-place"></span></div><div class="ci-transport"><button class="ci-auto" type="button" data-intro-control="auto" aria-label="자동 넘김" aria-pressed="true" title="자동 넘김 끄기"><span>자동 넘김</span><b class="ci-auto-state">켬</b></button><button class="ci-skip" type="button" data-intro-control="skip" aria-keyshortcuts="Escape">건너뛰기 <kbd>(ESC)</kbd></button></div></div><div class="ci-frame" role="img"></div><div class="ci-dialog" aria-live="polite" aria-atomic="true"><div class="ci-credit"><span class="ci-speaker"></span><i class="ci-rule"></i><span class="ci-steps" aria-hidden="true"></span></div><div class="ci-speech"><p class="ci-line"></p><button class="ci-next" type="button" data-intro-control="next"><span class="ci-continue"></span><span aria-hidden="true">▸</span></button></div></div>';
+    if(linked()){
+      // Esc is reserved for a shared pause. The host may still skip by tapping.
+      const skip=shell.querySelector('.ci-skip');
+      skip.removeAttribute('aria-keyshortcuts');skip.querySelector('kbd').remove();
+    }
     const steps=shell.querySelector('.ci-steps');
     shots.forEach(()=>steps.append(el('i','ci-step')));
     host.replaceChildren(shell);
@@ -571,6 +589,9 @@
       button.addEventListener('click',event=>{
         event.stopPropagation();
         if(event.detail>0) button.blur();
+        if(linked()){
+          window.HellApp.online.choice(button.dataset.introControl);return;
+        }
         if(button.dataset.introControl==='auto') toggleAuto();
         else if(button.dataset.introControl==='skip') finish('skip');
         else advance();
@@ -583,7 +604,7 @@
   function next(reason) {
     if (page<0||fadeStart!==null) return;
     if (page===shots.length-1) { finish(reason); return; }
-    if(shots[page+1].title&&!(window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)){
+    if(shots[page+1].title&&(linked()||!(window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))){
       accrue(performance.now());
       fadeStart=elapsed;
       shell.dataset.fadingOut='';
@@ -598,7 +619,7 @@
   function advance() {
     // A press arriving on the same beat as an automatic cut belongs to the
     // departing line. Consecutive deliberate manual presses remain responsive.
-    if(frozen || performance.now()-lastAutoCut<210) return;
+    if(linked()?elapsed<170:frozen||performance.now()-lastAutoCut<210)return;
     if(shots[page]?.id==='cast'&&elapsed<spellTiming.spawn){
       elapsed=spellTiming.settled;
       remaining=Math.min(remaining,shots[page].dwell-elapsed);
@@ -658,6 +679,7 @@
       callback?.(reason);
     },story&&storyIntroSeen?[encore]:introShots);
   }
-  window.HellIntro=Object.freeze({start:startIntro,startOutro,advance,skip:finish,stop,suspend,
+  window.HellIntro=Object.freeze({start:startIntro,startOutro,advance,skip:finish,stop,suspend,drive,
+    get frameId(){return [shots[page]?.id,page,Math.round(elapsed)].join('/');},
     get isOutro(){return page>=0&&!isOpening();}});
 })();

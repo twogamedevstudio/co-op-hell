@@ -4,7 +4,7 @@ const path=require('node:path');
 const test=require('node:test');
 const vm=require('node:vm');
 
-function fixture({mobile=false,portrait=false}={}){
+function fixture({mobile=false,portrait=false,points=mobile?5:0}={}){
   const noop=()=>{};
   function element(){
     const listeners=new Map(), captured=new Set();
@@ -27,7 +27,7 @@ function fixture({mobile=false,portrait=false}={}){
   const document={body:element(),documentElement:element(),activeElement:element(),hidden:false,createElement:element,
     getElementById:get,querySelector:()=>element(),querySelectorAll:()=>[],elementFromPoint:()=>hit,
     addEventListener:(type,fn)=>pageCallbacks.set(type,fn)};
-  const window={addEventListener:(type,fn)=>callbacks.set(type,fn),
+  const window={navigator:{maxTouchPoints:points},addEventListener:(type,fn)=>callbacks.set(type,fn),
     matchMedia:query=>({matches:query.includes('pointer')?mobile:query.includes('portrait')&&portrait,addEventListener:noop}),screen:{},
     Hell3D:{fit:()=>false},HellArt:{preload:()=>Promise.resolve()},
     HellRun:{preview:()=>({}),suspend:noop},
@@ -45,7 +45,7 @@ function fixture({mobile=false,portrait=false}={}){
     vm.runInContext(fs.readFileSync(file,'utf8'),sandbox,{filename:file});
   }
   get('startBtn').onclick();
-  return {get,inputs,open:()=>window.HellApp.openGate(noop),
+  return {get,inputs,cue:window.HellTouchControls.cue,open:()=>window.HellApp.openGate(noop),
     startOutro:()=>window.HellApp.startOutro(),
     clickMenu(label){get('popFoot').children.find(button=>button.textContent===label).onclick();},
     key(type,code,repeat=false){
@@ -143,6 +143,12 @@ test('four touch holds reach both players, merging with keyboard until both sour
   advance(25);
   ({p1,p2}=inputs.at(-1));
   assert.deepEqual([p1.x,p2.x,p1.held,p2.held],[0,0,false,false]);
+});
+
+test('coarse Firefox pointer without touch points still shows the PC buttons',()=>{
+  const {cue}=fixture({mobile:true,points:0});
+  assert.equal(cue('SPACE+ENTER'),'SPACE+ENTER');
+  assert.equal(fixture({mobile:true}).cue('SPACE+ENTER'),'①+②');
 });
 
 test('touch on a portrait PC leaves the keyboard in control',()=>{

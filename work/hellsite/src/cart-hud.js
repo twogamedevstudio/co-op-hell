@@ -87,6 +87,34 @@
         alignedBrake?'둘 다 감속 키 유지':'같은 방향으로 화살표 선로에 맞추기':
         aligned?'함께 조작 중':'같은 방향 키를 함께 누르세요'};
   }
+  // In the witch's short run the cart is already moving. Give the two
+  // riders the same, specific lane instead of echoing their previous input.
+  function trialGuide(v){
+    const dirs=v.cooperation?.directions??[];
+    const steering=(x,y=0)=>[0,1].map(i=>({key:driveKeys({x,y},i)}));
+    const actions=(wait=false)=>[0,1].map(i=>({key:rideKeys[i][5],hold:!wait,wait,held:dirs[i]?.jump}));
+    if(v.reset>0)return {label:v.flash>0?'다음 선로':'다시 출발!',prompts:actions(true)};
+    if(v.jumpTarget)return {label:'도약!',prompts:actions(true)};
+    if(v.jumpCue?.ready||v.jumpCue?.reserved)return {label:'함께 도약!',prompts:actions()};
+    const next=v.next;
+    if(next?.type==='rock'&&next.lanes.includes(v.targetLane)){
+      const direction=v.targetLane===0?1:v.targetLane===2?-1:v.brake.targetLane===2?1:-1;
+      return {label:'함께 피하기',prompts:steering(direction)};
+    }
+    if(v.phase==='braking'){
+      if(v.brake.hold>=v.brake.required)return {label:'정차 중',prompts:[]};
+      const side=Math.sign(v.brake.targetLane-v.targetLane);
+      return {label:side?'화살표 선로로':'함께 감속',prompts:steering(side,1)};
+    }
+    if(v.tools?.some(t=>t.request)){
+      return {label:v.team?.label??'앞을 뚫어!',prompts:v.tools.map((tool,i)=>{
+        const idle=!tool.request;
+        return {key:idle?rideKeys[i][5]:tool.key,wait:idle,hold:tool.request==='hold',
+          release:tool.request==='letGo',mash:tool.request==='tap'};
+      })};
+    }
+    return {label:'함께 가속',prompts:steering(0,-1)};
+  }
   const rideLabels={boarding:'탑승',rails:'폭주',ambush:'몬스터 습격',braking:'정차',
     resolving:'도착',won:'도착',lost:'운행 종료'};
   const finished=h=>['hit','broken','passed'].includes(h.status);
@@ -242,5 +270,5 @@
     }
     return newest;
   }
-  window.HellCartHUD=Object.freeze({mount,guide,guideStyle,sound,shapes,guardText,comboText,instructions,bodyBadges});
+  window.HellCartHUD=Object.freeze({mount,guide,guideStyle,sound,shapes,guardText,comboText,instructions,trialGuide,bodyBadges});
 })();

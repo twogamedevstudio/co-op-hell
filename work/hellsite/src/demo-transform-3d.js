@@ -20,7 +20,7 @@
 
   function showPlayer(transform,index,live=transform?.live??false) {
     if(!transform)return true;
-    if(index!==transform.player)return live||transform.time>=timeline.impact;
+    if(index!==transform.player&&!transform.changes?.some(c=>c.player===index))return live||transform.time>=timeline.impact;
     return live&&(transform.time<timeline.impact||transform.time>=timeline.bind);
   }
 

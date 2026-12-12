@@ -1,5 +1,5 @@
 'use strict';
-const {window:w,catalogue,meshes,demonstrations}=require('./export-unity.cjs');
+const {window:w,catalogue,meshes,demonstrations,witchDemonstrations}=require('./export-unity.cjs');
 const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs'),os=require('node:os');
 const {execFileSync}=require('node:child_process');
 const games=w.HellBranchGames,body=w.HellBodyParts;
@@ -187,7 +187,7 @@ function main(){
   try{
   const fixture=path.join(dir,'replay.json'),output=path.join(dir,'artifacts');
   const project=path.resolve(__dirname,'../unity/Tests/CoopHell.Port.Tests.csproj');
-  fs.writeFileSync(fixture,JSON.stringify({rules:catalogue(),duets:demonstrations().toString('base64'),sessions,rooms,carts,bosses,journeys,stories:routes(),endless:[endless(false),endless(true)]}));
+  fs.writeFileSync(fixture,JSON.stringify({rules:catalogue(),network:require('./port-duet.cjs')(),duets:demonstrations().toString('base64'),witchDuets:witchDemonstrations().toString('base64'),sessions,rooms,carts,bosses,journeys,stories:routes(),endless:[endless(false),endless(true)]}));
   const opts={stdio:'inherit',windowsHide:true,env:{...process.env,DOTNET_NOLOGO:'1',DOTNET_CLI_TELEMETRY_OPTOUT:'1'}};
   execFileSync('dotnet',['build',project,'--artifacts-path',output,'-c','Release','--nologo','-v:q'],opts);
   execFileSync('dotnet',[path.join(output,'bin','CoopHell.Port.Tests','release','CoopHell.Port.Tests.dll'),fixture],opts);

@@ -6,6 +6,11 @@ namespace CoopHell
 {
     [Serializable] public sealed class Route { public string label, first, second; }
     [Serializable] public sealed class Part { public string id, name, shortName, icon, summary; }
+    [Serializable] public sealed class Intrusion
+    {
+        public double turn, curse, reserve, gap, stall;
+        public uint salt, boardSalt;
+    }
     [Serializable] public sealed class GateTiming { public double fill,drain,release; }
     [Serializable] public sealed class Socket { public string id; public float[] m; }
     [Serializable] public sealed class BodyPose
@@ -55,7 +60,7 @@ namespace CoopHell
     [Serializable] public sealed class WitchRemark { public string id, line; }
     [Serializable] public sealed class WitchLines
     {
-        public string[] fail, curse, restore, turn;
+        public string[] fail, curse, restore, turn, forced, resuming, rewrite;
         public WitchRemark[] taunts;
         public string Tease(string form)
         {
@@ -114,6 +119,7 @@ namespace CoopHell
         public Board[] boards;
         public double actionBonus, walkBonus, dodgeBonus, freeze;
         public GateTiming gateTiming;
+        public Intrusion intrusion;
         public Timeline transform, combine, tear, failure, trueFinale, victory, fixTiming;
         public WitchLines chatter;
         public Storyboard storyboard;
@@ -137,7 +143,7 @@ namespace CoopHell
                 throw new ArgumentException("Run export-unity.cjs to regenerate rules.json");
             if (gateTiming==null||gateTiming.fill<=0||gateTiming.drain<=0||gateTiming.release<0)
                 throw new ArgumentException("Invalid gate timing. Regenerate rules.json");
-            if (victory==null || fixTiming==null || chatter?.taunts==null || storyboard?.introShots == null || storyboard.outroShots == null || storyboard.restoredShots == null ||
+            if (intrusion==null || victory==null || fixTiming==null || chatter?.rewrite==null || chatter.taunts==null || storyboard?.introShots == null || storyboard.outroShots == null || storyboard.restoredShots == null ||
                 storyboard.spellTiming == null || storyboard.encore == null)
                 throw new ArgumentException("Missing cutscene data. Regenerate rules.json");
             foreach (var reel in new[] {storyboard.introShots, storyboard.outroShots, storyboard.restoredShots})

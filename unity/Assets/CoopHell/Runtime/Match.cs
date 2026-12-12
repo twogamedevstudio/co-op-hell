@@ -65,7 +65,7 @@ namespace CoopHell
         double Fx { get { return Body.Speed(0,forms[0]); } }
         double Sx { get { return Body.Speed(1,forms[1]); } }
         public Match(Rules rules,string id,uint seed,Body body=null,string left=null,string right=null,
-                     bool boss=false,int needed=0,double duration=75)
+                     bool boss=false,int needed=0,double duration=75,int initialComplete=0)
         {
             this.rules=rules; Board=rules.GetBoard(id); this.boss=boss;
             Body=body??new Body(rules,Board.cycle);
@@ -75,6 +75,7 @@ namespace CoopHell
                 if(forms[i]!="sword"&&forms[i]!="wand")Body.Mutations[i]=forms[i];
             random=new Seeded(seed);
             TimeLeft=duration>0?duration:75; Needed=needed>0?needed:boss?2:3;
+            if(boss)Complete=Math.Max(0,Math.Min(Needed-1,initialComplete));
             switch (id)
             {
                 case "magnetCrane": First=new Seat(380,212);Second=new Seat(515,444);break;

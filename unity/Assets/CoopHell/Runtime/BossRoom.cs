@@ -2,7 +2,7 @@ using System;
 
 namespace CoopHell
 {
-    public enum BattlePhase { Countdown, Active, Closing, Reward, Turn, Finishing, Won, Lost }
+    public enum BattlePhase { Countdown, Active, Closing, Reward, Turn, Finishing, Won, Lost, Omen, Rewrite, Refit }
 
     // The rotating stage owns the only clock. A suspended room keeps its pose, objective,
     // cooldowns and RNG. Form corrections affect tools, never permanent body mutations.
@@ -18,14 +18,15 @@ namespace CoopHell
             public readonly ClassicRoom Classic;
             public int Complete {get{return Branch?.Complete??Classic?.Complete??Cart.Complete;}}
             public double Elapsed {get{return Branch?.Elapsed??Classic?.Elapsed??Cart.Elapsed;}}
-            internal Sector(int i,string branch,BossRoom owner)
+            internal Sector(int i,string branch,BossRoom owner,int credit=0)
             {
                 Index=i;Visits=i==0?1:0;
                 var rules=owner.rules;var rng=owner.random;var body=owner.Body;
                 var seed=owner.Seed;var forms=owner.Forms;int need=owner.Needed;
                 if(i>0&&!string.IsNullOrEmpty(branch))
                 {
-                    Branch=new Match(rules,branch,unchecked(seed+(uint)i*97),body,forms[0],forms[1],true,need);
+                    uint key=credit>0?seed^rules.intrusion.boardSalt:unchecked(seed+(uint)i*97);
+                    Branch=new Match(rules,branch,key,body,forms[0],forms[1],true,need,initialComplete:credit);
                     Branch.Sound+=owner.Emit;
                     return;
                 }
@@ -94,14 +95,22 @@ namespace CoopHell
         public int Destination {get;private set;}=-1;
         public int FixSeat {get;private set;}=-1;
         public string FixTarget {get;private set;}
+        public string PartnerTarget {get;private set;}
         public double FixAge {get;private set;}
         public double SpellTime {get;private set;}
         public bool Holding {get;private set;}
-        public bool Warning {get{return Destination>=0&&Phase==BattlePhase.Active;}}
-        public double WarningTime {get{return Warning?Math.Max(0,TurnWarning+announced-Elapsed):0;}}
-        int visitUnits,rotation,direction;
-        double announced;
-        const double CountDuration=1.2, CloseDuration=.90, TurnDuration=1.34, TurnWarning=1.82;
+        public int Rotations {get;private set;}
+        public int Rewrites {get;private set;}
+        public int Parked {get;private set;}=-1;
+        public Board Rewrite {get;private set;}
+        public double Played {get;private set;}
+        public bool Warning {get{return Phase==BattlePhase.Omen;}}
+        public double WarningTime {get{return Warning?Math.Max(0,warningLength+announced-Elapsed):0;}}
+        public bool Returning {get{return Phase==BattlePhase.Turn&&Destination>=0&&Destination==Parked;}}
+        int rotation,direction;
+        double announced,warningLength,lastIntrusion=double.NegativeInfinity;
+        string[] parkedForms;
+        const double CountDuration=1.2, CloseDuration=.90, TurnDuration=1.34;
         public BossRoom(Rules rules,uint seed,Body body,string[] branches=null,string left=null,string right=null,
                         bool endless=false,double duration=0,int needed=2)
         {
@@ -118,10 +127,15 @@ namespace CoopHell
         void Bind(int i,string id)
         {
             Forms[i]=id;
-            foreach(var sector in Sectors)sector.Set(i,id);
+            foreach(var sector in Sectors)if(sector.Index!=Parked)sector.Set(i,id);
         }
         void Announce()
         {
+            if(Parked>=0&&Stage!=Parked)
+            {
+                Destination=Parked;direction=(Stage+1)%3==Parked?1:-1;
+                return;
+            }
             int prev=(Stage+2)%3,next=(Stage+1)%3;
             int a=Sectors[prev].Complete>=Needed?int.MaxValue:Sectors[prev].Visits;
             int b=Sectors[next].Complete>=Needed?int.MaxValue:Sectors[next].Visits;
@@ -130,6 +144,44 @@ namespace CoopHell
             direction=a<b||a==b&&pick==0?-1:1;
             Destination=direction<0?prev:next;announced=Elapsed;
         }
+        void Intervene(bool advanced)
+        {
+            var tune=rules.intrusion;
+            if(Needed<2||TimeLeft<tune.reserve||Freeze.Remaining>0)return;
+            if(Rotations==0&&Stage==0&&(advanced||VisitTime>=tune.stall&&Current.Cart.Reset>0))
+            {
+                Announce();
+                if(Destination<0)return;
+                Parked=Stage;parkedForms=(string[])Forms.Clone();
+                Rotations++;lastIntrusion=Played;Phase=BattlePhase.Omen;
+                warningLength=tune.turn;announced=Elapsed;return;
+            }
+            if(!advanced||Rewrites>0||Stage==0||Parked>=0||Played-lastIntrusion<tune.gap||
+               Current.Complete!=Needed-1||Sealed!=2)return;
+            var pool=Array.FindAll(rules.boards,board=>
+                !Array.Exists(Sectors,s=>s.Branch?.Board.id==board.id)&&
+                (board.left[0]!="sword"&&board.left[0]!=Forms[0]||board.right[0]!="wand"&&board.right[0]!=Forms[1]));
+            if(pool.Length==0)return;
+            Rewrite=pool[(Seed^tune.salt)%(uint)pool.Length];
+            Rewrites++;lastIntrusion=Played;Phase=BattlePhase.Omen;
+            warningLength=tune.curse;announced=Elapsed;
+        }
+        void BeginRewrite()
+        {
+            FixSeat=Forms[0]!=Rewrite.left[0]&&Rewrite.left[0]!="sword"?0:1;
+            FixTarget=FixSeat==0?Rewrite.left[0]:Rewrite.right[0];
+            Holding=true;FixAge=0;SpellTime=rules.transform.cast-.32;
+            Phase=BattlePhase.Rewrite;
+        }
+        void BindRewrite()
+        {
+            // The affected sector keeps its location, visits and all earned seals.
+            // The original route, retry state, and permanent mutations are unchanged.
+            Forms[0]=Rewrite.left[0];Forms[1]=Rewrite.right[0];
+            var previous=Current;
+            Sectors[Stage]=new Sector(Stage,Rewrite.id,this,previous.Complete)
+                {Visits=previous.Visits};
+        }
         void Turn()
         {
             if(Destination<0)throw new InvalidOperationException("No live sector to turn to");
@@ -137,7 +189,7 @@ namespace CoopHell
         }
         void Close()
         {
-            if(!Warning)Announce();
+            Announce();
             Phase=BattlePhase.Closing;Progress=0;
         }
         void Finale()
@@ -163,6 +215,9 @@ namespace CoopHell
             if(FixSeat<0)return false;
             var board=Current.Branch.Board;
             FixTarget=FixSeat==0?board.left[0]:board.right[0];
+            var alt=FixSeat==0?board.right:board.left;
+            if(Array.IndexOf(alt,Forms[1-FixSeat])<0)PartnerTarget=alt[0];
+            Phase=BattlePhase.Refit;
             Holding=true;FixAge=0;SpellTime=rules.transform.cast-.32;
             return true;
         }
@@ -177,11 +232,19 @@ namespace CoopHell
                       x<f.@lock?Segment(x,f.impact,f.@lock,t.impact,t.@lock):
                       x<f.bind?Segment(x,f.@lock,f.bind,t.@lock,t.bind):
                       Segment(x,f.bind,f.duration,t.bind,t.duration);
-            if(old<t.bind&&SpellTime>=t.bind)Bind(FixSeat,FixTarget);
-            Holding=SpellTime<t.bind||Mismatch()>=0;
+            if(old<t.bind&&SpellTime>=t.bind)
+            {
+                if(Rewrite!=null)BindRewrite();
+                else
+                {
+                    Bind(FixSeat,FixTarget);
+                    if(PartnerTarget!=null)Bind(1-FixSeat,PartnerTarget);
+                }
+            }
+            Holding=Phase==BattlePhase.Refit||Rewrite!=null||SpellTime<t.bind||Mismatch()>=0;
             if(SpellTime>=t.duration)ClearSpell();
         }
-        void ClearSpell(){FixSeat=-1;FixTarget=null;FixAge=SpellTime=0;Holding=false;}
+        void ClearSpell(){FixSeat=-1;PartnerTarget=FixTarget=null;FixAge=SpellTime=0;Holding=false;}
         void Finish(double wall)
         {
             var cue=Restored?rules.trueFinale:rules.victory;
@@ -209,11 +272,28 @@ namespace CoopHell
             {
                 case BattlePhase.Reward: return Result;
                 case BattlePhase.Finishing: Finish(wall);return Result;
+                case BattlePhase.Omen:
+                    if(Elapsed-announced>=warningLength)
+                    {
+                        if(Rewrite!=null)BeginRewrite();else Turn();
+                    }
+                    return Result;
+                case BattlePhase.Refit:
+                case BattlePhase.Rewrite:
+                    AdvanceSpell(wall);
+                    if(FixSeat<0){Rewrite=null;Phase=BattlePhase.Countdown;Countdown=CountDuration;}
+                    return Result;
                 case BattlePhase.Turn:
                     Progress=Math.Min(1,Progress+wall/TurnDuration);
                     if(Progress>=1)
                     {
+                        if(Returning)
+                        {
+                            Bind(0,parkedForms[0]);Bind(1,parkedForms[1]);
+                            Parked=-1;parkedForms=null;
+                        }
                         Stage=Destination;Destination=-1;rotation+=direction;Current.Visits++;
+                        if(Fix())return Result;
                         Phase=BattlePhase.Countdown;Countdown=CountDuration;
                     }
                     return Result;
@@ -221,7 +301,7 @@ namespace CoopHell
                     Countdown=Math.Max(0,Countdown-wall);
                     if(Countdown<=0)
                     {
-                        Phase=BattlePhase.Active;VisitTime=0;visitUnits=Current.Complete;
+                        Phase=BattlePhase.Active;VisitTime=0;
                         Current.Release();Fix();
                     }
                     return Result;
@@ -235,13 +315,14 @@ namespace CoopHell
                     else Turn();
                     return Result;
             }
+            int before=Current.Complete;
             if(Holding)Current.Release();
             else if(Current.Complete<Needed)
             {
                 double step=Math.Min(dt,TimeLeft);
                 double held=Freeze.Step(wall,TimeLeft,a.Freeze,b.Freeze);
                 if(Freeze.Started)Emit("spell");
-                TimeLeft=Math.Max(0,TimeLeft-(wall-held));VisitTime+=wall;
+                TimeLeft=Math.Max(0,TimeLeft-(wall-held));VisitTime+=wall;Played+=wall;
                 Current.Tick(step,a,b);
             }
             AdvanceSpell(wall);
@@ -249,9 +330,6 @@ namespace CoopHell
             {
                 ClearSpell();Destination=-1;Phase=BattlePhase.Lost;return Result=Outcome.Lost;
             }
-            var prison=Current.Classic as PrisonRoom;
-            bool warden=prison!=null&&prison.Task==PrisonRoom.Objective.Warden;
-            if(warden)Destination=-1;
             if(FixSeat>=0)
             {
                 if(Current.Complete>=Needed&&SpellTime>=rules.transform.bind)Close();
@@ -259,15 +337,7 @@ namespace CoopHell
             }
             if(Fix())return Result;
             if(Current.Complete>=Needed){Close();return Result;}
-            if(Warning)
-            {
-                if(Elapsed-announced>=TurnWarning)Turn();
-                return Result;
-            }
-            bool crossing=prison!=null&&prison.Task==PrisonRoom.Objective.Bridge&&
-                Array.TrueForAll(prison.Trails,t=>t.Active||t.Done);
-            if(!warden&&!crossing&&(VisitTime>=VisitLimit-TurnWarning||Stage!=0&&Current.Complete>visitUnits))
-                Announce();
+            Intervene(Current.Complete>before);
             return Result;
         }
     }

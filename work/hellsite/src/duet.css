@@ -1,0 +1,201 @@
+/* Invitation and couch co-op share the title. The room lives outside the
+   landscape game surface so the phone's portrait keyboard can still be used. */
+#titleView .title-tools{
+  position:absolute;left:max(12px,env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));
+  display:flex;align-items:center;gap:8px;z-index:8
+}
+#titleView .title-tools .album-open{position:static}
+#titleView .title-tools #onlineBtn{color:#c8ffef;border-color:#80d9cf;background:linear-gradient(145deg,#2c4b57,#1a223b)}
+#titleView .title-tools #onlineBtn svg{stroke:#9ef8e6;stroke-width:2}
+#titleView .title-tools #onlineBtn:hover{border-color:#acfff4}
+#phoneOnline{margin-top:12px;min-height:46px}
+body:not([data-view=title]) #phoneOnline,body[data-loading] #phoneOnline{display:none}
+body[data-side] .touch-rotate p{display:none}
+#duet{
+  --honey:#ffdc95;--mint:#9bf2dc;--muted:#dec9dd;--display:"esamanru",var(--ui);--gap:clamp(9px,2.6dvh,20px);
+  --pad:clamp(12px,3.4dvh,27px);--btn:clamp(43px,7.2dvh,55px);--stroke:1px solid #966987;
+  position:fixed;inset:0;z-index:900;display:grid;place-items:center;overscroll-behavior:contain;
+  padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right))
+    max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+  background:radial-gradient(ellipse at 50% 40%,#251a36b8,#110d21ed);
+  backdrop-filter:blur(8px);color:#fff2d5;font:700 clamp(14px,2.05vmin,17px)/1.45 var(--ui);
+  touch-action:pan-y;isolation:isolate;
+}
+#duet *{box-sizing:border-box}
+#duet .duet-panel{
+  position:relative;min-height:0;max-height:100%;width:min(716px,100%);padding:var(--pad);overflow:auto;touch-action:pan-y;
+  overscroll-behavior:contain;border-radius:20px;border:1px solid #d3a778;
+  background:radial-gradient(ellipse at 80% -40%,#513c6f88,transparent 65%),linear-gradient(154deg,#39253e,#21182f 64%,#181626);
+  box-shadow:inset 0 0 0 4px #301e38,inset 0 0 0 5px #94715b99,0 18px 90px #080613b0;
+  animation:duetIn .23s cubic-bezier(.22,.8,.26,1.13) both;
+}
+#duet:not([data-screen=home],[data-screen=lobby],[data-screen=boards]) .duet-panel{width:min(590px,100%)}
+@keyframes duetIn{from{opacity:0;transform:translateY(8px) scale(.98)}}
+#duet header{display:flex;align-items:center;gap:10px;margin-bottom:var(--gap)}
+#duet header>svg{width:1.5em;height:1.5em;stroke:#9bf2db;stroke-width:2.1;fill:none}
+#duet h2{font:700 clamp(20px,3.7vmin,29px)/1.26 var(--display);margin:0;letter-spacing:-.05em;word-break:keep-all}
+#duetLink{color:var(--mint);margin-left:auto;font:700 .86em var(--ui);white-space:nowrap}
+#duetLink[data-slow=true]{color:#ffca85}
+#duet button{font:inherit;cursor:pointer;color:inherit;transition:transform .16s,border-color .16s,filter .16s;touch-action:manipulation}
+#duet button:disabled{opacity:.5;filter:saturate(.3);cursor:default}
+#duet button:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.12)}
+#duet :is(button,input):focus-visible{outline:3px solid #ffdc8f;outline-offset:3px}
+#duet #duetClose{flex:none;width:40px;height:40px;background:#221930;border:1px solid #a7869980;border-radius:10px}
+#duetClose svg{stroke:currentColor}
+#duetBody{display:grid;gap:var(--gap);text-align:center}
+#duetNote{color:var(--muted);margin:var(--gap) 0 0;font-size:.92em;text-align:center;word-break:keep-all;white-space:pre-wrap}
+#duetNote:empty{display:none}
+#duetNote.bad{color:#ffb6a7}
+#duet .duet-entry{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
+#duet .duet-entry>*{
+  min-width:0;margin:0;display:flex;flex-direction:column;gap:clamp(8px,1.7dvh,13px);padding:clamp(10px,2.5dvh,17px);
+  background:linear-gradient(135deg,#5c3546,#2a1f34 78%);border:1px solid #ad796c;border-radius:14px
+}
+#duet .duet-entry form{background:linear-gradient(135deg,#294754,#212239 85%);border-color:#638e94}
+#duet .duet-face{
+  position:relative;overflow:hidden;width:100%;height:clamp(105px,25dvh,174px);border-radius:9px;display:flex;align-items:flex-end;
+  gap:7px;padding:12px;isolation:isolate;border:1px solid #fff5d834
+}
+#duet .duet-face>*:not(img){text-shadow:0 2px 4px #110817}
+#duet .duet-face img,#duet .duet-mode img,#duet .duet-await img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+#duet .duet-face img{object-position:center 30%}
+#duet .duet-face::after,#duet .duet-mode::after,#duet .duet-await::after{position:absolute;content:"";inset:0;z-index:-1;background:linear-gradient(transparent 43%,#1a0c25eb)}
+#duet .side-0{--hue:var(--honey)}
+#duet .side-1{--hue:var(--mint)}
+#duet .duet-face span{color:var(--hue);font:700 1.18em/1.15 var(--display)}
+#duet .duet-face b{color:#fff8e7;font-size:.85em}
+#duet :is(.duet-primary,.duet-alt,.duet-exit){
+  display:inline-grid;place-items:center;border:1px solid #fff5d4;border-radius:9px;min-height:var(--btn);padding:6px 18px;
+  color:#25162d;background:linear-gradient(#fff0bf,#f0b070);font:700 1.09em/1.2 var(--display);
+  box-shadow:inset 0 -2px 0 #fff0,0 3px 0 #79463e
+}
+#duet #joinRoom{background:linear-gradient(#d1fff0,#78d9c6);border-color:#d2fff1;box-shadow:0 3px 0 #417578}
+#duet :is(.duet-alt,.duet-exit){
+  background:linear-gradient(#473250,#312338);border:1px solid #916c87;color:#fce8cf;
+  font:800 1em var(--ui);box-shadow:0 2px 0 #130f20
+}
+#duet .duet-exit{justify-self:center;min-height:38px;background:transparent;box-shadow:none;font-size:.89em}
+#duet #roomCode{
+  box-sizing:border-box;margin:0;padding:0;width:100%;height:var(--btn);background:#151728;border:1px solid #83beb2;
+  border-radius:9px;font:700 clamp(19px,3dvh,25px)/1 var(--display);text-align:center;color:#c3ffef;
+  letter-spacing:.095em;user-select:text;-webkit-user-select:text;touch-action:manipulation
+}
+#duet #roomCode::placeholder{font:700 16px var(--ui);letter-spacing:0;color:#b9d3d0}
+#duet .duet-loading{display:grid;justify-items:center;padding:var(--gap);gap:var(--gap)}
+#duet .duet-loading i{color:var(--honey);font:normal 38px/1 var(--ui);animation:linkPulse 1.6s ease-in-out infinite}
+@keyframes linkPulse{50%{transform:rotate(90deg) scale(.74);color:#c096f4}}
+#duet :is(.duet-buttons,.duet-pair){display:flex;justify-content:center;align-items:center;gap:clamp(9px,2vmin,16px);flex-wrap:wrap}
+#duet .duet-code{display:grid;align-content:center;justify-items:center;gap:var(--gap);padding-block:var(--gap)}
+#duet .duet-code span{font-size:.95em;color:var(--muted)}
+#roomDigits{color:var(--honey);font:700 clamp(30px,6.3vmin,46px)/1.15 var(--display);letter-spacing:.035em;
+  white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:0 3px 0 #130c22;user-select:all;-webkit-user-select:all}
+#duetBody:has(.duet-qr){grid-template-columns:1fr min(36%,185px);align-items:center}
+#duet .duet-qr{aspect-ratio:1;width:min(100%,var(--qr-size,185px));justify-self:center;border-radius:10px;overflow:hidden;background:#fff}
+#duet .duet-qr svg{display:block;shape-rendering:crispEdges;stroke:none;fill:#151021;width:100%;height:100%}
+#duet .duet-pair{flex-wrap:nowrap}
+#duet .duet-pair>div{flex:1 1 0;display:flex;align-items:center;justify-content:flex-start;gap:9px;padding:5px 11px 5px 5px;
+  color:var(--hue);border:1px solid #795973;border-radius:40px;background:#20162a}
+#duet .duet-pair img{height:clamp(32px,6dvh,50px);aspect-ratio:1;object-fit:cover;border-radius:50%;border:1px solid var(--hue)}
+#duet .duet-pair small{margin-left:auto;font:800 .77em var(--ui);color:var(--muted)}
+#duet .duet-pair i{font-style:normal;color:var(--honey)}
+#duet .duet-modes,#duet .duet-games{display:grid;grid-template-columns:1fr 1fr;gap:clamp(8px,1.8dvh,13px)}
+#duet :is(.duet-mode,.duet-await){position:relative;isolation:isolate;overflow:hidden;border:var(--stroke);
+  display:flex;align-items:center;justify-content:flex-start;height:clamp(70px,15dvh,120px);background:#372341;
+  border-radius:12px;padding:10px 19px;text-shadow:0 2px 4px #26142e;box-shadow:0 3px 0 #120c20}
+#duet .duet-cover{position:absolute;inset:0;overflow:hidden;z-index:-2}
+#duet .duet-mode b{font:700 1.27em var(--display)}
+#duet .duet-mode img{object-position:center 40%;transition:transform .35s cubic-bezier(.2,.75,.2,1)}
+#duet .duet-mode[data-mode=story] img{object-position:center 15%}
+#duet .duet-mode[data-mode=endless] img{object-position:center 6%}
+#duet .duet-mode[data-mode=endless] svg{position:absolute;left:61%;top:50%;height:57%;width:auto;aspect-ratio:96/56;
+  transform:translate(-50%,-50%) rotate(-7deg);filter:drop-shadow(0 2px 2px #151221) drop-shadow(0 0 8px #99deff88)}
+#duet .duet-mode[data-mode=witch] img{object-position:center 49%}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  #duet .duet-mode:not(:disabled):is(:hover,:focus-visible) img{transform:scale(1.055)}
+}
+#duetNote .copy-alt{border:1px solid var(--mint);border-radius:8px;background:#161222;color:var(--mint);
+  width:100%;user-select:all;padding:7px;margin-top:5px;font:700 16px var(--ui)}
+#pairSignal:not([hidden]){position:fixed;z-index:890;top:24%;left:50%;transform:translate(-50%,-50%);pointer-events:none;
+  display:flex;align-items:center;gap:9px;padding:8px 15px;border-radius:14px;border:1px solid #80d9cf;
+  background:#1b172bf5;color:#c7ffef;font:700 15px var(--ui);box-shadow:0 6px 24px #10091977}
+#pairSignal svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2}
+@media(prefers-reduced-motion:no-preference){#pairSignal svg{animation:signalPulse 1.4s ease-in-out infinite alternate}}
+@keyframes signalPulse{from{opacity:.48}to{opacity:1}}
+#duet .duet-mode::after{background:linear-gradient(90deg,#150d23f0 0%,#150d23a1 34%,transparent 69%)}
+#duet .duet-await{justify-content:center;height:clamp(100px,23dvh,186px)}
+#duet .duet-await b{padding:8px 18px;border:1px solid #dcaa7e99;border-radius:8px;background:#191028e3}
+#duet .duet-games button{display:flex;align-items:center;gap:12px;min-height:var(--btn);padding:4px 14px;text-align:left;
+  border:1px solid #925e71;border-radius:8px;background:linear-gradient(120deg,#533451,#2b1f37);font-weight:750}
+#duet .duet-games button:nth-child(even){background:linear-gradient(120deg,#264453,#291d3b);border-color:#5b6d89}
+#duet .duet-games svg{width:25px;height:25px;fill:none;stroke:var(--honey)}
+#duet .duet-games button:nth-child(even) svg{stroke:var(--mint)}
+@media(max-height:480px){
+  #duet{--gap:8px;--pad:13px;--btn:40px;padding-block:5px}
+  #duet .duet-face{height:clamp(62px,24dvh,110px);padding:7px}
+  #duet .duet-face img{object-position:center 29%}
+  #duet .duet-pair img{height:30px}
+  #duet .duet-mode{height:clamp(50px,16dvh,72px)}
+  #duet .duet-games{gap:6px}
+  #duet .duet-games button{min-height:37px}
+  #duet :is(.duet-exit,#duetClose){min-height:34px;height:34px}
+  #duet .duet-code{padding:2px}
+  #duet .duet-entry>*{padding:8px}
+}
+@media(max-height:290px){
+  #duet .duet-face,#duet .duet-pair{display:none}
+  #duet[data-screen=home] #duetNote{margin-block:4px}
+}
+@media(max-width:580px) and (orientation:portrait){
+  #duet{--pad:15px;--gap:12px;padding-inline:10px}
+  #duet .duet-entry{grid-template-columns:1fr}
+  #duet .duet-face{height:clamp(86px,15dvh,136px)}
+  #duetBody:has(.duet-qr){grid-template-columns:1fr}
+  #duet .duet-qr{width:min(66%,var(--qr-size,185px))}
+  #duet .duet-pair>div{flex-wrap:wrap;justify-content:center;border-radius:12px;gap:3px 7px;padding:5px}
+  #duet .duet-pair small{margin:0}
+  #duet .duet-games{grid-template-columns:1fr}
+  #duet .duet-mode{padding:8px}
+  #duet header{gap:7px}
+  #duet h2{font-size:19px}
+  #duetLink{font-size:12px}
+  #duet .duet-face b{font-size:14px}
+}
+/* Keep the keypad and both join choices in view on short screens. */
+@media(max-height:358px) and (orientation:landscape){
+  #duet[data-screen=boards]{--gap:5px;--pad:10px}
+  #duet .duet-games{gap:3px 6px}
+  #duet .duet-games button{min-height:33px;padding-block:2px}
+  #duet .duet-games svg{width:22px;height:22px}
+}
+@media(max-width:580px) and (orientation:portrait) and (max-height:690px){
+  #duet[data-screen=home]{--pad:12px;--gap:9px}
+  #duet .duet-entry>*{padding:9px;gap:8px}
+  #duet .duet-face{height:clamp(45px,calc(26dvh - 78px),90px);padding:8px}
+  #duet .duet-face img{object-position:center 26%}
+}
+@media(prefers-reduced-motion:reduce){#duet *,#duet .duet-panel{animation:none!important;transition:none!important}}
+
+/* The partner still has a portrait and a prompt. Only the local seat has
+   usable controls. A phone has one left stick and one right action button. */
+body[data-side] :is(.ci-auto,#campaignGate button),body[data-side="2"] :is(.ci-skip,.spell-skip){display:none!important}
+body[data-side="1"] .p-one .player-profile,body[data-side="2"] .p-two .player-profile{box-shadow:0 0 0 1px #fff2ca,0 1px 9px #f7ce8477}
+body[data-side="1"] .p-one .player-name>span::after,body[data-side="2"] .p-two .player-name>span::after{content:" · 나";font-size:.86em}
+body[data-side="1"] .unlock-label[data-player="2"],body[data-side="2"] .unlock-label[data-player="1"]{opacity:.65}
+body[data-side] .unlock-label.holding{opacity:1}
+body[data-side="1"] .part-seats section[data-player="2"],body[data-side="2"] .part-seats section[data-player="1"]{opacity:.72}
+body[data-side] .duet-result{font:700 clamp(14px,1.4cqw,18px) var(--ui);color:#ffdda1}
+body[data-side] #optionsBtn{border-color:#91dac9;color:#acf1e3}
+@media (orientation:landscape){
+  .touch-game body[data-side="1"] .touch-player:last-child,.touch-game body[data-side="2"] .touch-player:first-child{display:none}
+  .touch-game body[data-side] .touch-player:not(:root){position:absolute;inset:0;display:grid;grid-template-columns:var(--touch-rail) 1fr var(--touch-rail);
+    grid-template-rows:1fr;align-items:center;width:auto;margin:0;gap:0;justify-self:stretch;
+    padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
+  .touch-game body[data-side] .touch-player>b{position:absolute;left:calc(env(safe-area-inset-left) + var(--touch-rail) / 2);
+    transform:translate(-50%,-50%);top:calc(50% - var(--touch-stick) * .67);white-space:nowrap}
+  .touch-game body[data-side] .touch-stick{grid-column:1;grid-row:1}
+  .touch-game body[data-side] .touch-action{grid-column:3;grid-row:1;width:var(--touch-stick);font-size:14px}
+  .touch-game body[data-side] .touch-freeze:not([hidden]){right:calc(env(safe-area-inset-right) + var(--touch-rail) / 2);
+    transform:translateX(50%);top:calc(50% + var(--touch-stick) * .61);min-height:36px}
+  .touch-game body[data-side="1"] #touchControls .touch-player:last-child,.touch-game body[data-side="2"] #touchControls .touch-player:first-child{display:none}
+  .touch-game body[data-side] .player-profile{font-size:11px}
+}

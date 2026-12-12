@@ -18,6 +18,14 @@ python work/hellsite/build.py
 
 **옵션 → 시연자 도구**는 기본 접힘입니다. 분기 마인드맵·시연 설정(스토리), 강제 결과·자동 플레이는 검증 도구이지 플레이어의 능력이 아닙니다. 마인드맵은 드래그로 이동하고 화면에 보이는 **+ / − 버튼**으로 확대·축소합니다. 진행 중 원정에서 다른 판을 시작하려면 「현재 원정이 종료됩니다.」 확인을 거치며, **돌아가기**는 맵을 다시 엽니다 (`app.js:options/launchDemo/selectMinigame`, `title-stage.css:.presenter-tools`, `demo-campaign.js:presenter/branchMap`). 조작법의 `1` 돋보기·`2` 모래시계는 기존 원정과 기존 미니게임에만 표시합니다. 타이틀·스토리·무한 안내에 넣지 마세요 (`app.js:help`). [감사별 실행 명령](UNITY_PORT_CHECKLIST.md#감사-실행)은 별도 표에 있습니다.
 
+## 온라인 시연
+
+[온라인 2인 안내와 재현 명령](ONLINE.md)을 참고하세요. `verify-duet.cjs`에서 `--live --boards --only=witch --drop-spells`로 마녀가 판을 돌리고 물건을 바꾸는 도중에 각각 참가자 한 명의 연결을 끊고 복귀를 검사합니다. 로컬 타이틀에서 **온라인 2인**을 열거나 웹의 초대 링크로 시작합니다. 방 생성·입장 전에는 외부에 접속하지 않습니다. 호스트가 새 모드와 32비트 시드를 정합니다. WebRTC 직접 방은 PeerJS가 연결을 돕습니다. **중계 방 만들기**는 공개 EMQX WSS를 거칩니다. 참여 슬롯은 탭 메모리의 임시 참가권으로 다시 연결합니다. 온라인에서는 1P가 설정한 장면·진행만 따르고 PC 키보드 두 배열 중 어느 것이든 자기 자리만 조작합니다.
+
+- `work/hellsite/src/duet.js`와 `duet.css`가 방 UI와 합류, 모드, 중단 및 복귀를 담당합니다. `duet-wire.js`와 `duet-relay.js`가 연결과 통신을 맡습니다. 버전이 다른 판정이나 전송 규격을 배포하면 양쪽의 호환 여부를 확인하고 `protocol`을 올리세요. 번들 출처는 [vendor 안내](work/hellsite/vendor/README.md)에 있습니다.
+- `app.js:readPair/playPair/pairDigest`와 `duet-sync.js`가 초당 60회 두 사람의 입력을 받아 같은 게임을 각각 진행합니다. 60틱마다 상태를 확인합니다. 세로 회전·백그라운드·단절 중에는 함께 멈추고 서로의 진행을 맞춘 뒤에만 1P가 재개합니다. 이전 연결의 종료를 감지하기 전에 재접속이 올 수 있습니다. 전송 채널 교체 시 양쪽 모두 `Recover()`로 멈추고 실행한 틱 수를 교환한 뒤 `Resend`하세요. `Runtime/DuetTimeline.cs`는 전송 계층과 분리한 C# 구현입니다.
+- 시연 프로그램은 계정·랭킹 서버 없이 작동합니다. 공개 연결 서비스의 가용성이나 지연은 보장되지 않습니다. 새 방을 열면 이전 진행은 끝납니다. 개인 정보나 인증에 방 코드를 쓰지 마세요.
+
 ## 현재 소스
 
 | 변경 영역 | 경로 |
@@ -86,11 +94,13 @@ python work/hellsite/build.py
 | 광차 | `runaway-cart.js:route/makeSimulation/boarding/rideInput/braking` | 3선로, 길이 640, 108초, 광차 체력 5칸, 정차 구간 마지막 18. `D`와 `←`로 탑승. 같은 방향에만 선로·속도 변경, 함께 도약(기본 `jumpGrace` 0.36초), 습격 예고(`windupTime` 1.35초), 두 사람 타격이 필요한 해골. 지정 선로에서 `S`+`↓` 0.65초 확인 후에는 놓아도 정차. 보스·무한 짧은 노선은 길이 43, 광차 체력 3칸, 정차 구간 14. |
 | 대장간 | `demo-b.js:requirements/buildForge` | 60초에 3회. 새 손잡이에서 함께 같은 방향으로 돌리고 표식에서 놓은 뒤 자기 색 원에서 타격합니다. 원은 각자 진행 50%에 이동. 정렬 오차 일반 0.25 / 결계 0.27 rad, 회전 속도 0.88 / 1, 제동률 4.2. |
 | 감옥 | `demo-b.js:buildPrison`의 `steps/rows/columns/ghostCount/watch/tempo` | 60초. 보이는 사다리에서 연결 룬 5쌍(가로줄 9개) → 각자 색 길 따라가기 → 2P가 간수를 밝히고 1P가 잡은 뒤 섞인 진짜를 2P가 잡기. 일반 간수 7, 기억 0.95초. 결계는 룬 3개 중 2쌍, 가로줄 4개·짧은 길, 간수 5, 기억 0.65초. 섞기는 고정 한 번의 대기가 아니라 `tempo` 박자열입니다. |
-| 회전 결계 | `demo-b.js:bossBattle`의 `visitLimit/turnDestination/tick/resumeAfterReward` | 스토리 활성 시간 90초 공유, 판 3개 × 목표 2. 분기판 방문 기준 20초, 기본 대장간 17초, 감옥 11.5초, 광차는 기본 11.5초/조건 충족 시 22초. 회전 예고 1.82초 → 회전 1.34초 → 재개 카운트 1.2초. 덜 방문한 미완료 이웃 우선, 두 사람이 다리를 건너거나 간수를 찾을 때는 새 회전을 예고하지 않습니다. 닫힘 0.90초 후에야 봉인이 확정됩니다. |
+| 회전 결계 | `demo-b.js:bossBattle/intervene/turnDestination/tick` | 광차부터 시작해 3판 × 목표 2. 스토리·단독 90초, 무한 110초. 방해는 강제 회전과 리버스 인외가 각 1회 이하입니다. 광차 첫 성공 또는 15초가 지난 재출발에 1.48초 예고 후 다른 판으로 회전합니다. 다른 판을 봉인하면 광차 상태와 도구로 돌아옵니다. 회전 1.34초, 재개 카운트 1.2초, 봉인 닫힘 0.9초입니다. |
 
-`demo-b.js:bossBattle`의 `enterActive/fixForms/advanceSpell`은 분기판에 맞지 않는 좌석을 `branch-minigames.js:matchForms`의 주역 우선순위대로 **한 자리씩** 허용 목록 첫 형태로 고칩니다. 허용된 대체 형태는 그대로 둡니다. 결속 전까지 판과 시계를 잡고, 결속 때 모든 판에 `setForms`를 전달해 도구·입력·안내는 바꾸되 진행은 보존합니다. 다른 판에 다녀와도 처음부터 다시 풀지 않습니다. 일반 랜덤 저주(`spellReady`)는 부위 보상 스토리·무한에서는 꺼져 있습니다. 봉인마다 스토리 보상 선택 중에는 결계 시계가 흐르지 않으며, 이미 완성한 좌석당 재개 시 +5초(둘 다 완성이면 +10초)입니다 (`demo-campaign.js:update/chooseParts/finishCombine`).
+현재 플레이에서 `interference`는 켜집니다. 남은 시간이 16초 미만이거나 시간 정지 중에는 새로운 방해를 걸지 않습니다. 마지막 비광차 판에서 목표 하나가 남고 이전 방해로부터 실제 진행이 8초 이상 지났다면 1.58초 예고 뒤 원래 경로에 없던 게임으로 판을 바꿉니다. 적어도 한 물건이 바뀝니다. 시드로 새 판을 정하고 획득 수는 `initialComplete`로 옮깁니다. `inspect().boards`는 원래 경로, `inspect().battle.boards`는 실시간 판입니다. 보관 중인 광차의 난수·장애물·진행과 원래 도구를 유지합니다.
 
-결계 성문 안내는 **첫 광차에서 선로 변경과 함께 도약**, 팀 목표는 **세 판 봉인**입니다 (`demo-campaign.js:gateRoles/gateUnlock`). 전투 헤더에는 현재 판을 표시하고 회전 예고에 목적지를, 회전 중에는 다음 판을 표시합니다. 마녀 말풍선은 헤더를 피해 배치하고 그 영역을 지나는 꼬리는 생략합니다. 분기판은 좌석별 현재 임무를 보여 주되 형태 교정 중에는 대상 좌석·새 형태와 두 사람 대기를 알리고 결속 후 조작 재개를 알립니다. 결속 대기에는 조작 안내와 이전 카운트/「시작!」을 숨깁니다. 세 판을 전부 봉인한 피날레에는 승리 이유 배너를 띄웁니다 (`demo-witch-3d.js:wardHUD/controlDock/overlay/draw`, `witch-dialogue.js:anchor/place`, `demo-campaign.js:syncBoss`).
+판 진입 시 `refit`은 사용할 수 없는 도구를 두 자리 모두 한 번에 교정합니다. `rewrite`는 도구와 판을 함께 바꿉니다. 결속 1.42초, 종료 2.04초에 이어 카운트를 시작합니다. 예고, 회전, 변신, 봉인, 보상, 카운트 중에는 제한 시간이 흐르지 않습니다. 스토리에서는 봉인 보상 후 이미 완성한 자리마다 5초를 더합니다. 기존 주기 회전과 일반 랜덤 저주는 분기 카탈로그를 연결하지 않은 레거시 규칙 검사에 남겨 두었습니다.
+
+전투 헤더는 멈춘 판에 정지 표시를 붙입니다. 판 위 시계와 마녀 대사로 강제 회전을 예고합니다. `demo-witch-3d.js:runeWave/swapCues`에서 바뀌는 물건만 1P 금색·2P 민트색 전후 초상으로 묶어 보여 줍니다. 카운트 전까지 행동 키를 숨깁니다. 단독 연습은 **한 판 → 마녀전**입니다.
 
 결계에서 **현재 판의 도구와 보유 변이**는 다른 상태입니다. 초상은 결속된 `battle.forms`를, 분기판의 조작 재개 문구는 주문으로 결속한 도구를 표시합니다. 부위 띠는 원정에 저장된 변이를 `보유 변이: …`로만 표기하며 그 변이의 행동을 현재 지시처럼 보여 주지 않습니다. 예를 들어 2P가 풀무를 보유해도 결속된 도구가 지팡이면 초상과 재개 문구는 지팡이입니다 (`demo-b.js:bossBattle/advanceSpell`, `demo-campaign.js:syncBoss/updateProfiles/updatePartsStrip`, `demo-witch-3d.js:overlay`).
 
@@ -120,6 +130,10 @@ python work/hellsite/build.py
 
 ### 이식과 검수 현황
 
-웹과 C# 모두 `광차 / 대장간 / 감옥 / 변신 10종 / 마녀의 회전 결계` 판정과 원정 진행을 지원합니다. `node work/audit-unity.cjs`는 .NET 8로 같은 입력 재생과 장면별 판정, 소리 사건, 회차, 부위 보상, 무한 모드 기록을 비교합니다. `work/export-unity.cjs:bodyPoses`가 12개 형태의 관절을 웹 렌더러에서 읽어 걷기와 탑승 위치를 각각 내보냅니다. 내보낸 `Source/duets.bytes`에는 15가지 조합의 두 자리 입력이 있습니다. Unity 메뉴 `Tools → Co-op Hell → Verify duet recordings`로 판정을 확인하고 숫자 키로 연 판에서 V로 시연합니다. Unity에서 셰이더와 프리팹을 생성하는 방법은 [Unity 안내](unity/README.md)를 보세요. Editor에서의 실기 검수와 웹 전용 화면, 모바일·게임패드 입력 및 전환 효과의 완전한 이식은 남아 있습니다.
+웹과 C# 모두 `광차 / 대장간 / 감옥 / 변신 10종 / 마녀의 회전 결계` 판정과 원정 진행을 지원합니다. `node work/audit-unity.cjs`는 .NET 8로 같은 입력 재생과 장면별 판정, 소리 사건, 회차, 부위 보상, 무한 모드 기록을 비교합니다. `work/export-unity.cjs:bodyPoses`가 12개 형태의 관절을 웹 렌더러에서 읽어 걷기와 탑승 위치를 각각 내보냅니다. 내보낸 `Source/duets.bytes`와 `Source/witch.bytes`에는 15가지 물건 조합과 6가지 마녀전의 두 자리 입력이 있습니다. Unity 메뉴 `Tools → Co-op Hell → Verify duet recordings`로 확인하고 숫자 키 또는 F4로 연 판에서 V로 시연합니다. F4의 결계 구성은 X로 고릅니다. 재생 중 V를 다시 누르면 두 사람이 직접 할 수 있습니다.
+
+Windows의 Unity 6000.3.26f1 Built-in 테스트 프로젝트에서 임포트, 씬 생성, 15조합과 6결계 시연을 확인했습니다. 빈 프로젝트와 편집 중인 씬에서 각각 검증했고 기존 씬의 미저장 변경도 보존됐습니다. `ArcadeRehearsal.cs`가 마녀와 회전 무대, 양쪽 물건을 표시합니다. 네이티브 입력은 키보드입니다. 모바일·패드·방 UI·웹 전용 이펙트와 네트워크 서비스 연결은 [Unity 안내](unity/README.md)와 [온라인 문서](ONLINE.md)에서 이식 범위를 확인하세요.
 
 브라우저 검사는 프로젝트 외부에 설치한 `playwright-core`와 Chromium 계열 브라우저를 사용합니다. `node work/verify-browser.cjs work/hellsite/dist/index.html <외부 캡처 폴더>`로 키보드·터치·글꼴·재시도와 무한 기록을 검사합니다. `ENDLESS_ONLY=1`은 큰북으로 1승 후 입력 없이 세 번 패배하고 하트의 실제 표시 픽셀, 새로고침 뒤 최고 승수와 광차 HUD를 검사합니다. 환경 변수 `PADS_ONLY=1`로 브라우저에 두 패드 신호를 넣고 성문, 해제와 연결 끊김을 검사합니다. `SOUND_ONLY=1`은 저장된 화면·소리 옵션, 기기 음성 모의 재생과 일반 엔딩 부위를 검사합니다. `BOARDS_ONLY=all`은 매 프레임 캔버스에 그려진 밝은 키만 읽고 두 자리 키보드로 열 판을 풉니다. `FULL_STORY=only`를 설정하면 승패 조합과 결계 재도전, 두 엔딩을 검사합니다. 시뮬레이션 검사는 루트에서 `work/audit-*.cjs`와 `work/fair-relay-check.cjs`를 각각 Node.js로 실행합니다.
+
+온라인 전송과 복구는 `audit-duet-wire.cjs`, 입력 동기화와 지연은 `audit-duet-sync.cjs`, `audit-duet-latency.cjs`, 보스 방해는 `audit-interference.cjs`에서 로컬 검증합니다. `audit-boss-guides.cjs`는 광차의 `trialGuide`와 분기 게임의 `boardKeys` 안내를 따라 두 입력을 지연시킵니다. `USE_DEVICE_GPU=1`은 오프라인 브라우저 검사에서 시스템 GPU를 사용합니다. `work/verify-duet.cjs --live`는 실제 연결을 엽니다. `--boards`는 10개 미니게임, `--boards --only=witch`는 마녀전의 화면 키를 읽습니다. `--journey`는 긴 분기 확인용 자동 진행입니다. `--gpu`는 기기의 WebGL 2를, `--canvas`는 3D 대체 렌더러를 검사합니다. `port-duet.cjs`가 기록한 두 방식의 전송 입력과 복구 순서는 `audit-unity.cjs`와 `unity/Tests/Duet.cs`가 비교합니다.

@@ -93,28 +93,31 @@
 
   function play(screen,direction,covered,done){
     if(ceremony)return;
-    if((window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)){
+    const quiet=(window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    if(quiet&&!window.HellApp?.online){
       try{covered?.();}finally{done();}
       return;
     }
     const canvas=screen.querySelector('canvas'), button=screen.querySelector('button');
-    ceremony={screen,canvas,direction,covered,done,time:0,lastPaint:0};
+    ceremony={screen,canvas,direction,covered,done,time:0,lastPaint:0,quiet};
+    button.hidden=!!window.HellApp?.online;
     if(direction==='open')cover(ceremony);
-    screen.hidden=false;
-    draw(ceremony,0);
+    screen.hidden=!!quiet;
+    if(!quiet)draw(ceremony,0);
     button.onclick=skip;
     screen.focus({preventScroll:true});
   }
 
-  function update(dt){
+  function update(dt,render=true){
     const c=ceremony;
     c.time+=dt;
     if(c.time>=(c.direction==='open'?lead+motion:motion+reveal)){skip();return;}
     if(c.direction==='close'&&c.time>=motion)cover(c);
-    if(c.time-c.lastPaint>=1/30){
+    if(render&&!c.quiet&&c.time-c.lastPaint>=1/30){
       c.lastPaint=c.time;draw(c,c.time);
     }
   }
 
-  window.HellGateIntro={mount,play,update,skip,still,get active(){return !!ceremony;}};
+  function cancel(){if(ceremony)ceremony.screen.hidden=true;ceremony=null;}
+  window.HellGateIntro={mount,play,update,skip,cancel,still,get active(){return !!ceremony;}};
 })();

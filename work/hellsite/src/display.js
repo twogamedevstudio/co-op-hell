@@ -65,5 +65,6 @@
     }
     container.prepend(panel);
   }
-  window.HellDisplay=Object.freeze({observe,scale,mount,get lowMotion(){return reduced();}});
+  window.HellDisplay=Object.freeze({observe,scale,mount,get lowMotion(){return reduced();},
+    get economy(){return quality===2||!quality&&level===levels.length-1;}});
 })();

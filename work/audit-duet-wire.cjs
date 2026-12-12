@@ -1,0 +1,190 @@
+'use strict';
+// Ordinary in-memory loopback peers. No third party receives traffic during CI.
+// Relay fixtures use the actual Web Crypto / MQTT framing used by the HTML.
+const assert=require('node:assert/strict');
+const {EventEmitter}=require('node:events');
+const {webcrypto}=require('node:crypto');
+const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(ok,label){
+  const limit=Date.now()+7000;
+  while(!ok()){
+    if(Date.now()>limit)throw Error('waiting for '+label);
+    await pause(8);
+  }
+}
+const nodes=new Map(),sockets=new Set(),negotiations=new Set(),topics=new Set(),traffic=[];
+let sequence=0;
+class Channel extends EventEmitter{
+  constructor(config){super();Object.assign(this,config);this.open=false;this.dataChannel={bufferedAmount:0};}
+  send(value){
+    assert(this.open);
+    const other=this.other;
+    queueMicrotask(()=>{if(other.open)other.emit('data',value);});
+  }
+  close(){
+    if(this.ended)return;
+    this.ended=true;this.open=false;this.emit('close');
+    queueMicrotask(()=>this.other.close());
+  }
+}
+class Peer extends EventEmitter{
+  constructor(id){
+    super();this.id=id;
+    if(nodes.has(id)){queueMicrotask(()=>this.emit('error',{type:'unavailable-id'}));return;}
+    nodes.set(id,this);queueMicrotask(()=>this.emit('open'));
+  }
+  connect(id,opts){
+    const a=new Channel(opts),b=new Channel(opts);
+    const peer=nodes.get(id);
+    a.other=b;b.other=a;
+    queueMicrotask(()=>{
+      if(!peer)return this.emit('error',{type:'peer-unavailable'});
+      peer.emit('connection',b);peer.emit('connection',b);
+      a.open=b.open=true;
+      b.emit('open');a.emit('open');
+      // Browsers can interleave another ready notification with the hello.
+      b.emit('open');a.emit('open');
+    });
+    return a;
+  }
+  destroy(){if(nodes.get(this.id)===this)nodes.delete(this.id);}
+}
+class BrokerSocket{
+  constructor(url,protocol){
+    assert.equal(url,'wss://broker.emqx.io:8084/mqtt');assert.equal(protocol,'mqtt');
+    this.bufferedAmount=0;this.readyState=0;
+    sockets.add(this);
+    queueMicrotask(()=>{if(this.readyState===0){this.readyState=1;this.onopen();}});
+  }
+  deliver(bytes){
+    if(this.readyState!==1)return;
+    const data=new Uint8Array(bytes);
+    // Alternate fragmentation at the length byte and coalescing of two messages.
+    const size=(sequence++%3)+1;
+    this.onmessage({data:data.slice(0,size).buffer});
+    if(data.length>size)this.onmessage({data:data.slice(size).buffer});
+  }
+  send(bytes){
+    const head=bytes[0],data=Buffer.from(bytes.subarray(bytes[1]&128?3:2));
+    assert.equal(data.length,(bytes[1]&127)+(bytes[1]&128?bytes[2]*128:0));
+    if(head===16){
+      assert.equal(data[7],2,'clean session, no credentials');
+      queueMicrotask(()=>this.deliver([32,2,0,0]));
+    }else if(head===130){
+      const n=data.readUInt16BE(2);
+      this.topic=data.toString('utf8',4,4+n);
+      assert.match(this.topic,/^coop-hell\/demo\/[a-f0-9]{36}$/);
+      topics.add(this.topic);
+      assert.equal(data.at(-1),1);
+      queueMicrotask(()=>this.deliver([144,3,0,1,1]));
+    }else if(head===50){
+      const n=data.readUInt16BE();
+      assert.equal(data.toString('utf8',2,2+n),this.topic);
+      const json=data.toString('utf8',4+n),meta=JSON.parse(json);
+      assert.equal(meta.length,4);
+      assert.match(meta[2],/^(probe|seat|taken|play|knock)$/);
+      traffic.push(json);
+      const ack=[64,2,data[2+n],data[3+n]];
+      queueMicrotask(()=>{
+        this.deliver(ack);
+        for(const s of sockets)if(s.topic===this.topic){
+          if(meta[2]==='play'){
+            // A QoS 1 retransmission must not double a tap.
+            const duplicate=bytes.slice();duplicate[0]|=8;
+            s.deliver([...bytes,...duplicate]);
+          }else s.deliver(bytes);
+        }
+      });
+    }else if(head===192)queueMicrotask(()=>this.deliver([208,0]));
+    else if(head===64)assert.equal(data.length,2);
+    else assert.equal(head,224);
+  }
+  close(){sockets.delete(this);this.readyState=3;this.onclose?.();}
+}
+const window={RTCPeerConnection:class{},HellPeerFactory:()=>Peer,WebSocket:BrokerSocket};
+const context=vm.createContext({window,WebSocket:BrokerSocket,crypto:webcrypto,
+  performance,TextEncoder,TextDecoder,Uint8Array,ArrayBuffer,atob,btoa,
+  setInterval,clearInterval,queueMicrotask,
+  setTimeout(fn,ms){
+    if(ms===7800){const timer={fn};negotiations.add(timer);return timer;}
+    return setTimeout(fn,ms===350?10:ms===780?55:ms);
+  },
+  clearTimeout(t){if(!negotiations.delete(t))clearTimeout(t);}
+});
+for(const name of ['duet-relay','duet-wire']){
+  const file=path.join(__dirname,'hellsite/src',name+'.js');
+  vm.runInContext(fs.readFileSync(file,'utf8'),context,{filename:file});
+}
+const wire=window.HellDuetWire;
+function endpoint(host,code,ticket=''){
+  const log={open:false,code,ticket,joins:0,lost:0,packets:[],error:''};
+  log.room=wire.open({host,code,ticket,
+    ready:()=>log.open=true,connected:key=>{log.joins++;log.ticket=key;},
+    received:m=>log.packets.push(JSON.stringify(m)),error:r=>log.error=r,lost:()=>log.lost++});
+  return log;
+}
+async function session(relay){
+  const code=wire.newCode(relay);
+  assert.equal(wire.relay(code),relay);
+  const all=[],spawn=(...args)=>{const c=endpoint(...args);all.push(c);return c;};
+  try{
+    const a=spawn(true,code);
+    await until(()=>a.open,'host');
+    const taken=spawn(true,code);
+    await until(()=>taken.error==='taken','duplicate code');
+    const b=spawn(false,code);
+    await until(()=>a.joins&&b.joins,'join');
+    assert.equal(a.ticket,b.ticket);
+    assert.match(a.ticket,/^[a-f0-9]{32}$/);
+    assert.equal(negotiations.size,0,'seated player still has an admission timeout');
+    const packet=['f',2,3,5,[0,2,514],60,7];
+    assert(b.room.send(packet));assert(a.room.send(['load',2,'ghostDrum',42]));
+    assert(!a.room.send(['x','z'.repeat(8500)]));
+    await until(()=>a.packets.length&&b.packets.length,'play');
+    assert.deepEqual(a.packets,[JSON.stringify(packet)]);
+    assert.deepEqual(b.packets,[JSON.stringify(['load',2,'ghostDrum',42])]);
+    const c=spawn(false,code);
+    await until(()=>c.error==='full','third player refused');
+    assert(a.room.connected&&b.room.connected);
+    b.room.disconnect();
+    await until(()=>a.lost===1&&b.lost===1,'drop');
+    b.room.close();
+    const wrong=spawn(false,code);
+    await until(()=>wrong.error==='full','reserved slot');
+    const again=spawn(false,code,b.ticket);
+    await until(()=>a.joins===2&&again.joins,'rejoin');
+    assert(a.room.send(['room',4]));
+    await until(()=>again.packets.length===1,'ticket recovery');
+    a.room.forget();
+    await until(()=>again.lost===1,'clean leave');
+    again.room.close();
+    const expired=spawn(false,code,b.ticket);
+    await until(()=>expired.error==='expired','expired ticket');
+    const next=spawn(false,code);
+    await until(()=>a.joins===3&&next.joins,'new partner');
+    assert.notEqual(next.ticket,b.ticket);
+    assert.equal(a.error,'');assert.equal(a.lost,1);
+    assert(!traffic.some(t=>t.includes('ghostDrum')||t.includes(b.ticket)));
+  }finally{
+    for(const p of all)p.room.close();
+    await until(()=>!nodes.size&&!sockets.size&&!negotiations.size,'socket cleanup');
+  }
+}
+async function main(){
+  for(const bad of [null,0,'','00001234','100000000','nine','1111 2222','10010010 ']){
+    assert(!wire.valid(bad));assert.throws(()=>wire.open({code:bad}),/room code/);
+  }
+  for(let i=0;i<240;i++){
+    const c=wire.newCode(!!(i%2));
+    assert(wire.valid(c));assert.equal(wire.relay(c),!!(i%2));
+  }
+  const absent=endpoint(false,wire.newCode());
+  await until(()=>absent.error==='missing','missing room');
+  await session(false);
+  await session(true);
+  assert.equal(topics.size,1);
+  console.log('PASS both transports: occupied room, repeated open, third seat, resume, expired ticket, replacement and cleanup');
+  console.log('PASS relay: encrypted Web Crypto packets, exact topic, QoS duplicate filtering, split/coalesced frames');
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

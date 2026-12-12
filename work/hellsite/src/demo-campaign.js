@@ -67,6 +67,7 @@
   let cardReadRemaining=0, cardPaintPending=false;
   let preview, reward, combine, upgrade, cartHUD,cartGuide,cartAudio, unlock;
   let witchDialogue, lastWitchLine='', spellSerial=0, lastSfx=0;
+  let drawing=true;
   let hitStop=0,impactOutcome=null,hitStopInput=null;
   const edgeKeys=['action','press','release','freeze','left','right','up','down'];
   function bufferEdges(acc,src){
@@ -161,15 +162,16 @@
     profileRows().forEach((row,i)=>{
       const form=forms[i], portrait=row.querySelector('.player-portrait');
       const name=row.querySelector('.player-name b'), level=row.querySelector('.player-level');
-      name.textContent=i===soulPlayer?'영혼':form.name;
+      const bare=soulPlayer===2||i===soulPlayer;
+      name.textContent=bare?'영혼':form.name;
       level.hidden=!form.level;
       level.textContent=form.level?'+'+form.level:'';
-      if(i===soulPlayer)row.dataset.soul='';
+      if(bare)row.dataset.soul='';
       else delete row.dataset.soul;
-      const id=i===soulPlayer?'soul':form.id+'/'+(form.level||0)+'/'+(body?.activeState.get().parts[i].join(',')??'');
+      const id=bare?'soul':form.id+'/'+(form.level||0)+'/'+(body?.activeState.get().parts[i].join(',')??'');
       const shown=shownPortraits.get(portrait);
       if(shown?.id===id&&shown.url===portrait.src)return;
-      if(i===soulPlayer){
+      if(bare){
         const canvas=document.createElement('canvas');
         canvas.width=canvas.height=180;
         window.HellDemoArt.face(canvas.getContext('2d'),i,90,90,134,'lose');
@@ -290,32 +292,47 @@
     updateProfiles(baseForms);
   }
 
-  function start(stage=0,practice=false,scenario=null,losses=[0,0,0],state=body?.createState(),{branch=null,autoplay=null,outcome=null,quickStart=false,bossBranches=null,seed=body?.randomSeed()??0}={}){
+  function start(stage=0,practice=false,scenario=null,losses=[0,0,0],state=body?.createState(),{branch=null,autoplay=null,outcome=null,quickStart=false,duel=false,bossBranches=null,seed=body?.randomSeed()??0}={}){
     clearScene();
     body?.activeState.set(state);
-    run={variant:'b',seed:seed>>>0,cycle:state?.cycle??0,stage,practice,scenario,forms:activeForms(),losses,assisted:!!(scenario||autoplay||outcome),branches:[],
+    run={variant:'b',seed:seed>>>0,cycle:state?.cycle??0,stage,practice,duel,scenario,forms:activeForms(),losses,assisted:!!(scenario||autoplay||outcome),branches:[],
       bossBranches:bossBranches?bossBranches.slice(0,3):null,
       forcedBranch:branch,autoplay,autoplayTime:0,autoplayRush:null,pendingOutcome:outcome};
     route=Array(stages.length).fill('');
     lastCues=[];mount();if(quickStart)begin();else autoBegin();
   }
 
-  function single(id){
+  function duel(seed=body.randomSeed()){
+    if(run)exit();
+    const restore=body.activeState.isolate(),cycle=body.cycleForSeed(seed);
+    const pool=window.HellBranchGames.LIST.filter(board=>board.cycle===cycle);
+    const bossBranches=[null,...[1,2].map(stage=>pool.find(board=>board.stage===stage)?.id??null)];
+    start(3,true,null,[0,0,0],body.preset('mid',cycle),{duel:true,bossBranches,seed});
+    run.restoreBody=restore;
+  }
+
+  function single(id,seed=body.randomSeed()){
     const meta=window.HellBranchGames.get(id);
     if(!meta)return;
     if(run)exit();
     const restore=body.activeState.isolate();
     const parts=body.createState(meta.cycle);
     parts.mutations=meta.forms.map((form,i)=>body.MUTATIONS[form]?.seat===i?form:null);
-    start(meta.stage,true,null,[0,0,0],parts,{branch:id});
+    start(meta.stage,true,null,[0,0,0],parts,{branch:id,seed});
     run.single=id;run.restoreBody=restore;updateRoute();
     const strip=document.getElementById('partsStrip');if(strip)strip.hidden=true;
   }
 
-  function startEndless({autoplay=null,outcome=null}={}){
+  function startEndless({autoplay=null,outcome=null,seed}={}){
     if(run)exit();
     const restoreBody=body.activeState.isolate();
-    run={variant:'b',endless:window.HellEndless.create(window.HellBranchGames,body),restoreBody,
+    let word=seed>>>0;
+    if(seed!==undefined)body.activeState.set(body.createState(body.cycleForSeed(seed)));
+    const draw=seed===undefined?Math.random:()=>{
+      word=(Math.imul(word,1664525)+1013904223)>>>0;
+      return word/4294967296;
+    };
+    run={variant:'b',seed,endless:window.HellEndless.create(window.HellBranchGames,body,draw),restoreBody,
       assisted:!!(autoplay||outcome||app()?.passMode()),
       forms:baseForms.slice(),branches:[],losses:[],autoplay,pendingOutcome:outcome,autoplayTime:0};
     route=[];lastCues=[];nextEndless();
@@ -348,7 +365,8 @@
   }
 
   function card(heading,description,actions,{layout='result',tone='neutral',kicker='원정 기록',crest:mark,media=[]}={}){
-    const brief=layout==='brief';
+    const brief=layout==='brief',online=app()?.online;
+    if(online&&layout==='result')actions=online.results(phase,button);
     cardReadRemaining=brief&&body?0:layout==='result'?resultReadTime:briefReadTime;
     cardPaintPending=!brief||!body;
     panel.hidden=false;panel.replaceChildren();
@@ -379,7 +397,8 @@
     if(!brief&&actions.some(action=>'demoNext' in action.dataset)){
       const shortcuts=document.createElement('span');
       shortcuts.className='demo-shortcuts';
-      shortcuts.append(inputPart('kbd','SPACE'),part('span','/'),inputPart('kbd','ENTER'));
+      shortcuts.append(inputPart('kbd','SPACE'));
+      if(!online)shortcuts.append(part('span','/'),inputPart('kbd','ENTER'));
       footer.append(shortcuts);
     }
   }
@@ -451,9 +470,14 @@
         const buddy=document.createElement('img');buddy.className='unlock-buddy';buddy.alt='';buddy.src=portrait.src;
         label.append(buddy);
       }
+      if(app()?.online&&app().online.seat!==i){
+        keyCue.textContent=touchCue.textContent='파트너';
+        delete keyCue.dataset.inputCue;
+      }
       if(i===run.justChanged)label.dataset.changed='';
       label.append(seat,role,keyCue,touchCue);
-      label.setAttribute('aria-label',(i+1)+'P '+key+' 길게 눌러 준비 · '+(branch?branch.rolesFor(run.forms)[i]:roles[i]));
+      const other=app()?.online&&app().online.seat!==i;
+      label.setAttribute('aria-label',(i+1)+'P '+(other?'파트너':key+' 길게 눌러 준비')+' · '+(branch?branch.rolesFor(run.forms)[i]:roles[i]));
       return label;
     });
     delete run.justChanged;
@@ -462,6 +486,7 @@
     root.onpointerdown=e=>{
       if(e.pointerType==='mouse'&&e.button!==0)return;
       const box=root.getBoundingClientRect(),seat=e.clientX<box.left+box.width/2?0:1;
+      if(app()?.online&&app().online.seat!==seat)return;
       state.pointers[seat].add(e.pointerId);try{root.setPointerCapture(e.pointerId);}catch{}e.preventDefault();
     };
     root.onpointerup=root.onpointercancel=root.onlostpointercapture=e=>{
@@ -479,7 +504,7 @@
       return;
     }
     [input.p1,input.p2].forEach((p,i)=>{
-      const holding=!!(p.held||p.action)||state.pointers[i].size>0,before=state.fill[i];
+      const holding=!!(p.held||p.action)||!app()?.online&&state.pointers[i].size>0,before=state.fill[i];
       state.fill[i]=holding?Math.min(1,before+dt/unlockFill):Math.max(0,before-dt/unlockDrain);
       state.arcs[i].setAttribute('stroke-dashoffset',String(1-state.fill[i]));
       state.labels[i].classList.toggle('holding',holding);
@@ -492,14 +517,14 @@
     if(state.fill[0]<1||state.fill[1]<1)return;
     state.root.dataset.state='open';
     app()?.sound('pinLock');
-    if((window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))begin();
+    if(!app()?.online&&(window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))begin();
     else state.release=unlockRelease;
   }
 
   function updatePartsStrip(){
     const strip=document.getElementById('partsStrip');
     if(!body||!strip)return;
-    if(run?.single){strip.hidden=true;return;}
+    if(run?.single||run?.duel){strip.hidden=true;return;}
     const state=body.activeState.get();
     strip.hidden=false;strip.replaceChildren();
     for(const [i,list] of state.parts.entries()){
@@ -529,6 +554,10 @@
   }
 
   function updateRoute(previousLives){
+    if(run.duel){
+      track.innerHTML='<span class="demo-stop" aria-current="step">'+icon('ward')+'<b>마녀전</b></span>';
+      return;
+    }
     if(run.single){
       const info=window.HellBranchGames.get(run.single);
       track.innerHTML='<span class="demo-stop" aria-current="step">'+icon(info.icon)+'<b>한 판 · '+info.title+'</b></span>';
@@ -584,13 +613,14 @@
       run.bossEntryBody=body.clone(body.activeState.get());
       run.bossEntryForms=run.forms.map(form=>({...form}));
     }
-    const seed=run.endless||!body?Math.floor(Math.random()*0x100000000)>>>0:body.stageSeed(run.seed,run.stage);
+    const seed=!body||run.seed===undefined?Math.floor(Math.random()*0x100000000)>>>0:
+      body.stageSeed(run.seed,run.endless?run.endless.state.round:run.stage);
     run.stageSeed=seed;
     const branch=pickBranch();
     run.branches[run.stage]=branch;
     const bossBranches=classicStage()===3?(run.endless?run.bossBranches:bossBoardBranches()):null;
     game=window.HellDemoB.create(run.stage,run.forms.map(form=>({...form})),seed,undefined,
-      {boardRewards:!!body&&!run.endless,...(run.endless&&{endless:true,duration:run.round.duration,needed:run.round.needed}),
+      {interference:run.stage===3,boardRewards:!!body&&!run.endless&&!run.duel,...(run.endless&&{endless:true,duration:run.round.duration,needed:run.round.needed}),
         ...(branch&&{branchId:branch.id}),...(bossBranches&&{bossBranches})});
     updateProfiles(run.forms);
     updatePartsStrip();
@@ -627,7 +657,13 @@
       game.setAutopilot(run.scenario??run.autoplay);
       setCues(['','']);
     }
-    skipButton.onclick=()=>{
+    skipButton.onclick=()=>app()?.online?app().online.choice('skip'):skipScene();
+    if(run.endless){beginEntranceCurse(0);app()?.refreshMusic();return;}
+    showBriefing();
+    app()?.refreshMusic();
+  }
+
+  function skipScene(){
       if(phase==='partLoss')updateLoss(combine.duration-combine.time);
       else if(phase==='combine')updateCombine(combine.duration-combine.time);
       else if(phase==='upgrade')updateUpgrade(upgrade.duration-upgrade.time);
@@ -635,10 +671,6 @@
         const end=spell.victory?window.HellDemoTransform3D.timeline.duration:window.HellWitchFailure.duration();
         updateSpell(Math.max(0,end-spell.elapsed));
       }
-    };
-    if(run.endless){beginEntranceCurse(0);app()?.refreshMusic();return;}
-    showBriefing();
-    app()?.refreshMusic();
   }
 
   function beginEntranceCurse(player){
@@ -749,7 +781,7 @@
       thumbCanvas??=Object.assign(document.createElement('canvas'),{width:320,height:180});
       const ctx=shotCanvas.getContext('2d'),thumb=thumbCanvas.getContext('2d');
       const demo=window.HellDemoB.create(stage,forms,1977,undefined,
-        {boardRewards:true,...(branch&&{branchId:branch}),...(bossBoards&&{bossBranches:bossBoards})});
+        {interference:stage===3,boardRewards:true,...(branch&&{branchId:branch}),...(bossBoards&&{bossBranches:bossBoards})});
       for(let i=0;i<6;i++)demo.tick(.05,{p1:{},p2:{}},.05);
       ctx.clearRect(0,0,960,540);
       if(demo.draw(ctx,undefined,null,{showPrompts:false})===false)return '';
@@ -1095,6 +1127,7 @@
 
   function paint(result,snapshot){
     drawnResult=result;
+    if(!drawing&&['play','combine','partLoss','transform'].includes(phase)&&!result)return;
     snapshot??=game.view(result);
     const cue=phase==='transform'?spell.witchTalk:phase==='play'&&classicStage()===3?snapshot.witchTalk:null;
     presentWitchLine(cue);
@@ -1166,6 +1199,16 @@
     if(classicStage()===0&&assisted)game.finishAs(outcome);
     if(classicStage()===0)app()?.cartWheels?.(0);
     app()?.sound(win?'win':'lose');
+    if(run.duel){
+      const s=game.view();
+      setPhase('summary');paint(outcome);
+      card(win?'결계 돌파!':'시간 초과',null,[
+          button(win?'새 결계':'다시 도전',()=>duel(win?undefined:run.seed),{next:true}),
+          button('다른 게임',()=>app().chooseBoard('witch'),{secondary:true}),
+          button('타이틀',()=>app().title(),{secondary:true})],{tone:win?'win':'lose',kicker:'마녀전'});
+      finishStamp('single',s.sectors.filter(b=>b.sealed).length,3,win?Math.ceil(s.timeLeft)+'초 남음':'');
+      return;
+    }
     if(run.single){
       const id=run.single,info=window.HellBranchGames.get(id),s=game.view().state;
       setPhase('summary');paint(outcome);
@@ -1229,18 +1272,20 @@
     app().closeGate(()=>showBossResult(win));
   }
 
+  function retryBoss(){
+    if(run.bossEntryBody){
+      body.activeState.set(run.bossEntryBody);
+      run.forms=run.bossEntryForms.map(form=>({...form}));
+    }
+    route[run.stage]='';mount();begin();
+  }
+
   function showBossResult(win){
     if(!win){
       run.forms=body?activeForms():game.view().forms;
       setPhase('defeat');
       const actions=[
-        button('결계 재도전',()=>{
-          if(run.bossEntryBody){
-            body.activeState.set(run.bossEntryBody);
-            run.forms=run.bossEntryForms.map(form=>({...form}));
-          }
-          route[run.stage]='';mount();begin();
-        },{next:true}),
+        button('결계 재도전',retryBoss,{next:true}),
         button('처음부터 다시',()=>app().startCampaign(run.losses),{secondary:true}),
       ];
       if(run.practice)actions.push(button('관문 선택',()=>app()?.showMinigames(),{secondary:true}));
@@ -1293,12 +1338,16 @@
       seat.dataset.player=i+1;head.append(part('b',(i+1)+'P'),part('em',(5-list.length)+'/5'),status);seat.append(head);
       const choices=part('div','');choices.className='part-choices';seat.append(choices);
       const buttons=exodia.map(id=>{
-        const item=body.PARTS[id],have=!list.includes(id),choice=button('',()=>lockPart(i,id));
+        const item=body.PARTS[id],have=!list.includes(id),choice=button('',()=>{
+          const online=app()?.online;
+          if(!online)lockPart(i,id);
+          else if(i===online.seat)online.choice('part',body.ORDER.indexOf(id)+1);
+        });
         choice.className='part-choice';choice.disabled=have;choice.dataset.part=id;
         choice.title=item.summary;
         choice.setAttribute('aria-label',(i+1)+'P '+item.name+' · '+(have?'회수 완료':item.summary));
         choice.onpointerenter=e=>{
-          if(e.pointerType!=='mouse'||reward?.locked[i]||!reward.missing[i].includes(id))return;
+          if(app()?.online||e.pointerType!=='mouse'||reward?.locked[i]||!reward.missing[i].includes(id))return;
           reward.cursor[i]=id;showChoices();
         };
         const float=part('span','');float.className='part-float';
@@ -1312,7 +1361,8 @@
         choice.append(float,caption);
         choices.append(choice);return choice;
       });
-      seat.append(inputPart('footer',i?'방향키 이동 · ENTER 확정':'WASD 이동 · SPACE 확정'));
+      if(app()?.online&&app().online.seat!==i)seat.append(part('footer','파트너'));
+      else seat.append(inputPart('footer',i?'방향키 이동 · ENTER 확정':'WASD 이동 · SPACE 확정'));
       grid.append(seat);return {status,buttons};
     });
     panel.append(grid);showChoices();paint(undefined,snapshot);
@@ -1328,7 +1378,7 @@
         button.setAttribute('aria-pressed',String(reward.locked[i]&&pick===id));
         button.classList.toggle('chosen',reward.locked[i]&&pick===id);
         button.classList.toggle('collected',have);
-        button.disabled=reward.locked[i]||have;
+        button.disabled=reward.locked[i]||have||!!app()?.online&&app().online.seat!==i;
       });
     });
   }
@@ -1351,7 +1401,8 @@
       if(dx)reward.cursor[i]=nearestPart(list,reward.cursor[i],dx,0);
       if(dy)reward.cursor[i]=nearestPart(list,reward.cursor[i],0,dy);
       if(reward.cursor[i]!==before){app().sound('dialTick');showChoices();}
-      if(p.action)lockPart(i,reward.cursor[i]);
+      if(p.part)lockPart(i,body.ORDER[p.part-1]);
+      else if(p.action)lockPart(i,reward.cursor[i]);
     }
   }
 
@@ -1471,10 +1522,11 @@
     const prior=bossFrame;
     const effect=battle.spell;
     const time=effect?.time??0;
-    const soul=effect&&time>=window.HellDemoTransform3D.timeline.impact&&time<window.HellDemoTransform3D.timeline.bind ? effect.player : -1;
+    const soul=effect&&time>=window.HellDemoTransform3D.timeline.impact&&time<window.HellDemoTransform3D.timeline.bind ? effect.changes?.length===2?2:effect.player : -1;
     const changed=battle.forms.some((f,i)=>prior?.appearance[i]?.id!==f.id);
     if(changed||soul!==(prior?.soul??-1))updateProfiles(battle.forms,soul);
     if(battle.phase!==prior?.phase){
+      if(battle.phase==='omen'){hideBeat();app()?.sound('boss');}
       if(battle.phase==='turn')app()?.sound(battle.turn?.direction===1?'turnLeft':'turnRight');
       if(battle.phase==='finishing')playSound('wardBreak');
       if(battle.phase==='closing')app()?.sound('cartShut');
@@ -1589,10 +1641,10 @@
         // The first frame can include time spent drawing the previous scene.
         cardPaintPending=false;return;
       }
-      if(phase==='brief'){updateUnlock(elapsed,input);preview?.tick(elapsed);return;}
+      if(phase==='brief'){updateUnlock(elapsed,input);preview?.tick(elapsed,drawing);return;}
       const readable=cardReadRemaining<=0;
       cardReadRemaining=Math.max(0,cardReadRemaining-elapsed);
-      if(readable&&(input.p1.action||input.p2.action)){
+      if(!app()?.online&&readable&&(input.p1.action||input.p2.action)){
         host().querySelector('[data-demo-next]:not([hidden]):not(:disabled)')?.click();
       }
     }
@@ -1609,9 +1661,36 @@
     for(let i=0;i<count&&phase==='play';i++)update(step,i===0?input:continuous,step,i===count-1);
   }
 
+  // Online uses exactly the same rules and game instances. Only a seat's inputs
+  // and the initial seed cross the link. The diagnostic hash excludes preferences,
+  // record books, audio, touch prompts and purely visual animation.
+  function fingerprint(){
+    if(!run)return 'idle';
+    const v=game.view(),s=v.state??v;
+    const round=n=>Math.round((n??0)*1000);
+    const clock=run.endless?.state;
+    const parts=body.activeState.get();
+    const unit=x=>[x.complete,x.branchId,x.mode,round(x.state?.elapsed),x.state?.phase,
+      x.state?.actors?.map(a=>[round(a.x),round(a.y)])];
+    return JSON.stringify([phase,run.stage,run.stageSeed,round(remaining),round(opening),round(hitStop),
+      parts.parts,parts.mutations,parts.failures,run.forms.map(f=>f.id),game.branchId??null,
+      clock&&[clock.round,clock.lives,clock.cleared,clock.score],
+      v.sectors?[v.stage,v.phase,v.forms.map(f=>f.id),v.sectors.map(unit),v.interference?.target]:
+        [s.complete,s.hp,s.phase,round(s.distance),round(s.elapsed),unit(v)],
+      phase==='brief'&&unlock?.fill.map(round),phase==='parts'&&[reward.picks,reward.cursor],
+      phase==='transform'&&round(spell?.time),phase==='combine'&&round(combine?.time)]);
+  }
+
+  function playLinked(dt,input,render){
+    if(input.p1.skip&&!skipButton.hidden)skipScene();
+    else if(input.p1.skip&&phase==='defeat'){retryBoss();return;}
+    drawing=render;
+    try{update(dt,input,dt,render);}finally{drawing=true;}
+  }
+
   function suspend(paused){
     if(!run)return;
-    if(paused){app()?.cartWheels?.(0);app()?.stopWitchLine?.();}
+    if(paused){unlock?.pointers.forEach(set=>set.clear());app()?.cartWheels?.(0);app()?.stopWitchLine?.();}
     host().toggleAttribute('data-demo-paused',paused);
   }
 
@@ -1650,7 +1729,9 @@
 
   window.HellDemoCampaign=Object.freeze({
     gateTiming:Object.freeze({fill:unlockFill,drain:unlockDrain,release:unlockRelease}),
-    props,findProp,stages,start,single,startEndless,update,advanceFrame,exit,suspend,redraw,eligibleForms,createSpell,createFailureSpell,seekSpell,
+    props,findProp,stages,start,single,duel,startEndless,update,advanceFrame,exit,suspend,redraw,eligibleForms,createSpell,createFailureSpell,seekSpell,
+    fingerprint,playLinked,
+    gateHeld(seat){return phase==='brief'&&!!unlock?.pointers[seat]?.size;},
     get endless(){return !!run?.endless;},
     presenter,branchMap,canSealBossBoard,sealBossBoard(){
       if(!canSealBossBoard()||!game.sealBoard())return false;
@@ -1670,7 +1751,11 @@
       if(classicStage()===3&&game){
         const view=game.view();
         info.appearance=view.forms.map(form=>({...form}));
-        info.boards=view.sectors.map(s=>s.branchId??null);
+        // Keep the recorded route stable while the witch replaces a live sector.
+        info.boards=run.endless?[0,1,2].map(i=>run.bossBranches?.[i]??null):bossBoardBranches()??[null,null,null];
+        info.battle={phase:view.phase,stage:view.stage,interference:view.interference,clock:view.timeLeft,
+          boards:view.sectors.map(s=>s.branchId??null),
+          complete:view.sectors.map(s=>s.complete),visits:view.sectors.map(s=>s.visits)};
       }
       if(phase==='transform')info.spellTime=spell.time;
       // Expose the same cues players see, without returning mutable simulation state.

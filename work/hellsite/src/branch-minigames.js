@@ -460,7 +460,9 @@
       const [s]=state.actors, lit=open().filter(c=>c.lit), core=focus();
       if(!core)return [null,null];
       const close=Math.hypot(core.x-s.x,core.y-s.y)<=strikeReach;
-      const spot=[Math.round(clamp(core.x,floor.left,floor.right)),Math.round(clamp(core.y+40,floor.top,floor.bottom))];
+      // Aim near the centre of the 72 px hit zone. A low camera offset
+      // previously sent fast riders from one side of the lit core to the other.
+      const spot=[Math.round(clamp(core.x,floor.left,floor.right)),Math.round(clamp(core.y+12,floor.top,floor.bottom))];
       const p1=!core.lit?wait(0,actionKeys[0],'빛나면 핵 베기',spot):
         !close?{player:0,key:moveKeys[0],label:'빛나는 핵으로',spot}:
         state.elapsed<state.cool?wait(0,actionKeys[0],'빛 속 핵 베기'):{player:0,key:actionKeys[0],label:'빛 속 핵 베기!',ready:true};
@@ -512,8 +514,11 @@
     state.actors=[g.actor(440,400,0),g.actor(530,425,1)];
     state.actors[0].facing=[0,-1];
     function layout(){
+      // Crossing around a partner takes longer than a lateral step. The paired
+      // eyes leave a full crossing beat before alternating the safe side.
+      state.timing.shut=state.complete>=2?2.56:shut;
       state.turrets=rounds[Math.min(state.complete,2)].map(([mount,hp],id)=>({id,mount,x:mounts[mount][0],y:mounts[mount][1],hp,maxHp:hp,
-        phase:'shut',phaseAt:state.elapsed-(id?0:shut*.35),hitAt:null,downAt:null,shotAt:0}));
+        phase:'shut',phaseAt:state.elapsed-(id||state.complete>=2?0:shut*.35),hitAt:null,downAt:null,shotAt:0}));
       state.active=0;
       state.shelter=shelter();
     }
@@ -574,7 +579,7 @@
       const t=turret();
       if(!t||t.downAt!==null)return;
       const age=state.elapsed-t.phaseAt;
-      if(t.phase==='shut'&&age>=shut){Object.assign(t,{phase:'warn',phaseAt:state.elapsed});audio.emit('boltWarn');}
+      if(t.phase==='shut'&&age>=state.timing.shut){Object.assign(t,{phase:'warn',phaseAt:state.elapsed});audio.emit('boltWarn');}
       else if(t.phase==='warn'&&age>=warn)Object.assign(t,{phase:'fire',phaseAt:state.elapsed,shotAt:-tick});
       if(t.phase!=='fire')return;
       const live=state.elapsed-t.phaseAt;
@@ -639,7 +644,14 @@
           // 1P stops at a 2P that is backed against a wall instead of squeezing it along the wall.
           if(within(w.x,w.y)&&!room())[s.x,s.y]=from;
         }
-        walk(w,celebrating||dazed[1]?empty:p2,236*parts[1].speedScale,dt/n,bounds);
+        // Ease only the approach. Late input should land in the shade, while
+        // a deliberate turn away still leaves between two volleys at full speed.
+        let shelteredSpeed=1;
+        if(covers(turret())&&sheltered(at(w))){
+          const h=shelter();
+          if((h.x-w.x)*(p2.x||0)+(h.y-w.y)*(p2.y||0)>8)shelteredSpeed=.38;
+        }
+        walk(w,celebrating||dazed[1]?empty:p2,236*parts[1].speedScale*shelteredSpeed,dt/n,bounds);
         apart();
       }
       sh.covering=covers(turret());
@@ -1295,10 +1307,16 @@
       }
     }
     function prompts(){
+      // The magnet works in motion. Hold on the approach so crossing the
+      // pickup ring during the other screen's round trip still grabs the chick.
+      const grab=()=>{
+        const move=horizontal(0,a.x,s.chickX,'병아리 붙이기',212);
+        return {...move,key:move.key+' + SPACE',hold:true};
+      };
       const first=s.drop!==null?wait(0,'SPACE','착지 중'):
         s.carry?s.accept?{...act(0,'둥지에 똑!'),release:true}:Math.abs(a.x-s.goal)<=r.receive?act(0,'둥지가 열릴 때까지',true):
           {...horizontal(0,a.x,s.goal,'별까지 운반',212),key:(a.x<s.goal?'D':'A')+' + SPACE',hold:true}:
-        Math.abs(a.x-s.chickX)<=r.pickup?act(0,'병아리 붙이기',true):horizontal(0,a.x,s.chickX,'병아리 위로',212);
+        Math.abs(a.x-s.chickX)<=r.pickup?act(0,'병아리 붙이기',true):grab();
       return [first,!s.inRange?horizontal(1,b.x,s.goal,'별 아래로',444):act(1,s.nest?'둥지 유지!':'둥지 펴기',true)];
     }
     function auto(mode,mem,after){
@@ -1509,7 +1527,8 @@
     const random=seeded(seed), audio=options?.audio??soundFeed();
     let parts=partsFor(forms);
     const freeze=boss?null:root.HellRunawayCart?.timeFreeze?.(parts.map(p=>p.timeFreeze),{auto:15})??null;
-    const state={branchId,complete:0,needed,round:0,elapsed:0,frozen:0,timeLeft:duration,flash:0,done:null,lost:false,
+    const credit=boss&&Number.isInteger(options?.initialComplete)?clamp(options.initialComplete,0,needed-1):0;
+    const state={branchId,complete:credit,needed,round:credit,elapsed:0,frozen:0,timeLeft:duration,flash:0,done:null,lost:false,
       scoredAt:null,scorePoint:null,timeFreeze:freeze?.view()??null,mutations:parts.map(p=>p.mutation),
       feedback:[null,null],actors:[]};
     const g={state,forms,random,audio,parts:()=>parts,

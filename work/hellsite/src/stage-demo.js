@@ -109,11 +109,11 @@
       ctx.drawImage(buffer.canvas,0,0);
     }
     show();
-    return {element:canvas,tick(dt){
+    return {element:canvas,tick(dt,render=true){
       if(low)return;
       time=(time+dt)%duration;
       accumulator+=dt;
-      if(accumulator>=1/30){accumulator%=1/30;show();}
+      if(render&&accumulator>=1/30){accumulator%=1/30;show();}
     }};
   }
   window.HellStageDemo=Object.freeze({mount});

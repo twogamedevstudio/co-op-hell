@@ -4,6 +4,9 @@
   const lines = {
     fail: ['어머, 벌써 지쳤니?', '너한텐 이게 더 어울리겠다.', '리버스 인외!'],
     turn: ['제법인데?', '자, 다음은 여기!'],
+    forced: ['거기, 잠깐 멈춰!', '이쪽부터 해 볼까?'],
+    resuming: ['아직 한 바퀴 남았지?', '다시, 출발!'],
+    rewrite: ['어디, 판까지 바꿔 볼까?', '리버스 인외!'],
     curse: ['어라? 벌써 돌아왔어?', '리버스 인외!'],
     restore: ['잠깐, 그게 왜 붙어?!', '내 저주가 풀리고 있어!'],
   };
@@ -25,6 +28,11 @@
   const svg = 'http://www.w3.org/2000/svg';
   function line(cue) {
     if (!cue || !Number.isInteger(cue.step) || !Object.hasOwn(lines, cue.kind)) return '';
+    if(cue.forced)return lines.forced[cue.step]??'';
+    if(cue.resuming)return lines.resuming[cue.step]??'';
+    if(cue.rewrite)return lines.rewrite[cue.step]??'';
+    if(cue.adjust&&cue.both)return '둘 다, 갈아입을 시간!';
+    if(cue.adjust)return taunts[cue.form?.id]??'이번엔 이걸 써 봐!';
     if(cue.kind==='fail'&&cue.step===1&&Object.hasOwn(taunts,cue.mutationId))return taunts[cue.mutationId];
     return lines[cue.kind][cue.step] ?? '';
   }

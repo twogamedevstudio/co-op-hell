@@ -806,7 +806,12 @@
     return segment(f.bind,f.duration,t.bind,t.duration);
   }
 
+  const intrusion=Object.freeze({turn:1.48,curse:1.58,reserve:16,gap:8,stall:15,salt:0x4b19af33,boardSalt:0x12d63e27});
+
   function bossBattle(forms, seed, recipes, options) {
+    // The legacy standalone rules embed has no branch catalogue to switch into.
+    const interference=!!options?.interference&&!!window.HellBranchGames?.LIST?.length;
+    let parked=null,rewrite=null,rotations=0,rewrites=0,lastIntrusion=-Infinity,played=0;
     const rewards=!!options?.boardRewards;
     const branchIds=[0,1,2].map(index=>{
       const id=options?.bossBranches?.[index];
@@ -898,6 +903,8 @@
     }
 
     function turnDestination(){
+      if(parked&&stage!==parked.stage)return {from:stage,to:parked.stage,
+        direction:(stage+1)%3===parked.stage?1:-1,resuming:true};
       const neighbours=[-1,1].map(direction=>({direction,to:(stage+direction+3)%3}))
         .filter(({to})=>!isCleared(sectors[to]));
       if(!neighbours.length)return null;
@@ -930,7 +937,7 @@
     function startTurn(){
       const {direction,from,to}=talk;
       command();
-      turn={direction,from,to,progress:0};
+      turn={direction,from,to,progress:0,...(talk.forced&&{forced:true}),...(talk.resuming&&{resuming:true})};
       phase='turn';
     }
 
@@ -952,15 +959,85 @@
     }
 
     const formRoles={sword:['1P','cut'],wand:['2P','cast']};
-    function startFormFixSpell(player,targetId){
+    function formResult(targetId){
       const prop=window.HellDemoCampaign.findProp?.(targetId)??window.HellDemoCampaign.props.flat().find(item=>item.id===targetId);
       const [role,ability]=prop?[prop.role,prop.ability]:formRoles[targetId];
-      const result={id:targetId,name:prop?.name??window.HellFormTools.nameOf(targetId),role,ability};
-      talk={kind:'curse',step:1,serial:++talkSerial,start:elapsed,duration:1.22,player,form:result};
-      spell={player,forms:forms.map(form=>({...form})),props:[result],result,eligibleIds:[targetId],
+      return {id:targetId,name:prop?.name??window.HellFormTools.nameOf(targetId),role,ability};
+    }
+    function startFormFixSpell(player,targetId){
+      const result=formResult(targetId);
+      talk={kind:'curse',step:1,serial:++talkSerial,start:elapsed,duration:1.22,player,form:result,adjust:interference};
+      spell=correction(player,result);
+      if(interference){
+        // Arrive in costume before the countdown. Two incompatible seats share
+        // one cue, one spell, and the same bind tick rather than waiting twice.
+        const seats=window.HellBranchGames.requiredForms(sectors[stage].branchId);
+        spell.changes=seats.flatMap((list,i)=>list.includes(forms[i].id)?[]:
+          [{player:i,result:formResult(list[0])}]);
+        spell.props=spell.changes.map(c=>c.result);
+        talk.both=spell.changes.length===2;
+        phase='refit';
+      }
+    }
+    function correction(player,result){
+      const targetId=result.id;
+      const effect={player,forms:forms.map(form=>({...form})),props:[result],result,eligibleIds:[targetId],
         reducedMotion:!!(window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
         order:[targetId],focusId:null,time:0,fix:true,fixAge:0,holding:true};
-      window.HellDemoCampaign.seekSpell(spell,Math.max(0,(window.HellDemoTransform3D.timeline.cast??1.04)-.32));
+      window.HellDemoCampaign.seekSpell(effect,Math.max(0,(window.HellDemoTransform3D.timeline.cast??1.04)-.32));
+      effect.actors=sectors[stage].actors.map(actor=>({...actor}));
+      return effect;
+    }
+
+    // Only interrupt at a checkpoint. We keep the parked board itself, including its PRNG,
+    // cooldowns, hazards and elapsed time. No replay or re-roll when returning.
+    function intervene(sector,advanced){
+      if(!interference||needed<2||timeLeft<intrusion.reserve||freeze?.view().active||testSeal)return;
+      if(!rotations&&stage===0&&(advanced||visitTime>=intrusion.stall&&sector.state.reset>0)){
+        const target=turnDestination();
+        if(!target)return;
+        parked={stage,forms:forms.map(form=>({...form}))};
+        rotations++;
+        lastIntrusion=played;
+        phase='omen';
+        announce('turn',intrusion.turn,{...target,forced:true});
+        return;
+      }
+      if(!advanced||rewrites||!stage||parked||played-lastIntrusion<intrusion.gap||
+         sector.state.complete!==needed-1||sectors.some(b=>b!==sector&&!b.sealed))return;
+      // Pick a different game AND at least one new prop. This stream never advances a
+      // suspended board's random generator. A retry with the same seed has the same curse.
+      const pool=window.HellBranchGames.LIST.filter(meta=>!branchIds.includes(meta.id)&&
+        meta.forms.some((id,i)=>id!==forms[i].id&&id!==weapons[i].id));
+      if(!pool.length)return;
+      rewrite=pool[((seed^intrusion.salt)>>>0)%pool.length];
+      rewrites++;
+      lastIntrusion=played;
+      phase='omen';
+      announce('curse',intrusion.curse,{rewrite:true,target:rewrite.id});
+    }
+
+    function startRewrite(){
+      const changes=rewrite.forms.flatMap((id,i)=>forms[i].id===id?[]:[{player:i,result:formResult(id)}]);
+      const first=changes.find(c=>c.result.id!==weapons[c.player].id)??changes[0];
+      command();
+      talk.player=first.player;talk.form=first.result;
+      spell=correction(first.player,first.result);
+      spell.rewrite=true;
+      spell.changes=changes;
+      spell.props=changes.map(c=>c.result);
+      phase='rewrite';
+    }
+
+    function bindRewrite(){
+      const previous=sectors[stage];
+      for(const {player,result} of spell.changes)forms[player]={...result,level:forms[player].level??0};
+      const challenge=window.HellBranchGames.create(rewrite.id,forms.slice(),(seed^intrusion.boardSalt)>>>0,
+        {boss:true,needed,audio,initialComplete:previous.state.complete});
+      const state=challenge.view().state;
+      sectors[stage]={index:stage,mode:0,branchId:rewrite.id,shortName:rewrite.routeName,challenge,state,
+        visits:previous.visits,actors:actorTargets(stage,state,rewrite.id),sealed:false};
+      impact=null;
       spell.actors=sectors[stage].actors.map(actor=>({...actor}));
     }
 
@@ -1006,10 +1083,13 @@
       window.HellDemoCampaign.seekSpell(spell,next);
       spell.actors=sectors[stage].actors.map(actor=>({...actor}));
       if(before<bind&&next>=bind){
-        forms[spell.player]={...spell.result,level:forms[spell.player].level??0};
-        for(const sector of sectors)sector.challenge.setForms(forms);
+        if(spell.rewrite)bindRewrite();
+        else{
+          for(const {player,result} of spell.changes??[spell])forms[player]={...result,level:forms[player].level??0};
+          for(const sector of sectors)if(sector.index!==parked?.stage)sector.challenge.setForms(forms);
+        }
       }
-      if(spell.fix)spell.holding=next<bind||!!window.HellBranchGames.matchForms(sectors[stage].branchId,forms);
+      if(spell.fix)spell.holding=!!spell.changes||next<bind||!!window.HellBranchGames.matchForms(sectors[stage].branchId,forms);
       if(next>=spellDuration)spell=null;
     }
 
@@ -1021,6 +1101,8 @@
         framing:{boardFocus:result==='lose'?0:Math.min(boardFocus,timeLeft/pullbackDuration),overview:terminal||overview()},
         rotation:rotation+(turn?turn.direction*turn.progress:0),turn:turn&&{...turn},
         spell:terminal?null:spell&&{...spell},witchTalk:terminal?null:viewTalk(),visitTime,visitLimit:visitLimit(),waiting:[false,false],
+        interference:interference?{parked:parked?.stage??null,rotations,rewrites,played,target:rewrite?.id??null,
+          resume:!!turn?.resuming,warning:phase==='omen'?(rewrite?'rewrite':'turn'):null}:null,
         timeFreeze:freeze?.view()??null,pendingReward:pendingReward&&{...pendingReward},
         holdingSeal:phase==='active'&&isCleared(sectors[stage]),
         countdown:phase==='countdown'?Math.max(1,Math.ceil(3*countdownLeft/countDuration-1e-8)):null,
@@ -1108,13 +1190,34 @@
           phase='won';
           return 'win';
         }
+        if(phase==='omen'){
+          if(elapsed-talk.start>=talk.duration){
+            if(rewrite)startRewrite();
+            else startTurn();
+          }
+          return;
+        }
+        if(phase==='rewrite'||phase==='refit'){
+          advanceSpell(wall);
+          if(!spell){
+            phase='countdown';countdownLeft=countDuration;
+            rewrite=null;
+          }
+          return;
+        }
         if(phase==='turn'){
           turn.progress=Math.min(1,turn.progress+wall/turnDuration);
           if(turn.progress<1)return;
           stage=turn.to;
           rotation+=turn.direction;
+          if(turn.resuming&&parked){
+            forms.splice(0,2,...parked.forms);
+            for(const sector of sectors)if(sector.index!==parked.stage)sector.challenge.setForms(forms);
+            parked=null;
+          }
           turn=null;
           sectors[stage].visits++;
+          if(interference&&fixForms())return;
           phase='countdown';
           countdownLeft=countDuration;
           return;
@@ -1158,7 +1261,7 @@
             held=freezing.held;
           }
           timeLeft=Math.max(0,timeLeft-(wall-held));
-          visitTime+=wall;
+          visitTime+=wall;played+=wall;
         }
 
         // Keep natural results earned while a warning or a spell is visible.
@@ -1198,6 +1301,10 @@
         }
         if(isCleared(sector)){
           startClosing();
+          return;
+        }
+        if(interference){
+          intervene(sector,sector.state.complete>completed);
           return;
         }
         if(talk?.kind==='turn'&&talk.step===0){
@@ -1379,5 +1486,5 @@
     };
   }
 
-  window.HellDemoB = {create,forgeLayout,forgePath,trueFinale,fixTiming,fixPose};
+  window.HellDemoB = {create,forgeLayout,forgePath,trueFinale,fixTiming,fixPose,intrusion};
 })();

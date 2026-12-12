@@ -10,6 +10,7 @@
     <Compile Include="../Assets/CoopHell/Runtime/*Room.cs"/>
     <Compile Include="../Assets/CoopHell/Runtime/CartCourse.cs"/>
     <Compile Include="../Assets/CoopHell/Runtime/CartTools.cs"/>
+    <Compile Include="../Assets/CoopHell/Runtime/DuetTimeline.cs"/>
     <Compile Include="../Assets/CoopHell/Runtime/Rules.cs"/>
     <Compile Include="../Assets/CoopHell/Runtime/Expedition.cs"/>
     <Compile Include="../Assets/CoopHell/Runtime/StoryReel.cs"/>

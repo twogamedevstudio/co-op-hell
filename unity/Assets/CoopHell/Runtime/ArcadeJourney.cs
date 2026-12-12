@@ -44,7 +44,7 @@ namespace CoopHell
         void DropJourney()
         {
             if(journey!=null)journey.Sound-=PlayEffect;
-            journey=null;displayed=null;gate=null;
+            journey=null;displayed=null;gate=null;rehearsal=null;
         }
         void StartJourney(int mode,int layout=0)
         {
@@ -57,9 +57,7 @@ namespace CoopHell
             else if(mode==5)journey=new Expedition(rules,BitConverter.ToUInt32(Guid.NewGuid().ToByteArray(),0));
             else
             {
-                var boards=new string[3];
-                if(mode==4&&layout!=0)
-                    foreach(var item in rules.boards)if(item.cycle==layout-1)boards[item.stage]=item.id;
+                var boards=MatchExample.PracticeBoards(rules,mode==4?layout:0);
                 journey=new Expedition(rules,seed,mode-1,boards);
             }
             journey.Sound+=PlayEffect;
@@ -87,6 +85,7 @@ namespace CoopHell
             else DrawClassic(a,b);
             bool riding=journey.ActiveCart!=null||match?.Board.id=="sledGale";
             MoveBody(first,a,riding);MoveBody(second,b,riding);
+            if(journey.Boss!=null)PaintSpell(journey.Boss);
         }
         void StartChoice()
         {
@@ -117,6 +116,7 @@ namespace CoopHell
             if(modeId==4&&cycle){StartJourney(4,(drill+1)%(rules.cycles.Length+1));return;}
             if(escape){journey.Release();paused=!paused;HoldAudio(paused);return;}
             if(paused)return;
+            if(rehearsal!=null){PlayRehearsal();return;}
             if(gate!=null)
             {
                 if(gate.Tick(Math.Min(.25,Time.deltaTime),a,b,reducedMotion))gate=null;
@@ -146,11 +146,7 @@ namespace CoopHell
                 double age=boss?.FixAge??0;
                 var phase=journey.Tick(dt/steps,a,b);
                 a.Pressed=b.Pressed=a.Freeze=b.Freeze=false;
-                if(boss!=null&&boss.FixSeat>=0)
-                {
-                    if(boss.FixSeat!=seat)PlayEffect("witchCurse");
-                    else if(age<rules.fixTiming.impact&&boss.FixAge>=rules.fixTiming.impact)PlayEffect("spell");
-                }
+                SpellCue(boss,seat,age);
                 if(phase!=JourneyPhase.Play)break;
             }
             PaintJourney(a,b);
@@ -186,7 +182,14 @@ namespace CoopHell
             {
                 case BattlePhase.Countdown:return Math.Ceiling(3*boss.Countdown/1.2-1e-8).ToString();
                 case BattlePhase.Closing:return "봉인 성공!";
-                case BattlePhase.Turn:return "마녀    "+rules.chatter.turn[1];
+                case BattlePhase.Omen:return "마녀    "+(boss.Rewrite==null?rules.chatter.forced[0]:rules.chatter.rewrite[0]);
+                case BattlePhase.Refit:return boss.PartnerTarget==null?
+                    (boss.FixSeat+1)+"P    →    "+NameForForm(boss.FixTarget):
+                    "1P    →    "+NameForForm(boss.FixSeat==0?boss.FixTarget:boss.PartnerTarget)+"     2P    →    "+
+                    NameForForm(boss.FixSeat==1?boss.FixTarget:boss.PartnerTarget);
+                case BattlePhase.Rewrite:return "마녀    "+rules.chatter.rewrite[1]+"    "+boss.Rewrite.title;
+                case BattlePhase.Turn:return "마녀    "+(boss.Returning?rules.chatter.resuming:
+                    boss.Parked>=0?rules.chatter.forced:rules.chatter.turn)[1];
                 case BattlePhase.Finishing:return boss.Restored?"마녀    "+rules.chatter.restore[1]:"마지막 합동 공격!";
             }
             if(boss.Holding)
@@ -196,6 +199,10 @@ namespace CoopHell
                     (f=="sword"?"검":f=="wand"?"지팡이":rules.GetMutation(f).name);
             }
             return status;
+        }
+        string NameForForm(string id)
+        {
+            return id=="sword"?"검":id=="wand"?"지팡이":rules.GetMutation(id).name;
         }
         void PartChoice(int i)
         {
@@ -227,9 +234,11 @@ namespace CoopHell
                 Label(592,"1P     WASD   +   SPACE                            2P     방향키   +   ENTER",Color.white,21);
                 Label(629,classHint,Gold,19);
             }
-            if(boss!=null&&boss.Warning)Label(536,"마녀    "+rules.chatter.turn[0],Lavender,19);
-            Label(666,"ESC 멈춤    Q / Shift 시간 정지    TAB 도감"+(modeId<=4?"    R 다시 하기":"")+
-                (modeId==4?"    X 결계 바꾸기":""),Color.white,15);
+            if(boss!=null&&boss.Parked>=0)Label(536,"광차 정지    "+boss.Sectors[0].Complete+" / "+boss.Needed,Lavender,19);
+            else if(boss?.Rewrite!=null)Label(536,boss.Rewrite.title,Lavender,19);
+            string practice=modeId==4?"    X 결계 바꾸기"+(witchDuets?"    V 시연":""):"";
+            Label(666,rehearsal!=null?"두 사람 시연    ESC 멈춤    V 직접 하기    X 결계 바꾸기":
+                "ESC 멈춤    Q / Shift 시간 정지    TAB 도감"+(modeId<=4?"    R 다시 하기":"")+practice,Color.white,15);
             if(!paused&&gate!=null)
             {
                 Box(new Rect(260,111,760,14),dusk);

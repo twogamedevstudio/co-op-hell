@@ -28,12 +28,32 @@ namespace CoopHell.Editor
             data.Validate();
             var examples=MatchExample.Parse(data,Read<TextAsset>("Source/duets.bytes").bytes);
             foreach(var take in examples)take.Verify(data);
-            Debug.Log("Co-op Hell: "+examples.Length+" recordings verified against the native rules.");
+            var practices=MatchExample.ParseWitch(data,Read<TextAsset>("Source/witch.bytes").bytes);
+            for(int i=0;i<practices.Length;i++)practices[i].VerifyWitch(data,i);
+            Debug.Log("Co-op Hell: "+examples.Length+" recordings and "+practices.Length+" boss rehearsals verified.");
         }
 
         [MenuItem("Tools/Co-op Hell/Build assets and playtest scene")]
         public static void Build()
         {
+            // A brand new batch project has one empty, unnamed scene. Unity 6
+            // cannot add another scene until that one has a path. Reuse only
+            // that pristine shell. Never discard an artist's unsaved content.
+            var previous=SceneManager.GetActiveScene();
+            bool pristine=SceneManager.sceneCount==1 && previous.IsValid() &&
+                string.IsNullOrEmpty(previous.path) && !previous.isDirty && previous.rootCount==0;
+            if(!pristine)
+            {
+                for(int i=0;i<SceneManager.sceneCount;i++)
+                {
+                    var open=SceneManager.GetSceneAt(i);
+                    if(!string.IsNullOrEmpty(open.path))continue;
+                    if(Application.isBatchMode)throw new InvalidOperationException("Save the untitled scene before generating the playtest.");
+                    string path=EditorUtility.SaveFilePanelInProject("Save the untitled scene before creating the playtest", "My Scene", "unity",
+                        "Save the current scene or cancel to leave everything unchanged.");
+                    if(string.IsNullOrEmpty(path)||!EditorSceneManager.SaveScene(open,path))return;
+                }
+            }
             var rules=Read<TextAsset>("Source/rules.json");
             var data=JsonUtility.FromJson<Rules>(rules.text);data.Validate();
             var binary=Read<TextAsset>("Source/lowpoly.bytes");
@@ -79,9 +99,8 @@ namespace CoopHell.Editor
             }
             Rig("swordsman",0);Rig("mage",1);Rig("witch",2);
             AssetDatabase.SaveAssets();
-            // An additive temporary scene preserves all open scenes and their unsaved changes.
-            var previous=SceneManager.GetActiveScene();
-            var preview=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Additive);
+            // A saved scene, including one with pending edits, stays loaded.
+            var preview=pristine?previous:EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Additive);
             string dest=Out+"ArcadePlaytest.unity";
             try
             {
@@ -89,6 +108,7 @@ namespace CoopHell.Editor
                 var host=new GameObject("Co-op Hell • Native test");
                 var test=host.AddComponent<ArcadePlaytest>();
                 test.duets=Read<TextAsset>("Source/duets.bytes");
+                test.witchDuets=Read<TextAsset>("Source/witch.bytes");
                 test.rulesFile=rules;test.prefabs=library.ToArray();test.material=paint;test.typeface=font;test.reaction=reaction;
                 test.effects=Folder<AudioClip>("Audio/Effects","*.wav");
                 test.illustrations=Folder<Texture2D>("Illustrations","*.png");
@@ -105,8 +125,11 @@ namespace CoopHell.Editor
             }
             finally
             {
-                if(previous.IsValid()&&previous.isLoaded)SceneManager.SetActiveScene(previous);
-                EditorSceneManager.CloseScene(preview,true);
+                if(!pristine)
+                {
+                    if(previous.IsValid()&&previous.isLoaded)SceneManager.SetActiveScene(previous);
+                    EditorSceneManager.CloseScene(preview,true);
+                }
             }
             Selection.activeObject=AssetDatabase.LoadAssetAtPath<SceneAsset>(dest);
             EditorGUIUtility.PingObject(Selection.activeObject);

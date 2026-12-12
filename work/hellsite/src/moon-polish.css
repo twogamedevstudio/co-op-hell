@@ -23,6 +23,14 @@
 @container (max-aspect-ratio:4/3){#titleView .title-sign{top:3%;height:33%}}
 #popup[data-dialog=single] .popup-card{width:min(774px,100%);scroll-padding-top:62px}
 #popup[data-dialog=single] .popup-header{position:sticky;inset-block-start:0;z-index:1;background:#2e203a}
+.quick-duel{display:flex;align-items:center;gap:12px;width:100%;min-height:clamp(44px,7cqh,68px);isolation:isolate;position:relative;
+  overflow:hidden;margin:0 0 clamp(6px,1.3cqh,12px);padding:0 18px;border-radius:10px;border:1px solid #d1a1eb;
+  color:#ffe6ae;background:linear-gradient(114deg,#4b305c 22%,#301d3c 70%);font:700 clamp(17px,1.7cqw,22px) var(--ui);cursor:pointer}
+.quick-duel img{position:absolute;inset:0 auto 0 0;width:42%;height:100%;object-fit:cover;object-position:53% 49%;mask-image:linear-gradient(90deg,#000 60%,transparent);z-index:-1}
+.quick-duel b{margin-left:40%}
+.quick-duel span{font-size:.8em;color:#f5dfff}
+.quick-duel svg{margin-left:auto;width:24px;height:24px;fill:#ffeca4;filter:drop-shadow(0 1px 6px #ffc86f)}
+.quick-duel:is(:hover,:focus-visible){outline:2px solid #ffe095;outline-offset:1px;background:#58385f}
 .quick-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:stretch}
 .quick-grid button{background:linear-gradient(110deg,#4b3247,#281e36);display:flex;align-items:center;gap:14px;border:1px solid #936275;
   border-radius:10px;text-align:left;padding:clamp(7px,1.44cqh,14px);color:#fff1d0;font:800 clamp(16px,1.56cqw,20px)/1.3 var(--ui);cursor:pointer;

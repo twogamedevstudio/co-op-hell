@@ -54,7 +54,7 @@ function catalogue(){
       roles:b.seats[0].flatMap(left=>b.seats[1].map(right=>({left,right,keys:b.rolesFor([left,right])})))
     })),
     gateTiming:w.HellDemoCampaign.gateTiming,storyboard:w.HellMoonStory,trueFinale:w.HellDemoB.trueFinale,
-    victory:w.HellDemoTransform3D.victoryTimeline,fixTiming:w.HellDemoB.fixTiming,
+    victory:w.HellDemoTransform3D.victoryTimeline,fixTiming:w.HellDemoB.fixTiming,intrusion:w.HellDemoB.intrusion,
     chatter:{...w.HellWitchDialogue.lines,taunts:Object.entries(w.HellWitchDialogue.taunts).map(([id,line])=>({id,line}))},
     tuning:games.carnival,transform:w.HellDemoTransform3D.timeline,combine:w.HellDemoCombine3D.timeline,
     tear:w.HellDemoCombine3D.loss,failure:w.HellWitchFailure.bounds(),classic:w.HellDemoCampaign.stages,
@@ -134,37 +134,75 @@ function media(out){
   }
 }
 
-// A deterministic input recording for each valid pair, played by the C# rules.
-// No geometry, outcomes or opponent state are baked into the demonstration.
-function demonstrations(){
-  const files=[],hz=60,seed=71;
-  const u32=value=>{const b=Buffer.alloc(4);b.writeUInt32LE(value);return b;};
+// Both recording sets contain input only. The rule inspector can step
+// through a particular interrupt without a browser or a video decoder.
+const sampleHz=60;
+function u32(value){const b=Buffer.alloc(4);b.writeUInt32LE(value);return b;}
+function recordInput(packet){
+  const data=Buffer.alloc(34);
+  [packet.p1,packet.p2].forEach((p,i)=>{
+    const n=i*17;
+    data.writeDoubleLE(p.x||0,n);data.writeDoubleLE(p.y||0,n+8);
+    data[n+16]=Number(!!p.held)|(Number(!!p.action)<<1)|(Number(!!p.freeze)<<2);
+  });
+  return data;
+}
+function take(id,left,right,seed,frames){
   const word=value=>{
     const data=Buffer.from(value,'ascii');
     if(!/^[a-zA-Z0-9_]+$/.test(value)||data.length>64)throw Error('Invalid example id');
     return Buffer.concat([Buffer.from([data.length]),data]);
   };
-  const restore=body.activeState.isolate();
+  return Buffer.concat([word(id),word(left),word(right),u32(seed),u32(frames.length),...frames]);
+}
+function demonstrations(){
+  const files=[],seed=71,restore=body.activeState.isolate();
   try{
     for(const item of games.LIST)for(const a of item.seats[0])for(const b of item.seats[1]){
       const pair=[a,b],parts=body.createState(item.cycle);
       parts.mutations=pair.map(id=>body.MUTATIONS[id]?id:null);body.activeState.set(parts);
       const g=games.create(item.id,pair,seed),input=[];
       let result;
-      for(let frame=0;frame<75*hz&&!result;frame++){
-        const packet=g.autoInput('win'),data=Buffer.alloc(34);
-        [packet.p1,packet.p2].forEach((p,i)=>{
-          const n=i*17;
-          data.writeDoubleLE(p.x||0,n);data.writeDoubleLE(p.y||0,n+8);
-          data[n+16]=Number(!!p.held)|(Number(!!p.action)<<1)|(Number(!!p.freeze)<<2);
-        });
-        input.push(data);result=g.tick(1/hz,packet);
+      for(let frame=0;frame<75*sampleHz&&!result;frame++){
+        const packet=g.autoInput('win');
+        input.push(recordInput(packet));result=g.tick(1/sampleHz,packet);
       }
       if(result!=='win')throw Error('Incomplete demonstration for '+item.id+' '+pair);
-      files.push(Buffer.concat([word(item.id),word(a),word(b),u32(seed),u32(input.length),...input]));
+      files.push(take(item.id,a,b,seed,input));
     }
   }finally{restore();}
-  return Buffer.concat([Buffer.from('CHR1'),u32(hz),u32(files.length),...files]);
+  return Buffer.concat([Buffer.from('CHR1'),u32(sampleHz),u32(files.length),...files]);
+}
+
+function witchDemonstrations(){
+  const files=[],pair=['sword','wand'],restore=body.activeState.isolate();
+  try{
+    const cycles=[...new Set(games.LIST.map(g=>g.cycle))].sort((a,b)=>a-b);
+    for(const layout of [-1,...cycles]){
+      const active=body.activeState.set(body.createState(0));
+      const seed=(0x57544348+Math.imul(layout+1,2654435761))>>>0;
+      const route=[null,null,null],input=[];
+      for(const entry of games.LIST)if(entry.cycle===layout)route[entry.stage]=entry.id;
+      const g=w.HellDemoB.create(3,pair,seed,null,{boardRewards:true,interference:true,bossBranches:route});
+      let result,grants=0;
+      for(let frame=0;frame<180*sampleHz&&!result;frame++){
+        if(g.pendingReward){
+          // In an F4 practice take both seats start empty. Choose the first
+          // missing part at each seal, in the catalogue order used in C#.
+          for(const i of [0,1])body.grant(active,i,body.missing(active,i)[0]);
+          if(!g.resumeAfterReward({bonusTime:0}))throw Error('Pending seal');
+          grants++;
+        }
+        const packet=g.autoInput('win');
+        input.push(recordInput(packet));result=g.tick(1/sampleHz,packet);
+      }
+      const v=g.view();
+      if(result!=='win'||grants!==3||v.interference.rotations!==1||v.interference.rewrites!==1)
+        throw Error('Incomplete witch demonstration '+layout+' '+JSON.stringify(v.interference));
+      files.push(take('witch'+(layout+1),...pair,seed,input));
+    }
+  }finally{restore();}
+  return Buffer.concat([Buffer.from('CHB1'),u32(sampleHz),u32(files.length),...files]);
 }
 function write(dest,core=false){
   const out=path.join(dest,'Assets','CoopHell');
@@ -175,6 +213,7 @@ function write(dest,core=false){
   const {index,buffer}=meshes(),c=catalogue();
   fs.writeFileSync(path.join(payload,'lowpoly.bytes'),buffer);
   fs.writeFileSync(path.join(payload,'duets.bytes'),demonstrations());
+  fs.writeFileSync(path.join(payload,'witch.bytes'),witchDemonstrations());
   fs.writeFileSync(path.join(payload,'manifest.json'),JSON.stringify({schema:2,meshes:index},null,2)+'\n');
   fs.writeFileSync(path.join(payload,'rules.json'),JSON.stringify(c,null,2)+'\n');
   if(!core)media(out);
@@ -194,4 +233,4 @@ if(require.main===module){
   if(!process.argv[2]||process.argv[2].startsWith('--'))throw Error('Use: node work/export-unity.cjs <folder> [--core]');
   write(path.resolve(process.argv[2]),process.argv.includes('--core'));
 }
-module.exports={window:w,catalogue,meshes,demonstrations,write};
+module.exports={window:w,catalogue,meshes,demonstrations,witchDemonstrations,write};

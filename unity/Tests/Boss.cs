@@ -13,6 +13,8 @@ static partial class Program
             Array.IndexOf(forms,g.Forms[0]),Array.IndexOf(forms,g.Forms[1]),g.FixSeat,g.SpellTime,g.FixAge,
             N(g.Holding),g.EndTime,N(g.Restored),g.Phase==BattlePhase.Closing||g.Phase==BattlePhase.Turn?g.Progress:0};
         foreach(var s in g.Sectors)fields.AddRange(new[]{s.Mode,s.Complete,s.Visits,N(s.Sealed),s.Elapsed});
+        fields.AddRange(new double[]{g.Parked,g.Rotations,g.Rewrites,g.Played});
+        foreach(var s in g.Sectors)fields.Add(Array.FindIndex(Rules.boards,b=>b.id==s.Branch?.Board.id));
         return fields.ToArray();
     }
     static void BossReplay(JsonElement item)

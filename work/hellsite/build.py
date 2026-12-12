@@ -33,11 +33,24 @@ def credits():
             text = html.escape((ART / "fonts" / notice).read_text(encoding="utf-8-sig"))
             group += f'<details><summary>저작권 및 라이선스 전문</summary><pre>{text}</pre></details>'
         groups.append(group + '</section>')
+    notices = html.escape((ROOT / "vendor/THIRD_PARTY.txt").read_text(encoding="utf-8"))
+    groups.append('<section class="credits-group"><h3>온라인 2인</h3><p>PeerJS 1.5.5 · QR Code Generator 2.0.4</p>'
+                  f'<details><summary>라이선스 전문</summary><pre>{notices}</pre></details></section>')
     return "".join(groups)
 
 
+def online_libs():
+    # Ship a single HTML. Evaluate the network library only when a direct room is requested.
+    peer = (ROOT / "vendor/peerjs-1.5.5.min.js").read_text(encoding="utf-8")
+    qr = (ROOT / "vendor/qrcode-generator-2.0.4.js").read_text(encoding="utf-8")
+    if "</script" in (peer + qr).lower():
+        raise ValueError("Unsafe inline vendor script")
+    return ("window.HellPeerFactory=function(){if(!window.peerjs){\n" + peer +
+            "\n}return window.peerjs.Peer;};\nwindow.HellQrFactory=function(){\n" + qr + "\nreturn qrcode;};")
+
+
 def build():
-    styles = "\n".join(read(s) for s in ["shell.css", "intro.css", "run.css", "finish.css", "frames.css", "gate-intro.css", "demo.css", "demo-campaign.css", "title-stage.css", "cart-hud.css", "witch-dialogue.css", "touch-controls.css", "moon-polish.css", "cinema.css"])
+    styles = "\n".join(read(s) for s in ["shell.css", "intro.css", "run.css", "finish.css", "frames.css", "gate-intro.css", "demo.css", "demo-campaign.css", "title-stage.css", "cart-hud.css", "witch-dialogue.css", "touch-controls.css", "moon-polish.css", "cinema.css", "duet.css"])
     for key, file, mime in [
         ("FONT_KR_URI", ART / "fonts/NotoSansKR-UI.woff2", "font/woff2"),
         ("FONT_REACTION_URI", ART / "fonts/CoopHell-Reactions.woff2", "font/woff2"),
@@ -66,7 +79,9 @@ def build():
         for key, file in [("MUSIC_THEME_URI", "castle.ogg"), ("MUSIC_BATTLE_URI", "battle.ogg")]:
             music = music.replace(key, data_uri(ART / "audio" / file, "audio/ogg"))
         code.append(music)
-    code.extend(read(file) for file in ("touch-controls.js", "pad-input.js", "moon-score.js", "moon-album.js", "app.js"))
+    code.append(online_libs())
+    code.extend(read(file) for file in ("touch-controls.js", "pad-input.js", "moon-score.js", "moon-album.js",
+                                        "duet-wire.js", "duet-relay.js", "duet-sync.js", "duet.js", "app.js"))
     page = read("shell.html").replace("<!-- GAME_LOGO -->", read("logo.svg")).replace("/* ALL_STYLES */", styles)
     page = page.replace("<!-- CREDITS -->", credits()).replace("/* GAME_CODE */", "\n".join(code))
     dist = ROOT / "dist"

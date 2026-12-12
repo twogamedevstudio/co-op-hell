@@ -13,6 +13,10 @@ namespace CoopHell
 
         void GalleryPose(float request)
         {
+            // The scarf and staff project beyond the base poses in a narrow Game view.
+            float ratio=Mathf.Max(1,(16f/9f)/Mathf.Max(.4f,gameCamera.aspect));
+            gameCamera.fieldOfView=2*Mathf.Rad2Deg*Mathf.Atan(Mathf.Tan(17.75f*Mathf.Deg2Rad)*ratio);
+            bool raised=salute>=1;
             salute=reducedMotion?request:Mathf.MoveTowards(salute,request,Time.deltaTime*2.35f);
             float u=Mathf.SmoothStep(0,1,salute);
             float h=reducedMotion?0:Mathf.Sin(u*2.3f)*.38f;
@@ -23,6 +27,14 @@ namespace CoopHell
             one.localPosition=new Vector3(-x,.07f+h,-u*.61f);
             two.localPosition=new Vector3(x,.07f+h,-u*.61f);
             goal.localPosition=new Vector3(-3.55f*u,.07f,1.35f+u);
+            if(u>0&&first.palm&&second.palm)
+            {
+                var p=TouchPoint(0,first,one,true);var q=TouchPoint(1,second,two,true);
+                Vector3 meet=new Vector3(0,Mathf.Max(p.y,q.y),.5f*(p.z+q.z));
+                one.localPosition+=(meet-p)*u;
+                two.localPosition+=(meet-q)*u;
+                if(!raised&&salute>=1)PlayEffect("five");
+            }
         }
         Vector3 At(Point p,float y=.09f){return BoardPoint(p.X,p.Y,y);}
         void Stroke(int slot,Vector3 from,Vector3 to,float width,Color color)

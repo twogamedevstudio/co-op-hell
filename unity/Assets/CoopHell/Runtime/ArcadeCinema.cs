@@ -56,6 +56,7 @@ namespace CoopHell
             game=null;reel=null;demonstration=null;
             dialogue.Stop();tones.Stop();paused=false;
             sparkle=null;lastSet=null;lastShot=-1;
+            ClearSpellVisuals();
         }
         void StartReel(ReelKind kind)
         {

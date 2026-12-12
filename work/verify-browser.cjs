@@ -429,13 +429,17 @@ async function journeys(browser){
         }else if(['transform','combine','partLoss'].includes(info.phase))q('.spell-skip').click();
         else c.update(1/30,empty,1/30,false);
       }
-      return {branches,boards:info.boards,ending:q('.ci-shell')?.dataset.shot,total:b.count(),assisted:info.assisted,
+      return {branches,boards:info.boards,battle:info.battle,ending:q('.ci-shell')?.dataset.shot,total:b.count(),assisted:info.assisted,
         retried,unlocked:[localStorage.getItem('hell.story.true'),localStorage.getItem('hell.story.normal')]};
     },[cycle,script]);
     const expected=[null,script[0]==='L'?routeIds[cycle][0]:null,script.slice(0,2).includes('L')?routeIds[cycle][1]:null];
     const total=Math.min(10,6+2*script.split('').filter(x=>x==='W').length);
     assert.deepEqual(result.branches.slice(0,3),expected);
     assert.deepEqual(result.boards,expected);
+    assert.equal(result.battle.interference.rotations,1);
+    assert.equal(result.battle.interference.rewrites,1);
+    assert.equal(result.battle.boards.filter((id,i)=>id!==expected[i]).length,1);
+    assert.deepEqual(result.battle.complete,[2,2,2]);
     assert.equal(result.total,total);
     assert.equal(result.ending,total===10?'outro-true-victory':'outro-witch-shock');
     assert.ok(result.assisted);
@@ -522,7 +526,8 @@ async function touch(browser){
 }
 (async()=>{
   const browser=await chromium.launch({executablePath:chrome,headless:true,args:[
-    '--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--disable-background-timer-throttling']});
+    ...(process.env.USE_DEVICE_GPU?['--enable-gpu']:['--use-angle=swiftshader','--enable-unsafe-swiftshader']),
+    '--enable-webgl','--disable-background-timer-throttling']});
   try{
     if(process.env.BOARDS_ONLY){await keycaps(browser,process.env.BOARDS_ONLY);assert.deepEqual(errors,[]);return;}
     if(process.env.ENDLESS_ONLY){await marathon(browser);assert.deepEqual(errors,[]);return;}

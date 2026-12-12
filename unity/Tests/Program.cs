@@ -248,6 +248,11 @@ static partial class Program
         raw[0]=0;
         try{MatchExample.Parse(Rules,raw);Check(false,"reject invalid recordings");}catch(InvalidDataException){}
         Console.WriteLine("PASS | "+takes.Length+" Unity duet demonstrations, "+takes.Sum(t=>t.Count)+" ticks.");
+        var bossTakes=MatchExample.ParseWitch(Rules,root.GetProperty("witchDuets").GetBytesFromBase64());
+        Check(bossTakes.Length==6,"recordings cover the classic and all five witch practices");
+        for(int i=0;i<bossTakes.Length;i++)bossTakes[i].VerifyWitch(Rules,i);
+        Console.WriteLine("PASS | "+bossTakes.Length+" Unity witch rehearsals, "+bossTakes.Sum(t=>t.Count)+" ticks.");
+        foreach(var item in root.GetProperty("network").EnumerateArray())NetworkTest(item);
         int rounds=0;
         foreach(var item in root.GetProperty("stories").EnumerateArray())StoryTest(item);
         foreach(var item in root.GetProperty("endless").EnumerateArray())rounds+=EndlessTest(item);

@@ -35,7 +35,7 @@ namespace CoopHell
             {
                 int wall=(Complete==1||i==1)?-v.Start:v.Start;
                 v.Turrets.Add(new Turret{Wall=wall,At=new Point(wall>0?838:122,305),HP=Complete<2?3:2,
-                    Phase=EyePhase.Closed,Since=Elapsed-(i==0?1.7*.35:0)});
+                    Phase=EyePhase.Closed,Since=Elapsed-(i==0&&Complete<2?1.7*.35:0)});
             }
             v.Shelter=Pocket();
         }
@@ -77,7 +77,7 @@ namespace CoopHell
             var v=Volley;var eye=v.Eye;
             if(eye.DownAt.HasValue)return;
             double age=Elapsed-eye.Since;
-            if(eye.Phase==EyePhase.Closed&&age>=1.7){eye.Phase=EyePhase.Warning;eye.Since=Elapsed;Emit("boltWarn");}
+            if(eye.Phase==EyePhase.Closed&&age>=(v.Turrets.Count>1?2.56:1.7)){eye.Phase=EyePhase.Warning;eye.Since=Elapsed;Emit("boltWarn");}
             else if(eye.Phase==EyePhase.Warning&&age>=1){eye.Phase=EyePhase.Fire;eye.Since=Elapsed;eye.Shot=-.4;}
             if(eye.Phase!=EyePhase.Fire)return;
             double live=Elapsed-eye.Since;
@@ -158,7 +158,12 @@ namespace CoopHell
                     Walk(First,celebrating||dazed?default:p,speedA,dt/count,180);
                     if(WithinShield(Second.X,Second.Y)&&!Room())Move(First,before);
                 }
-                Walk(Second,celebrating||shocked?default:q,speedB,dt/count,180);SeparateSeats();
+                double shelteredSpeed=1;
+                if(Protected()&&Sheltered()){
+                    var target=Pocket();
+                    if((target.X-Second.X)*q.X+(target.Y-Second.Y)*q.Y>8)shelteredSpeed=.38;
+                }
+                Walk(Second,celebrating||shocked?default:q,speedB*shelteredSpeed,dt/count,180);SeparateSeats();
             }
             v.Covering=Protected();v.Shelter=Pocket();v.Hidden=v.Covering&&Sheltered();
             if(!q.Pressed||celebrating||shocked||Elapsed<v.Cool)return;

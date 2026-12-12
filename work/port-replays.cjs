@@ -105,13 +105,15 @@ function carts(){
   ].map(entry=>cart(...entry));
 }
 const allForms=['sword','wand',...Object.keys(body.MUTATIONS)];
-const phases=['countdown','active','closing','reward','turn','finishing','won','lost'];
+const phases=['countdown','active','closing','reward','turn','finishing','won','lost','omen','rewrite','refit'];
 function bossFrame(v){
   return [phases.indexOf(v.phase),v.elapsed,v.timeLeft,v.stage,v.rotation,v.visitTime,v.visitLimit,
     v.totalDone,v.timeFreeze.remaining,...v.timeFreeze.charges,v.timeFreeze.owner??-1,
     ...v.forms.map(f=>allForms.indexOf(f.id)),v.spell?.player??-1,v.spell?.time??0,v.spell?.fixAge??0,
     +!!v.spell?.holding,v.endTime,+!!v.trueEnding,v.turn?.progress??v.closing?.progress??0,
-    ...v.sectors.flatMap(s=>[s.mode,s.complete,s.visits,+s.sealed,s.state.elapsed])];
+    ...v.sectors.flatMap(s=>[s.mode,s.complete,s.visits,+s.sealed,s.state.elapsed]),
+    v.interference.parked??-1,v.interference.rotations,v.interference.rewrites,v.interference.played,
+    ...v.sectors.map(s=>w.HellBranchGames.LIST.findIndex(b=>b.id===s.branchId))];
 }
 function boss(pair,a,b,seed,hz,mode='standard',n=0){
   const endless=mode==='endless',limited=mode==='fail',duration=limited?22:endless?110:90;
@@ -119,7 +121,7 @@ function boss(pair,a,b,seed,hz,mode='standard',n=0){
   parts.mutations=pair.map((id,i)=>body.MUTATIONS[id]?.seat===i?id:null);
   parts.parts=[body.ORDER.slice(0,n),body.ORDER.slice(0,n)];
   const active=body.activeState.set(parts),branches=[null,a,b];
-  const g=w.HellDemoB.create(3,pair,seed,null,{boardRewards:!endless,endless,bossBranches:branches,duration});
+  const g=w.HellDemoB.create(3,pair,seed,null,{boardRewards:!endless,endless,interference:true,bossBranches:branches,duration});
   const input=[],events=[],frames=[];
   let outcome=null,grants=0;
   for(let j=0;j<hz*180&&!outcome;j++){
@@ -188,7 +190,7 @@ function expedition(seed,lossMask,mode='story'){
     const pair=active.mutations.map((id,i)=>id??(i?'wand':'sword'));
     const roomSeed=endless?(roll()*4294967296)>>>0:body.stageSeed(seed,stage);
     const lose=endless?n>=6:n===3?retry:!!(lossMask&(1<<n));
-    const g=w.HellDemoB.create(stage,pair,roomSeed,null,{endless,boardRewards:!endless,branchId:branch,
+    const g=w.HellDemoB.create(stage,pair,roomSeed,null,{endless,boardRewards:!endless,interference:true,branchId:branch,
       bossBranches:endless?round.bossBranches:played,duration:round.duration,needed:round.needed});
     const cart=stage===0&&!branch;
     if(cart)g.setAutopilot(lose?'lose':'win');

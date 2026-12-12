@@ -53,10 +53,61 @@ namespace CoopHell
             var missing=new HashSet<string>();
             foreach(var board in rules.boards)foreach(var r in board.roles)
                 missing.Add(board.id+"/"+r.left+"/"+r.right);
+            return Decode(bytes,"CHR1",missing);
+        }
+
+        // Layout zero is the classic rehearsal. One through five use the
+        // exported boards in the same order as the F4 practice selector.
+        public static string[] PracticeBoards(Rules rules,int layout)
+        {
+            if(layout<0||layout>rules.cycles.Length)throw new ArgumentOutOfRangeException(nameof(layout));
+            var boards=new string[3];
+            if(layout!=0)foreach(var b in rules.boards)if(b.cycle==layout-1)boards[b.stage]=b.id;
+            return boards;
+        }
+        public static MatchExample[] ParseWitch(Rules rules,byte[] bytes)
+        {
+            var missing=new HashSet<string>();
+            for(int k=0;k<=rules.cycles.Length;k++)missing.Add("witch"+k+"/sword/wand");
+            var clips=Decode(bytes,"CHB1",missing);
+            var byLayout=new MatchExample[clips.Length];
+            for(int k=0;k<clips.Length;k++)byLayout[k]=Array.Find(clips,c=>c.Id=="witch"+k);
+            return byLayout;
+        }
+        public Expedition StartWitch(Rules rules,int layout)
+        {
+            if(Id!="witch"+layout)throw new InvalidDataException("Practice layout does not match recording");
+            return new Expedition(rules,Seed,3,PracticeBoards(rules,layout));
+        }
+        public void StepWitch(Rules rules,Expedition scene,int frame)
+        {
+            if(!scene.Practice||scene.Boss==null||scene.RoomSeed!=Seed)
+                throw new InvalidOperationException("Witch recording requires its own practice session");
+            if(scene.Phase==JourneyPhase.Reward)
+            {
+                string First(int i){return Array.Find(rules.parts,x=>!scene.Body.Has(i,x.id))?.id;}
+                if(!scene.Claim(First(0),First(1)))throw new InvalidDataException("Seal claim failed");
+            }
+            scene.Tick(Step,Read(frame,0),Read(frame,1),true);
+        }
+        public void VerifyWitch(Rules rules,int layout)
+        {
+            var scene=StartWitch(rules,layout);
+            for(int frame=0;frame<Count;frame++)
+            {
+                StepWitch(rules,scene,frame);
+                if(scene.Result!=(frame==Count-1?Outcome.Won:Outcome.Playing))
+                    throw new InvalidDataException("Diverged at "+Id+" frame "+frame);
+            }
+            if(!scene.Assisted||scene.Boss.Total!=6||scene.Boss.Rotations!=1||scene.Boss.Rewrites!=1)
+                throw new InvalidDataException("Incomplete spell sequence: "+Id);
+        }
+        static MatchExample[] Decode(byte[] bytes,string magic,HashSet<string> missing)
+        {
             using(var stream=new MemoryStream(bytes,false))
             using(var input=new BinaryReader(stream))
             {
-                if(Encoding.ASCII.GetString(input.ReadBytes(4))!="CHR1")throw new InvalidDataException("Expected CHR1");
+                if(Encoding.ASCII.GetString(input.ReadBytes(4))!=magic)throw new InvalidDataException("Expected "+magic);
                 int hz=input.ReadInt32(),n=input.ReadInt32();
                 if(hz<=0||hz>240||n!=missing.Count)throw new InvalidDataException("Incorrect recording count or speed");
                 var takes=new MatchExample[n];
