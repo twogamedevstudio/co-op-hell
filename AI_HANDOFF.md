@@ -72,7 +72,7 @@ python work/hellsite/build.py
 - 라운드 `r`은 1부터. 일반 제한 시간은 `max(45,75−2×(r−1))`초, 목표 `needed`는 5라운드까지 2, 이후 3입니다. 광차는 탑승을 마친 짧은 `trial` 노선, 대장간은 `needed`번 단조, 감옥은 `steps`의 처음 `needed`개를 풉니다 (`runaway-cart.js:create/makeSimulation`, `demo-b.js:create/buildPrison/buildForge`). 감옥의 철문 소켓도 실제 필요한 열쇠 수와 같아야 합니다. 2열쇠 안내는 1P **숫자 룬 · 왼쪽 다리**, 2P **글자 룬 · 오른쪽 다리**이며 간수 과제는 없습니다 (`demo-prison-3d.js:portcullis/puzzle`, `demo-campaign.js:gateUnlock`). 전부 같은 축척으로 줄인 스토리가 아닙니다.
 - 매 5번째는 주머니를 소비하지 않고 결계: **110초, 판마다 목표 2**. 광차 뒤에 최근 플레이한 서로 다른 분기 최대 2개를 오래된 순서로 놓고 빈 슬롯은 기본판입니다. 같은 분기가 다시 나오면 최근 순서를 갱신합니다. 결계 내 부위 보상과 스토리 엔딩은 없습니다. 결계를 이기면 일반 보상 외에 목숨 +1(상한 3)입니다.
 - 시작 목숨 3. 승리 시 `cleared` +1, 점수는 **1 + 보상 전 이미 5/5인 좌석 수**. 미완성 좌석은 부위를 고릅니다. 실패 시 목숨 −1, 부위가 더 많은 좌석(동수면 무작위)에서 무작위 부위 **하나만** 잃습니다. 둘 다 비었으면 연출 없이 목숨만 잃습니다. 마지막 목숨에서도 잃을 부위가 있으면 탈락 연출 뒤 종료합니다. 최고점은 종료 시 비보조 신기록만 저장합니다.
-- 최종 승수 `hell.endless.bestWins`와 기존 가중 점수 `hell.endless.best`는 서로 독립입니다. 마지막 목숨을 잃은 비보조 원정에서만 각 최고 기록을 갱신합니다.
+- 최종 승수 `hell.endless.bestWins`와 기존 가중 점수 `hell.endless.best`는 서로 독립입니다. 마지막 목숨을 잃은 비보조 원정에서만 각 최고 기록을 갱신합니다. 화면에는 승수를 우선 표시하며 기존 점수는 결과 배지의 툴팁에서 확인합니다. 상단 하트는 원정 목숨, 광차 그림 옆 게이지는 그 판의 내구도입니다. 하단 양쪽의 부위 그림은 실제 회수 상태를 표시합니다.
 - 무한은 `body-parts.js:activeState.isolate()`로 새 몸을 만들어 쓰고 나가면 저장해 둔 **같은 스토리 상태 객체**로 돌아갑니다. 스토리 회차를 돌리거나 무한의 변이·부위를 스토리에 덮어쓰지 마세요. 기록 오염 방지 경로는 체크리스트의 「저장과 테스트」를 보세요.
 
 ### 관문별 핵심 수치
@@ -83,7 +83,7 @@ python work/hellsite/build.py
 
 | 관문 | 원본 | 핵심 수치 |
 | --- | --- | --- |
-| 광차 | `runaway-cart.js:route/makeSimulation/boarding/rideInput/braking` | 3선로, 길이 640, 108초, 하트 5, 정차 구간 마지막 18. `D`와 `←`로 탑승. 같은 방향에만 선로·속도 변경, 함께 도약(기본 `jumpGrace` 0.36초), 습격 예고(`windupTime` 1.35초), 두 사람 타격이 필요한 해골. 지정 선로에서 `S`+`↓` 0.65초 확인 후에는 놓아도 정차. 보스·무한 짧은 노선은 길이 43, 하트 3, 정차 구간 14. |
+| 광차 | `runaway-cart.js:route/makeSimulation/boarding/rideInput/braking` | 3선로, 길이 640, 108초, 광차 체력 5칸, 정차 구간 마지막 18. `D`와 `←`로 탑승. 같은 방향에만 선로·속도 변경, 함께 도약(기본 `jumpGrace` 0.36초), 습격 예고(`windupTime` 1.35초), 두 사람 타격이 필요한 해골. 지정 선로에서 `S`+`↓` 0.65초 확인 후에는 놓아도 정차. 보스·무한 짧은 노선은 길이 43, 광차 체력 3칸, 정차 구간 14. |
 | 대장간 | `demo-b.js:requirements/buildForge` | 60초에 3회. 새 손잡이에서 함께 같은 방향으로 돌리고 표식에서 놓은 뒤 자기 색 원에서 타격합니다. 원은 각자 진행 50%에 이동. 정렬 오차 일반 0.25 / 결계 0.27 rad, 회전 속도 0.88 / 1, 제동률 4.2. |
 | 감옥 | `demo-b.js:buildPrison`의 `steps/rows/columns/ghostCount/watch/tempo` | 60초. 보이는 사다리에서 연결 룬 5쌍(가로줄 9개) → 각자 색 길 따라가기 → 2P가 간수를 밝히고 1P가 잡은 뒤 섞인 진짜를 2P가 잡기. 일반 간수 7, 기억 0.95초. 결계는 룬 3개 중 2쌍, 가로줄 4개·짧은 길, 간수 5, 기억 0.65초. 섞기는 고정 한 번의 대기가 아니라 `tempo` 박자열입니다. |
 | 회전 결계 | `demo-b.js:bossBattle`의 `visitLimit/turnDestination/tick/resumeAfterReward` | 스토리 활성 시간 90초 공유, 판 3개 × 목표 2. 분기판 방문 기준 20초, 기본 대장간 17초, 감옥 11.5초, 광차는 기본 11.5초/조건 충족 시 22초. 회전 예고 1.82초 → 회전 1.34초 → 재개 카운트 1.2초. 덜 방문한 미완료 이웃 우선, 두 사람이 다리를 건너거나 간수를 찾을 때는 새 회전을 예고하지 않습니다. 닫힘 0.90초 후에야 봉인이 확정됩니다. |
@@ -122,4 +122,4 @@ python work/hellsite/build.py
 
 웹과 C# 모두 `광차 / 대장간 / 감옥 / 변신 10종 / 마녀의 회전 결계` 판정과 원정 진행을 지원합니다. `node work/audit-unity.cjs`는 .NET 8로 같은 입력 재생과 장면별 판정, 소리 사건, 회차, 부위 보상, 무한 모드 기록을 비교합니다. `work/export-unity.cjs:bodyPoses`가 12개 형태의 관절을 웹 렌더러에서 읽어 걷기와 탑승 위치를 각각 내보냅니다. 내보낸 `Source/duets.bytes`에는 15가지 조합의 두 자리 입력이 있습니다. Unity 메뉴 `Tools → Co-op Hell → Verify duet recordings`로 판정을 확인하고 숫자 키로 연 판에서 V로 시연합니다. Unity에서 셰이더와 프리팹을 생성하는 방법은 [Unity 안내](unity/README.md)를 보세요. Editor에서의 실기 검수와 웹 전용 화면, 모바일·게임패드 입력 및 전환 효과의 완전한 이식은 남아 있습니다.
 
-브라우저 검사는 프로젝트 외부에 설치한 `playwright-core`와 Chromium 계열 브라우저를 사용합니다. `node work/verify-browser.cjs work/hellsite/dist/index.html <외부 캡처 폴더>`로 키보드·터치·글꼴·재시도와 무한 입장을 검사합니다. 환경 변수 `PADS_ONLY=1`로 브라우저에 두 패드 신호를 넣고 성문, 해제와 연결 끊김을 검사합니다. `SOUND_ONLY=1`은 저장된 화면·소리 옵션, 기기 음성 모의 재생과 일반 엔딩 부위를 검사합니다. `BOARDS_ONLY=all`은 매 프레임 캔버스에 그려진 밝은 키만 읽고 두 자리 키보드로 열 판을 풉니다. `FULL_STORY=only`를 설정하면 승패 조합과 결계 재도전, 두 엔딩을 검사합니다. 시뮬레이션 검사는 루트에서 `work/audit-*.cjs`와 `work/fair-relay-check.cjs`를 각각 Node.js로 실행합니다.
+브라우저 검사는 프로젝트 외부에 설치한 `playwright-core`와 Chromium 계열 브라우저를 사용합니다. `node work/verify-browser.cjs work/hellsite/dist/index.html <외부 캡처 폴더>`로 키보드·터치·글꼴·재시도와 무한 기록을 검사합니다. `ENDLESS_ONLY=1`은 큰북으로 1승 후 입력 없이 세 번 패배하고 하트의 실제 표시 픽셀, 새로고침 뒤 최고 승수와 광차 HUD를 검사합니다. 환경 변수 `PADS_ONLY=1`로 브라우저에 두 패드 신호를 넣고 성문, 해제와 연결 끊김을 검사합니다. `SOUND_ONLY=1`은 저장된 화면·소리 옵션, 기기 음성 모의 재생과 일반 엔딩 부위를 검사합니다. `BOARDS_ONLY=all`은 매 프레임 캔버스에 그려진 밝은 키만 읽고 두 자리 키보드로 열 판을 풉니다. `FULL_STORY=only`를 설정하면 승패 조합과 결계 재도전, 두 엔딩을 검사합니다. 시뮬레이션 검사는 루트에서 `work/audit-*.cjs`와 `work/fair-relay-check.cjs`를 각각 Node.js로 실행합니다.

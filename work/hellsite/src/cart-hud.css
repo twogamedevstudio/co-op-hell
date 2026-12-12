@@ -13,13 +13,16 @@
   box-shadow:0 3px 12px #02090db5;
 }
 .cart-glyph{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.cart-clock,.cart-hearts,.cart-hearts i{display:flex;align-items:center}
+.cart-clock,.cart-hull{display:flex;align-items:center}
 .cart-clock{gap:4px;font:750 15px/1 var(--ui);font-variant-numeric:tabular-nums;color:#f8ead2}
 .cart-clock .cart-glyph{width:15px;height:15px;color:#b7bfba}
 .cart-clock>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.cart-hearts{gap:3px;color:#ff8888}
-.cart-hearts svg{width:16px;height:16px}
-.cart-hearts .empty{color:#586369}
+.cart-hull{gap:3px;color:#76ead1}
+.cart-hull svg{width:21px;height:21px;margin-right:2px;stroke-width:2;color:#f9ebd4}
+.cart-hull i{display:block;width:10px;height:13px;transform:skew(-10deg);border:1px solid #caffec;border-radius:2px;background:currentColor}
+.cart-hull.critical{color:#ff7b73}
+.cart-hull.critical i{border-color:#ffd3c4}
+.cart-hull i.empty{background:#151a24;border-color:#6b7b82}
 .cart-hp-loss{position:absolute;top:8px;left:calc(100% + 6px);visibility:hidden;font:850 13px/1 var(--ui);color:#ffd3c6}
 .cart-dashboard.damaged .cart-hp-loss{visibility:visible}
 .cart-dashboard.damaged .lost{outline:1px solid #ff9c99;border-radius:4px;background:#ff9c9933}
@@ -74,9 +77,17 @@ body:has(.cart-room) .player-hud .live-cue,
 body:has(.cart-room) .player-hud .player-keys{display:none}
 @media(max-width:620px){
   .cart-dashboard{padding-inline:7px;width:236px}
-  .cart-hearts{gap:1px}
+  .cart-hull{gap:2px}.cart-hull i{width:8px}
   .cart-clock .cart-glyph{width:15px;height:15px}
   .cart-room .demo-debug,.cart-room .spell-skip{font-size:10px}
   .cart-room:has(.demo-debug:not([hidden]),.spell-skip:not([hidden])) .demo-room-header{top:42px;right:5px}
 }
-@media(max-width:480px){.cart-dashboard{--cart-hud-top:42px}}
+@container(max-width:850px){
+  .cart-room[data-campaign-phase=play] .demo-track :is(.seed-chip,.marathon em,.demo-stop:not([aria-current])){display:none}
+}
+@container(max-width:595px){
+  .demo-room.cart-room[data-campaign-phase=play] .demo-track{padding-inline:3px}
+  .cart-room[data-campaign-phase=play] .demo-track .marathon{gap:4px;padding-inline:0}
+  .cart-room[data-campaign-phase=play] .demo-track .marathon strong:first-child{display:none}
+}
+@media(max-width:480px){.cart-dashboard{--cart-hud-top:48px}}

@@ -27,7 +27,6 @@
     hourglass:'<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/>'
   };
   const picture=id=>'<svg aria-hidden="true" viewBox="0 0 24 24" class="cart-glyph" fill="none" stroke="currentColor" stroke-width="1.6">'+shapes[id]+'</svg>';
-  const heart='<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-heart"/></svg>';
   const cap=key=>'<kbd>'+key+'</kbd>';
   const combos={sequence:'연속 격파',shatter:'유령 해골 분쇄',tether:'올가미 당기기',ignition:'점화 폭발',quenchSteam:'증기 폭발',critical:'조명 치명타'};
   const boosts={defeat:'격파 · 가속!',dodge:'회피 · 가속!',jump:'도약 성공 · 가속!',
@@ -142,7 +141,7 @@
     const dash=document.createElement('div');
     dash.className='cart-dashboard';
     dash.innerHTML='<div class="cart-vitals"><b class="cart-ride"></b><span class="cart-clock" role="timer">'+picture('timer')+
-      '<span>남은 시간</span><b>0:00</b></span><span class="cart-hearts" role="img"></span></div>'+
+      '<span>남은 시간</span><b>0:00</b></span><span class="cart-hull" role="img"></span></div>'+
       '<div class="cart-journey" role="progressbar" aria-label="출발역에서 도착역까지 주행 거리" aria-valuemin="0" aria-valuemax="100"><i></i></div>'+
       '<div class="cart-body" hidden></div><div class="cart-feedback" role="status"></div>';
     const hints=rideKeys.map((_,i)=>{
@@ -156,7 +155,7 @@
     stage.append(...hints);
     room.append(dash);
     const clock=dash.querySelector('.cart-clock b'), rideLabel=dash.querySelector('.cart-ride');
-    const hearts=dash.querySelector('.cart-hearts'),meter=dash.querySelector('.cart-journey'),route=meter.firstElementChild;
+    const hull=dash.querySelector('.cart-hull'),meter=dash.querySelector('.cart-journey'),route=meter.firstElementChild;
     const feedback=dash.querySelector('.cart-feedback'), bodyRow=dash.querySelector('.cart-body');
     let previousHp=null;
     return {
@@ -174,10 +173,11 @@
         dash.classList.toggle('low',sec<=10);
         if(previousHp!==state.hp){
           const loss=previousHp===null?0:Math.max(0,previousHp-state.hp);
-          hearts.innerHTML=Array.from({length:state.maxHp},(_,i)=>
-            '<i'+(i>=state.hp?(i<state.hp+loss?' class="empty lost"':' class="empty"'):'')+'>'+heart+'</i>').join('')+
+          hull.classList.toggle('critical',state.hp<=1);
+          hull.innerHTML=picture('cart')+Array.from({length:state.maxHp},(_,i)=>
+            '<i'+(i>=state.hp?(i<state.hp+loss?' class="empty lost"':' class="empty"'):'')+'></i>').join('')+
             '<b class="cart-hp-loss" aria-hidden="true">'+(loss?'−'+loss:'')+'</b>';
-          hearts.setAttribute('aria-label','공유 체력 '+state.hp+' / '+state.maxHp);
+          hull.setAttribute('aria-label','광차 체력 '+state.hp+' / '+state.maxHp);
           previousHp=state.hp;
         }
         const hit=live&&state.events.findLast(event=>event.type==='hit'&&state.elapsed-event.at<1.25);

@@ -121,6 +121,117 @@ async function preferences(browser){
   console.log('PASS  adaptive resolution, reduced motion, recovered parts in ending and replay');
   console.log('PASS  sound mix persisted, local Korean voice selection, speaker change, skip cancellation and offline fallback');
 }
+async function playDrum(page,hits){
+  const key=page.keyboard;
+  // Keyboard edges are generated only from visible cues. No automated solver, clock jump or debug outcome.
+  for(let i=0;i<hits;i++){
+    await page.waitForFunction(()=>HellDemoCampaign.inspect().board?.prompts[0]?.hold);
+    await key.down('Space');
+    await page.waitForFunction(()=>HellDemoCampaign.inspect().board?.prompts[0]?.release);
+    if(!i&&hits===3)await shot(page,'03-pull');
+    await key.up('Space');
+    await page.waitForFunction(()=>HellDemoCampaign.inspect().board?.prompts[1]?.ready);
+    await key.press('Enter');
+    await page.waitForFunction(n=>HellDemoCampaign.inspect().board?.complete>n,i,{timeout:8900});
+  }
+}
+// The empty hearts used to have the right DOM class but were painted full by
+// the shared symbol. Sample the three actual icon interiors after compositing.
+async function checkLives(page,lives){
+  const row=page.locator('.marathon b');
+  await page.waitForFunction(()=>!HellGateIntro.active);
+  await page.waitForTimeout(440);
+  assert.equal(await row.locator('.full').count(),lives);
+  assert.equal(await row.locator('.empty').count(),3-lives);
+  const png=(await row.screenshot()).toString('base64');
+  const visible=await page.evaluate(async b64=>{
+    const img=new Image();img.src='data:image/png;base64,'+b64;await img.decode();
+    const w=img.width,h=img.height,canvas=document.createElement('canvas');
+    canvas.width=w;canvas.height=h;
+    const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+    const data=ctx.getImageData(0,0,w,h).data,red=[0,0,0],outlines=[0,0,0];
+    for(let i=0;i<data.length;i+=4){
+      const part=Math.floor((i/4%w)*3/w),r=data[i],g=data[i+1],b=data[i+2];
+      if(r>210&&g<148&&b<163)red[part]++;
+      if(r>100&&g>85&&b>104)outlines[part]++;
+    }
+    return red.map((n,i)=>n>12?'full':outlines[i]>8?'empty':'invisible');
+  },png);
+  assert.deepEqual(visible,Array.from({length:3},(_,i)=>i<lives?'full':'empty'));
+}
+async function marathon(browser){
+  const page=await open(browser),q=s=>page.locator(s),key=page.keyboard;
+  // Draw fresh bags to start in a particular room. All results and saves come
+  // from ordinary play, including the clock and the two keyboard tracks.
+  const draw=async id=>{
+    await page.evaluate(target=>{
+      const c=HellDemoCampaign;
+      for(let i=0;i<300;i++){
+        const info=c.inspect();
+        if(target==='cart'?info.cart:info.forcedBranch===target)return;
+        c.startEndless();
+      }
+      throw Error('Could not draw '+target);
+    },id);
+    await advance(3,id==='cart');
+    await key.down('Space');await key.down('Enter');await phase(page,'play');await key.up('Space');await key.up('Enter');
+    await page.waitForFunction(()=>HellDemoCampaign.inspect().remaining<74.9);
+  };
+  const advance=async (target,afterReload=false)=>{
+    const result=await page.evaluate(goal=>{
+      const c=HellDemoCampaign,empty={p1:{x:0,y:0},p2:{x:0,y:0}},hold={p1:{held:true},p2:{held:true}};
+      for(let i=0;i<6500;i++){
+        if(HellGateIntro.active){HellGateIntro.skip();continue;}
+        const info=c.inspect(),state=info.endless.state;
+        if(info.assisted)throw Error('Unexpected assisted run');
+        if(state.lives===goal&&info.phase===(goal?'brief':'summary')){
+          return [state.round,state.lives,state.cleared,localStorage.getItem('hell.endless.bestWins'),localStorage.getItem('hell.endless.best')];
+        }
+        if(info.phase==='parts'){
+          for(const seat of document.querySelectorAll('.part-seats section'))seat.querySelector('[data-part]:not(:disabled)')?.click();
+        }
+        if(['transform','combine','partLoss'].includes(info.phase))document.querySelector('.spell-skip')?.click();
+        if(!HellGateIntro.active)c.update(.05,c.inspect().phase==='brief'?hold:empty,.05,false);
+      }
+      throw Error('Timed out at '+c.inspect().phase);
+    },target);
+    const round=target===3?1:Math.min(4,5-target),saved=target===0||afterReload?'1':null;
+    assert.deepEqual(result,[round,target,target===3?0:1,saved,saved]);
+  };
+  await q('#endlessMode').click();await q('#startBtn').click();
+  await draw('ghostDrum');await checkLives(page,3);
+  await playDrum(page,2);
+  await phase(page,'parts');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('hell.endless.bestWins')),null);
+  for(const lives of [2,1,0]){
+    await advance(lives);await checkLives(page,lives);
+    assert.equal(await q('#partsStrip .lit').count(),Math.max(0,lives-1));
+    await shot(page,'15-endless-'+lives);
+  }
+  await page.waitForFunction(()=>HellDemoCampaign.cardReadable);
+  assert.equal(await q('.finish-stamp b').textContent(),'1승');
+  await page.reload();await page.waitForFunction(()=>window.HellApp);
+  await q('#endlessMode').click();await shot(page,'16-endless-title');await q('#startBtn').click();
+  await draw('cart');
+  // Hold the same cart frame while measuring four layouts. A real idle cart can
+  // crash before a software renderer has finished four screenshots.
+  await page.evaluate(()=>Object.defineProperty(document,'hidden',{configurable:true,value:true}));
+  await checkLives(page,3);
+  assert.equal(await q('.marathon em').textContent(),'최고 1승');
+  await q('.cart-dashboard').waitFor();
+  assert.equal(await q('.cart-hull i').count(),await page.evaluate(()=>HellDemoCampaign.inspect().cart.maxHp));
+  for(const [width,height] of [[1280,720],[844,390],[667,375],[568,320]]){
+    await page.setViewportSize({width,height});await page.waitForTimeout(170);
+    const a=await q('.demo-track').boundingBox(),b=await q('.cart-dashboard').boundingBox();
+    await shot(page,'17-cart-'+width);
+    assert.ok(a.x+a.width+2<=b.x||a.y+a.height<=b.y,'Overlapping cart HUD at '+width);
+    // Feedback bubbles deliberately sit below the dashboard.
+    assert.ok(b.y>=0&&b.y+b.height<=height&&b.x+b.width<=width);
+    await checkBounds(page,'#partsStrip,.marathon,.cart-vitals,.cart-hull i');
+  }
+  await page.close();
+  console.log('PASS  endless keyboard win, three losses, painted hearts, high wins after reload and cart HUD');
+}
 async function desktop(browser){
   const page=await open(browser),q=sel=>page.locator(sel),key=page.keyboard;
   await checkBounds(page,'#startBtn,.mode-select');await shot(page,'01-title');
@@ -155,17 +266,7 @@ async function desktop(browser){
   const remaining=await page.evaluate(()=>HellDemoCampaign.inspect().remaining);await page.waitForTimeout(350);
   assert.equal(await page.evaluate(()=>HellDemoCampaign.inspect().remaining),remaining);
   await key.press('Escape');
-  // Keyboard edges are generated only from visible cues. No automated solver, clock jump or debug outcome.
-  for(let i=0;i<3;i++){
-    await page.waitForFunction(()=>HellDemoCampaign.inspect().board?.prompts[0]?.hold);
-    await key.down('Space');
-    await page.waitForFunction(()=>HellDemoCampaign.inspect().board?.prompts[0]?.release);
-    if(!i)await shot(page,'03-pull');
-    await key.up('Space');
-    await page.waitForFunction(()=>HellDemoCampaign.inspect().board?.prompts[1]?.ready);
-    await key.press('Enter');
-    await page.waitForFunction(n=>HellDemoCampaign.inspect().board?.complete>n,i,{timeout:6500});
-  }
+  await playDrum(page,3);
   await phase(page,'summary');await page.waitForFunction(()=>HellDemoCampaign.cardReadable);
   assert.equal(await q('.finish-stamp svg.earned').count(),3);
   assert.equal(await page.evaluate(()=>HellDemoCampaign.inspect().assisted),false);
@@ -424,9 +525,10 @@ async function touch(browser){
     '--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl','--disable-background-timer-throttling']});
   try{
     if(process.env.BOARDS_ONLY){await keycaps(browser,process.env.BOARDS_ONLY);assert.deepEqual(errors,[]);return;}
+    if(process.env.ENDLESS_ONLY){await marathon(browser);assert.deepEqual(errors,[]);return;}
     if(process.env.SOUND_ONLY){await preferences(browser);assert.deepEqual(errors,[]);return;}
     if(process.env.FULL_STORY!=='only'){
-      if(!process.env.PADS_ONLY){await desktop(browser);await touch(browser);await preferences(browser);}
+      if(!process.env.PADS_ONLY){await desktop(browser);await touch(browser);await preferences(browser);await marathon(browser);}
       await controllers(browser);
     }
     if(process.env.FULL_STORY)await journeys(browser);

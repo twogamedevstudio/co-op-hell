@@ -261,7 +261,8 @@
     opening=Math.max(0,opening-elapsed);
     if(!opening){
       delete room.dataset.opening;
-      showBeat('go',chapterTitle(),classicStage()===0?'탑승!':'시작!',.58);
+      const go=classicStage()===0?(run.endless?'출발!':'탑승!'):'시작!';
+      showBeat('go',chapterTitle(),go,.58);
       app()?.sound('go');paint();return;
     }
     const title=String(Math.ceil(3*opening/openingTime));
@@ -407,6 +408,7 @@
     head.append(badge);
     const footer=panel.querySelector('.demo-actions'), first=footer.querySelector('button');
     first?.focus?.({preventScroll:true});
+    return badge;
   }
 
   function vector(tag,attributes){
@@ -499,16 +501,21 @@
     if(!body||!strip)return;
     if(run?.single){strip.hidden=true;return;}
     const state=body.activeState.get();
-    strip.hidden=false;strip.replaceChildren(part('b','부위 '+body.count()+'/10'));
+    strip.hidden=false;strip.replaceChildren();
     for(const [i,list] of state.parts.entries()){
+      if(i===1)strip.append(part('b','부위 '+body.count()+'/10'));
       const seat=part('span',(i+1)+'P'), mutation=body.MUTATIONS[state.mutations[i]];
+      const found=list.map(id=>body.PARTS[id].name).join(', ');
+      seat.setAttribute('role','img');
+      seat.setAttribute('aria-label',(i+1)+'P · '+(found||'회수한 부위 없음')+(mutation?' · '+mutation.name:''));
+      if(mutation)seat.title=mutation.name+' · '+mutation.badge;
       for(const id of body.ORDER){
         const pip=part('i','');
         pip.classList.toggle('lit',list.includes(id));
         pip.title=body.PARTS[id].name+' · '+(list.includes(id)?'회수':'미회수');
+        pip.innerHTML=icon(body.PARTS[id].icon);
         seat.append(pip);
       }
-      if(mutation)seat.append(part('em',run.stage===3?'보유 변이: '+mutation.name:mutation.name+' · '+mutation.badge));
       strip.append(seat);
     }
     strip.classList.toggle('complete',body.isComplete());
@@ -521,7 +528,7 @@
     }
   }
 
-  function updateRoute(){
+  function updateRoute(previousLives){
     if(run.single){
       const info=window.HellBranchGames.get(run.single);
       track.innerHTML='<span class="demo-stop" aria-current="step">'+icon(info.icon)+'<b>한 판 · '+info.title+'</b></span>';
@@ -530,7 +537,10 @@
     if(run.endless){
       const {round,lives,cleared,score,bestWins}=run.endless.state;
       track.setAttribute('aria-label',round+'라운드, 목숨 '+lives+'개, '+cleared+'승, 최고 '+bestWins+'승');
-      const hearts=Array.from({length:3},(_,n)=>'<i class="'+(n<lives?'full':'empty')+'">'+icon('heart')+'</i>').join('');
+      const hearts=Array.from({length:3},(_,n)=>{
+        const shift=n===lives&&previousLives>lives?'lost':n===lives-1&&previousLives<lives?'gained':'';
+        return '<i class="'+(n<lives?'full':'empty')+'"'+(shift?' data-life="'+shift+'"':'')+'>'+icon('heart')+'</i>';
+      }).join('');
       track.innerHTML='<span class="marathon"><strong>'+round+'R</strong><b>'+hearts+'</b><strong>'+cleared+'승</strong><em>최고 '+bestWins+'승</em></span>';
       track.title=score+'점';
       return;
@@ -1168,7 +1178,8 @@
     }
     if(run.endless){
       const before=body.activeState.get(),after=body.clone(before);
-      const losses=run.endless.finish(win,after,run.assisted);updateRoute();
+      const previousLives=run.endless.state.lives;
+      const losses=run.endless.finish(win,after,run.assisted);updateRoute(previousLives);
       if(losses.some(Boolean)){
         const forms=classicStage()===3?game.view().forms:run.forms;
         reward={forms,after};
@@ -1257,12 +1268,12 @@
   }
 
   function endlessResult(){
-    setPhase('summary');
+    setPhase('summary');paint('lose');
     const {cleared,score,best,bestWins,record}=run.endless.state;
-    card(record?'신기록!':'도전 종료',`${score}점 · 최고 ${best}점`+(run.assisted?' · 테스트 기록 제외':''),[
+    card(record?'신기록!':'도전 종료',run.assisted?'테스트 기록 제외':'',[
       button('다시 도전',startEndless,{next:true}),button('타이틀로',()=>app().title(),{secondary:true}),
     ],{kicker:'무한 모드',tone:record?'win':'neutral',crest:record?'coin':'ward'});
-    finishStamp('endless',cleared,bestWins);
+    finishStamp('endless',cleared,bestWins).title=score+'점 · 최고 '+best+'점';
   }
 
   function chooseParts(snapshot){

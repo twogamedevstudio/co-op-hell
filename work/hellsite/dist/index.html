@@ -1117,16 +1117,19 @@ body[data-view="title"] .surface::after,body[data-view="demo"] .surface::after{d
 .touch-game .part-seats footer{display:none}
 .parts-strip:not([hidden]){
   position:absolute;bottom:max(7px,env(safe-area-inset-bottom));left:50%;translate:-50% 0;
-  display:flex;gap:8px;align-items:center;padding:4px 8px;border:1px solid #837081;border-radius:6px;
-  background:#1a1823f2;font:750 clamp(10px,1cqw,13px)/1.25 var(--ui);white-space:nowrap
+  display:flex;gap:clamp(5px,1cqw,12px);align-items:center;padding:3px 9px;border:1px solid #837081;border-radius:9px;
+  background:#1a1425f5;font:750 clamp(11px,1cqw,13px)/1.25 var(--ui);white-space:nowrap
 }
 .demo-room{--parts-rail:calc(29px + max(7px,env(safe-area-inset-bottom)))}
 .demo-room .demo-stage,.demo-room .demo-progress{bottom:var(--parts-rail)}
-.parts-strip span{display:inline-flex;align-items:center;gap:3px;color:var(--p1)}
+.parts-strip span{display:inline-flex;align-items:center;gap:2px;color:var(--p1)}
 .parts-strip span:last-child{color:var(--p2)}
-.parts-strip i{width:6px;height:8px;border:1px solid currentColor;border-radius:2px;opacity:.5}
-.parts-strip i.lit{background:currentColor;opacity:1}
-.parts-strip em{font-style:normal;margin-left:2px}
+.parts-strip i{display:grid;place-items:center;width:clamp(13px,1.45cqw,19px);aspect-ratio:1;background:#0e0a15;border-radius:4px}
+.parts-strip i:first-of-type{margin-left:2px}
+.parts-strip i svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.6;opacity:.53}
+.parts-strip i.lit{background:currentColor;box-shadow:0 0 5px color-mix(in srgb,currentColor 35%,transparent)}
+.parts-strip i.lit svg{fill:#292032;stroke:#292032;stroke-width:1.1;opacity:1}
+@container(max-width:545px){.parts-strip span{gap:1px}.parts-strip:not([hidden]){padding:2px 4px}}
 .demo-room .demo-time.frozen{
   display:flex;color:#ffe59b;border-color:#a7f5ff;background:linear-gradient(130deg,#253346,#18404a);
   box-shadow:inset 0 -2px #ffd170,0 0 7px #80e5ff55
@@ -1754,13 +1757,16 @@ body[data-view="run"] .console:has(.hr-field) .run-status {
   box-shadow:0 3px 12px #02090db5;
 }
 .cart-glyph{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.cart-clock,.cart-hearts,.cart-hearts i{display:flex;align-items:center}
+.cart-clock,.cart-hull{display:flex;align-items:center}
 .cart-clock{gap:4px;font:750 15px/1 var(--ui);font-variant-numeric:tabular-nums;color:#f8ead2}
 .cart-clock .cart-glyph{width:15px;height:15px;color:#b7bfba}
 .cart-clock>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.cart-hearts{gap:3px;color:#ff8888}
-.cart-hearts svg{width:16px;height:16px}
-.cart-hearts .empty{color:#586369}
+.cart-hull{gap:3px;color:#76ead1}
+.cart-hull svg{width:21px;height:21px;margin-right:2px;stroke-width:2;color:#f9ebd4}
+.cart-hull i{display:block;width:10px;height:13px;transform:skew(-10deg);border:1px solid #caffec;border-radius:2px;background:currentColor}
+.cart-hull.critical{color:#ff7b73}
+.cart-hull.critical i{border-color:#ffd3c4}
+.cart-hull i.empty{background:#151a24;border-color:#6b7b82}
 .cart-hp-loss{position:absolute;top:8px;left:calc(100% + 6px);visibility:hidden;font:850 13px/1 var(--ui);color:#ffd3c6}
 .cart-dashboard.damaged .cart-hp-loss{visibility:visible}
 .cart-dashboard.damaged .lost{outline:1px solid #ff9c99;border-radius:4px;background:#ff9c9933}
@@ -1815,12 +1821,20 @@ body:has(.cart-room) .player-hud .live-cue,
 body:has(.cart-room) .player-hud .player-keys{display:none}
 @media(max-width:620px){
   .cart-dashboard{padding-inline:7px;width:236px}
-  .cart-hearts{gap:1px}
+  .cart-hull{gap:2px}.cart-hull i{width:8px}
   .cart-clock .cart-glyph{width:15px;height:15px}
   .cart-room .demo-debug,.cart-room .spell-skip{font-size:10px}
   .cart-room:has(.demo-debug:not([hidden]),.spell-skip:not([hidden])) .demo-room-header{top:42px;right:5px}
 }
-@media(max-width:480px){.cart-dashboard{--cart-hud-top:42px}}
+@container(max-width:850px){
+  .cart-room[data-campaign-phase=play] .demo-track :is(.seed-chip,.marathon em,.demo-stop:not([aria-current])){display:none}
+}
+@container(max-width:595px){
+  .demo-room.cart-room[data-campaign-phase=play] .demo-track{padding-inline:3px}
+  .cart-room[data-campaign-phase=play] .demo-track .marathon{gap:4px;padding-inline:0}
+  .cart-room[data-campaign-phase=play] .demo-track .marathon strong:first-child{display:none}
+}
+@media(max-width:480px){.cart-dashboard{--cart-hud-top:48px}}
 
 .witch-dialogue, .witch-dialogue-tail {
   --bubble-stroke: #d8b087;
@@ -2383,8 +2397,15 @@ body[data-loading] #titleView .album-open{display:none}
 /* Match completion. Stars settle in order and the keyboard focus travels with the selection. */
 .demo-track .marathon{display:flex;align-items:center;gap:12px;white-space:nowrap;padding:4px 9px;color:#ffdda0;font:700 clamp(14px,1.38cqw,20px)/1.35 var(--display)}
 .demo-track .marathon b,.demo-track .marathon i{display:inline-flex;gap:3px}
-.demo-track .marathon svg{width:1.08em;height:1.08em;fill:#fb655d;stroke:#ffbab2;stroke-width:1.5}
-.demo-track .marathon .empty svg{fill:#382333;stroke:#88617b}
+/* The heart path inside <use> consumes the paint variables directly. */
+.demo-track .marathon svg{width:1.12em;height:1.12em;--heart-fill:#ff6c77;--heart-stroke:#ffb9aa;stroke-width:1.25;stroke-linejoin:round}
+.demo-track .marathon .empty svg{--heart-fill:none;--heart-stroke:#b697af;stroke-width:1.85}
+@media(prefers-reduced-motion:no-preference){
+  .marathon [data-life=lost]{animation:lose-life .39s ease-out}
+  .marathon [data-life=gained]{animation:gain-life .57s ease-out}
+}
+@keyframes lose-life{15%{transform:scale(1.2) rotate(-8deg)}48%{transform:scale(.68) rotate(8deg)}}
+@keyframes gain-life{32%{transform:translateY(-4px) scale(1.35);filter:drop-shadow(0 0 4px #ffab6f)}}
 .demo-track .marathon em{font:700 .84em var(--ui);color:var(--p2)}
 #runView .demo-card[data-finish]{width:min(548px,calc(100% - 34px));padding:18px 20px;gap:16px;bottom:clamp(18px,6.3cqh,62px);
   border:1px solid color-mix(in srgb,var(--card-accent) 54%,#403451);box-shadow:0 12px 42px #0b061acd,inset 0 0 0 4px #16102099;
@@ -2633,7 +2654,7 @@ body[data-loading] #titleView .album-open{display:none}
     <symbol id="ic-full" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol>
     <symbol id="ic-sword" viewBox="0 0 24 24"><path d="m4 20 4-4m-3-3 6 6m-4-5L17 4l4-1-1 5L10 17"/></symbol>
     <symbol id="ic-wand" viewBox="0 0 24 24"><path d="m4 21 11-12m-6 1 4-1m2 6 1-5m-2-8 5 1 3 4-7 3-3-3Z"/></symbol>
-    <symbol id="ic-heart" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 7 5 4h4l3 3 3-3h4l3 3v5L12 22 2 12Z"/></symbol>
+    <symbol id="ic-heart" viewBox="0 0 24 24"><path fill="var(--heart-fill, currentColor)" stroke="var(--heart-stroke, none)" d="M2 7 5 4h4l3 3 3-3h4l3 3v5L12 22 2 12Z"/></symbol>
     <symbol id="ic-flame" viewBox="0 0 24 24"><path d="M6 11c-4 7 0 10 6 11 8-1 11-7 6-13 0 3-1 4-3 4 1-5 0-9-4-12 0 5-2 6-3 9l-1 4Z"/></symbol>
     <symbol id="ic-coin" viewBox="0 0 24 24"><path d="m8 2 8 0 6 6v8l-6 6H8l-6-6V8Z"/><path d="m12 6 4 6-4 6-4-6Z"/></symbol>
     <symbol id="ic-map" viewBox="0 0 24 24"><path d="m3 5 6-2 6 3 6-2v15l-6 2-6-3-6 2Zm6-2v15m6-12v15"/></symbol>
@@ -21389,7 +21410,6 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     hourglass:'<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/>'
   };
   const picture=id=>'<svg aria-hidden="true" viewBox="0 0 24 24" class="cart-glyph" fill="none" stroke="currentColor" stroke-width="1.6">'+shapes[id]+'</svg>';
-  const heart='<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-heart"/></svg>';
   const cap=key=>'<kbd>'+key+'</kbd>';
   const combos={sequence:'연속 격파',shatter:'유령 해골 분쇄',tether:'올가미 당기기',ignition:'점화 폭발',quenchSteam:'증기 폭발',critical:'조명 치명타'};
   const boosts={defeat:'격파 · 가속!',dodge:'회피 · 가속!',jump:'도약 성공 · 가속!',
@@ -21504,7 +21524,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     const dash=document.createElement('div');
     dash.className='cart-dashboard';
     dash.innerHTML='<div class="cart-vitals"><b class="cart-ride"></b><span class="cart-clock" role="timer">'+picture('timer')+
-      '<span>남은 시간</span><b>0:00</b></span><span class="cart-hearts" role="img"></span></div>'+
+      '<span>남은 시간</span><b>0:00</b></span><span class="cart-hull" role="img"></span></div>'+
       '<div class="cart-journey" role="progressbar" aria-label="출발역에서 도착역까지 주행 거리" aria-valuemin="0" aria-valuemax="100"><i></i></div>'+
       '<div class="cart-body" hidden></div><div class="cart-feedback" role="status"></div>';
     const hints=rideKeys.map((_,i)=>{
@@ -21518,7 +21538,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     stage.append(...hints);
     room.append(dash);
     const clock=dash.querySelector('.cart-clock b'), rideLabel=dash.querySelector('.cart-ride');
-    const hearts=dash.querySelector('.cart-hearts'),meter=dash.querySelector('.cart-journey'),route=meter.firstElementChild;
+    const hull=dash.querySelector('.cart-hull'),meter=dash.querySelector('.cart-journey'),route=meter.firstElementChild;
     const feedback=dash.querySelector('.cart-feedback'), bodyRow=dash.querySelector('.cart-body');
     let previousHp=null;
     return {
@@ -21536,10 +21556,11 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
         dash.classList.toggle('low',sec<=10);
         if(previousHp!==state.hp){
           const loss=previousHp===null?0:Math.max(0,previousHp-state.hp);
-          hearts.innerHTML=Array.from({length:state.maxHp},(_,i)=>
-            '<i'+(i>=state.hp?(i<state.hp+loss?' class="empty lost"':' class="empty"'):'')+'>'+heart+'</i>').join('')+
+          hull.classList.toggle('critical',state.hp<=1);
+          hull.innerHTML=picture('cart')+Array.from({length:state.maxHp},(_,i)=>
+            '<i'+(i>=state.hp?(i<state.hp+loss?' class="empty lost"':' class="empty"'):'')+'></i>').join('')+
             '<b class="cart-hp-loss" aria-hidden="true">'+(loss?'−'+loss:'')+'</b>';
-          hearts.setAttribute('aria-label','공유 체력 '+state.hp+' / '+state.maxHp);
+          hull.setAttribute('aria-label','광차 체력 '+state.hp+' / '+state.maxHp);
           previousHp=state.hp;
         }
         const hit=live&&state.events.findLast(event=>event.type==='hit'&&state.elapsed-event.at<1.25);
@@ -26930,7 +26951,8 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     opening=Math.max(0,opening-elapsed);
     if(!opening){
       delete room.dataset.opening;
-      showBeat('go',chapterTitle(),classicStage()===0?'탑승!':'시작!',.58);
+      const go=classicStage()===0?(run.endless?'출발!':'탑승!'):'시작!';
+      showBeat('go',chapterTitle(),go,.58);
       app()?.sound('go');paint();return;
     }
     const title=String(Math.ceil(3*opening/openingTime));
@@ -27076,6 +27098,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     head.append(badge);
     const footer=panel.querySelector('.demo-actions'), first=footer.querySelector('button');
     first?.focus?.({preventScroll:true});
+    return badge;
   }
 
   function vector(tag,attributes){
@@ -27168,16 +27191,21 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     if(!body||!strip)return;
     if(run?.single){strip.hidden=true;return;}
     const state=body.activeState.get();
-    strip.hidden=false;strip.replaceChildren(part('b','부위 '+body.count()+'/10'));
+    strip.hidden=false;strip.replaceChildren();
     for(const [i,list] of state.parts.entries()){
+      if(i===1)strip.append(part('b','부위 '+body.count()+'/10'));
       const seat=part('span',(i+1)+'P'), mutation=body.MUTATIONS[state.mutations[i]];
+      const found=list.map(id=>body.PARTS[id].name).join(', ');
+      seat.setAttribute('role','img');
+      seat.setAttribute('aria-label',(i+1)+'P · '+(found||'회수한 부위 없음')+(mutation?' · '+mutation.name:''));
+      if(mutation)seat.title=mutation.name+' · '+mutation.badge;
       for(const id of body.ORDER){
         const pip=part('i','');
         pip.classList.toggle('lit',list.includes(id));
         pip.title=body.PARTS[id].name+' · '+(list.includes(id)?'회수':'미회수');
+        pip.innerHTML=icon(body.PARTS[id].icon);
         seat.append(pip);
       }
-      if(mutation)seat.append(part('em',run.stage===3?'보유 변이: '+mutation.name:mutation.name+' · '+mutation.badge));
       strip.append(seat);
     }
     strip.classList.toggle('complete',body.isComplete());
@@ -27190,7 +27218,7 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     }
   }
 
-  function updateRoute(){
+  function updateRoute(previousLives){
     if(run.single){
       const info=window.HellBranchGames.get(run.single);
       track.innerHTML='<span class="demo-stop" aria-current="step">'+icon(info.icon)+'<b>한 판 · '+info.title+'</b></span>';
@@ -27199,7 +27227,10 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     if(run.endless){
       const {round,lives,cleared,score,bestWins}=run.endless.state;
       track.setAttribute('aria-label',round+'라운드, 목숨 '+lives+'개, '+cleared+'승, 최고 '+bestWins+'승');
-      const hearts=Array.from({length:3},(_,n)=>'<i class="'+(n<lives?'full':'empty')+'">'+icon('heart')+'</i>').join('');
+      const hearts=Array.from({length:3},(_,n)=>{
+        const shift=n===lives&&previousLives>lives?'lost':n===lives-1&&previousLives<lives?'gained':'';
+        return '<i class="'+(n<lives?'full':'empty')+'"'+(shift?' data-life="'+shift+'"':'')+'>'+icon('heart')+'</i>';
+      }).join('');
       track.innerHTML='<span class="marathon"><strong>'+round+'R</strong><b>'+hearts+'</b><strong>'+cleared+'승</strong><em>최고 '+bestWins+'승</em></span>';
       track.title=score+'점';
       return;
@@ -27837,7 +27868,8 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
     }
     if(run.endless){
       const before=body.activeState.get(),after=body.clone(before);
-      const losses=run.endless.finish(win,after,run.assisted);updateRoute();
+      const previousLives=run.endless.state.lives;
+      const losses=run.endless.finish(win,after,run.assisted);updateRoute(previousLives);
       if(losses.some(Boolean)){
         const forms=classicStage()===3?game.view().forms:run.forms;
         reward={forms,after};
@@ -27926,12 +27958,12 @@ window.HellDemoMeshes={"pickaxe":{"vertices":[[-0.28471,0.02264,0.04034],[-0.247
   }
 
   function endlessResult(){
-    setPhase('summary');
+    setPhase('summary');paint('lose');
     const {cleared,score,best,bestWins,record}=run.endless.state;
-    card(record?'신기록!':'도전 종료',`${score}점 · 최고 ${best}점`+(run.assisted?' · 테스트 기록 제외':''),[
+    card(record?'신기록!':'도전 종료',run.assisted?'테스트 기록 제외':'',[
       button('다시 도전',startEndless,{next:true}),button('타이틀로',()=>app().title(),{secondary:true}),
     ],{kicker:'무한 모드',tone:record?'win':'neutral',crest:record?'coin':'ward'});
-    finishStamp('endless',cleared,bestWins);
+    finishStamp('endless',cleared,bestWins).title=score+'점 · 최고 '+best+'점';
   }
 
   function chooseParts(snapshot){

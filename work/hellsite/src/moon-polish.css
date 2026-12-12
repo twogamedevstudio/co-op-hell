@@ -332,8 +332,15 @@ body[data-loading] #titleView .album-open{display:none}
 /* Match completion. Stars settle in order and the keyboard focus travels with the selection. */
 .demo-track .marathon{display:flex;align-items:center;gap:12px;white-space:nowrap;padding:4px 9px;color:#ffdda0;font:700 clamp(14px,1.38cqw,20px)/1.35 var(--display)}
 .demo-track .marathon b,.demo-track .marathon i{display:inline-flex;gap:3px}
-.demo-track .marathon svg{width:1.08em;height:1.08em;fill:#fb655d;stroke:#ffbab2;stroke-width:1.5}
-.demo-track .marathon .empty svg{fill:#382333;stroke:#88617b}
+/* The heart path inside <use> consumes the paint variables directly. */
+.demo-track .marathon svg{width:1.12em;height:1.12em;--heart-fill:#ff6c77;--heart-stroke:#ffb9aa;stroke-width:1.25;stroke-linejoin:round}
+.demo-track .marathon .empty svg{--heart-fill:none;--heart-stroke:#b697af;stroke-width:1.85}
+@media(prefers-reduced-motion:no-preference){
+  .marathon [data-life=lost]{animation:lose-life .39s ease-out}
+  .marathon [data-life=gained]{animation:gain-life .57s ease-out}
+}
+@keyframes lose-life{15%{transform:scale(1.2) rotate(-8deg)}48%{transform:scale(.68) rotate(8deg)}}
+@keyframes gain-life{32%{transform:translateY(-4px) scale(1.35);filter:drop-shadow(0 0 4px #ffab6f)}}
 .demo-track .marathon em{font:700 .84em var(--ui);color:var(--p2)}
 #runView .demo-card[data-finish]{width:min(548px,calc(100% - 34px));padding:18px 20px;gap:16px;bottom:clamp(18px,6.3cqh,62px);
   border:1px solid color-mix(in srgb,var(--card-accent) 54%,#403451);box-shadow:0 12px 42px #0b061acd,inset 0 0 0 4px #16102099;
