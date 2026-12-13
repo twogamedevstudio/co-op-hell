@@ -703,12 +703,12 @@
         // Sort by screen Y for scan conversion. Reciprocal eye depth is linear across each projected triangle.
         if(a[1]>b[1])[a,b]=[b,a];if(b[1]>d[1])[b,d]=[d,b];if(a[1]>b[1])[a,b]=[b,a];
         const dx1=b[0]-a[0],dy1=b[1]-a[1],dx2=d[0]-a[0],dy2=d[1]-a[1],area=dx1*dy2-dx2*dy1;
-        if(Math.abs(area)<.0001 || d[1]<0 || a[1]>h)return;
+        const first=Math.max(0,Math.ceil(a[1]-.5)),last=Math.min(h,Math.ceil(d[1]-.5));
+        if(Math.abs(area)<.0001||first>=last)return;
         const zdx=((b[2]-a[2])*dy2-(d[2]-a[2])*dy1)/area;
         const zdy=(dx1*(d[2]-a[2])-dx2*(b[2]-a[2]))/area;
         const ldx=tint?((b[3]-a[3])*dy2-(d[3]-a[3])*dy1)/area:0,ldy=tint?(dx1*(d[3]-a[3])-dx2*(b[3]-a[3]))/area:0;
         const long=dx2/dy2,upper=dy1?dx1/dy1:0,lower=d[1]!==b[1]?(d[0]-b[0])/(d[1]-b[1]):0;
-        const first=Math.max(0,Math.ceil(a[1]-.5)),last=Math.min(h,Math.ceil(d[1]-.5));
         for(let y=first;y<last;y++){
           const cy=y+.5,dy=cy-a[1],one=a[0]+long*dy,two=cy<b[1]?a[0]+upper*dy:b[0]+lower*(cy-b[1]);
           const left=Math.max(0,Math.ceil(Math.min(one,two)-.5)),right=Math.min(w,Math.ceil(Math.max(one,two)-.5));
@@ -727,7 +727,7 @@
           const vx=this.eye[0]-data[k],vy=this.eye[1]-data[k+1],vz=this.eye[2]-data[k+2];
           const facing=vx*nx+vy*ny+vz*nz;
           if(facing<0){nx=-nx;ny=-ny;nz=-nz;}
-          const edge=1-Math.min(1,Math.abs(facing)/(Math.hypot(vx,vy,vz)||1));
+          const edge=1-Math.min(1,Math.abs(facing)/(Math.sqrt(vx*vx+vy*vy+vz*vz)||1));
           const lit=.63+.49*Math.max(0,-nx*.41+ny*.73+nz*.54)+edge*edge*.16;
           const emission=data[k+9],light=lit+(1.12+.20*emission-lit)*emission;
           if(!this.spot)return light;
@@ -754,9 +754,16 @@
           }
           return;
         }
+        const a=[0,0,0,0],b=[0,0,0,0],d=[0,0,0,0],tint=[0,0,0];
         for(let i=0;i<data.length;i+=36){
-          const a=cameraPoint(data,i),b=cameraPoint(data,i+12),d=cameraPoint(data,i+24);
+          cameraPoint(data,i,a);cameraPoint(data,i+12,b);cameraPoint(data,i+24,d);
           if(a[2]<near&&b[2]<near&&d[2]<near)continue;
+          const visible=a[2]>=near&&b[2]>=near&&d[2]>=near;
+          if(visible){
+            screen(a,a);screen(b,b);screen(d,d);
+            if(Math.max(a[0],b[0],d[0])<0||Math.min(a[0],b[0],d[0])>w||
+              Math.max(a[1],b[1],d[1])<0||Math.min(a[1],b[1],d[1])>h)continue;
+          }
           const smooth=data[i+3]!==data[i+15]||data[i+4]!==data[i+16]||data[i+5]!==data[i+17]||
             data[i+3]!==data[i+27]||data[i+4]!==data[i+28]||data[i+5]!==data[i+29];
           let red=data[i+6],green=data[i+7],blue=data[i+8];
@@ -766,11 +773,16 @@
             green=green*(look.tint[1]*(1-mix)+mix)+look.lift[1]*(1-gray);
             blue=blue*(look.tint[2]*(1-mix)+mix)+look.lift[2]*(1-gray);
           }
-          const light=lightAt(i),tint=smooth?[255*red,255*green,255*blue]:null;
-          const color=pack(red*light*255,green*light*255,blue*light*255);
+          const light=lightAt(i),color=smooth?0:pack(red*light*255,green*light*255,blue*light*255);
+          if(smooth){
+            tint[0]=255*red;tint[1]=255*green;tint[2]=255*blue;
+            a[3]=light;b[3]=lightAt(i+12);d[3]=lightAt(i+24);
+          }
+          if(visible){
+            if(smooth){a[3]*=a[2];b[3]*=b[2];d[3]*=d[2];}
+            raster(a,b,d,color,smooth?tint:null);continue;
+          }
           const projectLit=p=>{const v=screen(p);if(smooth)v.push(p[3]*v[2]);return v;};
-          if(smooth){a.push(light);b.push(lightAt(i+12));d.push(lightAt(i+24));}
-          if(a[2]>=near&&b[2]>=near&&d[2]>=near){raster(projectLit(a),projectLit(b),projectLit(d),color,tint);continue;}
           const clip=[];
           let prev=d;
           for(const next of [a,b,d]){
@@ -779,7 +791,7 @@
             }
             if(next[2]>=near)clip.push(projectLit(next));prev=next;
           }
-          for(let j=1;j+1<clip.length;j++)raster(clip[0],clip[j],clip[j+1],color,tint);
+          for(let j=1;j+1<clip.length;j++)raster(clip[0],clip[j],clip[j+1],color,smooth?tint:null);
         }
       };
       const camera=[...this.eye,...this.f,this.viewportLens,look?.room,...(this.spot?Object.values(this.spot):[])].join(',');
@@ -839,6 +851,10 @@
     shared.scene.fieldWidth=fieldWidth;shared.scene.fieldHeight=fieldHeight;
     return shared;
   }
+  function accelerated(){
+    if(!shared)buffer(playfieldWidth,playfieldHeight);
+    return !!shared.scene.gl&&!shared.scene.lost;
+  }
   function stage(width=playfieldWidth,height=playfieldHeight,view){
     const fullField=width===playfieldWidth&&height===playfieldHeight;
     // Adapt the 3D surface only. The 2D canvas, projected keys, hit regions
@@ -857,17 +873,23 @@
   }
   // DOM bars keep their pixel size while the canvas scales, so on small
   // screens they cover more of the logical playfield.
-  function hudFloor(ctx,left,right){
+  function hudBars(ctx){
     const bounds=playfieldBounds(ctx),field=ctx.canvas.getBoundingClientRect();
-    if(!field.width||!field.height)return bounds.top;
+    const bars=[];
+    if(!field.width||!field.height)return bars;
     const sx=(bounds.right-bounds.left)/field.width,sy=(bounds.bottom-bounds.top)/field.height;
-    let floor=bounds.top;
     for(const el of document.querySelectorAll('.demo-room-header > *, .header-tools > *, .demo-beat:not([hidden])')){
       const r=el.getBoundingClientRect();
       if(!r.width||!r.height||r.bottom<=field.top||r.top>=field.bottom)continue;
       const l=bounds.left+(r.left-field.left)*sx,rt=bounds.left+(r.right-field.left)*sx;
-      if(rt>left&&l<right)floor=Math.max(floor,bounds.top+(r.bottom-field.top)*sy);
+      bars.push({left:l,right:rt,bottom:bounds.top+(r.bottom-field.top)*sy});
     }
+    return bars;
+  }
+  function hudFloor(ctx,left,right){
+    const bars=activePlayfield?.ctx===ctx?(activePlayfield.bars??=hudBars(ctx)):hudBars(ctx);
+    let floor=playfieldBounds(ctx).top;
+    for(const bar of bars)if(bar.right>left&&bar.left<right)floor=Math.max(floor,bar.bottom);
     return floor;
   }
   function present(ctx,canvas){
@@ -877,18 +899,16 @@
   }
   function withPlayfield(ctx,draw,{wide=false}={}){
     if(activePlayfield?.ctx===ctx)return draw();
-    if(!shared)buffer(playfieldWidth,playfieldHeight);
-    const canvas=ctx.canvas,dpr=window.devicePixelRatio||1;
-    const gpu=shared.scene.gl&&!shared.scene.lost;
-    const fit=!!(wide&&canvas.clientWidth&&canvas.clientHeight);
-    const aspect=fit?canvas.clientWidth/canvas.clientHeight:playfieldWidth/playfieldHeight;
+    const canvas=ctx.canvas,cw=canvas.clientWidth,ch=canvas.clientHeight;
+    const gpu=accelerated();
+    const aspect=wide&&cw&&ch?cw/ch:playfieldWidth/playfieldHeight;
     const fieldWidth=Math.max(playfieldWidth,Math.round(playfieldHeight*aspect));
     const fieldHeight=Math.max(playfieldHeight,Math.round(playfieldWidth/aspect));
     const extraX=(fieldWidth-playfieldWidth)/2,extraY=(fieldHeight-playfieldHeight)/2;
     // The authored action area stays centered. Extra screen space reveals the
     // surrounding 3D scene through the same focal length in logical pixels.
-    const density=Math.min(canvas.clientWidth/fieldWidth,canvas.clientHeight/fieldHeight)*dpr;
-    const scale=gpu?Math.min(1920/fieldWidth,1080/fieldHeight,Math.max(1,density||1))
+    const requested=Math.max(1,Math.min(cw/fieldWidth,ch/fieldHeight)*(window.devicePixelRatio||1));
+    const scale=gpu?(window.HellDisplay?.density(fieldWidth,fieldHeight,undefined,requested)??requested)
       :Math.sqrt(playfieldWidth*playfieldHeight/(fieldWidth*fieldHeight));
     const width=Math.round(fieldWidth*scale),height=Math.round(fieldHeight*scale);
     if(canvas.width!==width)canvas.width=width;
@@ -910,5 +930,5 @@
     draw(scene);
     return {vertices:scene.ink.data,faces:scene.ink.decals};
   }
-  window.Hell3D={capture,stage,buffer,withPlayfield,playfieldBounds,hudFloor,present,faceArt,faceCell,view:canvas=>new Scene(canvas)};
+  window.Hell3D={capture,stage,buffer,accelerated,withPlayfield,playfieldBounds,hudFloor,present,faceArt,faceCell,view:canvas=>new Scene(canvas)};
 })();

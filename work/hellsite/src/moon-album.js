@@ -22,9 +22,9 @@
     const entries=faces.slice();
     for(const cycle of [3,4,0,1,2]){
       parts.stageForms[cycle].forEach((id,k)=>{
-        const info=parts.MUTATIONS[id],board=book.LIST.find(b=>b.cycle===cycle&&b.stage===k+1);
-        entries.push({id,name:info.name,icon:id,line:stories[id],caption:(info.seat+1)+'P · '+board.title,
-          seat:info.seat,board,action:info.keyCue+' · '+info.action});
+        const info=parts.MUTATIONS[id],boards=book.LIST.filter(b=>!b.success&&b.cycle===cycle&&b.stage===k+1);
+        entries.push({id,name:info.name,icon:id,line:stories[id],caption:(info.seat+1)+'P · 협동 두 가지',
+          seat:info.seat,boards,action:info.keyCue+' · '+info.action});
       });
     }
     container.innerHTML='<div class="moon-book"><div class="model-window">'+
@@ -32,9 +32,9 @@
       '<div class="turn-controls"><button type="button" aria-label="왼쪽 회전">↶</button><button type="button" class="act">동작 보기</button><button type="button" aria-label="오른쪽 회전">↷</button></div>'+
       '</div><div class="book-right"><div class="book-story" aria-live="polite"><img alt=""><div><small></small><strong></strong><p></p></div></div>'+
       '<div class="book-faces" role="group" aria-label="등장인물"></div><div class="book-items" role="group" aria-label="물건 열 가지"></div>'+
-      '<div class="book-scenes"><button class="book-play pop-action" type="button"></button></div></div></div>';
+      '<div class="book-scenes"><button class="book-play pop-action" type="button"></button><button class="book-play pop-action secondary" type="button" hidden></button></div></div></div>';
     const $=s=>container.querySelector(s),c=$('canvas'),ctx=c.getContext('2d');
-    const list=[],info=$('.book-story'),playButton=$('.book-play');
+    const list=[],info=$('.book-story'),playButton=$('.book-play'),other=playButton.nextElementSibling;
     const clips=memories.map(clip=>{
       const b=document.createElement('button');b.type='button';b.className='book-play pop-action secondary';
       b.innerHTML=svg('play')+clip.label;b.onclick=()=>replay(clip);$('.book-scenes').append(b);
@@ -74,8 +74,10 @@
       info.querySelector('img').src=window.HellArt.url(art);
       info.querySelector('strong').textContent=item.name;
       info.querySelector('p').textContent=item.line;
-      playButton.innerHTML=svg('play')+(item.board?'이 물건으로 한 판':clips.length?'인트로':'인트로 다시 보기');
-      clips.forEach(b=>b.hidden=!!item.board);
+      playButton.innerHTML=svg('play')+(item.boards?item.boards[0].title:clips.length?'인트로':'인트로 다시 보기');
+      other.hidden=!item.boards;
+      if(item.boards)other.innerHTML=svg('play')+item.boards[1].title;
+      clips.forEach(b=>b.hidden=!!item.boards);
       c.setAttribute('aria-label',item.name+' 모형 · 드래그로 회전');
       c.dataset.figure=item.id;
       if(!low)info.animate([{opacity:.45,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:220});
@@ -94,7 +96,8 @@
       chooseMove(move+1<moves.length?move+1:low?-1:0);
       sound(which===0?'formSword':which===1?'formWand':which===2?'spell':entries[which].id==='drum'?'drumBeat':'chick');
     };
-    playButton.onclick=()=>{const e=entries[which];if(e.board)play(e.board.id);else replay();};
+    playButton.onclick=()=>{const e=entries[which];if(e.boards)play(e.boards[0].id);else replay();};
+    other.onclick=()=>play(entries[which].boards[1].id);
     c.onpointerdown=e=>{
       if(grip||e.button!==0)return;
       grip={x:e.clientX,id:e.pointerId};inertia=0;c.setPointerCapture(e.pointerId);

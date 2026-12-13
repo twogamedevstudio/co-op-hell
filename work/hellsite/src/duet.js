@@ -28,10 +28,10 @@
   const tabs=['story','endless','single','witch'];
   const valid=id=>['story','endless','witch'].includes(id)||window.HellBranchGames.LIST.some(board=>board.id===id);
   const messages={
-    network:'연결이 끊겼어요. 네트워크를 확인해 주세요.',missing:'열린 방이 없어요. 코드를 확인해 주세요.',
-    timeout:'연결 시간이 지났어요. 코드를 확인하거나 중계 방을 이용해 주세요.',taken:'이미 사용 중인 코드예요.',
+    network:'연결하지 못했어요. 다른 네트워크에서 다시 시도해 주세요.',missing:'방을 찾지 못했어요. 코드와 1P 연결을 확인해 주세요.',
+    timeout:'연결 시간이 지났어요. 코드와 두 기기의 네트워크를 확인해 주세요.',taken:'이미 사용 중인 코드예요. 새 방을 만들어 주세요.',
     full:'이미 두 명이 함께하는 방이에요.',version:'서로 다른 버전이에요. 같은 HTML로 열어 주세요.',
-    expired:'방이 닫혔어요. 새 코드를 받아 주세요.',closed:'방이 닫혔어요.',
+    expired:'방이 닫혔어요. 새 코드를 받아 주세요.',closed:'방이 닫혔어요. 1P에게 코드를 확인해 주세요.',
     unavailable:'이 연결은 지원되지 않아요. 최신 브라우저에서 HTTPS로 열어 주세요.',
     desync:'두 화면의 진행이 달라졌어요.',invalid:'올바른 게임 신호를 받지 못했어요.',behind:'입력 연결이 지연됐어요.'
   };
@@ -45,12 +45,14 @@
     let connection=0,peerReady=false,peerPresent=false,latency=0,joined=false,paused=true;
     let watch=null,retryTimer=null,attempts=0,lastHear=0,lastPing=0,starting=false;
     let resumePending=false,homeFocus=null,problem='',locked=false;
-    let wakeLock=null,requesting=false,opened=false;
+    let wakeLock=null,requesting=false,opened=false,resumeRelay=false;
     const host=()=>seat===0;
-    const relay=()=>!!code&&wire.relay(code);
+    const relay=()=>resumeRelay||(room?.relay??(!!code&&wire.relay(code)));
     const now=()=>Math.round(performance.now());
     const portrait=()=>document.documentElement.classList.contains('touch-game')&&matchMedia('(orientation:portrait)').matches;
-    const present=()=>!document.hidden&&!portrait();
+    const writing=()=>!!match&&!!window.HellPlayerFeedback?.visible;
+    // A running record handoff already waits for both dialogs to close.
+    const present=()=>!document.hidden&&!portrait()&&(!writing()||!paused&&window.HellRecords.visible);
     const send=msg=>!!room?.send(msg);
     async function keepAwake(){
       if(document.hidden||(!opened&&!joined&&!match)||requesting||wakeLock&&!wakeLock.released)return;
@@ -75,7 +77,8 @@
       badge();
     }
     function badge(){
-      link.textContent=!code?'':(relay()?'중계':'직접')+(joined&&latency?' · '+latency+' ms':'');
+      link.textContent=!code?'':(relay()?wire.relay(code)?'중계':'자동 중계':joined?'직접':'직접 우선')+
+        (joined&&latency?' · '+latency+' ms':'');
       link.dataset.slow=String(latency>210);
     }
     function hide(){
@@ -105,8 +108,15 @@
       show('home','온라인 2인',leave);
       const make=action('방 만들기',()=>create(false),'duet-primary','makeRoom');
       const bridge=action('중계 방 만들기',()=>create(true),'duet-alt','makeRelay');
-      bridge.disabled=!globalThis.crypto?.subtle;
-      if(!window.RTCPeerConnection)make.disabled=true;
+      bridge.disabled=!globalThis.crypto?.subtle||!window.WebSocket;
+      make.disabled=!window.RTCPeerConnection&&bridge.disabled;
+      const notice=raw=>{
+        const manual=wire.relay(raw);
+        if(make.disabled||manual&&bridge.disabled)return inform(messages.unavailable,true);
+        if(bridge.disabled)return inform('PeerJS 직접 연결만 가능 · 자동 중계는 HTTPS에서 이용해 주세요.');
+        const mode=manual?'EMQX 중계':(window.RTCPeerConnection?'PeerJS 직접 우선 · ':'')+'EMQX 자동 중계';
+        inform(mode+' · 입력 암호화 · 서비스에 IP 공개');
+      };
       const field=document.createElement('input');
       field.id='roomCode';field.type='text';field.inputMode='numeric';field.enterKeyHint='go';
       field.autocomplete='off';field.spellcheck=false;field.maxLength=16;field.placeholder='숫자 8자리';
@@ -146,18 +156,13 @@
         const caret=before+Number(before>4);
         field.value=raw.length>4?group(raw):raw;
         field.setSelectionRange(caret,caret);
-        if(wire.valid(raw))inform(wire.relay(raw)?'중계 방 · EMQX':'직접 연결 · PeerJS');
-        else inform('');
+        notice(raw);
       };
       if(wire.valid(prefill))field.value=group(prefill);
       form.append(face(1),block('duet-input',field,paste),join);
       main.append(block('duet-entry',block('duet-create',face(0),make,bridge),form));
       if(issue)inform(issue,true);
-      else if(wire.valid(prefill))inform(wire.relay(prefill)?'중계 방 · EMQX':'직접 연결 · PeerJS');
-      else if(make.disabled&&bridge.disabled)inform(messages.unavailable,true);
-      else if(make.disabled)inform('이 기기는 중계 방을 이용해 주세요 · EMQX');
-      else if(bridge.disabled)inform('직접 연결 · PeerJS     /     중계 방은 HTTPS에서 이용할 수 있어요');
-      else inform('직접 연결 · PeerJS     /     연결이 어려울 땐 중계 방 · EMQX');
+      else notice(prefill);
       focus(wire.valid(prefill)?join:!make.disabled?make:!bridge.disabled?bridge:field);
     }
     function create(viaRelay,tries=0){connect(wire.newCode(viaRelay),0,tries);}
@@ -254,29 +259,46 @@
     function boards(){
       if(!host()||!peerReady)return;
       show('boards','둘이서 한 판',lobby);
-      const list=window.HellBranchGames.LIST,success=list.filter(b=>b.success===true);
-      function section(label,games){
+      const {LIST,SUCCESS_LIST}=window.HellBranchGames;
+      const original=[3,4,0,1,2].flatMap(i=>LIST.filter(b=>!b.success&&!b.base&&b.cycle===i));
+      const menu=block('duet-pages'),pages=[];
+      menu.setAttribute('role','group');menu.setAttribute('aria-label','게임 종류');
+      main.append(menu);
+      function select(active){
+        for(const {tab,grid} of pages){
+          tab.setAttribute('aria-pressed',String(tab===active));
+          grid.hidden=tab!==active;
+        }
+      }
+      function page(key,label,games){
         if(!games.length)return;
-        if(success.length)main.append(text('h3',label));
-        const grid=block('duet-games');
+        const grid=block('duet-games'),tab=action(label,()=>select(tab));
+        grid.id='duet-'+key;
+        grid.setAttribute('role','group');grid.setAttribute('aria-label',label);
+        tab.dataset.boardPage=key;tab.setAttribute('aria-controls',grid.id);
+        tab.append(text('small',games.length+'종'));
+        pages.push({tab,grid});menu.append(tab);
         for(const meta of games){
           const b=action('',()=>launch(meta.id));b.dataset.play=meta.id;
           b.innerHTML=env.svg(meta.icon);b.append(text('strong',meta.title));grid.append(b);
         }
         main.append(grid);
       }
-      section('검·지팡이 협동 5종',success);
-      section('변신 미니게임 10종',[3,4,0,1,2].flatMap(i=>list.filter(b=>b.success!==true&&b.cycle===i)));
+      page('duo','검·지팡이',SUCCESS_LIST);
+      page('original','변신 1탄',original);
+      page('paired','변신 2탄',original.flatMap(game=>LIST.filter(b=>b.base===game.id)));
+      select(pages[0].tab);
       main.append(action('돌아가기',lobby,'duet-exit'));
       orientation();focus();
     }
     function dial(tries=0){
       const generation=++connection;
       const bind=fn=>(...args)=>{if(connection===generation)fn(...args);};
-      room=wire.open({host:host(),code,ticket,
+      room=wire.open({host:host(),code,ticket,resumeRelay,route:bind(badge),
         ready:bind(()=>{if(!joined){attempts=0;if(ticket)lostScreen();else waiting();}}),
         connected:bind(key=>{
           ticket=key;joined=true;peerReady=false;peerPresent=true;
+          resumeRelay=room.relay;latency=0;sim?.ping(0);badge();
           keepAwake();
           attempts=0;lastHear=now();lastPing=0;
           clearInterval(watch);watch=setInterval(heartbeat,650);
@@ -285,6 +307,7 @@
             // timed out. Freeze both producers before requesting missing frames.
             starting=resumePending=locked=false;
             paused=true;env.pause(true);
+            sim.setRelay(relay());
             const checkpoint=sim.recover();
             if(host())send(['load',epoch,match.id,match.seed,checkpoint]);
             pauseScreen();
@@ -295,10 +318,10 @@
         lost:bind(disconnected),
         error:bind(reason=>{
           if(ticket||opened){
-            if(reason==='expired'||reason==='version'||reason==='full'){fail(reason);return;}
+            if(['expired','version','full','invalid','taken'].includes(reason)){fail(reason);return;}
             reconnect();return;
           }
-          if(host()&&reason==='taken'&&tries<3){create(relay(),tries+1);return;}
+          if(host()&&reason==='taken'&&tries<3){create(wire.relay(code),tries+1);return;}
           fail(reason);
         }),received:bind(receive)});
     }
@@ -336,7 +359,7 @@
       inform('방 코드  '+group(code));focus();
     }
     function newRoom(){
-      const kind=relay();
+      const kind=wire.relay(code);
       const go=()=>{dispose();create(kind);};
       if(!match)return go();
       confirm('지금 게임을 끝낼까요?',go,lostScreen,'새 방 만들기');
@@ -388,7 +411,7 @@
       if(type==='bye'){
         if(!host())return fail('closed');
         clearInterval(watch);joined=peerReady=peerPresent=false;
-        ticket='';resetGame();room.forget();waiting('파트너가 나갔어요. 2P 입장 대기 중…');
+        ticket='';resumeRelay=false;resetGame();room.forget();waiting('파트너가 나갔어요. 2P 입장 대기 중…');
         return;
       }
       if(type==='present'&&typeof n==='boolean'){signal(n);return;}
@@ -406,14 +429,27 @@
         }else if(match.seed!==b||match.id!==a)return invalid();
         peerReady=true;
         if(number(m[4]))sim.resend(m[4]);
-        send(['loaded',epoch,sim.ack,present()]);return;
+        send(['loaded',epoch,sim.ack,present()]);
+        if(number(m[4]))restoreRecord();
+        return;
       }
       if(!match||epoch!==n)return;
       switch(type){
         case 'f':sim.receive(m);break;
+        case 'record':
+          if(a?.mode===match.id)window.HellRecords.receive(a);
+          break;
+        case 'recordClosed':
+          if(number(a)&&a>match.peerClosed){
+            match.peerClosed=a;
+            window.HellRecords.partnerClosed(a);
+            finishRecord();
+          }
+          break;
         case 'loaded':
           if(!host()||!number(a)||typeof b!=='boolean')return;
           peerReady=true;peerPresent=b;
+          if(!starting)restoreRecord();
           if(problem){send(['fault',epoch]);problemScreen(problem);return;}
           if(starting&&present()&&b){starting=false;locked=true;resume();}
           else{starting=false;sim.resend(a);pause();}
@@ -451,7 +487,7 @@
     function prepare(id,seed){
       sim?.stop();paused=true;problem='';locked=false;
       resumePending=false;starting=true;
-      match={id,seed};
+      match={id,seed,closed:0,peerClosed:0};
       document.body.dataset.side=String(seat+1);
       options.classList.remove('test-on');
       options.title='함께 일시정지';options.setAttribute('aria-label',options.title);
@@ -479,6 +515,7 @@
       hide();env.pause(false);
       lastStep=lastHear=now();
       sim.resume(ack);
+      finishRecord();
     }
     function resume(){
       if(!host()||!locked||!paused||resumePending||!joined||!match||!peerReady||!present()||!peerPresent||problem)return;
@@ -487,7 +524,9 @@
     }
     function pauseScreen(){
       if(!joined||!match||problem)return;
+      if(writing())announcePresence();
       const ok=present()&&peerPresent&&peerReady&&locked;
+      const returnToFeedback=document.activeElement?.id==='feedbackPair';
       show('pause','함께 일시정지',host()&&ok?resume:null);
       main.append(row());
       const buttons=block('duet-buttons');
@@ -497,10 +536,12 @@
         buttons.append(play,action('대기실로',()=>confirm('지금 게임을 끝낼까요?',returnRoom,pauseScreen,'대기실로'),'duet-alt'));
       }
       buttons.append(action('방 나가기',askLeave,'duet-alt'));
+      const feedback=window.HellDemoCampaign?.feedback;
+      if(feedback)buttons.append(action('피드백',feedback,'duet-alt','feedbackPair'));
       main.append(buttons);
       inform(!present()?'가로 화면으로 돌아와 주세요.':!peerPresent?'파트너를 기다리는 중…':
         host()&&!locked?'두 화면을 맞추는 중…':host()?'방 코드  '+group(code):'1P가 이어서 시작할 수 있어요.');
-      focus();
+      focus(returnToFeedback?$('feedbackPair'):null);
     }
     function pause(){
       if(!match||problem||!joined)return;
@@ -532,13 +573,13 @@
         if(!room&&!match&&!ticket)return home();
         if(problem)return problemScreen(problem);
         if(!joined){if(host()&&room)lostScreen();else reconnect();return;}
-        if(match){if(!paused)hide();else pauseScreen();}
+        if(match){if(!paused){hide();finishRecord();}else pauseScreen();}
         else if(previous==='boards')boards();else lobby();
       },'나가기');
     }
     function dispose(notify=false){
       clearInterval(watch);clearTimeout(retryTimer);connection++;
-      opened=false;
+      opened=resumeRelay=false;
       try{wakeLock?.release().catch(()=>{});}catch{}
       wakeLock=null;
       const old=room;
@@ -551,6 +592,21 @@
     function leave(){
       dispose(true);hide();env.clearInput();
       if(homeFocus?.isConnected)homeFocus.focus({preventScroll:true});
+    }
+    function restoreRecord(){
+      if(match.closed)send(['recordClosed',epoch,match.closed]);
+      window.HellRecords.reconnect();
+    }
+    function finishRecord(){
+      if(!match?.waiting||paused||!joined||screen==='confirm')return;
+      if(match.closed>match.peerClosed){
+        status('records','둘의 기록','파트너가 기록을 확인 중이에요.');
+        return;
+      }
+      const {done}=match.waiting;
+      match.waiting=null;
+      if(screen==='records')hide();
+      done?.();
     }
     function results(phase,button){
       if(!host())return [text('strong','1P가 고르고 있어요','duet-result')];
@@ -574,13 +630,17 @@
       }
     }
     let available=present();
-    function visibility(){
+    function announcePresence(){
       const next=present();
-      if(next===available)return;
+      if(next===available)return false;
       available=next;
       if(joined)send(['present',next]);
-      if(match&&!next&&!paused)pause();
-      else if(screen==='pause')pauseScreen();
+      return true;
+    }
+    function visibility(){
+      if(!announcePresence())return;
+      if(match&&!available&&!paused)pause();
+      else if(screen==='pause'&&!writing())pauseScreen();
       orientation();
     }
     function wake(){
@@ -612,9 +672,20 @@
     for(const event of ['focus','pageshow','online'])window.addEventListener(event,wake);
     return Object.freeze({
       invite,back:dismiss,results,pause,choice:(...args)=>sim?.choice(...args),
+      feedback(){
+        window.HellPlayerFeedback.root.addEventListener('close',visibility,{once:true});
+        visibility();
+      },
       focusLost(){if(match&&!paused)pause();},
+      sendRecord:data=>!!match&&joined&&send(['record',epoch,data]),
+      peerClosed:round=>!!match&&match.peerClosed>=round,
+      recordClosed(round,done){
+        if(!match)return;
+        match.closed=round;match.waiting={done};
+        send(['recordClosed',epoch,round]);
+        finishRecord();
+      },
       ended(){
-        sim?.stop();
         if(host())queueMicrotask(returnRoom);
       },
       frame(elapsed){

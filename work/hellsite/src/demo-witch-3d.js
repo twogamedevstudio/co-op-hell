@@ -595,7 +595,7 @@
   function actorPose(data,player,time,mood='idle',motion=null) {
     const actor=data.actors?.[player]??{x:player?.77:.23,y:.84};
     const raw=data.state?.actors?.[player];
-    const cart=data.stage===0?cartPose(data.state??{},motion):null;
+    const cart=data.stage===0&&!data.branchId?cartPose(data.state??{},motion):null;
     const rider=cart?riderPose(cart,player):null;
     const seat=rider&&offRails([rider.x,rider.y,rider.z]);
     const open=data.stage===2||!!data.branchId;
@@ -653,7 +653,7 @@
   }
 
   function mineMotion(battle,stage,lowMotion){
-    if(stage!==0||battle.interference?.parked===stage)return null;
+    if(stage!==0||battle.sectors[stage].branchId||battle.interference?.parked===stage)return null;
     if(battle.stage===0&&battle.phase==='active')return {tail:0,lowMotion};
     let tail=Infinity;
     if(battle.turn?.from===0)tail=battle.turn.progress*1.34;
@@ -681,8 +681,8 @@
     if(battle.closing||impact?.stage===stage)return 'cheer';
     if(phase!=='active')return null;
     const board=sectors[stage];
-    if(board.actors?.[index]?.motion==='hurt'||stage===0&&board.state.hit>0)return 'hurt';
-    if(stage===0&&board.state.shieldGuard?.pulse>0)return 'win';
+    if(board.actors?.[index]?.motion==='hurt'||stage===0&&!board.branchId&&board.state.hit>0)return 'hurt';
+    if(stage===0&&!board.branchId&&board.state.shieldGuard?.pulse>0)return 'win';
     return null;
   }
 
@@ -745,8 +745,9 @@
         crystal(scene,x,depth,floor+.06,(i%2?.49:.8)*s,glow(i%2?cream:tint));
       }
     }
-    const cart=cartPose(battle.sectors[0].state);
-    const [x,,depth]=offRails([cart.x,cart.y,cart.z]);
+    const paused=battle.sectors[battle.interference.parked];
+    const cart=!paused.branchId&&cartPose(paused.state);
+    const [x,,depth]=cart?offRails([cart.x,cart.y,cart.z]):[0,floor,z];
     const lift=2.61;
     scene.ring(x,lift,depth,.44*s,.068*s,glow(tint,.82),'xy',16);
     for(const dx of [-.12,.12])scene.box(x+dx*s,lift,depth,.114*s,.47*s,.108*s,glow(cream,.98));
@@ -1478,7 +1479,8 @@
     }
     else if(battle.interference?.warning==='turn'){
       const {direction,to}=battle.witchTalk,room=roomName(sectors,to);
-      heading=direction===1?room+'  ←  광차 일시 정지':'광차 일시 정지  →  '+room;
+      const paused=roomName(sectors,stage)+' 일시 정지';
+      heading=direction===1?room+'  ←  '+paused:paused+'  →  '+room;
     }
     else if(turn?.forced)heading=roomName(sectors,turn.to)+'부터 도전!';
     else if(battle.interference?.target){
@@ -1490,7 +1492,7 @@
       heading=target.branchId?window.HellBranchGames.get(target.branchId).objective:
         stage===0&&battle.interference.rotations?'광차 이어 타기!':null;
     }
-    else if(turn?.resuming)heading='광차로 복귀!';
+    else if(turn?.resuming)heading=roomName(sectors,turn.to)+' · 복귀!';
     else if(turn&&!battle.interference)heading=(turn.direction===1?'← ':'→ ')+roomName(sectors,turn.to);
     else if(phase==='closing')heading=roomName(sectors,stage)+' · 봉인 파괴!';
     else if(phase==='reward')heading='봉인 보상!';
@@ -1526,7 +1528,7 @@
     if(playing){
       const binding=spell?.fix&&(spell.holding??(spell.time<window.HellDemoTransform3D.timeline.bind));
       const guides=window.HellBranchGames3D;
-      const cart=stage===0?window.HellCartHUD.trialGuide(target):null;
+      const cart=stage===0&&!target.branchId?window.HellCartHUD.trialGuide(target):null;
       avoid.push(header,{left:316,right:644,top:ground-33,bottom:ground+33});
       if(bubble)avoid.push(bubble);
       if(target.branchId||cart){
@@ -1669,8 +1671,8 @@
     const focus=lowMotion?Number(phase!=='countdown'&&!battle.framing.overview):smooth(battle.framing.boardFocus);
     const casting=!lowMotion&&spell?.changes&&spell.rewrite;
     const surge=casting?smooth(clamp((spell.fixAge-.2)/1.27))*(1-smooth(clamp((spell.fixAge-1.48)/.56))):0;
-    const shot=phase==='countdown'&&battle.entrance!=null?openingShot(battle.entrance,lowMotion):null;
-    const wide=shot?.frame??camera(stage,focus+.22*surge);
+    const shot=battle.entrance!=null?openingShot(battle.entrance,lowMotion):null;
+    const wide=shot?.frame??camera(sectors[stage].branchId?2:stage,focus+.22*surge);
     if(!lowMotion&&(turn?.forced||turn?.resuming)){
       const follow=Math.sin(Math.PI*turn.progress)**2;
       wide.eye[0]+=turn.direction*2.76*follow;
@@ -1807,7 +1809,7 @@
       dialogue.anchor(ctx,head,[dialogue.faceBounds(scene,witch.face),...faces],header);
     }
     const board=sectors[stage];
-    if(phase==='active'&&fx&&window.HellBranchGames?.get(board.branchId)?.icon==='lantern'&&!board.cleared&&window.HellBranchGames3D?.sectorLights){
+    if(phase==='active'&&fx&&board.branchId==='lanternLabyrinth'&&!board.cleared&&window.HellBranchGames3D?.sectorLights){
       // A lighter veil than the standalone room: the lantern's pools stay readable while the witch stays lit.
       const lights=window.HellBranchGames3D.sectorLights(scene,{...board,forms},angles[stage]);
       if(head.visible)lights.push({x:head.x,y:head.y+40,r:120});

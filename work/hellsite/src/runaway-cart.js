@@ -2,7 +2,7 @@
   'use strict';
 
   const lanes = Object.freeze([0,1,2]);
-  const compactDuration=26, crossing=28;
+  const compactDuration=28, crossing=28;
   const base = [{id:'sword',name:'검'},{id:'wand',name:'지팡이'}];
   const {formId,profile,mark,combo,breaksRock,formEvents,hammerWindup,lightDuration,illuminated,illuminate,approachScale,
     prismChain}=window.HellCartCrossfire;
@@ -174,7 +174,7 @@
     return hazards;
   }
 
-  function makeSimulation(forms,mode,random,{trial=false,needed=1,duration=trial?compactDuration:93,endless=false,crossings=0}={}) {
+  function makeSimulation(forms,mode,random,{trial=false,needed=1,duration=trial?compactDuration:101,endless=false,crossings=0}={}) {
     const warningRange=trial?boltLaunchRange:39;
     const tune=configurations[mode],length=trial?43+crossings*crossing:640,stopZone=trial?14:18;
     let parts=loadout(forms);
@@ -986,7 +986,7 @@
   function create(incoming,seed,options) {
     const forms=rosterFor(incoming);
     const mode=0;
-    const raw=makeSimulation(forms,mode,seeded(seed),options?.endless?{...options,trial:true}:undefined);
+    const raw=makeSimulation(forms,mode,seeded(seed),options?.endless?{...options,trial:true}:{duration:options?.duration});
     const game=window.HellFormTools.wrap(0,mode,forms,raw,undefined,true);
     let autoplay=null,pressed=[false,false];
     return {

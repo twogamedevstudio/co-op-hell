@@ -2,6 +2,7 @@ const assert=require('node:assert/strict');
 const test=require('node:test');
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const campaignFixture=require('./campaign-fixture.cjs');
+const expand=require('./rotation-fixture.cjs');
 
 function boot(storage=new Map()){
   const w={},ctx=vm.createContext({window:w,localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)}});
@@ -14,16 +15,21 @@ function boot(storage=new Map()){
   return {w,body:w.HellBodyParts,games:w.HellBranchGames,start:(registry=w.HellBranchGames)=>w.HellEndless.create(registry,w.HellBodyParts,random)};
 }
 
-test('every registered game and classic is drawn once per bag, with legal pairs and no boundary repeat',()=>{
-  const {start,games,body}=boot(),session=start(),parts=body.createState();
+for(const expanded of [false,true])test(`${expanded?'expanded':'classic'} bag draws every game with legal pairs, no repeats and recent boss boards`,()=>{
+  const {start,games,body,w}=boot();
+  if(expanded)expand(w);
+  const session=start(),parts=body.createState();
   const expected=[...Array.from(games.LIST,m=>m.id),'classic0','classic1','classic2'].sort();
-  const seen=[],pairs=new Map(),lastBranches=[];
+  const seen=[],pairs=new Map(),branches=[];
   let previous,cycles=0;
   while(cycles<4){
     const r=session.next(),n=session.state.round;
     if(n%5===0){
       assert.equal(r.stage,3);
-      assert.deepEqual(Array.from(r.bossBranches),[null,...lastBranches]);
+      assert.equal(r.duration,100);
+      const recent=[...new Set(branches.slice().reverse())].slice(0,3).reverse();
+      const first=recent.at(-3);
+      assert.deepEqual(Array.from(r.bossBranches),[games.get(first)?.success?first:null,...recent.slice(-2)]);
     }else{
       const id=r.branch??'classic'+r.stage;
       assert.notEqual(id,previous);previous=id;seen.push(id);
@@ -31,13 +37,12 @@ test('every registered game and classic is drawn once per bag, with legal pairs 
         assert.equal(games.matchForms(id,r.forms),null);
         if(!pairs.has(id))pairs.set(id,new Set());
         pairs.get(id).add(r.forms.join('/'));
-        const i=lastBranches.indexOf(id);if(i>=0)lastBranches.splice(i,1);
-        lastBranches.push(id);if(lastBranches.length>2)lastBranches.shift();
+        branches.push(id);
       }
       if(seen.length===expected.length){assert.deepEqual(seen.splice(0).sort(),expected);cycles++;}
     }
     if(!r.bossBranches){
-      const base=r.branch?games.create(r.branch,r.forms,17).duration:[26,34,30][r.stage];
+      const base=r.branch?games.create(r.branch,r.forms,17).duration:[28,37,33][r.stage];
       assert.ok(r.duration>=base*2/3&&r.duration<=base);
       assert.ok(r.needed===2||r.needed===3);
       if(n===1)assert.deepEqual([r.duration,r.needed],[Math.round(base*7.6)/10,2]);
@@ -74,7 +79,7 @@ test('loss removes one part from the fuller seat; fifth-round boss restores a li
   for(let i=0;i<2;i++){s.next();s.finish(false,parts);}
   assert.equal(s.state.over,true);assert.equal(s.state.cleared,8);assert.equal(s.next(),null);
   const retry=start();assert.equal(retry.state.lives,3);
-  const first=retry.next(),base=first.branch?games.create(first.branch,first.forms,17).duration:[26,34,30][first.stage];
+  const first=retry.next(),base=first.branch?games.create(first.branch,first.forms,17).duration:[28,37,33][first.stage];
   assert.equal(first.duration,Math.round(base*7.6)/10);
 });
 
@@ -122,6 +127,7 @@ test('wins are independent of legacy points, stale sessions, assists and unavail
 
 test('actual compact classic courses and registry games honor both Endless rule tiers and can clear',()=>{
   const {w,games}=boot();
+  expand(w);
   for(const needed of [2,3]){
     const duration=needed===2?75:45;
     for(const {stage,id,forms} of [...games.LIST,...[0,1,2].map(stage=>({stage,forms:['sword','wand']}))]){
@@ -162,6 +168,9 @@ test('each fifth-round boss leaves time after every ordered recent-board combina
 test('only an unassisted campaign records its score, and returning to title restores Story',()=>{
   for(const tool of ['none','pass','titleForce','titleAuto','force','auto','toggle']){
     const {w,body,campaign,get,storage,writes,until,card}=campaignFixture();
+    const calls=[];
+    w.HellRecords={begin:mode=>calls.push(mode),tick(){},round:(win,assisted)=>calls.push([win,assisted]),
+      result:()=>calls.push(card().some(el=>el.textContent==='타이틀로')?'end':'early')};
     const story=body.activeState.set(body.preset('oneFail',1)),saved=JSON.stringify(story);
     const create=w.HellDemoB.create;
     let room=0;
@@ -179,7 +188,9 @@ test('only an unassisted campaign records its score, and returning to title rest
     assert.notEqual(body.activeState.get(),story);
     body.activeState.set(body.preset('full'));
     if(tool==='pass'){
-      until(s=>s.phase==='play');get('.demo-debug').click();card().find(n=>n.textContent==='성공 처리').click();
+      until(s=>s.phase==='result');
+      assert.ok(card().some(n=>n.textContent==='실제 결과 · 성공'));
+      card().find(n=>n.textContent==='성공 처리').click();
       pass(false);
     }
     until(s=>s.endless.state.round===2&&s.phase==='brief');
@@ -188,6 +199,8 @@ test('only an unassisted campaign records its score, and returning to title rest
     if(tool==='auto')campaign.startAutoplay('lose');
     if(tool==='toggle'){pass(true);pass(false);}
     until(s=>s.phase==='summary');
+    assert.deepEqual(calls.map(v=>Array.isArray(v)?v[0]:v),['endless',true,false,false,false,'end']);
+    assert.equal(calls.at(-2)[1],tool!=='none');
     assert.equal(storage.get('hell.endless.best'),tool==='none'?'3':'1',tool);
     assert.equal(writes.filter(k=>k==='hell.endless.best').length,Number(tool==='none'),tool);
     assert.equal(storage.get('hell.endless.bestWins'),tool==='none'?'1':undefined,tool);

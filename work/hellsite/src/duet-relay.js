@@ -4,6 +4,7 @@
 (() => {
   'use strict';
   const url='wss://broker.emqx.io:8084/mqtt',enc=new TextEncoder(),dec=new TextDecoder();
+  const maxCipher=12600,maxPlain=maxCipher/4*3-12-16,backlog=64,probeGrace=6500;
   const bytes=value=>enc.encode(value),b64=a=>btoa(String.fromCharCode(...a));
   const from64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
   const join=(...chunks)=>{
@@ -29,7 +30,7 @@
       if(!send(192,[]))return fail('network');
       if(probe){
         clearTimeout(grace);
-        grace=setTimeout(()=>fail('network'),6500);
+        grace=setTimeout(()=>fail('network'),probeGrace);
       }
     }
     const pulse=setInterval(()=>ping(Date.now()-last>35000),14000);
@@ -114,14 +115,16 @@
     let incoming=Promise.resolve(),outgoing=Promise.resolve(),busy=0,queued=0;
     const me=token(10),peers=new Map();
     const idPattern=/^[0-9a-f]{20}$/;
-    function transmit(kind,to,key,payload){
-      if(!wsReady||closed||queued>64)return false;
+    function transmit(kind,to,key,payload,previous){
+      if(!wsReady||closed||queued>backlog)return false;
       const meta=[me,to,kind];
-      const text=JSON.stringify(payload);
+      let data=bytes(JSON.stringify(previous===undefined?payload:[...payload,previous]));
+      if(data.length>maxPlain&&previous!==undefined)data=bytes(JSON.stringify(payload));
+      if(data.length>maxPlain)return false;
       queued++;
       outgoing=outgoing.then(async()=>{
         const iv=crypto.getRandomValues(new Uint8Array(12));
-        const block=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:bytes(JSON.stringify(meta))},key,bytes(text));
+        const block=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:bytes(JSON.stringify(meta))},key,data);
         const sent=hub.publish(JSON.stringify([...meta,b64(join(iv,new Uint8Array(block)))]));
         if(!sent&&!closed)fail('network');
       }).catch(()=>{if(!closed)fail('network');}).finally(()=>queued--);
@@ -138,19 +141,54 @@
       const key=await keys.channelKey(publicKey);
       if(closed)return;
       let done=false,onData,onEnd,outNumber=0,inNumber=0;
+      const sent=new Map(),pending=new Map();
+      let requested=0,answered=0,deadline;
+      // Carry the previous input so a single gap costs no extra round trip.
+      function send(text){
+        if(done||!transmit('play',id,key,[outNumber+1,text],sent.get(outNumber)))return false;
+        sent.set(++outNumber,text);
+        sent.delete(outNumber-backlog);
+        return true;
+      }
       function close(silent=false){
         if(done)return;
-        if(!silent)transmit('play',id,key,[++outNumber,null]);
-        done=true;peers.delete(id);onEnd?.();
+        if(!silent)send(null);
+        done=true;clearTimeout(deadline);
+        sent.clear();pending.clear();peers.delete(id);onEnd?.();
       }
       const link={
-        key,publicKey,close,listen(data,end){onData=data;onEnd=end;},
-        receive(n,text){
-          if(!Number.isSafeInteger(n)||n<=inNumber||done)return;
-          if(n!==inNumber+1||typeof text!=='string')return close(true);
-          inNumber=n;onData?.(text);
-        },
-        send:text=>!done&&transmit('play',id,key,[++outNumber,text])
+        key,publicKey,close,send,listen(data,end){onData=data;onEnd=end;},
+        receive(packet){
+          if(done)return;
+          const [n,text,previous]=packet;
+          // A large pair may not fit. Only the authenticated peer can ask
+          // for a cached sequence, once; older clients ignore non-integer IDs.
+          if(n==='resend'){
+            if(packet.length===2&&sent.has(text)&&text>answered){
+              answered=text;
+              transmit('play',id,key,[text,sent.get(text)]);
+            }
+            return;
+          }
+          if(!Number.isSafeInteger(n)||n<=inNumber||pending.has(n))return;
+          if(n-inNumber>backlog||packet.length>3||text!==null&&typeof text!=='string'||
+            previous!==undefined&&typeof previous!=='string')return close(true);
+          if(previous!==undefined&&n>inNumber+1&&!pending.has(n-1))pending.set(n-1,previous);
+          pending.set(n,text);
+          while(!done&&pending.has(inNumber+1)){
+            const next=pending.get(++inNumber);
+            pending.delete(inNumber);
+            if(next===null)return close(true);
+            onData?.(next);
+          }
+          if(done)return;
+          if(text===null)return close(true);
+          if(!pending.size){clearTimeout(deadline);deadline=undefined;return;}
+          if(requested===inNumber+1)return;
+          requested=inNumber+1;
+          transmit('play',id,key,['resend',requested]);
+          deadline??=setTimeout(()=>close(true),probeGrace);
+        }
       };
       peers.set(id,link);
       if(host)greet('seat',id);
@@ -159,7 +197,7 @@
     }
     async function receive([from,to,kind,cipher]){
       if(closed||typeof from!=='string'||!idPattern.test(from)||from===me||
-        (to!==me&&to!=='')||typeof cipher!=='string'||cipher.length>12600)return;
+        (to!==me&&to!=='')||typeof cipher!=='string'||cipher.length>maxCipher)return;
       const link=peers.get(from);
       const key=kind==='play'?link?.key:keys.greeting;
       if(!key)return;
@@ -169,7 +207,7 @@
       if(closed)return;
       const list=JSON.parse(dec.decode(plain));
       if(!Array.isArray(list))return;
-      if(kind==='play'&&to===me)link.receive(list[0],list[1]);
+      if(kind==='play'&&to===me)link.receive(list);
       else if(host&&kind==='probe')greet('taken',from);
       else if(host&&kind==='taken'&&to===me)fail('taken');
       else if(host&&kind==='knock'||!host&&kind==='seat'&&to===me)await admit(from,list[0]);

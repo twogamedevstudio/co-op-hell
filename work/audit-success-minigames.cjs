@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const test=require('node:test');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const {record}=require('./audit-duet-sync.cjs');
+const {record,follow}=require('./audit-duet-sync.cjs');
 const ids=['bladePrism','runeAnvil','blinkSlash','meteorParry','twinSeal'];
 const seeds=[0,1,7,42,137,0x40000013,0x87352613,0xdeadbeef,0xffffffff];
 const dt=1/60,native=['sword','wand'];
@@ -108,6 +108,28 @@ test('premature prism slashes recoil; a stationary beam loses charge to shadows'
   const charge=s.charge;
   game.tick(dt,hold());
   assert.ok(s.charge<charge);
+});
+test('runeAnvil: delayed billboard corrections keep the rune in reach through the strike',()=>{
+  for(const boss of [false,true]){
+    const game=make('runeAnvil',137,boss),queue=[];
+    let prior=[0,0],result;
+    for(let frame=0;!result&&frame<(game.duration+2)*60;frame++){
+      if(frame%8===0)prior=prior.map((mask,i)=>follow(game.view(),i,mask));
+      queue.push(prior);
+      prior=prior.map(mask=>mask&31);
+      const [a,b]=frame<25?[0,0]:queue.shift();
+      result=game.tick(dt,{p1:w.HellDuetSync.unpack(a,0),p2:w.HellDuetSync.unpack(b,1)});
+    }
+    assert.equal(result,'win',boss?'boss':'normal');
+  }
+});
+test('runeAnvil: holding away from the rune breaks the cast and drains charge',()=>{
+  const game=make('runeAnvil');
+  const {state:s}=until(game,v=>v.state.charge>.5);
+  const away={held:true,x:Math.sign(s.actors[1].x-s.goals[1][0])||1};
+  until(game,v=>!v.state.casting||v.state.ready,()=>({p2:away}));
+  assert.equal(s.ready,false);
+  until(game,v=>v.state.charge===0,()=>({p2:away}));
 });
 test('early and missed rune strikes cost the orb but allow a new summon',()=>{
   const game=make('runeAnvil');

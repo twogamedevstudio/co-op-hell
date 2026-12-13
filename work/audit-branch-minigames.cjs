@@ -53,7 +53,8 @@ const arena=()=>games.create('barrelBlast',['barrel','wand'],1).view().arena;
 
 check('LIST matches the shared contract',()=>{
   assert.equal(games.LIST.length,10);
-  assert.deepEqual(JSON.parse(JSON.stringify(games.LIST)),contract);
+  const advertised=JSON.parse(JSON.stringify(games.LIST));
+  assert.deepEqual(advertised.map(({duration,...item})=>item),contract);
   assert.ok(Object.isFrozen(games)&&Object.isFrozen(games.LIST));
 });
 check('get() returns metadata or null',()=>{
@@ -164,13 +165,13 @@ for(const [id,list] of Object.entries(variants))for(const forms of list){
   summary.push(row);
 }
 
-check('idle players lose cleanly on each board’s clock',()=>{
-  for(const {id,forms} of contract){
+check('idle players lose cleanly on the advertised clock',()=>{
+  for(const {id,forms,duration} of games.LIST){
     const game=games.create(id,forms,5);
     let result,frames=0;
     for(;frames<76/dt&&!result;frames++)result=game.tick(dt,{});
     assert.equal(result,'lose',id);
-    assert.ok(Math.abs(frames*dt-game.duration)<.05,`${id}: lost at ${(frames*dt).toFixed(2)}s`);
+    assert.ok(Math.abs(frames*dt-duration)<.05,`${id}: lost at ${(frames*dt).toFixed(2)}s`);
     assert.equal(game.progress(),0,id);
   }
 });

@@ -283,6 +283,8 @@ body[data-loading] #titleView .album-open{display:none}
 .touch-game .manual-seat,.manual.legacy .manual-seat{grid-template-columns:.6fr 1fr 1fr}
 .book-scenes{display:flex;gap:6px}
 .book-scenes .book-play{flex:1;white-space:nowrap;min-width:0;padding-inline:6px;font-size:clamp(13px,1.3vw,17px)}
+.book-scenes:has(.book-play:nth-child(2):not([hidden])) .book-play{white-space:normal;word-break:keep-all;text-wrap:balance}
+.book-scenes .book-play svg{flex:none}
 .book-scenes .book-play[hidden]{display:none}
 @media(prefers-reduced-motion:no-preference){
   .manual-keys i{animation:keyLesson 1.6s infinite}

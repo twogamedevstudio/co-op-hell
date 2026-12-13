@@ -6,7 +6,7 @@
   const rooms = ['광산', '대장간', '지하 감옥'];
   const routeNames = ['광차', '대장간', '감옥'];
   const requirements = [3, 3, 3];
-  const clocks=Object.freeze({forge:34,prison:30,witch:76,endlessWitch:92});
+  const clocks=Object.freeze({forge:37,prison:33,witch:83,endlessWitch:100});
   const bounds = (value, lower, upper) => Math.max(lower, Math.min(upper, value));
   const strength = form => bounds(Number(form.level) || 0, 0, 3);
   const family = form => window.HellFormTools.family(form);
@@ -815,7 +815,7 @@
     const rewards=!!options?.boardRewards;
     const branchIds=[0,1,2].map(index=>{
       const id=options?.bossBranches?.[index];
-      return index&&id&&window.HellBranchGames.get(id)?id:null;
+      return id&&window.HellBranchGames?.get(id)?id:null;
     });
     const freeze=stageClock(forms,20);
     let pendingReward=null;
@@ -834,13 +834,13 @@
       ['prison-ghost','prison-vault','prison-aegis'],
     ];
     const players = ['p1','p2'];
-    let timeLeft=duration, elapsed=0, stage=0, rotation=0, phase='countdown';
+    let timeLeft=duration, timeLimit=duration, elapsed=0, stage=0, rotation=0, phase='countdown';
     const visitLimit=()=>{
+      if(sectors[stage].branchId)return 20;
       if(stage===0){
         const {complete,brake,trialJump}=sectors[0].state;
         if(complete===1||trialJump&&brake.hold>=brake.required)return 22;
       }
-      if(sectors[stage].branchId)return 20;
       return stage===1?17:11.5;
     };
     let turn=null, spell=null, impact=null, closing=null, spellCount=0, endTime=0, testSeal=false;
@@ -896,7 +896,7 @@
         const tool = tools?.[i];
         const windup = tool?.engaged ? .15+.5*tool.progress : 0;
         const action = Math.max(want.action||0,sector.state.pulse?.[i]??0,tool?.fired??0,windup,input[players[i]]?.held?.25:0);
-        if(sector.index!==0)return {...want,action};
+        if(sector.index!==0||sector.branchId)return {...want,action};
         const {x,y} = sector.actors[i];
         const shiftX = want.x-x, shiftY = want.y-y, distance = Math.hypot(shiftX,shiftY);
         const step = distance ? Math.min(1,2.4*dt/distance) : 0;
@@ -995,7 +995,7 @@
     // cooldowns, hazards and elapsed time. No replay or re-roll when returning.
     function intervene(sector,advanced){
       if(!interference||needed<2||timeLeft<intrusion.reserve||freeze?.view().active||testSeal)return;
-      if(!rotations&&stage===0&&(advanced||visitTime>=intrusion.stall&&sector.state.reset>0)){
+      if(!rotations&&stage===0&&(advanced||!sector.branchId&&visitTime>=intrusion.stall&&sector.state.reset>0)){
         const target=turnDestination();
         if(!target)return;
         parked={stage,forms:forms.map(form=>({...form}))};
@@ -1102,13 +1102,13 @@
     function view(result) {
       const terminal=result==='win'||result==='lose'||phase==='won'||phase==='lost';
       return {
-        forms:forms.slice(),sfxEvents:audio.events,elapsed,timeLeft,stage,active:stage,totalDone:totalDone(),totalNeeded,
+        forms:forms.slice(),sfxEvents:audio.events,elapsed,timeLeft,timeLimit,stage,active:stage,totalDone:totalDone(),totalNeeded,
         phase:result==='win'?'won':result==='lose'?'lost':phase,
         framing:{boardFocus:result==='lose'?0:Math.min(boardFocus,timeLeft/pullbackDuration),overview:terminal||overview()},
         rotation:rotation+(turn?turn.direction*turn.progress:0),turn:turn&&{...turn},
         spell:terminal?null:spell&&{...spell},witchTalk:terminal?null:viewTalk(),visitTime,visitLimit:visitLimit(),waiting:[false,false],
         interference:interference?{parked:parked?.stage??null,rotations,rewrites,played,target:rewrite?.id??null,
-          resume:!!turn?.resuming,warning:phase==='omen'?(rewrite?'rewrite':'turn'):null}:null,
+          resume:!!turn?.resuming,warning:!terminal&&phase==='omen'?(rewrite?'rewrite':'turn'):null}:null,
         timeFreeze:freeze?.view()??null,pendingReward:pendingReward&&{...pendingReward},
         holdingSeal:phase==='active'&&isCleared(sectors[stage]),
         countdown:phase==='countdown'?Math.max(1,Math.ceil(3*countdownLeft/countDuration-1e-8)):null,
@@ -1131,6 +1131,7 @@
       };
     }
 
+    if(interference)fixForms();
     return {
       name:'마녀의 회전 결계',
       verb:'정면의 판마다 두 번 성공하세요. 판이 돌아도 바로 움직이고, 변신하면 새 도구로 이어가요.',
@@ -1152,7 +1153,9 @@
       get pendingReward(){return pendingReward&&{...pendingReward};},
       resumeAfterReward({bonusTime=0}={}){
         if(phase!=='reward')return false;
-        timeLeft+=Math.max(0,Number(bonusTime)||0);
+        const bonus=Math.max(0,Number(bonusTime)||0);
+        timeLimit+=bonus;
+        timeLeft+=bonus;
         freeze?.grant(partsFor(forms).map(p=>p.timeFreeze));
         for(const sector of sectors)sector.challenge.refreshParts?.();
         pendingReward=null;
@@ -1284,7 +1287,7 @@
         }else if(holding){
           sector.challenge.releaseInputs();
         }else if(earned&&(sector.index!==1||sector.branchId))sector.state.elapsed+=step;
-        else sector.challenge.tick(step,input,sector.index===0?wall:step);
+        else sector.challenge.tick(step,input,sector.index===0&&!sector.branchId?wall:step);
         const {tools,mission}=sector.challenge.view();
         placeActors(sector,step,input,tools);
         if(sector.state.complete>completed){
@@ -1328,7 +1331,7 @@
         const canTurn=!wardenRound&&!crossing&&sectors.some(other=>other!==sector&&!isCleared(other));
         const dueForTurn=canTurn&&visitTime>=visitLimit()-turnWarning;
         if(spellReady(totalDone())&&(!spellCount||!dueForTurn))announce('curse',curseWarning);
-        else if(dueForTurn||canTurn&&stage!==0&&sector.state.complete>visitUnits)announceTurn();
+        else if(dueForTurn||canTurn&&(stage!==0||sector.branchId)&&sector.state.complete>visitUnits)announceTurn();
       },
       draw(ctx, result, transform, {snapshot}={}) {
         return window.HellDemoWitch3D.draw(ctx,snapshot??view(result));

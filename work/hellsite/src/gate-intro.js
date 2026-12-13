@@ -64,7 +64,7 @@
     const opacity=opening?1:1-Math.min(1,Math.max(0,(t-motion)/reveal));
     screen.style.opacity=String(opacity);
     screen.style.setProperty('--gate-fill',Math.max(0,1-open*1.15));
-    if(window.Hell3D.fit(canvas,1120))still(canvas,open);
+    if(window.Hell3D.fit(canvas,1120,{fullscreen:true}))still(canvas,open);
   }
 
   function still(canvas,open=0){

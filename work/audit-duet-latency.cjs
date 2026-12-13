@@ -3,6 +3,7 @@
 // reaction and transport delay, instead of supplying a precomputed replay.
 const {follow}=require('./audit-duet-sync.cjs');
 const {window:w}=require('./export-unity.cjs');
+require('./rotation-fixture.cjs')(w,true);
 const {LIST}=w.HellBranchGames;
 const assert=require('node:assert/strict');
 const {create,hz}=w.HellDuetSync;
@@ -51,8 +52,17 @@ const slower=[
   [false,20,60,13,7],[false,105,60,16,7],[false,20,30,19,8],[false,180,30,13,6],
   [true,410,60,12,6],[true,560,60,13,7],[true,650,30,16,7],[true,780,24,19,8]];
 for(const seed of [137,1])for(const settings of slower)cases.push([...settings,seed]);
+const failures=[];
 for(const c of cases){
- const a=LIST.map(m=>run(m,...c));
- console.log('PASS',c.join('/').padEnd(18,' '),a.map(v=>(v.ok?v.seconds+'s':'-'+v.n).padStart(4,' ')).join(''),'q',Math.max(...a.map(v=>v.peak)),(a.reduce((n,v)=>n+v.avg,0)/a.length).toFixed(1));
+ const a=[];
+ for(const m of LIST){
+   try{a.push(run(m,...c));}
+   catch(error){
+     if(!(error instanceof assert.AssertionError))throw error;
+     failures.push(error.message.split('\n')[0]);
+   }
+ }
+ console.log(a.length===LIST.length?'PASS':'FAIL',c.join('/').padEnd(18,' '),a.length+'/'+LIST.length,'q',Math.max(...a.map(v=>v.peak)),(a.reduce((n,v)=>n+v.avg,0)/a.length).toFixed(1));
 }
+assert.deepEqual(failures,[]);
 console.log('PASS',LIST.length*cases.length,'live-feedback pairs, all earned three stars');

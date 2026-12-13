@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const {introShots,outroShots,restoredShots,encore,spellTiming,titleFade}=window.HellMoonStory;
+  const {introShots,outroShots,restoredShots,spellTiming,titleFade}=window.HellMoonStory;
   let shots=introShots, fadeStart=null;
   let shell = null, page = -1, onDone = null, animationFrame = 0, drawModel = null;
   let auto = true, frozen = false, popupOpen = false, unfocused = false, lifecyclePaused = false;
@@ -62,7 +62,7 @@
       const low=reduced(),ms=low?stage.still(shot,elapsed):elapsed;
       if(!low&&time-last<1000/30-.6)return;
       const {width,height}=canvas;
-      if(!window.Hell3D.fit(canvas,1280))return;
+      if(!window.Hell3D.fit(canvas,1280,{fullscreen:true}))return;
       const art=window.Hell3D.faceArt();
       if(low&&ms===still&&art===faceArt&&canvas.width===width&&canvas.height===height)return;
       last=time;still=low?ms:undefined;faceArt=art;
@@ -252,7 +252,7 @@
     button.querySelector('.ci-auto-state').textContent=auto?'켬':'끔';
   }
 
-  const isOpening=()=>shots===introShots||shots[0]===encore;
+  const isOpening=()=>shots===introShots;
   function start(callback,sequence=introShots,firstPage=0) {
     stop();
     const host=document.getElementById('introView');
@@ -365,19 +365,7 @@
     }
     start(callback,[...scene,{...outroShots.at(-1),subtitle,collected:count}]);
   }
-  const introEdition='moon-diorama';
-  let storyIntroSeen=false;
-  try{storyIntroSeen=localStorage.getItem('hell.story.introSeen')===introEdition;}catch{}
-  function startIntro(callback,story=false){
-    start(reason=>{
-      if(story&&!storyIntroSeen){
-        storyIntroSeen=true;
-        try{localStorage.setItem('hell.story.introSeen',introEdition);}catch{}
-      }
-      callback?.(reason);
-    },story&&storyIntroSeen?[encore]:introShots);
-  }
-  window.HellIntro=Object.freeze({start:startIntro,startOutro,advance,skip:finish,stop,suspend,drive,
+  window.HellIntro=Object.freeze({start:callback=>start(callback),startOutro,advance,skip:finish,stop,suspend,drive,
     get frameId(){return [shots[page]?.id,page,Math.round(elapsed)].join('/');},
     get isOutro(){return page>=0&&!isOpening();}});
 })();

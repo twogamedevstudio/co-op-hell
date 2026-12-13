@@ -3,9 +3,68 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {test}=require('node:test');
-const {chromium}=require('playwright-core');
+const fs=require('node:fs'),vm=require('node:vm');
+const sources=['body-parts','demo-form-tools','branch-minigames','success-minigames','duo-vistas',
+  'charm-vistas','carnival-vistas','demo-campaign','minis','qa-lab'];
+
+function loadLab(){
+  const window={addEventListener(){}};
+  const context=vm.createContext({window,document:{querySelectorAll:()=>[]},localStorage:{getItem:()=>null}});
+  for(const file of sources){
+    const filename=path.join(__dirname,'hellsite','src',file+'.js');
+    vm.runInContext(fs.readFileSync(filename,'utf8'),context,{filename});
+  }
+  return window;
+}
+
+function saved(entry){
+  const {id,key,forms,stage,branch,state:{cycle,parts,failures},seed,bossBranches}=entry;
+  return JSON.parse(JSON.stringify({gameId:id,key,legacy:false,forms,stage,branch,cycle,parts,failures,seed,bossBranches}));
+}
+
+test('QA replay covers each board and seat pair, including native openings and mixed endless boss histories',()=>{
+  const {HellQALab:lab,HellBranchGames:games,HellBodyParts:body,HellMinis:minis}=loadLab();
+  const lists=lab.catalog(),{current,legacy}=lists;
+  assert.equal(legacy.length,minis.games.length);
+  assert.equal(current.length,44);
+  assert.equal(new Set(current.map(item=>item.key)).size,44);
+  assert.equal(new Set(current.filter(item=>item.branch).map(item=>item.id)).size,30);
+  const check=entry=>{
+    const replay=lab.replayTarget(saved(entry),lists);
+    assert.ok(replay,`${entry.key} at stage ${entry.stage}`);
+    assert.deepEqual(saved(replay),saved(entry));
+  };
+  for(const entry of current){
+    if(entry.branch)assert.equal(games.matchForms(entry.branch,entry.forms),null);
+    check({...entry,seed:0});
+  }
+  assert.equal(lab.next(current.at(-1)).key,'gate-1');
+  const state=body.createState(3);
+  for(const {id} of games.SUCCESS_LIST)for(const stage of [0,1,2]){
+    check(lab.fromMap('map',stage,id,state,Array(stage).fill(null),0));
+  }
+  body.applyMutation(state,0,'magnet');
+  body.grant(state,1,'leftArm');
+  check(lab.fromMap('boss',3,null,state,['bellSwing','poleRail','booEcho'],0xffffffff));
+  check(lab.fromMap('boss',3,null,body.createState(),['bladePrism','cakeRally','magnetCrane'],0));
+});
+
+test('QA replay rejects malformed feedback and misplaced branches',()=>{
+  const {HellQALab:lab,HellBodyParts:body}=loadLab();
+  const lists=lab.catalog();
+  const note=saved(lab.fromMap('cart',0,'bellSwing',body.createState(),[],0));
+  for(const change of [{seed:-1},{forms:['magnet','wand']},{stage:3},{stage:'0'},{branch:'bladePrism'},
+    {bossBranches:['poleRail']},{bossBranches:[null,'unknown']},{bossBranches:[null,null,null,null]}]){
+    assert.equal(lab.replayTarget({...note,...change},lists),null,JSON.stringify(change));
+  }
+  const curse=saved({...lists.current.find(item=>item.id==='poleRail'),seed:2});
+  for(const change of [{stage:2},{cycle:1},{bossBranches:[null,'booEcho']}]){
+    assert.equal(lab.replayTarget({...curse,...change},lists),null,JSON.stringify(change));
+  }
+});
 
 async function openPage(t){
+  const {chromium}=require('playwright-core');
   const executablePath=process.env.CHROME_PATH;
   const browser=await chromium.launch({...(executablePath?{executablePath}:{channel:'chrome'}),
     args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl']});
@@ -17,7 +76,7 @@ async function openPage(t){
 async function loadSources(page){
   const src=path.join(__dirname,'hellsite','src');
   await page.goto(pathToFileURL(path.join(src,'shell.html')).href);
-  for(const file of ['body-parts','demo-form-tools','branch-minigames','demo-campaign','minis','qa-lab']){
+  for(const file of sources){
     await page.addScriptTag({path:path.join(src,file+'.js')});
   }
   await page.evaluate(()=>document.body.replaceChildren());
@@ -35,13 +94,6 @@ test('Saved QA history reopens only valid original combinations after reload; ke
     });
   };
   await load();
-  const catalog=await page.evaluate(()=>{
-    const {current,legacy}=HellQALab.catalog();
-    const pairs=current.filter(entry=>entry.branch);
-    return [current.length,new Set(pairs.map(entry=>entry.id)).size,pairs.length,
-      pairs.every(entry=>!HellBranchGames.matchForms(entry.branch,entry.forms)),legacy.length===HellMinis.games.length];
-  });
-  assert.deepEqual(catalog,[19,10,15,true,true]);
   await page.evaluate(()=>{
     const state=HellBodyParts.createState(4);
     HellBodyParts.applyMutation(state,1,'umbrella');
@@ -166,13 +218,21 @@ test('QA pauses inputs, preserves a variant across retries and reload, and expor
   await page.goto(pathToFileURL(path.resolve(input)).href);
   await page.waitForFunction(()=>window.HellApp);
   const click=name=>page.getByRole('button',{name,exact:true}).click();
+  const openTools=async()=>{
+    await page.locator('#optionsBtn').click();
+    await page.getByText('QA · 개발자 도구',{exact:true}).click();
+  };
+  const openCatalog=async()=>{
+    await openTools();
+    await page.locator('#minigameBtn').click();
+  };
   const run=()=>page.evaluate(()=>{
     const {stageSeed,seed,cycle,forms,boards,assisted,qa}=HellDemoCampaign.inspect();
     return {stageSeed,seed,cycle,forms:forms.map(f=>f.id),parts:HellBodyParts.activeState.get().parts,boards,assisted,qa};
   });
   const progress=()=>page.evaluate(()=>Object.entries(localStorage).filter(([k])=>!k.startsWith('hell.qa.')));
   const before=await progress();
-  await page.keyboard.press('F2');
+  await openCatalog();
   await page.locator('[data-key="cakeFlight:sword:umbrella"]').click();
   const start=await run();
   assert.equal(start.qa,true);
@@ -213,12 +273,13 @@ test('QA pauses inputs, preserves a variant across retries and reload, and expor
   assert.equal(records[1].seed,start.seed);
   assert.match(records[1].screenshot,/^data:image\/jpeg;base64,/);
   await click('다음 판');
-  assert.equal(await page.evaluate(()=>HellDemoCampaign.inspect().stage),0);
-  await page.locator('#qaBtn').click();
+  assert.equal(await page.evaluate(()=>HellDemoCampaign.inspect().forcedBranch),'cakeRally');
+  await openTools();
+  await page.locator('#qaFeedbackBtn').click();
   await click('목록');
   assert.deepEqual(await progress(),before);
   await page.reload();await page.waitForFunction(()=>window.HellApp);
-  await page.locator('#qaBtn').click();await click('피드백');
+  await openCatalog();await click('피드백');
   await page.getByRole('combobox').last().selectOption('retest');
   await page.getByText('상태를 저장했습니다.',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>HellQALab.getReport().feedback[1].status),'retest');
@@ -233,17 +294,19 @@ test('QA pauses inputs, preserves a variant across retries and reload, and expor
   assert.equal(await page.evaluate(()=>HellRun.inspect().seed),oldSeed);
   await page.keyboard.press('F2');await click('목록');
   await page.locator('.legacy-start').waitFor({state:'visible'});
-  await page.keyboard.press('Escape');await page.locator('#optionsBtn').click();
-  await page.getByText('시연자 도구',{exact:true}).click();
+  await page.keyboard.press('Escape');await openTools();
   await click('분기 마인드맵');
   await click('4회차');
+  await page.locator('[data-node=cart] select').selectOption('bellSwing');
+  await page.locator('[data-node=first] select').selectOption('poleRail');
+  await page.locator('[data-node=second] select').selectOption('booEcho');
   await page.locator('[data-node=first] .bm-port.win').click();
   await page.locator('[data-node=second] .bm-port.win').click();
   await click('QA 한 판');
   const boss=await run();
   assert.deepEqual(boss.forms,['magnet','wand']);
   assert.deepEqual(boss.parts,[['leftArm','rightArm'],['leftArm','rightArm']]);
-  assert.deepEqual(boss.boards,[null,'magnetCrane','ghostDrum']);
+  assert.deepEqual(boss.boards,['bellSwing','poleRail','booEcho']);
   await page.evaluate(()=>HellDemoCampaign.forceOutcome('lose'));
   await click('같은 조건 재시작');
   assert.deepEqual(await run(),boss);

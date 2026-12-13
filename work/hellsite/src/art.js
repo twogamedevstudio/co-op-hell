@@ -8,7 +8,9 @@
     if (!images.has(id)) {
       const img = new Image();
       img.alt = '';
-      img.src = sources[id];
+      const source = sources[id];
+      img.src = typeof source === 'string' ? source :
+        window.HellDisplay.highDetail && window.Hell3D.accelerated() ? source.full : source.compact;
       images.set(id,img);
     }
     return images.get(id);

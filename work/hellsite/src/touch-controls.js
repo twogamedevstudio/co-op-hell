@@ -128,7 +128,7 @@
         sync();
       }
     }, true);
-    const menuButton = node => node.closest('#optionsBtn, #qaBtn, #popup button, .part-choice');
+    const menuButton = node => node.closest('#optionsBtn, #popup button, .part-choice');
     document.addEventListener('pointerdown', event => {
       if (!mobile || event.pointerType !== 'touch') return;
       const button = menuButton(event.target);

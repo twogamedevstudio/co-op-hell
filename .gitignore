@@ -1,5 +1,7 @@
 __pycache__/
 work/hellsite/dist/
 work/hellsite/.font-cache/
+work/feedback/dist/
+work/feedback/*.sqlite*
 
 /dist/

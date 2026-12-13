@@ -21,7 +21,7 @@
     const native=['sword','wand'], classics=[0,1,2].map(stage=>({stage,branch:null,forms:()=>native.slice()}));
     const branches=games.LIST.map(meta=>{
       const board={stage:meta.stage,branch:meta.id,seconds:meta.duration??games.durationFor?.(meta.id)??27};
-      if(meta.success)return {...board,forms:()=>meta.forms};
+      if(meta.success)return {...board,success:true,forms:()=>meta.forms};
       const [left,right]=games.requiredForms(meta.id);
       const forms=bag(left.flatMap(a=>right.map(b=>[a,b])),random);
       return {...board,forms};
@@ -36,12 +36,13 @@
         if(state.over||current)return null;
         const round=++state.round,boss=round%5===0;
         const entry=boss?{stage:3,branch:null,forms:()=>native.slice()}:draw();
-        const bossBranches=boss?[null,...recent]:null;
+        const opening=recent.length===3&&recent[0].success?recent[0].branch:null;
+        const bossBranches=boss?[opening,...recent.slice(-2).map(board=>board.branch)]:null;
         if(entry.branch){
-          const i=recent.indexOf(entry.branch);
+          const i=recent.indexOf(entry);
           if(i>=0)recent.splice(i,1);
-          recent.push(entry.branch);
-          if(recent.length>2)recent.shift();
+          recent.push(entry);
+          if(recent.length>3)recent.shift();
         }
         const needed=boss||round<=5?2:3;
         const seconds=entry.seconds??base[entry.stage];

@@ -132,7 +132,10 @@
         s.casting=!s.delay&&q.held&&on(1);
         if(s.casting){
           const a=actors[1], drift=dt*r.drift[s.level];
-          place(a,limit([a.x+drift*s.side,a.y+drift*Math.cos(s.age)]));
+          const x=q.x||0,y=q.y||0;
+          // Slow steering on the rune without pulling the caster toward its center.
+          const brake=dt*shared.speed[1]*g.parts()[1].speedScale*(1-shared.guideMargin/r.pad)/Math.max(1,Math.hypot(x,y));
+          place(a,limit([a.x-x*brake+drift*s.side,a.y-y*brake+drift*Math.cos(s.age)]));
           engage(1,true,center);
         }
         if(!s.raised){

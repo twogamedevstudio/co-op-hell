@@ -457,7 +457,7 @@ function testCampaignRewards(){
   context.document=doc;context.Math=Object.assign(Object.create(Math),{random:()=>.38});
   context.Option=function(text,value,defaultSelected,selected){Object.assign(this,{text,value,defaultSelected,selected});};
   const campaign=window.HellDemoCampaign;
-  assets.HellApp.startCampaign=losses=>campaign.start(0,false,null,losses);
+  assets.HellApp.restartStory=()=>campaign.start();
   let gate;
   for(const direction of ['open','close'])assets.HellApp[direction+'Gate']=done=>{
     assert.equal(gate,undefined,'ceremonies must not overlap');
@@ -471,7 +471,6 @@ function testCampaignRewards(){
     const action=find(host.querySelector('.demo-card'),el=>el.textContent===text&&el.onclick);
     assert(action,'missing campaign action: '+text);action.onclick();
   };
-  const outcome=text=>{host.querySelector('.demo-debug').onclick();click(text);};
   const advance=elapsed=>campaign.update(dt,neutral(),elapsed,false);
   const confirm=(elapsed=.025)=>campaign.update(dt,{p1:{action:true},p2:{action:true}},elapsed);
   const holdOpen=()=>{
@@ -489,7 +488,7 @@ function testCampaignRewards(){
       advance(.2);holdOpen();
       finishGate('open');
       assert.equal(campaign.inspect().phase,'play','holding both interaction keys on the briefing must unlock and open the gate');
-      outcome('성공 처리');
+      assert.ok(campaign.forceOutcome('win'));
       if(stage===1)host.querySelector('.spell-skip').onclick();
       else advance(2.2);
       const upgraded=campaign.inspect();
@@ -516,14 +515,14 @@ function testCampaignRewards(){
       advance(dt);current=roster(campaign.inspect().appearance);
     }
     assert.notDeepEqual(current,entry,'the retry fixture needs a live boss curse');
-    outcome('실패 처리');finishGate('close');mash(24);
+    assert.ok(campaign.forceOutcome('lose'));finishGate('close');mash(24);
     assert.equal(campaign.inspect().phase,'defeat','a flurry of presses must leave both loss choices visible');
     advance(.4);confirm();
     finishGate('open');
     const retry=campaign.inspect();
-    assert.equal(retry.stage,3);assert.equal(retry.phase,'play');assert.equal(retry.remaining,76);
+    assert.equal(retry.stage,3);assert.equal(retry.phase,'play');assert.equal(retry.remaining,83);
     assert.deepEqual(roster(retry.appearance),current,'retry must keep the latest curse as well as both levels');
-    outcome('실패 처리');finishGate('close');click('처음부터 다시');
+    assert.ok(campaign.forceOutcome('lose'));finishGate('close');click('처음부터 다시');
     assert.equal(campaign.stage,0);assert.deepEqual(roster(campaign.inspect().forms),[['sword',0],['wand',0]]);
     passMode=false;
     function playBoss(practice){

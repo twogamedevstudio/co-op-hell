@@ -7,7 +7,7 @@
 }
 .cart-dashboard[hidden],.cart-lesson[hidden]{display:none}
 .cart-dashboard{
-  --cart-hud-top:max(9px,env(safe-area-inset-top));top:var(--cart-hud-top);
+  --cart-hud-top:calc(9px + env(safe-area-inset-top));top:var(--cart-hud-top);
   display:grid;gap:7px;width:clamp(250px,25cqw,305px);padding:8px 12px 7px;
   border:1px solid #61716d;border-radius:5px;background:#111a20f2;
   box-shadow:0 3px 12px #02090db5;
@@ -79,8 +79,8 @@ body:has(.cart-room) .player-hud .player-keys{display:none}
   .cart-dashboard{padding-inline:7px;width:236px}
   .cart-hull{gap:2px}.cart-hull i{width:8px}
   .cart-clock .cart-glyph{width:15px;height:15px}
-  .cart-room .demo-debug,.cart-room .spell-skip{font-size:10px}
-  .cart-room:has(.demo-debug:not([hidden]),.spell-skip:not([hidden])) .demo-room-header{top:42px;right:5px}
+  .cart-room .spell-skip{font-size:10px}
+  .cart-room:has(.spell-skip:not([hidden])) .demo-room-header{top:42px;right:5px}
 }
 @container(max-width:850px){
   .cart-room[data-campaign-phase=play] .demo-track :is(.seed-chip,.marathon em,.demo-stop:not([aria-current])){display:none}

@@ -3,6 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const test=require('node:test');
 const vm=require('node:vm');
+const {webcrypto:crypto}=require('node:crypto');
 
 function fixture({mobile=false,portrait=false,points=mobile?5:0}={}){
   const noop=()=>{};
@@ -38,9 +39,9 @@ function fixture({mobile=false,portrait=false,points=mobile?5:0}={}){
   options.closest=selector=>selector.startsWith('#optionsBtn')?options:element();
   options.contains=target=>target===options;
   let frame,now=0;
-  const sandbox=vm.createContext({window,document,performance:{now:()=>now},
+  const sandbox=vm.createContext({window,document,crypto,performance:{now:()=>now},
     localStorage:{getItem:()=>null},requestAnimationFrame:fn=>{frame=fn;}});
-  for(const name of ['display','gate-intro','touch-controls','sound-mix','app']){
+  for(const name of ['display','gate-intro','touch-controls','sound-mix','duo-records','app']){
     const file=path.join(__dirname,'hellsite','src',name+'.js');
     vm.runInContext(fs.readFileSync(file,'utf8'),sandbox,{filename:file});
   }

@@ -8,6 +8,21 @@
 #titleView .title-tools #onlineBtn{color:#c8ffef;border-color:#80d9cf;background:linear-gradient(145deg,#2c4b57,#1a223b)}
 #titleView .title-tools #onlineBtn svg{stroke:#9ef8e6;stroke-width:2}
 #titleView .title-tools #onlineBtn:hover{border-color:#acfff4}
+@container (max-width:960px){
+  #titleView .title-tools .album-open{min-height:44px;padding-inline:8px}
+  #titleView .title-sign{
+    --title-top:calc(58px + env(safe-area-inset-top));
+    top:var(--title-top);height:calc(60% - var(--title-top))
+  }
+}
+@container (max-width:960px) and (max-aspect-ratio:4/3){
+  #titleView .title-sign{height:calc(36% - var(--title-top))}
+}
+@container (max-width:490px){
+  #titleView .title-tools{gap:5px}
+  #titleView .title-tools .album-open:not(#onlineBtn){font-size:0;gap:0;width:44px}
+  #titleView .weapon-tag{display:none}
+}
 #phoneOnline{margin-top:12px;min-height:46px}
 body:not([data-view=title]) #phoneOnline,body[data-loading] #phoneOnline{display:none}
 body[data-side] .touch-rotate p{display:none}
@@ -109,7 +124,7 @@ body[data-side] .touch-rotate p{display:none}
 #duet .duet-pair img{height:clamp(32px,6dvh,50px);aspect-ratio:1;object-fit:cover;border-radius:50%;border:1px solid var(--hue)}
 #duet .duet-pair small{margin-left:auto;font:800 .77em var(--ui);color:var(--muted)}
 #duet .duet-pair i{font-style:normal;color:var(--honey)}
-#duet .duet-modes,#duet .duet-games{display:grid;grid-template-columns:1fr 1fr;gap:clamp(8px,1.8dvh,13px)}
+#duet .duet-modes{display:grid;grid-template-columns:1fr 1fr;gap:clamp(8px,1.8dvh,13px)}
 #duet :is(.duet-mode,.duet-await){position:relative;isolation:isolate;overflow:hidden;border:var(--stroke);
   display:flex;align-items:center;justify-content:flex-start;height:clamp(70px,15dvh,120px);background:#372341;
   border-radius:12px;padding:10px 19px;text-shadow:0 2px 4px #26142e;box-shadow:0 3px 0 #120c20}
@@ -135,19 +150,48 @@ body[data-side] .touch-rotate p{display:none}
 #duet .duet-mode::after{background:linear-gradient(90deg,#150d23f0 0%,#150d23a1 34%,transparent 69%)}
 #duet .duet-await{justify-content:center;height:clamp(100px,23dvh,186px)}
 #duet .duet-await b{padding:8px 18px;border:1px solid #dcaa7e99;border-radius:8px;background:#191028e3}
-#duet .duet-games button{display:flex;align-items:center;gap:12px;min-height:var(--btn);padding:4px 14px;text-align:left;
-  border:1px solid #925e71;border-radius:8px;background:linear-gradient(120deg,#533451,#2b1f37);font-weight:750}
-#duet .duet-games button:nth-child(even){background:linear-gradient(120deg,#264453,#291d3b);border-color:#5b6d89}
-#duet .duet-games svg{width:25px;height:25px;fill:none;stroke:var(--honey)}
-#duet .duet-games button:nth-child(even) svg{stroke:var(--mint)}
+#duet[data-screen=boards] .duet-panel{
+  display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--gap);align-items:center;width:min(900px,100%)
+}
+#duet[data-screen=boards] #duetBody{display:contents}
+#duet[data-screen=boards] :is(header,.duet-pages,.duet-games){grid-column:1/-1;margin:0}
+#duet[data-screen=boards] #duetNote{margin:0;text-align:right}
+#duet[data-screen=boards] :is(.duet-exit,#duetClose){min-height:44px;min-width:44px}
+#duet .duet-pages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
+#duet .duet-pages button{
+  display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:2px 8px;
+  min-height:44px;padding:4px;border:var(--stroke);border-radius:10px;background:#20172d;
+  font:700 1em/1.2 var(--display);word-break:keep-all
+}
+#duet .duet-pages small{font:700 .85em var(--ui)}
+#duet .duet-pages [aria-pressed=true]{color:#25162d;border-color:#fff5d4;background:linear-gradient(#fff0bf,#f0b070)}
+#duet .duet-games:not([hidden]){
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:1fr;gap:var(--gap);container-type:inline-size
+}
+#duet .duet-games button{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(2px,1dvh,7px);
+  min-height:clamp(46px,18dvh,110px);padding:2px 3px;word-break:keep-all;text-wrap:balance;
+  font-size:clamp(13px,2.5cqw,1em);line-height:1.2;letter-spacing:-.035em;
+  border:1px solid #925e71;border-radius:8px;background:linear-gradient(120deg,#533451,#2b1f37)
+}
+#duet .duet-games svg{flex:none;width:clamp(20px,6dvh,32px);height:auto;aspect-ratio:1;fill:none;stroke:var(--honey)}
+#duet #duet-original button{background:linear-gradient(120deg,#264453,#291d3b);border-color:#5b6d89}
+#duet #duet-original svg{stroke:var(--mint)}
+#duet #duet-paired button{background:linear-gradient(120deg,#473969,#271e3d);border-color:#8975a9}
+#duet #duet-paired svg{stroke:#dfc0ff}
+@media(max-width:500px) and (orientation:portrait){
+  #duet .duet-games:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
+  #duet .duet-games button{min-height:60px;font-size:1em}
+}
 @media(max-height:480px){
   #duet{--gap:8px;--pad:13px;--btn:40px;padding-block:5px}
   #duet .duet-face{height:clamp(62px,24dvh,110px);padding:7px}
   #duet .duet-face img{object-position:center 29%}
   #duet .duet-pair img{height:30px}
   #duet .duet-mode{height:clamp(50px,16dvh,72px)}
-  #duet .duet-games{gap:6px}
-  #duet .duet-games button{min-height:37px}
+  #duet[data-screen=boards]{--gap:5px;--pad:9px;
+    padding-block:max(5px,env(safe-area-inset-top)) max(5px,env(safe-area-inset-bottom))}
+  #duet[data-screen=boards] button:focus-visible{outline-offset:0}
   #duet :is(.duet-exit,#duetClose){min-height:34px;height:34px}
   #duet .duet-code{padding:2px}
   #duet .duet-entry>*{padding:8px}
@@ -164,7 +208,6 @@ body[data-side] .touch-rotate p{display:none}
   #duet .duet-qr{width:min(66%,var(--qr-size,185px))}
   #duet .duet-pair>div{flex-wrap:wrap;justify-content:center;border-radius:12px;gap:3px 7px;padding:5px}
   #duet .duet-pair small{margin:0}
-  #duet .duet-games{grid-template-columns:1fr}
   #duet .duet-mode{padding:8px}
   #duet header{gap:7px}
   #duet h2{font-size:19px}
@@ -172,12 +215,6 @@ body[data-side] .touch-rotate p{display:none}
   #duet .duet-face b{font-size:14px}
 }
 /* Keep the keypad and both join choices in view on short screens. */
-@media(max-height:358px) and (orientation:landscape){
-  #duet[data-screen=boards]{--gap:5px;--pad:10px}
-  #duet .duet-games{gap:3px 6px}
-  #duet .duet-games button{min-height:33px;padding-block:2px}
-  #duet .duet-games svg{width:22px;height:22px}
-}
 @media(max-width:580px) and (orientation:portrait) and (max-height:690px){
   #duet[data-screen=home]{--pad:12px;--gap:9px}
   #duet .duet-entry>*{padding:9px;gap:8px}

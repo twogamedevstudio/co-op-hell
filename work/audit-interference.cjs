@@ -6,15 +6,16 @@ const {HellDemoB:boss,HellBodyParts:body,HellBranchGames:branches}=w;
 const {reserve,gap}=boss.intrusion;
 const ids=branches.LIST.map(b=>b.id),targets=new Set();
 const runs=[],status={both:0,single:0,park:0,resume:0,timeout:0,rewrites:0};
-const snapshot=v=>JSON.stringify([v.state.elapsed,v.state.complete,v.state.distance,v.state.hp,v.state.lane,
+const snapshot=v=>JSON.stringify(v.branchId?[v.state,v.forms]:[v.state.elapsed,v.state.complete,v.state.distance,v.state.hp,v.state.lane,
   v.state.hazards,v.state.brake,v.state.reset,v.state.phase,v.state.jump,v.state.boost]);
 const forms=v=>v.forms.map(f=>f.id);
-function check(seed,hz,{boards=[null,null,null],pair=['sword','wand'],endless=false,duration=endless?92:76,lose=false,freeze=false,needed=2}={}){
+function check(seed,hz,{boards=[null,null,null],pair=['sword','wand'],endless=false,duration,lose=false,freeze=false,needed=2}={}){
   const state=body.preset(freeze?'full':'fresh',0);
   state.mutations=pair.map((id,i)=>body.MUTATIONS[id]?.seat===i?id:null);
   body.activeState.set(state);
   const game=boss.create(3,pair.map(id=>({id,level:2})),seed,null,
     {interference:true,boardRewards:!endless,endless,bossBranches:boards.slice(),duration,needed});
+  duration=game.duration;
   let v=game.view(),result,previous=-1,lastPlay=-Infinity,away,parked,parkForms,events=[],transform=null,bonus=0;
   const visited=new Set(),rewards=new Set();
   for(let i=0;!result&&i<(duration+100)*hz;i++){
@@ -70,7 +71,7 @@ function check(seed,hz,{boards=[null,null,null],pair=['sword','wand'],endless=fa
       assert.equal(transform.stage,v.stage);assert.equal(v.sectors[v.stage].taskId,transform.id);
       assert.equal(v.sectors[v.stage].complete,needed-1);assert.equal(v.sectors[v.stage].state.round,needed-1);
       assert(!branches.matchForms(transform.id,v.forms));
-      assert(forms(v).some((id,i)=>id!==transform.forms[i]&&body.MUTATIONS[id]));
+      assert(forms(v).some((id,i)=>id!==transform.forms[i]&&(branches.get(transform.id).success||body.MUTATIONS[id])));
       assert(v.forms.every(f=>f.level===2));
       assert(v.spell.rewrite&&v.spell.holding);
       if(v.spell.changes.length===2)status.both++;else status.single++;
@@ -86,7 +87,7 @@ function check(seed,hz,{boards=[null,null,null],pair=['sword','wand'],endless=fa
   }
   assert.equal(result,'win',who);assert.equal(visited.size,3);assert.equal(rewards.size,endless?0:3);
   assert.equal(v.totalDone,3*needed);assert.equal(v.phase,'won');
-  if(!freeze&&needed>1&&duration>=76){
+  if(!freeze&&needed>1&&duration>=83){
     assert.deepEqual(events.map(e=>e[0]),['turn','rewrite'],who);
     runs.push({gap:events[1][1]-events[0][1],cost:duration+bonus-v.timeLeft});
   }
@@ -110,5 +111,15 @@ check(809,60,{needed:3});
 for(const duration of [2,18,40,90])check(125,30,{lose:true,duration});
 assert(status.resume>=runs.length&&status.park-status.resume<=status.timeout); // losing runs may time out away from home
 assert.equal(targets.size,ids.length,JSON.stringify([...targets]));assert(status.single&&status.both);
+require('./rotation-fixture.cjs')(w);
+for(const [i,opening] of branches.SUCCESS_LIST.entries()){
+  const cycle=i%body.CYCLES.length;
+  const state=body.preset('oneFail',cycle);
+  const {player,mutation}=body.pickFailureMutation(state,1);
+  body.applyMutation(state,player,mutation.id);
+  const pair=state.mutations.map((id,i)=>id??(i?'wand':'sword'));
+  const boards=[opening.id,...[1,2].map(stage=>branches.LIST.find(meta=>meta.base&&meta.cycle===cycle&&meta.stage===stage).id)];
+  check(827+i,30,{boards,pair});
+}
 console.log('boss interference OK',JSON.stringify({runs:runs.length,targets:targets.size,...status,
   gapMin:Math.min(...runs.map(r=>r.gap)),costMax:Math.max(...runs.map(r=>r.cost))}));

@@ -71,6 +71,85 @@ function run(meta,relay,forms){
   return tape.length;
 }
 
+function tapDelay(relay){
+  const pending=[[],[]],actions=[[],[]],packets=[0,0],taps=[12,38,90];
+  let tick=0;
+  const pair=[0,1].map(seat=>create({
+    seat,epoch:1,relay,
+    send(packet){pending[1-seat].push(packet);packets[seat]++;return true;},
+    apply(d,{p1,p2}){
+      assert.equal(d,dt);
+      assert.equal(p1.action,p2.action);
+      if(p1.action)actions[seat].push(tick);
+    },
+    digest:()=>'',fault:assert.fail
+  }));
+  pair.forEach(s=>s.resume(0));
+  for(;tick<2*hz;tick++){
+    // Deliver before either seat advances. Hold four ticks, then drain at twice the link rate.
+    if(tick<36||tick>=40)pair.forEach((s,i)=>{
+      for(const packet of pending[i].splice(0,2))s.receive(packet);
+    });
+    pair.forEach(s=>s.advance(dt,pack({action:taps.includes(tick)})));
+  }
+  assert.deepEqual(...actions);
+  assert.equal(actions[0].length,taps.length);
+  if(relay)assert(packets.every(n=>n<=20),'relay exceeded ten packets per second');
+  return actions[0].map((at,i)=>at-taps[i]);
+}
+function stickyDelay(){
+  const delays=[false,true].map(tapDelay);
+  assert.deepEqual(delays.map(d=>d[2]),delays.map(d=>d[0]),'tap delay stayed elevated after jitter (direct, relay)');
+}
+
+function recurringJitter(relay,period=9){
+  const pending=[[],[]],sent=[[],[]],applied=[[],[]],packets=[0,0];
+  const stats=[0,1].map(()=>({frozen:0,longest:0,streak:0}));
+  let frame=0;
+  const pair=[0,1].map(seat=>create({
+    seat,epoch:2,relay,
+    send(packet){
+      const late=++packets[seat]%(relay?period/3:period)===0;
+      const delay=relay?(late?7:5):(late?3:2);
+      pending[1-seat].push({packet,at:frame+delay});
+      sent[seat].push(...packet[4]);
+      return true;
+    },
+    apply(d,{p1,p2}){
+      assert.equal(d,dt);
+      applied[seat].push([pack(p1),pack(p2)]);
+    },
+    digest:()=>applied[seat].slice(-hz).join(','),fault:assert.fail
+  }));
+  pair.forEach(s=>{s.ping(relay?300:100);s.resume(0);});
+  for(;frame<330;frame++){
+    pair.forEach((s,i)=>{
+      while(pending[i][0]?.at<=frame)s.receive(pending[i].shift().packet);
+      const before=s.played;
+      s.advance(1/30,pack({x:i?-1:1,action:frame%7===i}));
+      // At 30 fps even the slowest allowed clock owes a tick per render.
+      if(frame>=30&&s.played===before){
+        const a=stats[i];
+        a.frozen++;a.longest=Math.max(a.longest,++a.streak);
+      }else stats[i].streak=0;
+    });
+  }
+  for(const frames of applied)frames.forEach((p,n)=>assert.deepEqual(p,[sent[0][n],sent[1][n]]));
+  if(relay)assert(packets.every(n=>n<=110),'relay exceeded ten packets per second');
+  return stats;
+}
+function playout(){
+  for(const relay of [false,true]){
+    const stats=recurringJitter(relay);
+    assert(stats.every(s=>!s.frozen),`${relay?'relay':'direct'} recurring playout stalls: ${JSON.stringify(stats)}`);
+    const scattered=recurringJitter(relay,30);
+    // Allow the first two late packets to reveal their spacing.
+    const gap=relay?2:1;
+    assert(scattered.every(s=>s.frozen<=2*gap&&s.longest<=gap),
+      `${relay?'relay':'direct'} scattered playout stalls: ${JSON.stringify(scattered)}`);
+  }
+}
+
 // Dissimilar rendering rates, a radio stall, tab suspension, a ticketed
 // reconnect, and a mid-flight joint pause. A lost uplink cannot run the clock.
 function jitter(relay,rate1,rate2){
@@ -119,11 +198,11 @@ function jitter(relay,rate1,rate2){
 // A phone can reconnect before the other browser sees the old link close.
 // Also lose the link between the two halves of the "play" handshake. The
 // paused peer can still have ACKs for input that its partner discarded.
-function recovery(relay,first){
-  const frames=[[],[]],queue=[[],[]];
+function recovery(relay,first,switchToRelay=false){
+  const frames=[[],[]],queue=[[],[]],packets=[0,0];
   const pair=[0,1].map(seat=>create({
     seat,epoch:12,relay,
-    send(packet){queue[1-seat].push(packet);return true;},
+    send(packet){queue[1-seat].push(packet);packets[seat]++;return true;},
     apply(d,input){frames[seat].push(pack(input.p1)*65536+pack(input.p2));},
     digest:()=>frames[seat].slice(-hz).join(','),fault:reason=>assert.fail(reason+' on '+seat)
   }));
@@ -136,10 +215,11 @@ function recovery(relay,first){
       }
     }
   }
-  function reconnect(){
+  function reconnect(changeLink=false){
     queue.forEach(q=>q.splice(0)); // Drop all packets in the old channel.
     const checkpoint=pair.map(s=>s.recover());
     for(const s of pair){
+      if(changeLink)s.setRelay(true);
       assert.equal(s.ack,s.played);
       s.advance(1,512);
     }
@@ -159,13 +239,18 @@ function recovery(relay,first){
   drain(first);
   for(let k=0;k<3;k++)pair[first].advance(4*dt,512);
   assert(pair[first].played>pair[1-first].played);
-  let at=reconnect();
+  let at=reconnect(switchToRelay);
   pair[first].resume(at);
   pair[first].advance(4*dt,2); // rewritten input after the first resume
   assert(pair[1-first].state.other>at,'stale ACK must cover speculative inputs');
   at=reconnect();
   pair.forEach(s=>s.resume(at));
+  if(switchToRelay){
+    assert(packets.every(n=>n>hz),'session did not start on the direct link');
+    packets.fill(0);
+  }
   play(190);
+  if(switchToRelay)assert(packets.every(n=>n<=190*10/hz),'reconnected timeline exceeded relay budget');
   reconnect();
   for(const s of pair)assert(s.state.verified>=300&&!s.state.failed);
 }
@@ -198,6 +283,10 @@ function boundary(){
   assert.deepEqual(fail,['desync']);assert.equal(sync.state.ready,false);
 }
 function main(){
+  require('./rotation-fixture.cjs')(w,true);
+  stickyDelay();
+  playout();
+  recovery(false,0,true);
   boundary();
   for(const relay of [false,true])for(const first of [0,1])recovery(relay,first);
   let ticks=0,plays=0;
@@ -209,4 +298,4 @@ function main(){
   console.log('PASS',plays,'duets,',ticks,'verified input pairs,',varied,'frames across 8 mixed-rate sessions');
 }
 if(require.main===module)main();
-module.exports={record,follow,followPrompt};
+module.exports={record,follow,followPrompt,stickyDelay,playout,recurringJitter,recovery};

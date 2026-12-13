@@ -4,10 +4,10 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const src=path.join(__dirname,'hellsite','src');
 const window={},context=vm.createContext({window});
-for(const file of ['body-parts','demo-form-tools','cart-crossfire','runaway-cart','branch-minigames','branch-minigames-3d',
-  'success-minigames','success-minigames-3d']){
+for(const file of ['body-parts','demo-form-tools','cart-crossfire','runaway-cart','branch-minigames','branch-minigames-3d']){
   vm.runInContext(fs.readFileSync(path.join(src,file+'.js'),'utf8'),context,{filename:file+'.js'});
 }
+require('./rotation-fixture.cjs')(window,true);
 const games=window.HellBranchGames,body=window.HellBodyParts;
 const sign=(value,margin=13)=>Math.abs(value)>margin?Math.sign(value):0;
 function react(view,i){

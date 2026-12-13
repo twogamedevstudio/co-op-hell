@@ -12,6 +12,26 @@ const chrome=process.env.CHROME_PATH||['C:/Program Files/Google/Chrome/Applicati
 const output=process.argv[3];
 if(output)fs.mkdirSync(output,{recursive:true});
 const errors=[];
+const swordIds=['bladePrism','runeAnvil','blinkSlash','meteorParry','twinSeal',
+  'bellSwing','melodyRelay','shadowPuppet','candySpan','breezeKite'];
+const routeIds=[
+  [['barrelBlast','barrelBalance'],['ghostTether','ropeRescue']],
+  [['lanternLabyrinth','shadowStage'],['steamSluice','steamGarden']],
+  [['shieldVolley','shieldSpring'],['sledGale','starLift']],
+  [['magnetCrane','poleRail'],['ghostDrum','booEcho']],
+  [['duckParade','duckDive'],['cakeFlight','cakeRally']],
+];
+async function boardChoices(page){
+  const choices=await page.locator('[data-board]').evaluateAll(items=>items.map(item=>({
+    id:item.dataset.board,available:item.checkVisibility({checkVisibilityCSS:true})&&!item.matches(':disabled'),
+    x:item.offsetLeft,
+  })));
+  const ids=choices.map(item=>item.id);
+  assert.equal(ids.length,30);
+  assert.deepEqual(new Set(ids),new Set([...swordIds,...routeIds.flat(2)]));
+  assert.deepEqual(choices.filter(item=>!item.available),[]);
+  return choices;
+}
 async function open(browser,mobile=false){
   const page=await browser.newPage({viewport:mobile?{width:844,height:390}:{width:1280,height:720},
     hasTouch:mobile,isMobile:mobile,deviceScaleFactor:1});
@@ -188,18 +208,15 @@ async function checkLives(page,lives){
 }
 async function marathon(browser){
   const page=await open(browser),q=s=>page.locator(s),key=page.keyboard;
-  // Draw fresh bags to start in a particular room. All results and saves come
-  // from ordinary play, including the clock and the two keyboard tracks.
+  // Fix only the opening draw; score the real keyboard win and idle losses.
   const draw=async id=>{
-    await page.evaluate(target=>{
+    const first=await page.evaluate(seed=>{
       const c=HellDemoCampaign;
-      for(let i=0;i<300;i++){
-        const info=c.inspect();
-        if(target==='cart'?info.cart:info.forcedBranch===target)return;
-        c.startEndless();
-      }
-      throw Error('Could not draw '+target);
-    },id);
+      c.startEndless({seed});
+      const info=c.inspect();
+      return info.cart?'cart':info.forcedBranch;
+    },id==='cart'?4294966700:200);
+    assert.equal(first,id);
     await advance(3,id==='cart');
     const startRem=await page.evaluate(()=>HellDemoCampaign.inspect().remaining);
     await key.down('Space');await key.down('Enter');await phase(page,'play');await key.up('Space');await key.up('Enter');
@@ -231,14 +248,47 @@ async function marathon(browser){
   await playDrum(page,2);
   await phase(page,'parts');
   assert.equal(await page.evaluate(()=>localStorage.getItem('hell.endless.bestWins')),null);
+  let score;
   for(const lives of [2,1,0]){
-    await advance(lives);await checkLives(page,lives);
+    await advance(lives);
+    if(!lives){
+      const dialog=q('#duoRecords');
+      await dialog.waitFor();
+      assert.match(await dialog.innerText(),/무한 · 둘의 기록/);
+      assert.match(await dialog.innerText(),/1연승 · 1승 3패/);
+      await key.press('Enter');await key.press('Space');
+      assert.ok(await dialog.getByLabel('1P').isVisible(),'action keys after play skipped the duo record');
+      await key.press('ArrowLeft');await key.press('Enter');
+      assert.ok(await dialog.getByLabel('2P').isVisible(),'steering at the results screen discarded the record');
+      score=await dialog.getByText(/^1\d,\d{3}점$/).innerText();
+      await dialog.getByLabel('1P').fill('구름');
+      await dialog.getByLabel('2P').fill('별빛');
+      await dialog.getByRole('button',{name:'기록 등록'}).click();
+      assert.ok(await dialog.getByText('구름별빛단',{exact:true}).isVisible());
+      assert.ok(await dialog.getByText('1위',{exact:true}).isVisible());
+      await dialog.getByRole('button',{name:'계속',exact:true}).click();
+      await dialog.waitFor({state:'hidden'});
+    }
+    await checkLives(page,lives);
     assert.equal(await q('#partsStrip .lit').count(),Math.max(0,lives-1));
     await shot(page,'15-endless-'+lives);
   }
   await page.waitForFunction(()=>HellDemoCampaign.cardReadable);
   assert.equal(await q('.finish-stamp b').textContent(),'1승');
   await page.reload();await page.waitForFunction(()=>window.HellApp);
+  await q('#recordsBtn').click();
+  const records=q('#duoRecords');
+  await records.getByRole('button',{name:'무한',exact:true}).click();
+  const row=records.getByRole('listitem');
+  assert.equal(await row.count(),1);
+  assert.match(await row.innerText(),/구름별빛단/);
+  assert.match(await row.innerText(),/구름 × 별빛/);
+  assert.match(await row.innerText(),/1연승 · 1승 3패/);
+  assert.ok(await row.getByText(score,{exact:true}).isVisible());
+  await records.getByRole('button',{name:'스토리',exact:true}).click();
+  assert.equal(await row.count(),0);
+  assert.ok(await records.getByText('첫 번째 자리는 누구의 차지일까요?').isVisible());
+  await records.getByRole('button',{name:'닫기'}).click();
   await q('#endlessMode').click();await shot(page,'16-endless-title');await q('#startBtn').click();
   await draw('cart');
   // Hold the same cart frame while measuring four layouts. A real idle cart can
@@ -258,11 +308,25 @@ async function marathon(browser){
     await checkBounds(page,'#partsStrip,.marathon,.cart-vitals,.cart-hull i');
   }
   await page.close();
-  console.log('PASS  endless keyboard win, three losses, painted hearts, high wins after reload and cart HUD');
+  console.log('PASS  endless keyboard win, three losses, painted hearts, local duo ranking, mode separation after reload and cart HUD');
 }
 async function desktop(browser){
   const page=await open(browser),q=sel=>page.locator(sel),key=page.keyboard;
   await checkBounds(page,'#startBtn,.mode-select');await shot(page,'01-title');
+  const original=page.viewportSize();
+  for(const [width,height] of [[320,568],[390,844],[568,320],[667,375],[844,390],[960,540],[1024,768]]){
+    await page.setViewportSize({width,height});
+    const obscured=await page.getByRole('heading',{name:'협동 게임 지옥'}).evaluate(heading=>{
+      const logo=heading.getBoundingClientRect();
+      return [...document.querySelectorAll('.title-tools button,.header-tools button,.mode-select button')].filter(el=>{
+        const r=el.getBoundingClientRect();
+        return !el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))||
+          r.right>logo.left&&r.left<logo.right&&r.top<logo.bottom&&r.bottom>logo.top;
+      }).map(el=>el.textContent||el.title);
+    });
+    assert.deepEqual(obscured,[],`title or controls obscured at ${width}×${height}`);
+  }
+  await page.setViewportSize(original);
   await page.evaluate(()=>localStorage.setItem('hell.story.introSeen','moon-cast'));
   await page.reload();
   await page.waitForFunction(()=>window.HellApp);
@@ -271,12 +335,10 @@ async function desktop(browser){
   for(let i=0;i<5;i++){
     await q('#startBtn').click();
     await q('.ci-shell').waitFor({state:'visible'});
-    if(i===0){
-      await q('.ci-auto').click();
-      assert.ok(await opening.getByText('성문 앞').isVisible(),'Seeing the previous intro must not skip the new opening');
-      await shot(page,'02-intro');
-      await key.press('Enter');await opening.getByText('마법사',{exact:true}).waitFor();
-    }else assert.ok(await opening.getByRole('button',{name:/출발/}).isVisible(),'A repeat visit should open on the encore');
+    await q('.ci-auto').click();
+    assert.ok(await opening.getByText('성문 앞').isVisible(),'Visit '+(i+1)+' must start at the gate');
+    if(i===0)await shot(page,'02-intro');
+    await key.press('Enter');await opening.getByText('마법사',{exact:true}).waitFor();
     await key.press('Escape');await phase(page,'brief');
     const report=await page.evaluate(()=>{
       const {cycle,seed,stageSeed}=HellDemoCampaign.inspect();
@@ -284,18 +346,32 @@ async function desktop(browser){
     });
     assert.ok(report.ok);seeds.push(report.seed);
     await page.evaluate(()=>HellApp.title());
-    if(i===0)await page.reload();
+    if(i===0){
+      await page.evaluate(()=>localStorage.setItem('hell.story.introSeen','moon-diorama'));
+      await page.reload();
+    }
   }
   assert.ok(new Set(seeds).size>1);
-  console.log('PASS  story starts, full opening + encore, seed and course mapping');
+  console.log('PASS  full opening on every visit despite saved intro flag, seed and course mapping');
   await q('#singleMode').click();await q('#startBtn').click();
-  assert.equal(await q('[data-board]').count(),15);
+  const boards=await boardChoices(page);
+  assert.equal(new Set(boards.map(board=>board.x)).size,2);
+  await q('[data-board]').last().scrollIntoViewIfNeeded();
+  await q('[data-board]').last().click({trial:true});
   await q('[data-board="ghostDrum"]').click();await phase(page,'brief');
   const startRem=await page.evaluate(()=>HellDemoCampaign.inspect().remaining);
   await key.down('Space');await page.waitForFunction(()=>document.querySelector('.unlock-label[data-player="1"]').classList.contains('full'));
   assert.equal(await page.evaluate(()=>HellDemoCampaign.inspect().phase),'brief','one key must not open the gate');
   await key.down('Enter');await phase(page,'play');await key.up('Enter');await key.up('Space');
   await page.waitForFunction(startRem=>HellDemoCampaign.inspect().remaining<startRem-0.08,startRem);
+  const timer=q('.demo-room').getByRole('meter',{name:'남은 시간'});
+  const meter=await timer.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    return {left:+el.ariaValueNow,total:+el.ariaValueMax,top:rect.top,width:rect.width,height:rect.height,
+      fill:el.firstElementChild.getBoundingClientRect().width/rect.width};
+  });
+  assert.ok(meter.height>0&&meter.top>=0&&meter.top<36&&meter.width>640);
+  assert.ok(meter.left>0&&meter.left<meter.total&&Math.abs(meter.left-meter.total*meter.fill)<.06);
   await key.press('Escape');await page.getByRole('button',{name:'계속하기'}).waitFor();
   const remaining=await page.evaluate(()=>HellDemoCampaign.inspect().remaining);await page.waitForTimeout(350);
   assert.equal(await page.evaluate(()=>HellDemoCampaign.inspect().remaining),remaining);
@@ -369,8 +445,7 @@ async function keycaps(browser,filter){
     for(const code of pulses)await key.press(code);
   }
   await q('#singleMode').click();await q('#startBtn').click();
-  const ids=await q('[data-board]').evaluateAll(items=>items.map(item=>item.dataset.board));
-  assert.equal(ids.length,15);
+  const ids=(await boardChoices(page)).map(board=>board.id);
   const selected=filter==='all'?ids:filter.split(',');
   for(const id of selected){
     assert.ok(ids.includes(id),'Unknown board '+id);
@@ -426,16 +501,16 @@ async function keycaps(browser,filter){
 async function journeys(browser){
   const page=await open(browser);
   await page.locator('#soundBtn').click();
-  const routeIds=[['barrelBlast','ghostTether'],['lanternLabyrinth','steamSluice'],['shieldVolley','sledGale'],
-    ['magnetCrane','ghostDrum'],['duckParade','cakeFlight']];
-  const samples=[...[0,1,2,3,4].map(c=>[c,'WWW']),...[0,1,2,3,4].map(c=>[c,'LLW']),[3,'LWW'],[4,'WLW']];
-  for(const [cycle,script] of samples){
+  const samples=[...[0,1,2,3,4].map(c=>[c,'WWW']),...[0,1,2,3,4].map(c=>[c,'LLW']),[3,'LWW'],[4,'WLW'],
+    ...[.64,.44,.57,.58,.15].map((fraction,c)=>[c,'LLW',fraction]),[0,'WWW',.69]];
+  const seen=new Set(),openers=new Set();
+  for(const [cycle,script,fraction=.42] of samples){
     await page.locator('#startBtn').click();await page.keyboard.press('Escape');
-    const result=await page.evaluate(([cycle,script])=>{
-      const c=HellDemoCampaign,b=HellBodyParts,seed=Math.floor((cycle+.42)*4294967296/5)>>>0;
+    const result=await page.evaluate(([cycle,script,fraction])=>{
+      const c=HellDemoCampaign,b=HellBodyParts,seed=Math.floor((cycle+fraction)*4294967296/5)>>>0;
       c.start(0,false,null,[0,0,0],b.createState(cycle),{seed});
       const branches=[],empty={p1:{},p2:{}},q=s=>document.querySelector(s);
-      const retry=cycle===3&&script==='LLW';
+      const retry=cycle===3&&script==='LLW'&&fraction===.42;
       let info,checkpoint,retried=false,shouldRetry=false;
       for(let i=0;i<20000;i++){
         if(HellGateIntro.active){HellGateIntro.skip();continue;}
@@ -443,7 +518,10 @@ async function journeys(browser){
         info=c.inspect();
         if(info.phase==='brief'){
           branches.push(info.branches[info.stage]?.id??null);
-          if(info.stage===3)checkpoint=JSON.stringify([info.stageSeed,b.activeState.get()]);
+          if(info.stage===3){
+            if(JSON.stringify(info.battle.boards)!==JSON.stringify(branches.slice(0,3)))throw Error('boss entry history drift');
+            checkpoint=JSON.stringify([info.stageSeed,b.activeState.get()]);
+          }
           // The losses are explicit fixtures. All victories are earned with the room's normal input solver.
           if(script[info.stage]==='L')c.forceOutcome('lose');else c.startAutoplay('win');
         }else if(info.phase==='parts'){
@@ -457,6 +535,10 @@ async function journeys(browser){
           c.forceOutcome('lose');
         }else if(info.phase==='defeat'){
           if(!retry||retried)throw Error('unexpected boss defeat');
+          const dialog=q('#duoRecords');
+          if(!dialog?.open||dialog.querySelector('input')||!dialog.innerText.includes('테스트 기록은 순위에서 제외돼요.'))
+            throw Error('assisted defeat must show an unranked result');
+          dialog.querySelector('.dr-primary').click();
           q('.demo-actions button').click();
           if(JSON.stringify([c.inspect().stageSeed,b.activeState.get()])!==checkpoint)throw Error('boss retry drift');
           retried=true;c.startAutoplay('win');
@@ -464,33 +546,41 @@ async function journeys(browser){
         else c.update(1/30,empty,1/30,false);
       }
       return {branches,boards:info.boards,battle:info.battle,ending:q('.ci-shell')?.dataset.shot,total:b.count(),assisted:info.assisted,
-        pickedSuccess:[HellBranchGames.pickSuccess(1,seed),HellBranchGames.pickSuccess(2,seed)],
-        successIds:HellBranchGames.SUCCESS_LIST.map(g=>g.id),
         retried,unlocked:[localStorage.getItem('hell.story.true'),localStorage.getItem('hell.story.normal')]};
-    },[cycle,script]);
-    const expected=[null,script[0]==='L'?routeIds[cycle][0]:result.pickedSuccess[0],
-      script.slice(0,2).includes('L')?routeIds[cycle][1]:result.pickedSuccess[1]];
-    if(script[0]==='W')assert.ok(result.successIds.includes(expected[1]));
-    if(!script.slice(0,2).includes('L')){
-      assert.ok(result.successIds.includes(expected[2]));
-      assert.notEqual(expected[1],expected[2]);
+    },[cycle,script,fraction]);
+    const played=result.branches.slice(0,3);
+    assert.equal(played.length,3);
+    openers.add(played[0]);
+    for(const [stage,id] of played.entries()){
+      const allowed=script.slice(0,stage).includes('L')?routeIds[cycle][stage-1]:swordIds;
+      assert.ok(stage===0&&id===null||allowed.includes(id),`Unexpected board ${id} at ${cycle}/${script}/${stage}`);
+      seen.add(id);
     }
+    assert.equal(new Set(played).size,3,'repeated board in '+played);
     const total=Math.min(10,6+2*script.split('').filter(x=>x==='W').length);
-    assert.deepEqual(result.branches.slice(0,3),expected);
-    assert.deepEqual(result.boards,expected);
+    assert.deepEqual(result.boards,played);
     assert.equal(result.battle.interference.rotations,1);
     assert.equal(result.battle.interference.rewrites,1);
-    assert.equal(result.battle.boards.filter((id,i)=>id!==expected[i]).length,1);
+    assert.equal(result.battle.boards.filter((id,i)=>id!==played[i]).length,1);
     assert.deepEqual(result.battle.complete,[2,2,2]);
     assert.equal(result.total,total);
     assert.equal(result.ending,total===10?'outro-true-victory':'outro-witch-shock');
     assert.ok(result.assisted);
-    assert.equal(result.retried,cycle===3&&script==='LLW');
+    assert.equal(result.retried,cycle===3&&script==='LLW'&&fraction===.42);
     assert.deepEqual(result.unlocked,[null,null]);
-    await page.waitForTimeout(540);await shot(page,'story-'+cycle+'-'+script);
-    await page.evaluate(()=>HellApp.title());
+    await page.waitForTimeout(540);await shot(page,'story-'+cycle+'-'+script+(fraction===.42?'':'-alternate'));
+    await page.keyboard.press('Escape');
+    const dialog=page.locator('#duoRecords');
+    await dialog.waitFor();
+    assert.match(await dialog.innerText(),/테스트 기록은 순위에서 제외돼요/);
+    assert.equal(await dialog.getByRole('textbox').count(),0);
+    await dialog.getByRole('button',{name:'계속',exact:true}).click();
+    await page.locator('#startBtn').waitFor();
+    assert.equal(await page.evaluate(()=>localStorage.getItem('hell.duo.v1.story')),null);
     console.log('PASS  route',cycle+1,script,result.boards.join(' / '),result.total,result.ending,result.retried?'with retry':'');
   }
+  assert.ok(openers.has(null)&&openers.size>1,'journeys must start with both cart and sword games');
+  for(const id of routeIds.flat(2))assert.ok(seen.has(id),'missing journey board '+id);
   await page.close();
 }
 async function controllers(browser){
@@ -514,10 +604,23 @@ async function controllers(browser){
   await step([0],[2]);await step();
   await page.waitForFunction(()=>document.querySelector('html.controller-1.controller-2'));
   assert.ok((await q('.title-coop:not(.touch-title)').innerText()).includes('Ⓐ'));
+  for(const gesture of [[[14,13]],[[14],[14,13]]]){
+    await page.evaluate(()=>{
+      HellRecords.begin('story');HellRecords.tick(15);HellRecords.round(true);HellRecords.result();
+    });
+    for(const direction of gesture)await step(direction);
+    await step();await tap(0);
+    assert.ok(await q('#duoRecords').getByLabel('1P').isVisible(),'one diagonal stick movement and confirm skipped the duo record');
+    await tap(1);
+    await q('#duoRecords').waitFor({state:'hidden'});
+  }
   await tap(14);await tap(0);
   await page.waitForSelector('#popup .quick-grid');
+  const choices=await boardChoices(page);
   await tap(15);assert.equal(await page.evaluate(()=>document.activeElement.dataset.board),'runeAnvil');
-  await tap(13);await tap(13);await tap(13);await tap(14);
+  const target=choices.findIndex(board=>board.id==='ghostDrum');
+  for(let i=1;i<target;i+=2)await tap(13);
+  if(target%2===0)await tap(14);
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.board),'ghostDrum');
   await tap(0);await phase(page,'brief');
   const startRem=await page.evaluate(()=>HellDemoCampaign.inspect().remaining);
@@ -549,27 +652,46 @@ async function touch(browser){
     assert.ok(r,selector);return {id,x:r.x+r.width*(.5+dx),y:r.y+r.height/2,force:.7};
   }
   const gesture=points=>channel.send('Input.dispatchTouchEvent',{type:points.length?'touchStart':'touchEnd',touchPoints:points});
-  await q('#qaBtn').tap();
+  const standaloneQA=page.getByRole('button',{name:/QA|메모 F2/});
+  const developerTools=q('#popup summary').filter({hasText:'QA · 개발자 도구'});
+  assert.equal(await standaloneQA.count(),0);
+  await page.keyboard.press('F2');
+  assert.ok(await q('#popup').isHidden(),'F2 must not launch QA from the title');
+  await q('#optionsBtn').tap();
+  await developerTools.tap();
+  await q('#minigameBtn').tap();
   await q('[data-key="cakeFlight:sword:umbrella"]').tap();
   await phase(page,'play');
   const stick=await point('#touchStick1',1,.3);
   await gesture([stick]);
-  await gesture([stick,await point('#qaBtn',2)]);
+  await gesture([stick,await point('#optionsBtn',2)]);
   await gesture([]);
-  assert.ok(await q('#qaNote').isVisible(),'the second finger must pause QA without releasing the movement stick first');
+  await developerTools.tap();
+  await q('#qaFeedbackBtn').tap();
+  await q('#qaNote').waitFor();
   await q('#qaNote').fill('우산을 펼칠 때');
   await checkBounds(page,'#qaNote,.qa-save,#popFoot button');
   await shot(page,'qa-touch');
   await page.getByRole('button',{name:'목록',exact:true}).tap();
   await q('#popClose').tap();
   await q('#albumBtn').tap();await q('[data-entry]').first().waitFor();await page.waitForTimeout(530);
-  await shot(page,'07-book');await q('#popClose').tap();await q('#singleMode').tap();await q('#startBtn').tap();
+  await shot(page,'07-book');
+  await q('[data-entry="drum"]').tap();
+  const shelf=q('.book-scenes').getByRole('button');
+  assert.deepEqual(await shelf.allTextContents(),['쿵! 유령 깨우기','유령 메아리 합창단']);
+  await shelf.last().tap();await phase(page,'brief');
+  assert.equal(await page.evaluate(()=>HellDemoCampaign.inspect().single),'booEcho');
+  await q('#optionsBtn').tap();
+  await page.getByRole('button',{name:'일시정지',exact:true}).tap();
+  await page.getByRole('button',{name:'다른 게임'}).tap();
+  await boardChoices(page);
   await q('[data-board="magnetCrane"]').tap();await phase(page,'brief');
   const startRem=await page.evaluate(()=>HellDemoCampaign.inspect().remaining);
   await page.waitForTimeout(410);await checkBounds(page,'.demo-card,.unlock-label');await shot(page,'08-gate');
   const keys=await Promise.all([1,2].map(i=>point('.unlock-label[data-player="'+i+'"]',i)));
   await gesture(keys);await page.waitForFunction(()=>['play','opening'].includes(HellDemoCampaign.inspect().phase));await gesture([]);
   await page.waitForFunction(startRem=>HellDemoCampaign.inspect().remaining<startRem-0.1,startRem);
+  assert.equal(await standaloneQA.count(),0);
   await gesture(await Promise.all(['#touchStick1','#touchAction1','#touchAction2','#touchStick2'].map((s,i)=>point(s,i+1,i===0?.3:i===3?-.3:0))));
   await page.waitForFunction(()=>document.querySelectorAll('[data-held]').length===4);
   await page.waitForTimeout(160);await shot(page,'09-four-touch');await gesture([]);

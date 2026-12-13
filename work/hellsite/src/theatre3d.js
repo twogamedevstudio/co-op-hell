@@ -101,7 +101,7 @@
   }
   function render(canvas,mode,t=0,o={}) {
     const width=canvas.width,height=canvas.height,aspect=width/height;
-    const scaled=['title','outro','reveal','five','clink'].includes(mode);
+    const scaled=['title','outro','reveal','five','clink','portal'].includes(mode);
     const ratio=scaled?(window.HellDisplay?.scale(width,height)??1):1;
     const s=engine.buffer(width,height,ratio).scene;
     const obj=(kind,x,y,z,scale,extra={})=>s.model(kind,{x,y,z,scale,time:t,...extra});
@@ -259,9 +259,10 @@
     if(!face||art)icons.set(key,url);
     return url;
   }
-  function fitted(el,max=950){
+  function fitted(el,max=950,{fullscreen=false}={}){
     const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return false;
-    const k=Math.min(window.devicePixelRatio||1,1.4,max/Math.max(w,h));
+    const limit=Math.min(1.4,max/Math.max(w,h));
+    const k=fullscreen&&engine.accelerated()?window.HellDisplay.density(w,h,limit):Math.min(window.devicePixelRatio||1,limit);
     const a=Math.max(64,Math.round(w*k)),b=Math.max(48,Math.round(h*k));
     if(el.width!==a)el.width=a;if(el.height!==b)el.height=b;return true;
   }

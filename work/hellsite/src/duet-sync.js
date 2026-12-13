@@ -24,9 +24,11 @@
   function create({seat,epoch,relay,send,apply,digest,fault}){
     const local=new Uint16Array(history),remote=new Uint16Array(history);
     const hashes=new Map(),claims=new Map();
-    const batch=relay?6:1;
+    const relayBatch=6,relayInterval=relayBatch/hz;
     let own=0,other=0,played=0,sent=0,received=0,queued=0,carry=0,budget=0;
-    let pace=1;
+    const spareSince=[];
+    let pace=1,previousOther=0,clock=0;
+    let lastGap=0,recurrence=0,starved=false;
     let lastCheck=0,verified=0,failed=false,ready=false,latency=0,idle=0;
     const bad=reason=>{if(!failed){failed=true;ready=false;fault(reason);}};
     const ring=(n)=>n%history;
@@ -60,9 +62,8 @@
         claims.set(at,hash);compare(at);
       }
     }
-    function flush(force=false){
-      if(failed||!force&&(!ready||own-sent<batch))return;
-      if(own===sent)return;
+    function flush(){
+      if(failed||own===sent)return;
       if(own-sent>96||own-received>=history-1){bad('behind');return;}
       const data=[];
       for(let i=sent;i<own;i++)data.push(local[ring(i)]);
@@ -77,7 +78,6 @@
       const lead=relay?14:Math.max(7,Math.min(14,Math.ceil(latency*.03)+5));
       // Reserve time for a human response too. At 200–300 ms a quick
       // direction correction can otherwise cross the entire landing zone.
-      // Relayed frames are sent in batches of six even on a fast link.
       const target=Math.min(1,Math.max(.55,relay?400/(400+latency*.65):425/(325+latency)));
       pace+=Math.max(-wall*.7,Math.min(wall*.55,target-pace));
       const dt=wall*pace;
@@ -92,14 +92,31 @@
         local[ring(own++)]=(buttons&~once)|queued;
         queued=0;
       }
+      // Keep the broker's ten sends/second budget even when the game clock slows.
       idle+=wall;
-      if(own>sent&&(own-sent>=batch||idle>.16)){flush(true);idle=0;}
+      if(own>sent&&(!relay||idle+1e-9>=relayInterval)){flush();idle=0;}
       budget+=dt*hz;
       const due=Math.floor(budget+1e-7),available=Math.min(own,other)-played;
       budget=Math.max(0,budget-due);
-      // Pace a burst across render frames, particularly for a batched relay.
-      const steps=Math.min(available,due+(available>due+batch+2?2:0));
-      simulate(steps);
+      // After repeated underruns a surplus must survive another observed
+      // jitter cycle. Consecutive empty renders count as one gap.
+      clock+=wall;
+      if(due){
+        if(available<due&&!starved&&played){
+          recurrence=lastGap&&clock-lastGap<history/hz?clock-lastGap:0;
+          lastGap=clock;
+        }
+        starved=available<due;
+        const surplus=Math.max(0,available-due);
+        while(spareSince.length<surplus)spareSince.push(clock);
+        spareSince.length=surplus;
+        const burst=surplus>(relay?relayBatch:1)+2;
+        const sustained=surplus&&clock-spareSince[0]>=.5+recurrence&&other>previousOther&&previousOther>played;
+        const extra=burst?2:sustained?1:0;
+        if(extra)spareSince.splice(0,extra);
+        previousOther=other;
+        simulate(Math.min(available,due+extra));
+      }
     }
     function simulate(steps){
       const running=ready;
@@ -120,7 +137,7 @@
     }
     // Flush before acknowledging a pause. Both sides settle at the later already
     // presented frame, then discard ONLY input scheduled beyond that boundary.
-    function seal(){if(ready)flush(true);stop();return played;}
+    function seal(){if(ready)flush();stop();return played;}
     function align(frame){
       if(ready||!inRange(frame,Math.min(own,other))||frame<played){bad('behind');return;}
       simulate(frame-played);
@@ -138,15 +155,18 @@
     function resend(ack){
       if(!inRange(ack,own)||own-ack>96){bad('behind');return;}
       sent=received=ack;
-      flush(true);
+      flush();
     }
     function resume(frame){
       if(failed)return;
       if(frame!==played){bad('desync');return;}
-      sent=received=other=own=played;
+      previousOther=sent=received=other=own=played;
+      clock=spareSince.length=lastGap=recurrence=0;
+      starved=false;
       pace=1;ready=true;
     }
     return Object.freeze({advance,receive,choice,stop,resume,seal,align,recover,resend,
+      setRelay(enabled){relay=enabled;},
       ping(ms){if(inRange(ms,10000))latency=ms;},
       get ack(){return other;},
       get played(){return played;},

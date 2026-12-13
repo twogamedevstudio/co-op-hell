@@ -36,7 +36,7 @@
     const list=catalog()[entry.legacy?'legacy':'current'];
     return fresh(list[(list.findIndex(item=>item.key===entry.key)+1)%list.length]);
   }
-  function replayTarget(note,lists){
+  function replayTarget(note,lists=catalog()){
     const original=lists[note.legacy?'legacy':'current'].find(item=>sameGame(note,item));
     if(!original||note.seed!==(note.seed>>>0))return null;
     const replay={seed:note.seed,review:true};
@@ -46,14 +46,21 @@
       !Array.isArray(note.parts)||note.parts.length!==2||!note.parts.every(Array.isArray))return null;
     const state=body.clone({...note,mutations:note.forms});
     const history=note.bossBranches;
-    if(history!=null&&(!Array.isArray(history)||history.length>3||!history.every((id,i)=>
-      id===null||i>0&&window.HellBranchGames.LIST.some(game=>game.id===id&&(game.success||game.stage===i)))))return null;
+    const boss=original.stage===3;
+    // Endless keeps the two most recent boards, regardless of their story gates.
+    function validBoard(id,i){
+      if(id===null)return true;
+      const game=window.HellBranchGames.LIST.find(game=>game.id===id);
+      return game&&(game.success||i>0&&(boss||game.stage===i));
+    }
+    if(history!=null&&(!Array.isArray(history)||history.length>3||!history.every(validBoard)))return null;
     const success=window.HellBranchGames.get(original.branch)?.success;
-    if(success&&note.stage!==1&&note.stage!==2)return null;
-    const entry=target(success?note.stage:original.stage,original.branch,state,history);
+    if(note.branch!==undefined&&note.branch!==original.branch)return null;
+    if(success ? ![0,1,2].includes(note.stage) : note.stage!==original.stage)return null;
+    const entry=target(note.stage,original.branch,state,history);
     if(original.branch&&!success&&original.state.cycle!==state.cycle||entry.key!==original.key||
       !entry.forms.every((id,i)=>id===note.forms[i]&&state.parts[i].length===note.parts[i].length)||
-      !original.branch&&original.stage!==3&&state.mutations.some(Boolean))return null;
+      !original.branch&&!boss&&state.mutations.some(Boolean))return null;
     return {...entry,...replay};
   }
 
@@ -254,8 +261,9 @@
       }
       panel.append(element('h3','','변신 '+new Set(branches.map(game=>game.id)).size+'종 · '+branches.length+'조합'));
       for(const [cycle] of body.CYCLES.entries()){
-        const row=element('div','qa-cycle');
-        row.append(element('b','',(cycle+1)+'회차'),...branches.filter(game=>game.state.cycle===cycle).map(card));
+        const row=element('div','qa-cycle'),tiles=element('div','qa-grid');
+        tiles.append(...branches.filter(game=>game.state.cycle===cycle).map(card));
+        row.append(element('b','',(cycle+1)+'회차'),tiles);
         panel.append(row);
       }
     }
@@ -301,5 +309,5 @@
     };
     if(!outcome)note.focus({preventScroll:true});
   }
-  window.HellQALab={catalog,fromMap,next,picker,feedback,getReport};
+  window.HellQALab={catalog,fromMap,next,replayTarget,picker,feedback,getReport};
 })();

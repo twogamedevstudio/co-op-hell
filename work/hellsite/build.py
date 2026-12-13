@@ -64,12 +64,15 @@ def character_skin(paintings, hero):
     offset = texture["byteOffset"]
     if offset + texture["byteLength"] != model["buffers"][0]["byteLength"]:
         raise ValueError(f"Expected the {hero} texture after the mesh and animation buffers")
-    encoded = BytesIO()
+    variants = {}
     with Image.open(BytesIO(data[offset:offset + texture["byteLength"]])) as skin:
-        skin.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
-        skin.save(encoded, "WEBP", quality=84, method=6)
-    pixels = base64.b64encode(encoded.getbuffer()).decode("ascii")
-    paintings[image_id] = f"data:image/webp;base64,{pixels}"
+        for name, side in (("full", 2048), ("compact", 1024)):
+            skin.thumbnail((side, side), Image.Resampling.LANCZOS)
+            encoded = BytesIO()
+            skin.save(encoded, "WEBP", quality=84, method=6)
+            pixels = base64.b64encode(encoded.getbuffer()).decode("ascii")
+            variants[name] = f"data:image/webp;base64,{pixels}"
+    paintings[image_id] = variants
     motion = base64.b64encode(data[:offset]).decode("ascii")
     meta = json.dumps(model, separators=(",", ":")).replace("<", "\\u003c")
     adapter = read(f"{hero}-skin.js")
@@ -78,7 +81,7 @@ def character_skin(paintings, hero):
 
 
 def build():
-    styles = "\n".join(read(s) for s in ["shell.css", "intro.css", "run.css", "finish.css", "frames.css", "gate-intro.css", "demo.css", "demo-campaign.css", "title-stage.css", "cart-hud.css", "witch-dialogue.css", "touch-controls.css", "moon-polish.css", "cinema.css", "duet.css", "qa-lab.css"])
+    styles = "\n".join(read(s) for s in ["shell.css", "intro.css", "run.css", "finish.css", "frames.css", "gate-intro.css", "demo.css", "demo-campaign.css", "title-stage.css", "cart-hud.css", "witch-dialogue.css", "touch-controls.css", "moon-polish.css", "cinema.css", "duet.css", "duo-records.css", "qa-lab.css", "player-feedback.css"])
     for key, file, mime in [
         ("FONT_KR_URI", ART / "fonts/NotoSansKR-UI.woff2", "font/woff2"),
         ("FONT_REACTION_URI", ART / "fonts/CoopHell-Reactions.woff2", "font/woff2"),
@@ -113,18 +116,19 @@ def build():
 }""", read("character-skin.js"), read("hero-skin.js"), skins, "})();")))
     code.extend(read(file) for file in ("demo-art.js","demo-scenes.js","body-parts.js","demo-models-3d.js","demo-transform-3d.js","demo-combine-3d.js","demo-form-tools.js","demo-tool-effects-3d.js","demo-mine-forge-3d.js","demo-prison-3d.js","demo-witch-3d.js","runaway-cart-3d.js","cart-crossfire.js","runaway-cart.js","cart-hud.js","witch-dialogue.js","witch-failure.js"))
     for suffix in ("-3d.js", ".js"):
-        code.append(read("branch-minigames" + suffix))
-        code.append(read("success-minigames" + suffix))
-    code.extend(read(file) for file in ("endless.js","demo-b.js","stage-demo.js","demo-campaign.js"))
+        for module in ("branch-minigames", "success-minigames", "duo-vistas", "charm-vistas", "carnival-vistas"):
+            code.append(read(module + suffix))
+    code.extend(read(file) for file in ("endless.js","duo-records.js","demo-b.js","stage-demo.js","demo-campaign.js"))
     if not DRAFT:
         music = read("music.js")
         for key, file in [("MUSIC_THEME_URI", "castle.mp3"), ("MUSIC_BATTLE_URI", "battle.mp3")]:
             music = music.replace(key, data_uri(ART / "audio" / file, "audio/mpeg"))
         code.append(music)
     code.append(online_libs())
+    code.append((ROOT.parent / "feedback/policy.js").read_text(encoding="utf-8-sig"))
     code.extend(read(file) for file in ("touch-controls.js", "pad-input.js", "moon-score.js", "moon-album.js",
                                         "duet-wire.js", "duet-relay.js", "duet-sync.js", "duet.js",
-                                        "qa-inbox.js", "qa-lab.js", "app.js"))
+                                        "qa-inbox.js", "qa-lab.js", "player-feedback.js", "app.js"))
     page = read("shell.html").replace("<!-- GAME_LOGO -->", read("logo.svg")).replace("/* ALL_STYLES */", styles)
     page = page.replace("<!-- CREDITS -->", credits())
     scripts = "\n".join(code)

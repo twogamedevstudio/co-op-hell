@@ -62,8 +62,10 @@
         }
         for(let i=0;i<6&&epoch===startEpoch;i++){
           if(!(down&(1<<i))||(joined&&i===5))continue;
+          // The two axes of a diagonal can cross the dead zone on different polls.
+          const firstDirection=i<4&&!(port.sent&15);
           port.sent|=1<<i;
-          change(seat,codes[seat][i],true,false,joined);
+          change(seat,codes[seat][i],true,false,joined,firstDirection);
         }
       }
     }

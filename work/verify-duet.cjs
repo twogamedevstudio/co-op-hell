@@ -1,6 +1,6 @@
 'use strict';
 // Install playwright-core outside this repo. Pass --live to exercise the public
-// PeerJS or optional encrypted demonstration relay using disposable browser profiles.
+// PeerJS and encrypted demonstration relay using disposable browser profiles.
 // No deployment, cookies from other profiles, real codes, or camera/mic streams.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url'),{chromium}=require('playwright-core');
@@ -10,6 +10,10 @@ const source=path.resolve(get('html',path.join(__dirname,'hellsite/dist/index.ht
 const guestEngine=get('guest','chromium');
 assert(['chromium','webkit','firefox'].includes(guestEngine),'unsupported engine');
 const dir=get('out',''),relay=flag('relay'),pair=get('pair','pc-touch'),local=flag('file');
+const block=get('block','');
+assert(['','host-signal','host-rtc','guest-rtc','guest-ice'].includes(block)&&!(relay&&block),
+  '--block=host-signal, host-rtc, guest-rtc or guest-ice tests a normal room');
+assert(!flag('switch')||(!relay&&!block&&!flag('drop-host')),'--switch needs a direct room and guest interruption');
 if(dir)fs.mkdirSync(dir,{recursive:true});
 assert(/^(?:touch|pc)-(?:touch|pc)$/.test(pair),'use --pair=pc-touch, touch-pc, pc-pc or touch-touch');
 const phones=pair.split('-').map(s=>s==='touch');
@@ -25,7 +29,7 @@ const chrome=process.env.CHROME_PATH||['C:/Program Files/Google/Chrome/Applicati
 // are intercepted locally. A live test never fetches or changes the site.
 const url=local?pathToFileURL(source).href:flag('long')?'https://coop-hell.preview-0123456789012.invalid/':'https://coop-demo.invalid/gate/';
 const errors=[],sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const safe=s=>String(s).replace(/\d{4} ?\d{4}/g,'[room]').slice(0,370);
+const safe=s=>String(s).replace(/wss?:\/\/[^\s'"]+/g,'[socket]').replace(/\d{4} ?\d{4}/g,'[room]').slice(0,370);
 const shot=(p,name)=>dir?p.screenshot({path:path.join(dir,name+'.png')}):Promise.resolve();
 const info=page=>page.evaluate(()=>{
   const n=window.HellApp?.network,c=window.HellDemoCampaign?.inspect();
@@ -44,7 +48,11 @@ const rects=async(p,query)=>{
   }));
   assert.deepEqual(bad,[],query+' clipped '+bad);
 };
-const check=async(p,name)=>{await p.waitForFunction(name=>HellApp.network?.screen===name,name);};
+const check=async(p,name)=>{
+  await p.waitForFunction(name=>HellApp.network?.screen===name||!!document.querySelector('#duetNote.bad'),name);
+  const state=await info(p);
+  assert.equal(state.page,name,safe(state.note||`expected ${name}`));
+};
 async function open(browser,seat,touch,portrait=false){
   const viewport=touch?(portrait?{width:390,height:844}:{width:844,height:390}):{width:1120,height:630};
   const page=await browser.newPage({viewport,hasTouch:touch,isMobile:touch,deviceScaleFactor:1,
@@ -56,17 +64,24 @@ async function open(browser,seat,touch,portrait=false){
   page.on('console',e=>{if(flag('trace')&&e.text().startsWith('EVENT:'))console.log('seat',seat,safe(e.text()));if(e.type()==='error')errors.push(safe(e.text()));});
   if(flag('trace'))await page.addInitScript(()=>{
     window.tracePair=true;
-    for(const name of ['blur','focus','resize','pagehide','visibilitychange','orientationchange'])
-      addEventListener(name,()=>console.debug('EVENT:',name,document.hidden,window.innerWidth,window.HellApp?.network?.screen));
+    const trace=name=>{
+      const n=window.HellApp?.network;
+      console.debug('EVENT:',name,Math.round(performance.now()),n?.screen,n?.sync?.played,n?.latency,document.hidden);
+    };
+    for(const name of ['blur','focus','resize','pagehide','visibilitychange','orientationchange','pointerdown','pointercancel'])
+      addEventListener(name,()=>trace(name));
+    addEventListener('DOMContentLoaded',()=>{
+      new MutationObserver(()=>trace('screen')).observe(document.querySelector('#duet'),{attributeFilter:['data-screen']});
+    });
     const stack=()=>new Error().stack.split('\n').slice(3,15).map(x=>x.trim().split(' ')[1]).join(' ');
-    if(!window.RTCPeerConnection||!window.RTCDataChannel)return;
-    for(const ctor of [RTCPeerConnection,WebSocket,RTCDataChannel]){
+    for(const ctor of [window.RTCPeerConnection,WebSocket,window.RTCDataChannel].filter(Boolean)){
       const close=ctor.prototype.close;
       ctor.prototype.close=function(...args){
         console.debug('EVENT: close',this.constructor.name,Math.round(performance.now()),stack());
         return close.apply(this,args);
       };
     }
+    if(!window.RTCDataChannel)return;
     const dispatch=RTCDataChannel.prototype.send;
     RTCDataChannel.prototype.send=function(value){
       if(typeof value==='string'&&/^\["(?:present|room|seated|load|loaded|play|playing|hold|locked|pause|fault)"/.test(value)){
@@ -76,17 +91,20 @@ async function open(browser,seat,touch,portrait=false){
     };
   });
   if(!local)await page.route(url+'**',r=>r.fulfill({path:source,contentType:'text/html'}));
-  await page.addInitScript(quality=>{
+  const fault=block.startsWith(seat===0?'host-':'guest-')?block.split('-')[1]:'';
+  if(fault==='signal')await page.routeWebSocket(u=>u.hostname==='0.peerjs.com',ws=>ws.close());
+  await page.addInitScript(({quality,fault})=>{
     try{localStorage.setItem('hell.display',JSON.stringify({quality,motion:0}));}catch{}
-    // A disconnection fixture. Keep both real transports and the browser's own
-    // networking; only close the designated guest connection when the test asks.
     window.linksForQA=[];window.socketsForQA=[];
     const Peer=window.RTCPeerConnection,Socket=window.WebSocket;
-    if(Peer)window.RTCPeerConnection=class extends Peer{constructor(...args){super(...args);window.linksForQA.push(this);
+    if(fault==='rtc')window.RTCPeerConnection=undefined;
+    else if(Peer)window.RTCPeerConnection=class extends Peer{constructor(config,...rest){
+        super(fault==='ice'?{...config,iceTransportPolicy:'relay',iceServers:[]}:config,...rest);
+        window.linksForQA.push(this);
         if(window.tracePair)this.addEventListener('connectionstatechange',()=>console.debug('EVENT: RTC',this.connectionState,Math.round(performance.now())));}};
     window.WebSocket=class extends Socket{constructor(...args){super(...args);window.socketsForQA.push(this);
         if(window.tracePair)this.addEventListener('close',e=>console.debug('EVENT: WS',e.code,Math.round(performance.now())));}};
-  },flag('gpu')?(touch?0:1):2);
+  },{quality:flag('gpu')?(touch?0:1):2,fault});
   await page.goto(url);
   await page.waitForFunction(()=>window.HellApp?.network);
   await page.evaluate(()=>document.fonts.ready);
@@ -158,10 +176,12 @@ async function layouts(p,name,choosePortrait=true){
 }
 async function enter(host,guest,portrait){
   await shot(host,'host-title');
-  await host.locator('#onlineBtn').click();
+  await host.locator(portrait&&host.mobile?'#phoneOnline':'#onlineBtn').click();
   await sleep(260);await shot(host,'home');await rects(host,'#duet button,#duet input');
   await layouts(host,'home');
-  await host.locator(relay?'#makeRelay':'#makeRoom').click();
+  const make=host.locator(relay?'#makeRelay':'#makeRoom');
+  assert(await make.isEnabled(),'cannot create a room on this device');
+  await make.click();
   await check(host,'waiting');
   const code=(await host.locator('#roomDigits').textContent()).replace(/\s/g,'');
   assert.match(code,/^[1-9]\d{7}$/);
@@ -188,7 +208,7 @@ async function enter(host,guest,portrait){
     assert.equal((await guest.locator('#roomCode').inputValue()).replace(/ /g,''),code);
     assert.equal(await guest.evaluate(()=>location.hash),'');
   }else{
-    await guest.locator(portrait?'#phoneOnline':'#onlineBtn').click();
+    await guest.locator(portrait&&guest.mobile?'#phoneOnline':'#onlineBtn').click();
     await guest.locator('#roomCode').fill('12 34');await guest.locator('#joinRoom').click();
     assert.equal(await guest.locator('#duetNote.bad').count(),1);
     assert.deepEqual(guest.sockets,[]);
@@ -206,34 +226,51 @@ async function enter(host,guest,portrait){
   }
   await layouts(guest,'join');
   await shot(guest,'join');
+  assert.deepEqual(guest.sockets,[],'an invitation must wait for the guest to join');
   await guest.locator('#joinRoom').click();
   await check(guest,'lobby');await check(host,'lobby');
   await host.waitForSelector('#duet [data-mode=story]');
   if(portrait){
-    await shot(guest,'portrait');await rects(guest,'#duet button,.duet-await');
-    assert(await host.locator('[data-mode=story]').isDisabled());
-    await guest.setViewportSize({width:844,height:390});
+    for(const [i,p] of [host,guest].entries()){
+      if(!p.mobile)continue;
+      await shot(p,'portrait-'+i);await rects(p,'#duet button,.duet-await');
+      assert(await host.locator('[data-mode=story]').isDisabled());
+      await p.setViewportSize({width:844,height:390});
+    }
   }
   await host.waitForSelector('#duet [data-mode=story]:enabled');
   await layouts(host,'host-lobby');await layouts(guest,'guest-lobby');
   await host.waitForSelector('#duet [data-mode=story]:enabled');
   await Promise.all([shot(host,'lobby'),shot(guest,'guest')]);
+  const relayed=relay||!!block;
   for(const [i,p] of [host,guest].entries()){
-    const n=await info(p);assert(n.live&&n.seat===i&&n.relay===relay);
+    const n=await info(p);assert(n.live&&n.seat===i&&n.relay===relayed);
     assert.equal(await p.locator('video,audio[autoplay]').count(),0);
-    assert(p.sockets.length>0&&p.sockets.every(s=>s===(relay?'broker.emqx.io':'0.peerjs.com')),'unexpected endpoint '+p.sockets);
+    const services=relay?['broker.emqx.io']:['0.peerjs.com','broker.emqx.io'];
+    assert(p.sockets.every(s=>services.includes(s)),'unexpected endpoint '+p.sockets);
+    assert(p.sockets.includes(relayed?'broker.emqx.io':'0.peerjs.com'),'missing selected transport');
+    if(!relayed)assert(await p.evaluate(()=>linksForQA.some(c=>c.connectionState==='connected')),'missing direct data channel');
     await rects(p,'#duet button,.duet-pair');
   }
   assert.equal(await guest.locator('#duet [data-mode]').count(),0);
-  console.log('PASS room, seats, code, invitation and network boundary',pair,relay?'relay':'direct');
+  console.log('PASS room, seats, code, invitation and network boundary',pair,block?'automatic relay: '+block:relay?'relay':'direct');
   return code;
 }
 async function select(host,id){
   if(['story','endless','witch'].includes(id))await host.locator('[data-mode='+id+']').click();
   else{
     await host.locator('[data-mode=single]').click();
-    await host.waitForSelector('[data-play]');assert.equal(await host.locator('[data-play]').count(),15);
-    if(!host.sized){await layouts(host,'boards',false);host.sized=true;}
+    await host.waitForSelector('[data-play]');assert.equal(await host.locator('[data-play]').count(),30);
+    if(!host.sized&&flag('sizes')){
+      for(const key of ['duo','original','paired']){
+        await host.locator('[data-board-page='+key+']').click();
+        assert.equal(await host.locator('[data-play]:visible').count(),10);
+        await layouts(host,'boards-'+key,false);
+      }
+      host.sized=true;
+    }
+    const group=await host.locator('[data-play='+id+']').evaluate(b=>b.parentElement.id);
+    await host.locator('[aria-controls="'+group+'"]').click();
     await shot(host,'boards');
     await host.locator('[data-play='+id+']').click();
   }
@@ -246,12 +283,17 @@ async function gate(pages,id,solo=false){
   if(solo){
     const i=pages[0].mobile?0:1,j=1-i;
     await hold(pages[i],i);
-    await pages[j].waitForSelector('.unlock-label.full[data-player="'+(i+1)+'"]');
+    await pages[j].waitForFunction(player=>HellApp.network.paused||
+      !!document.querySelector('.unlock-label.full[data-player="'+player+'"]'),i+1);
+    assert(!(await info(pages[j])).paused,'unexpected pause before both players were ready');
     assert.equal((await info(pages[0])).phase,'brief');
     await Promise.all(pages.map((p,k)=>shot(p,'ready-'+k)));
     await hold(pages[j],j);
   }else await Promise.all(pages.map(hold));
-  await Promise.all(pages.map(p=>p.waitForSelector('[data-campaign-phase=play]')));
+  await Promise.all(pages.map(async p=>{
+    await p.waitForFunction(()=>HellApp.network.paused||HellDemoCampaign.inspect()?.phase==='play');
+    assert(!(await info(p)).paused,'unexpected pause while opening the gate');
+  }));
   await Promise.all(pages.map(lift));
   return state.map(s=>s.time);
 }
@@ -280,10 +322,10 @@ async function lobby(pages){
   await host.waitForSelector('[data-mode=story]:enabled');
 }
 async function cutLink(end){
-  await end.evaluate(relay=>{
-    if(relay)window.socketsForQA.filter(s=>s.readyState===1&&s.url.includes('broker.emqx.io')).forEach(s=>s.close());
+  await end.evaluate(()=>{
+    if(HellApp.network.relay)window.socketsForQA.filter(s=>s.readyState===1&&s.url.includes('broker.emqx.io')).forEach(s=>s.close());
     else window.linksForQA.filter(c=>c.connectionState!=='closed').forEach(c=>c.close());
-  },relay);
+  });
   await end.waitForFunction(()=>['lost','reconnect','retry'].includes(HellApp.network.screen));
 }
 
@@ -335,23 +377,29 @@ async function smoke(pages,id){
     else{await p.touchscreen.tap(a.x,a.y);await p.touchscreen.tap(b.x,b.y);}
   }
   await Promise.all(pages.map((p,i)=>shot(p,id+'-play-'+i)));
-  if(flag('rotate')&&guest.mobile){
-    await guest.setViewportSize({width:390,height:844});
+  if(flag('rotate'))for(const [i,p] of pages.entries()){
+    if(!p.mobile)continue;
+    await p.setViewportSize({width:390,height:844});
     await check(host,'pause');await check(guest,'pause');
     await host.waitForSelector('#resumePair:disabled');
-    await sleep(220);await shot(guest,'turned');
-    await guest.setViewportSize({width:844,height:390});
-    const frozen=await pause(pages,1,false);
+    await shot(p,'turned-'+i);
+    await p.setViewportSize({width:844,height:390});
+    const frozen=await pause(pages,i,false);
     await resume(pages);
     await host.waitForFunction(t=>HellApp.network.sync?.played>t+30,frozen);
-    console.log('PASS portrait mid-round, resume locked until both returned',id,frozen);
+    console.log('PASS portrait mid-round, resume locked until both returned',id,i+1+'P',frozen);
   }
   const tick=await pause(pages);await shot(host,'pause');await resume(pages);
   await Promise.all(pages.map(p=>p.waitForFunction(t=>HellApp.network.sync?.verified>=t,tick+60)));
-  if(flag('drop')||flag('drop-host')){
+  if(flag('drop')||flag('drop-host')||flag('switch')){
     const end=flag('drop-host')?host:guest;
+    if(flag('switch'))await guest.evaluate(()=>{window.RTCPeerConnection=undefined;});
     await cutLink(end);
     const rejoined=await pause(pages,0,false);
+    if(flag('switch')){
+      for(const p of pages)assert((await info(p)).relay,'reconnected without switching to relay');
+      console.log('PASS direct to encrypted relay in the same game');
+    }
     assert(rejoined>tick);await resume(pages);
     await Promise.all(pages.map(p=>p.waitForFunction(t=>HellApp.network.sync?.verified>=t,tick+120)));
     console.log('PASS genuine channel loss, ticket recovery and shared resume',rejoined);
@@ -443,6 +491,35 @@ async function driver(p,i){
       spell:b?.phase==='turn'&&b.stage===0&&b.interference?.parked===0?'turn':b?.phase==='rewrite'?'rewrite':''};
   }),get cues(){return cues;}};
 }
+async function checkFeedback(pages,expectedCount){
+  for(const p of pages){
+    const phase=(await info(p)).phase;
+    const recordDialog=p.getByRole('dialog',{name:/둘의 기록/});
+    const records=await recordDialog.isVisible();
+    const dialog=p.getByRole('dialog',{name:'플레이 피드백'});
+    await (records?recordDialog:p).getByRole('button',{name:'피드백',exact:true}).click();
+    await dialog.waitFor();
+    if(!records){
+      await check(pages[1],'pause');
+      await pages[0].waitForSelector('#resumePair:disabled');
+    }
+    assert.equal(await dialog.getByRole('option').count(),expectedCount);
+    await dialog.getByRole('button',{name:'재밌어요'}).click();
+    await dialog.getByRole('button',{name:'알맞아요'}).click();
+    await dialog.getByRole('button',{name:'버그 없어요'}).click();
+    await dialog.getByRole('button',{name:/의견 남기기/}).click();
+    const pin=dialog.getByRole('button',{name:/예시 화면에 핀/});
+    await pin.click();
+    await dialog.getByRole('textbox',{name:'게임 화면 의견'}).fill('제어 키를 누를 때 안내가 잘 보여요.');
+    await p.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
+    if(!records)await resume(pages);
+    const state=await info(p);
+    assert.equal(state.phase,phase);
+    assert.ok(state.live&&!state.failed&&!state.paused);
+  }
+  console.log('PASS both seats could annotate without leaving results or losing sync');
+}
 async function boards(pages){
   const [host,guest]=pages;
   for(const [seat,p] of pages.entries()){
@@ -452,7 +529,7 @@ async function boards(pages){
   }
   await Promise.all(pages.map(watchPrompts));
   const ids=await host.evaluate(()=>HellBranchGames.LIST.map(g=>g.id));
-  assert.equal(ids.length,15);
+  assert.equal(new Set(ids).size,30);
   const selected=get('only','all')==='all'?ids:get('only','').split(',');
   const failed=[];
   for(const id of selected){
@@ -513,6 +590,7 @@ async function boards(pages){
       assert.deepEqual(state[0].slice(0,3),[[2,2,2],1,1]);
       console.log('PASS witch fight from visible cues only, frozen cart and new board',state[0][3]);
     }
+    if(flag('feedback'))await checkFeedback(pages,1);
     await shot(host,id+'-1');await shot(guest,id+'-2');await lobby(pages);
   }
   assert.deepEqual(failed,[]);
@@ -562,6 +640,16 @@ async function gather(pages,name){
   await untilPair(pages,()=>HellDemoCampaign.inspect()?.phase!=='parts');
   return values;
 }
+async function dismissTestRecords(pages,returnToLobby=false){
+  for(const p of pages){
+    const dialog=p.getByRole('dialog',{name:/둘의 기록/});
+    await dialog.getByText(/테스트 기록은 순위에서 제외/).waitFor();
+    assert.equal(await dialog.getByRole('textbox').count(),0);
+    await dialog.getByRole('button',{name:'계속'}).click();
+  }
+  if(returnToLobby)await both(pages,p=>check(p,'lobby'));
+  else await untilPair(pages,()=>HellApp.network.screen!=='records');
+}
 async function castTest(pages,id){
   const [host,guest]=pages;
   await select(host,id);
@@ -605,6 +693,7 @@ async function castTest(pages,id){
         retry=true;choices=0;
         await startFixture(pages,'force-lose','play');
         await untilPair(pages,()=>HellDemoCampaign.inspect()?.phase==='defeat'&&HellDemoCampaign.cardReadable);
+        await dismissTestRecords(pages);
         await host.locator('.demo-actions [data-demo-next]').click();
         const back=await startFixture(pages,'win','play');
         assert.equal(back[0],entry[0]);assert.deepEqual(back[8],entry[8]);
@@ -637,7 +726,7 @@ async function castTest(pages,id){
   if(id==='story'){
     assert.equal(results[0].reward,Math.min(10,6+get('path','LLW').split('W').length*2-2));
     await shot(host,'outro');await host.locator('.ci-skip').click();
-    await both(pages,p=>check(p,'lobby'));
+    await dismissTestRecords(pages,true);
   }else{
     assert.deepEqual(await both(pages,p=>p.locator('.finish-stamp svg.earned').count()),[3,3]);
     await lobby(pages);
@@ -663,6 +752,7 @@ async function endlessTest(pages){
     assert.deepEqual(score,[0,1,true]);
   }
   assert.deepEqual(await both(pages,record),before);
+  await dismissTestRecords(pages);
   console.log('PASS assisted endless win, 3 losses, independent records unchanged');
   await lobby(pages);
 }
@@ -727,6 +817,30 @@ async function playForScore(pages){
   }
   await both(pages,(p,i)=>shot(p,'record-'+i));
   assert.deepEqual(await both(pages,scores),[['1','1'],['6','8']]);
+  if(flag('feedback'))await checkFeedback(pages,4);
+  for(const [i,p] of pages.entries()){
+    const dialog=p.getByRole('dialog',{name:/무한 · 둘의 기록/});
+    await dialog.getByRole('textbox').fill(i?'구름':'달빛');
+    await dialog.getByRole('button',{name:'기록 등록'}).click();
+    if(!i&&flag('drop')){
+      await guest.getByText('파트너가 등록을 눌렀어요.',{exact:true}).waitFor();
+      await cutLink(guest);
+      await pause(pages,0,false);
+      assert.ok(await dialog.isVisible());
+      assert.ok(await guest.getByRole('textbox').isEditable());
+    }
+  }
+  for(const p of pages){
+    const dialog=p.getByRole('dialog',{name:/무한 · 둘의 기록/});
+    await dialog.getByText('달빛구름단',{exact:true}).waitFor();
+    assert.equal(await dialog.getByText('1위',{exact:true}).count(),1);
+    await dialog.getByRole('button',{name:'계속'}).click();
+  }
+  if(flag('drop')){
+    await resume(pages);
+    console.log('PASS pending duo registration survived a real channel loss');
+  }
+  await untilPair(pages,()=>!HellApp.network.screen);
   console.log('PASS three actual losses, verified 1 win and separate previous guest high');
   await lobby(pages);
 }
@@ -758,9 +872,12 @@ async function main(){
   let secondary;
   try{
     if(guestEngine!=='chromium')secondary=await require('playwright-core')[guestEngine].launch({headless:true});
-    const portrait=flag('portrait')&&phones[1];
-    const [host,guest]=await Promise.all(phones.map((mobile,i)=>open(i&&secondary||browser,i,mobile,!!i&&portrait)));
+    const portrait=flag('portrait')&&phones.some(Boolean);
+    const [host,guest]=await Promise.all(phones.map((mobile,i)=>open(i&&secondary||browser,i,mobile,mobile&&portrait)));
     pages.push(host,guest);
+    const builds=await Promise.all(pages.map(p=>p.evaluate(()=>window.HellBuildId)));
+    assert.equal(builds[0],builds[1]);
+    console.log('Build',builds[0],pair,'guest',guestEngine);
     const code=await enter(host,guest,portrait);
     if(flag('third')){
       const third=await open(browser,2,false);
@@ -790,6 +907,13 @@ async function main(){
     if(flag('score')){
       await both(pages,p=>p.reload());
       assert.deepEqual(await both(pages,scores),[['1','1'],['6','8']]);
+      for(const p of pages){
+        await p.locator('#recordsBtn').click();
+        const book=p.getByRole('dialog',{name:'둘만의 기록실'});
+        assert.equal(await book.getByText('달빛구름단').count(),0);
+        await book.getByRole('button',{name:'무한',exact:true}).click();
+        await book.getByText('달빛구름단',{exact:true}).waitFor();
+      }
       console.log('PASS both records persisted across reload');
     }
     assert.deepEqual(errors,[]);console.log('PASS both back at local title, network sockets closed');

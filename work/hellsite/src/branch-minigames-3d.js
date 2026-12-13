@@ -1248,6 +1248,19 @@
     }
     return poses;
   }
+  function beginVista(scene,theme,camera,time,demo=false){
+    scene.begin(theme,camera,time);
+    // Fit the arena through standing height, reserving the live HUD and guide margins.
+    const cx=scene.viewWidth/2,cy=scene.viewHeight/2;
+    const width=demo?cx*.95:cx-36,height=demo?cy*.94:cy-72;
+    let extent=0;
+    for(const x of [-7,7])for(const z of [-3.2,3.2])for(const y of [0,2.2]){
+      const p=scene.project(x,y,z);
+      extent=Math.max(extent,Math.abs(p.x-cx)/width,Math.abs(p.y-cy)/height);
+    }
+    if(demo||extent>1)scene.begin(theme,{...camera,fov:Math.atan(extent/scene.lens)*360/Math.PI},time);
+  }
+
   // Show exactly one real solution, so the preview never teaches a different timing or pose.
   const tapes=new Map();
   function drawDemo(scene,id,forms,t,low){
@@ -1268,7 +1281,9 @@
     }
     const tape=tapes.get(key),frame=tape[Math.min(tape.length-1,Math.floor((t%3)/3*tape.length))];
     const d=scene.ink;
-    scene.begin('transparent',{eye:[0,10.1,13.62],target:[0,.66,-.05],fov:24.7},t);
+    const camera=settings[id].camera?.(frame,low,0);
+    if(camera)beginVista(scene,'transparent',camera,t,true);
+    else scene.begin('transparent',{eye:[0,10.1,13.62],target:[0,.66,-.05],fov:24.7},t);
     scene.lightCampaign(settings[id].room);
     d.box(0,-.21,0,14.38,.32,6.39,'#332c49');
     d.box(0,-.082,0,14.18,.12,6.19,'#514468');
@@ -1294,11 +1309,13 @@
     const bounds=window.Hell3D.playfieldBounds(ctx), tall=unit(-bounds.top/67.5);
     const age=state.scoredAt!=null?t-state.scoredAt:9, kick=low?0:smooth(age/.055)-smooth((age-.055)/.31);
     const sx=kick*.065, sy=-kick*.1, punch=kick*1.14;
-    scene.begin(look.theme,{eye:[sx,14.15+sy,16.4],target:[sx*.5,.48+.25*tall+sy*.5,-.05-.8*tall],fov:28.6-punch*.74},t);
+    const camera=look.camera?.(data,low,tall);
+    if(camera)beginVista(scene,look.theme,camera,t);
+    else scene.begin(look.theme,{eye:[sx,14.15+sy,16.4],target:[sx*.5,.48+.25*tall+sy*.5,-.05-.8*tall],fov:28.6-punch*.74},t);
     const focus=branchId==='steamSluice'||branchId==='sledGale'?[0,.4,-.2]:branchId==='ghostTether'?[0,1,-.4]:[0,1,-2.6];
     scene.lightCampaign(look.room,focus,.6+.6*unit(state.flash));
     const d=scene.ink;
-    walls(d,branchId,state,t,low);
+    if(!camera)walls(d,branchId,state,t,low);
     const playing=!transform&&!upgrade&&!result&&state.done==null;
     const labels=[], add=(text,point,tint,size=14,opts)=>labels.push({text,point,tint,size,...opts});
     const poses=scenes[branchId](scene,data,playing,add);
@@ -1342,7 +1359,7 @@
     const glowLights=[];
     if(look.line){
       const point=focusPoint[branchId](state);
-      glowLights.push([point,2,state.ready?c.gold:look.accent,.25+.32*state.charge]);
+      glowLights.push([point,2,state.ready?c.gold:look.accent,.25+.32*(state.charge??0)]);
       if(branchId==='bladePrism'&&!state.flash)glowLights.push([point,1.1+.6*state.charge,c.amber,.68*state.charge]);
     }
     if(branchId==='steamSluice')for(const x of [-5,0,5])glowLights.push([[x,.2,-.24],2.6,'#ff6a2a',.5]);

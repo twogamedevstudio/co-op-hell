@@ -4,10 +4,12 @@
 const {followPrompt}=require('./audit-duet-sync.cjs');
 const {window:w}=require('./export-unity.cjs');
 const assert=require('node:assert/strict');
+require('./rotation-fixture.cjs')(w,true);
 const {HellDuetSync:sync,HellBodyParts:body,HellBranchGames:games}=w;
 function play(seed,rtt,relay,delay,period){
  const cycle=body.cycleForSeed(seed),stageSeed=body.stageSeed(seed,3);
- const path=[null,...[1,2].map(n=>games.LIST.find(m=>m.cycle===cycle&&m.stage===n).id)];
+ const state=body.preset('oneFail',cycle);
+ const path=[games.pickSuccess(0,seed),...[1,2].map(n=>games.pick(n,state,seed))];
  body.activeState.set(body.preset('mid',cycle));
  const make=()=>w.HellDemoB.create(3,[{id:'sword',level:0},{id:'wand',level:0}],stageSeed,null,
    {interference:true,bossBranches:path.slice()});
@@ -31,7 +33,7 @@ function play(seed,rtt,relay,delay,period){
      const v=rooms[i].view(),sector=v.sectors[v.stage];
      let next=0;
      if(v.phase==='active'){
-       const prompts=v.stage?w.HellBranchGames3D.boardKeys(sector):w.HellCartHUD.trialGuide(sector).prompts;
+       const prompts=sector.branchId?w.HellBranchGames3D.boardKeys(sector):w.HellCartHUD.trialGuide(sector).prompts;
        next=followPrompt(prompts[i],i,prior[i]);
        if(next)used[i]++;
        events.add(sector.branchId||'cart');

@@ -4,6 +4,7 @@
 
   const valid=code=>typeof code==='string'&&/^[1-9][0-9]{7}$/.test(code);
   const relay=code=>code.startsWith('9');
+  const retryLimit=8,backoff=n=>Math.min(8000,800*(2**n));
   function token(bytes=16){
     const data=crypto.getRandomValues(new Uint8Array(bytes));
     return Array.from(data,n=>n.toString(16).padStart(2,'0')).join('');
@@ -24,85 +25,160 @@
 
   // A single shared handshake for direct and relay links. After the first
   // successful join, only the same in-memory ticket may reconnect to a match.
-  function open({host,code,ticket='',ready,connected,received,lost,error}){
+  function open({host,code,ticket='',resumeRelay=false,ready,route,connected,received,lost,error}){
     if(!valid(code))throw new TypeError('room code');
-    const protocol=6,links=new Set();
-    let stopped=false,transport,seat=null,admitted=false,reserved=!!ticket;
-    const timeout=setTimeout(()=>fail('timeout'),relay(code)?16000:19000);
+    const protocol=7,links=new Set(),paths=new Map(),retries=new Map();
+    const forced=relay(code)||(!host&&!!ticket&&resumeRelay);
+    const backup=!forced&&!!globalThis.crypto?.subtle&&!!window.WebSocket;
+    const attempt=!host&&backup&&!ticket?token():'';
+    const handshake=7800;
+    let stopped=false,shown=false,seat=null,admitted=false,reserved=!!ticket,pending='',missing=false;
+    const timeout=host?null:setTimeout(()=>fail(missing?'missing':'timeout'),forced?16000:19000);
+    function drop(path){
+      paths.delete(path.relay);clearTimeout(path.timer);
+      path.transport?.close();
+    }
     function close(){
       if(stopped)return;
       stopped=true;clearTimeout(timeout);
+      for(const retry of retries.values())clearTimeout(retry.timer);
       for(const link of links)link.close();
-      seat=null;links.clear();transport?.close();
+      seat=null;admitted=false;links.clear();
+      for(const path of paths.values())drop(path);
     }
     function fail(reason){
       if(stopped)return;
       close();error(reason);
     }
-    function listen(link){
+    function retry(viaRelay){
+      const count=retries.get(viaRelay)?.count??0;
+      if(count>=retryLimit)return false;
+      const timer=setTimeout(()=>{
+        if(stopped||paths.has(viaRelay)||(viaRelay?admitted:!reserved))return;
+        start(viaRelay);
+      },backoff(count));
+      retries.set(viaRelay,{count:count+1,timer});
+      return true;
+    }
+    function start(viaRelay){
+      clearTimeout(retries.get(viaRelay)?.timer);
+      const reclaim=host&&!viaRelay&&reserved;
+      const path={relay:viaRelay,ready:false};
+      paths.set(viaRelay,path);
+      const active=()=>!stopped&&paths.get(viaRelay)===path;
+      function failed(reason){
+        if(!active())return;
+        // A prior host socket may still own this ID during a ticketed redial.
+        if(reason==='taken'&&reclaim&&reserved&&!path.ready){
+          drop(path);
+          if(!retry(false)&&!paths.size)return fail('network');
+          route?.();return;
+        }
+        // Losing the active seat rearms its listener below. If that fails too,
+        // a remaining PeerJS registration cannot recover a relay-only guest.
+        const required=host?paths.size===1||viaRelay&&reserved&&resumeRelay&&!seat:admitted||viaRelay||!backup;
+        if(reason==='taken'||required)return fail(reason);
+        drop(path);
+        if(!host){
+          missing=reason==='missing';
+          start(true);
+        }else if(viaRelay&&!admitted&&!paths.has(true))retry(true);
+        route?.();
+      }
+      function waiting(){
+        if(!active()||!host)return;
+        clearTimeout(path.timer);path.ready=true;
+        if(!shown&&(!reserved||!resumeRelay||viaRelay)){shown=true;ready();}
+        else route?.();
+      }
+      if(host)path.timer=setTimeout(()=>failed('timeout'),viaRelay?16000:19000);
+      else if(!viaRelay&&backup)path.timer=setTimeout(()=>{if(!admitted)failed('timeout');},handshake);
+      const begin=viaRelay?window.HellDuetRelay.start:direct;
+      try{
+        path.transport=begin({host,code,token,waiting,fail:failed,
+          listen:link=>active()?listen(link,path,failed):link.close()});
+      }catch{queueMicrotask(()=>failed('unavailable'));}
+    }
+    // Only the host listens on both paths. A guest unable to signal at all
+    // has no way to ask a direct-only host to start listening elsewhere.
+    function standby(){
+      if(!stopped&&host&&backup&&!paths.has(true))start(true);
+    }
+    function listen(link,path,failed){
       if(links.has(link))return;
       if(stopped||links.size>=5){link.close();return;}
+      link.relay=path.relay;
       links.add(link);
       // An RTC implementation may report "open" more than once during ICE
       // negotiation. No pending handshake timer may close a seated player.
-      const timer=setTimeout(()=>{if(seat!==link||!admitted)link.close();},7800);
-      let count=0,at=performance.now(),done=false;
+      const timer=setTimeout(()=>{if(seat!==link||!admitted)link.close();},handshake);
+      let count=0,at=performance.now(),done=false,closing;
       function reject(why){
         done=true;
         link.send(JSON.stringify(['no',why]));
-        setTimeout(()=>link.close(),350);
+        closing=setTimeout(()=>link.close(),350);
       }
       link.listen(raw=>{
         if(stopped||done)return;
         const now=performance.now();
         if(now-at>1000){count=0;at=now;}
-        if(++count>200)return link.close();
-        const msg=parse(raw);
-        if(!msg)return link.close();
+        const msg=++count<=200&&parse(raw);
+        if(!msg){
+          if(seat===link&&admitted)return link.close();
+          return host?reject('invalid'):fail('invalid');
+        }
         const [type,v,key]=msg;
         if(seat===link&&admitted){
           if(type==='hello'||type==='ok'||type==='joined'||type==='ready')return;
           received(msg);return;
         }
         if(type==='no'&&!host){
-          fail(['version','full','expired'].includes(v)?v:'closed');
+          fail(['version','full','expired','invalid'].includes(v)?v:'closed');
           return;
         }
         if(host&&type==='hello'){
           if(v!==protocol)return reject('version');
           if(typeof key!=='string'||(key!==''&&!/^[a-f0-9]{32}$/.test(key)))return reject('expired');
-          if(ticket&&ticket!==key)return reject('full');
-          if(!ticket&&key)return reject('expired');
+          // A stalled first hello may have reached only one side. Until ready,
+          // the same attempt can recover a lost ok; thereafter only the ticket.
+          if(!reserved&&!seat&&ticket!==key){
+            if(key)return reject('expired');
+            ticket='';
+          }
+          if(ticket&&ticket!==key&&(reserved||key||!pending||pending!==msg[3]))return reject('full');
           if(seat&&seat!==link){
-            if(!key||key!==ticket)return reject('full');
             const old=seat;seat=null;admitted=false;old.close();
           }
           seat=link;
+          pending=typeof msg[3]==='string'&&/^[a-f0-9]{32}$/.test(msg[3])?msg[3]:'';
           ticket||=token();
           link.send(JSON.stringify(['ok',protocol,ticket]));
         }else if(!host&&type==='ok'){
           if(v!==protocol||typeof key!=='string'||!/^[a-f0-9]{32}$/.test(key))return fail('version');
           if(ticket&&ticket!==key)return fail('expired');
-          ticket=key;seat=link;
+          ticket=key;seat=link;missing=false;
           link.send(JSON.stringify(['ready',protocol,ticket]));
         }else if(seat===link&&type===(host?'ready':'joined')&&key===ticket&&v===protocol){
-          clearTimeout(timer);clearTimeout(timeout);
-          admitted=reserved=true;
+          clearTimeout(timer);clearTimeout(timeout);clearTimeout(path.timer);
+          // Reset the standby budget on a real admission, not a flapping socket.
+          clearTimeout(retries.get(true)?.timer);retries.delete(true);
+          admitted=reserved=true;resumeRelay=path.relay;pending='';
           if(host)link.send(JSON.stringify(['joined',protocol,ticket]));
-          connected(ticket);
-        }else link.close();
+          if(admitted)connected(ticket);
+        }else if(host)reject('invalid');
+        else fail('invalid');
       },()=>{
-        clearTimeout(timer);links.delete(link);
+        done=true;clearTimeout(timer);clearTimeout(closing);links.delete(link);
         if(stopped)return;
         if(seat===link){
           const wasIn=admitted;
           seat=null;admitted=false;
-          if(wasIn||(host&&reserved))lost();
-          else if(host)ticket='';
-          else fail('closed');
-        }else if(!host)fail('closed');
+          if(wasIn||(host&&reserved)){standby();lost();return;}
+          if(host&&!pending)ticket='';
+        }
+        if(!host)failed('closed');
       });
-      if(!host)link.send(JSON.stringify(['hello',protocol,ticket]));
+      if(!host)link.send(JSON.stringify(attempt?['hello',protocol,ticket,attempt]:['hello',protocol,ticket]));
     }
     const api={
       close,send(packet){
@@ -111,20 +187,23 @@
         return text.length<=8192&&seat.send(text);
       },
       disconnect(){seat?.close();},
-      wake(){if(!stopped)transport?.wake();},
+      wake(){
+        for(const path of paths.values())if(path.ready||!host)path.transport?.wake();
+        standby();
+      },
       forget(){
         if(!host)return;
         const old=seat;
-        seat=null;ticket='';admitted=reserved=false;
-        old?.close();
+        seat=null;ticket=pending='';admitted=reserved=resumeRelay=false;
+        old?.close();standby();
       },
       get connected(){return admitted;},
-      get relay(){return relay(code);}
+      get relay(){
+        if(seat)return seat.relay;
+        return forced||reserved&&resumeRelay||!paths.has(false)&&paths.has(true);
+      }
     };
-    const start=relay(code)?window.HellDuetRelay.start:direct;
-    function waiting(){if(!stopped&&host){clearTimeout(timeout);ready();}}
-    try{transport=start({code,host,waiting,listen,fail,token,parse});}
-    catch{queueMicrotask(()=>fail('unavailable'));}
+    start(forced);standby();
     return api;
   }
 
@@ -149,7 +228,8 @@
         clearTimeout(timer);
         links.delete(link);
         try{conn.close();}catch{}
-        onEnd?.();
+        if(!host&&!opened&&!closed)fail('network');
+        else onEnd?.();
       }
       const link={
         close,listen(data,end){onData=data;onEnd=end;},
@@ -184,14 +264,15 @@
       if(joined)return;
       joined=true;
       if(host)waiting();
-      else accept(node.connect(id,{label:'coophell-play',serialization:'raw',reliable:true}));
+      else try{accept(node.connect(id,{label:'coophell-play',serialization:'raw',reliable:true}));}
+      catch{fail('network');}
     });
     node.on('error',e=>{
       if(closed)return;
       if(e.type==='unavailable-id')fail('taken');
       else if(e.type==='peer-unavailable'){if(!host)fail('missing');}
       else if(e.type==='network'&&joined)return;
-      else if(e.type!=='webrtc')fail('network');
+      else if(e.type!=='webrtc'||!host||!joined)fail('network');
     });
     function reconnect(){
       if(closed||!node.disconnected)return;
@@ -200,8 +281,8 @@
     node.on('disconnected',()=>{
       if(closed)return;
       clearTimeout(restart);
-      if(!joined||retry>=8){fail('network');return;}
-      restart=setTimeout(reconnect,Math.min(8000,800*(2**retry++)));
+      if(!joined||retry>=retryLimit){fail('network');return;}
+      restart=setTimeout(reconnect,backoff(retry++));
     });
     node.on('close',()=>{if(!closed)fail('network');});
     return {wake(){

@@ -26,7 +26,11 @@
   // `seats` lists every form each seat accepts (first entry = what the witch curses a mismatched seat into);
   // `forms` is the default pair. Every (seats[0] × seats[1]) combination is a playable board.
   const inputCue=text=>root.HellTouchControls?.cue?.(text)??text;
-  const meta=(item)=>Object.freeze({...item,forms:Object.freeze(item.seats.map(list=>list[0])),
+  const playableSeconds=seconds=>Math.round(seconds*1.09);
+  const meta=(item)=>Object.freeze({...item,
+    duration:playableSeconds(item.duration??TUNING[item.id].duration),
+    ...(item.bossDuration&&{bossDuration:playableSeconds(item.bossDuration)}),
+    forms:Object.freeze(item.seats.map(list=>list[0])),
     seats:Object.freeze(item.seats.map(list=>Object.freeze(list.slice()))),
     rolesFor(forms){return item.briefRoles.map((role,i)=>{
       const form=forms[i];
@@ -63,40 +67,50 @@
   let LIST=mutations,SUCCESS_LIST=Object.freeze([]);
   const byId=Object.fromEntries(LIST.map(item=>[item.id,item]));
 
-  function registerSuccess(install){
+  let expanded=false;
+  function register(install,expansion){
     const entries=install({arena,walk,steer,at,gap,unit,segmentGap,clamp,wait,act,tool,moveKeys,actionKeys});
-    SUCCESS_LIST=Object.freeze(entries.map(({build,...item})=>{
-      const board=meta({...item,success:true,seats:[['sword'],['wand']]});
+    const additions=entries.map(({build,...item})=>{
+      const base=byId[item.base];
+      const board=!expansion||item.success?meta({...item,success:true,seats:[['sword'],['wand']]}):
+        meta({...item,seats:base.seats,stage:base.stage,cycle:base.cycle});
       byId[board.id]=board;
       factories[board.id]=build;
       return board;
-    }));
-    LIST=Object.freeze([...mutations,...SUCCESS_LIST]);
+    });
+    LIST=Object.freeze([...LIST,...additions]);
+    SUCCESS_LIST=Object.freeze(LIST.filter(item=>item.success));
+    expanded||=expansion;
   }
+  const registerSuccess=install=>register(install,false);
+  const registerExpansion=install=>register(install,true);
   function pickSuccess(stage,seed){
-    if(stage!==1&&stage!==2)return null;
-    return shuffle(SUCCESS_LIST,seeded(seed))[stage-1]?.id??null;
+    if(stage!==1&&stage!==2&&!(expanded&&stage===0))return null;
+    const random=seeded(seed);
+    const cart=!expanded||random()<1/(SUCCESS_LIST.length+1);
+    return shuffle(SUCCESS_LIST,random)[cart?stage-1:stage]?.id??null;
   }
 
   // A surviving first mutation also selects the third gate when the second gate was won.
-  function pick(stage,bodyState){
+  function pick(stage,bodyState,seed){
     const mutations=bodyState?.mutations;
     if(stage!==1&&stage!==2||!mutations||!(mutations[0]||mutations[1]))return null;
     const cycle=mutations[0]==='magnet'||mutations[1]==='drum'?3:
       mutations[1]==='umbrella'||mutations[0]==='pan'?4:mutations[0]==='shield'?2:mutations[0]?0:1;
-    return LIST.find(item=>item.stage===stage&&item.cycle===cycle)?.id??null;
+    const pool=LIST.filter(item=>!item.success&&item.stage===stage&&item.cycle===cycle);
+    return pool[seed===undefined?0:Math.floor(seeded(seed^stage)()*pool.length)]?.id??null;
   }
   const get=branchId=>byId[branchId]??null;
 
   const empty=Object.freeze({});
-  const durationFor=id=>TUNING[id]?.duration??get(id)?.duration;
+  const durationFor=(id,boss=false)=>boss&&get(id)?.bossDuration||get(id)?.duration;
   const celebrate=1.1, finale=1.25;
   const primarySeat={barrelBlast:0,lanternLabyrinth:1,shieldVolley:0,ghostTether:0,steamSluice:1,sledGale:0,magnetCrane:0,ghostDrum:0,duckParade:1,cakeFlight:1};
   const requiredForms=branchId=>byId[branchId]?.seats.map(list=>list.slice())??null;
   function matchForms(branchId,forms){
     const seats=byId[branchId]?.seats;
     if(!seats)return null;
-    const first=primarySeat[branchId]??0;
+    const first=primarySeat[byId[branchId].base??branchId]??0;
     for(const player of [first,1-first]){
       const item=forms?.[player], id=typeof item==='string'?item:item?.id;
       if(!seats[player].includes(id))return {player,targetId:seats[player][0]};
@@ -1606,8 +1620,8 @@
     const forms=normalize(incomingForms,info.forms);
     // A boss sector shares the boss's sound feed and clock: the boss clears the feed each frame and owns time-outs.
     const boss=!!options?.boss, needed=options?.needed??(boss?2:3), ownAudio=!options?.audio;
-    const duration=Number(options?.duration)>0?Number(options.duration):boss&&info.bossDuration||durationFor(branchId);
-    const ownClock=!boss||info.success&&ownAudio;
+    const duration=Number(options?.duration)>0?Number(options.duration):durationFor(branchId,boss);
+    const ownClock=!boss||ownAudio;
     const random=seeded(seed), audio=options?.audio??soundFeed();
     let parts=partsFor(forms);
     const freeze=boss?null:root.HellRunawayCart?.timeFreeze?.(parts.map(p=>p.timeFreeze),{auto:15})??null;
@@ -1739,5 +1753,5 @@
   }
 
   root.HellBranchGames=Object.freeze({get LIST(){return LIST;},get SUCCESS_LIST(){return SUCCESS_LIST;},
-    registerSuccess,pickSuccess,carnival,durationFor,pick,get,create,requiredForms,matchForms});
+    registerSuccess,registerExpansion,pickSuccess,carnival,durationFor,pick,get,create,requiredForms,matchForms});
 })();

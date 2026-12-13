@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>피드백 루프 플랫폼 · 협동 게임 지옥 스튜디오</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23202132'/%3E%3Cpath fill='%23ffca57' d='M2 3h3v3h3v2h8V6h3V3h3v15h-3v3H5v-3H2z'/%3E%3Cpath fill='%23202132' d='M5 11h3v2h3v4H8v-3H5zm14 0h-3v2h-3v4h3v-3h3z'/%3E%3C/svg%3E">
+  <style>/* STUDIO_CSS */</style>
+</head>
+<body>
+  <svg class="sprites" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="i-report" viewBox="0 0 24 24"><path d="M3 3v18h18M8 16v-5m5 5V5m5 11V8"/></symbol>
+      <symbol id="i-plan" viewBox="0 0 24 24"><path d="M8 5H4v16h16V5h-4M8 3h8v5H8zM8 14l3 3 5-6"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-.5 6M20 4v6h-6"/></symbol>
+      <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2c-1 .8-2 1.3-2 2.8m0 2.8v.1"/></symbol>
+      <symbol id="i-messages" viewBox="0 0 24 24"><path d="M3 3h15v11h-8l-5 4v-4H3zM9 8h3m9 0v10h-2v3l-4-3h-4"/></symbol>
+      <symbol id="i-fun" viewBox="0 0 24 24"><path d="M3 7h3V4h4v2h4V4h4v3h3v7h-3v3h-3v3H9v-3H6v-3H3zM7 10h2"/></symbol>
+      <symbol id="i-balance" viewBox="0 0 24 24"><path d="M12 3v17m-4 0h8M3 6h18M6 6l-4 9h8zm12 0-4 9h8z"/></symbol>
+      <symbol id="i-bug" viewBox="0 0 24 24"><path d="M8 8a4 4 0 0 1 8 0M6 10h12v5a6 6 0 0 1-12 0zM3 6l3 4M2 14h4m-3 6 3-3m15-11-3 4m4 4h-4m3 6-3-3M12 15v5"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    </defs>
+  </svg>
+
+  <header>
+    <div class="wrap top">
+      <div class="brand">
+        <svg viewBox="0 0 41 28" width="49" height="34" aria-hidden="true" shape-rendering="crispEdges">
+          <path fill="#ffca57" d="M0 1h3v3h3v3h8V4h3V1h3v10h2v10h-3v3H4v-3H1V11H0z"/>
+          <path fill="#202132" d="M4 11h3v2h3v5H7v-4H4zm13 0h-3v2h-3v5h3v-4h3z"/>
+          <path fill="#6de6cc" stroke="#202132" stroke-width="2" d="M18 27V13h3V9h3V6h4V2h4v4h4v4h3v4h2v13h-6v-3h-3v3h-5v-3h-3v3z"/>
+          <path fill="#202132" d="M23 14h3v5h-3zm10 0h3v5h-3zm-6 5h5v2h-5z"/>
+        </svg>
+        <div><strong>피드백 루프 플랫폼</strong><small>협동 게임 지옥</small></div>
+      </div>
+      <nav aria-label="작업 공간">
+        <button id="report-tab" aria-pressed="true"><svg><use href="#i-report"/></svg>주간 리포트</button>
+        <button id="plan-tab" aria-pressed="false"><svg><use href="#i-plan"/></svg>업데이트 계획 <span id="plan-total"></span></button>
+      </nav>
+      <div class="switch" aria-label="데이터 선택" role="group">
+        <button id="live" aria-pressed="false">실제 응답</button>
+        <button id="demo" aria-pressed="false">데모 데이터</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="heading">
+      <div>
+        <div class="row"><h1 id="title">주간 리포트</h1><span id="source"></span></div>
+        <p id="caption"></p>
+      </div>
+      <div class="tools">
+        <div class="period">
+          <button id="prev" aria-label="이전 주"><svg><use href="#i-back"/></svg></button>
+          <strong id="dates"></strong>
+          <button id="next" aria-label="다음 주"><svg><use href="#i-next"/></svg></button>
+        </div>
+        <button id="today">이번 주</button>
+        <button id="refresh" title="새로고침" aria-label="새로고침"><svg><use href="#i-refresh"/></svg></button>
+        <button id="export" class="ink" disabled><svg><use href="#i-save"/></svg>내보내기</button>
+      </div>
+    </div>
+    <p id="notice" role="status" hidden></p>
+    <section id="state" class="panel" aria-live="polite" hidden>
+      <h2 id="state-title"></h2>
+      <p id="state-body"></p>
+      <div class="row">
+        <a class="ink" id="login" href="/signin-with-chatgpt" hidden>ChatGPT로 로그인</a>
+        <button id="retry">다시 불러오기</button>
+        <button id="sample">데모 보기</button>
+      </div>
+    </section>
+
+    <div id="report" hidden>
+      <section id="metrics" aria-label="주간 지표와 전주 대비 변화"></section>
+      <div class="workspace">
+        <section class="panel" id="ranking">
+          <div class="panel-head row">
+            <h2>게임별 신호 <span class="count" id="game-count"></span></h2>
+            <button class="link" id="criteria"><svg><use href="#i-help"/></svg>분석 기준</button>
+          </div>
+          <div class="filters">
+            <label class="search">
+              <svg><use href="#i-search"/></svg>
+              <input id="query" type="search" aria-label="게임 검색" placeholder="게임 검색">
+            </label>
+            <select id="filter" aria-label="신호 필터"><option value="">모든 신호</option></select>
+            <select id="sort" aria-label="정렬">
+              <option value="count">응답 많은 순</option>
+              <option value="bugs">버그 많은 순</option>
+              <option value="fun">재미 낮은 순</option>
+              <option value="balance">밸런스 낮은 순</option>
+              <option value="growth">재미 상승 순</option>
+            </select>
+          </div>
+          <div class="table-scroll">
+            <table aria-label="게임별 주간 응답 순위">
+              <thead><tr><th>#</th><th>게임</th><th>응답</th><th>재미</th><th>밸런스</th><th>버그</th><th>신호</th></tr></thead>
+              <tbody id="ranking-body"></tbody>
+            </table>
+            <p class="empty" id="no-match" hidden>조건에 맞는 게임이 없습니다.</p>
+          </div>
+          <p class="foot">재미·밸런스는 긍정 비율, 버그는 제보 건수입니다. <b>✓</b> 결정 기록 있음</p>
+        </section>
+
+        <section class="panel" id="detail" tabindex="-1" aria-labelledby="game-title">
+          <button class="link" id="back"><svg><use href="#i-back"/></svg>게임 목록</button>
+          <div class="game-head row">
+            <h2 id="game-title"></h2>
+            <span id="position"></span>
+          </div>
+          <div id="recommend"></div>
+          <div id="tendencies"></div>
+          <div class="tabs">
+            <button id="inbox-tab" aria-pressed="true">캡션함 <span id="inbox-count"></span></button>
+            <button id="decision-tab" aria-pressed="false">개발자 결정 <span id="chosen"></span></button>
+          </div>
+          <div id="inbox">
+            <div class="inbox-tools row">
+              <select id="target" aria-label="캡션 대상"></select>
+              <label><input id="bugs-only" type="checkbox">버그 제보만</label>
+            </div>
+            <div id="messages"></div>
+          </div>
+          <div id="decisions" hidden>
+            <div id="history"></div>
+            <form id="editor">
+              <fieldset><legend>이번 주 최종 결정</legend><div id="actions"></div></fieldset>
+              <label for="note">결정 근거와 다음 작업 <span id="length">0 / 300</span></label>
+              <textarea id="note" rows="3" maxlength="300" required placeholder="확인한 문제와 다음 빌드에서 검증할 내용을 남겨 주세요."></textarea>
+              <p>기록만 남습니다. 게임이나 배포 설정은 바뀌지 않습니다.</p>
+              <button class="primary" id="review" type="submit" disabled>결정 검토</button>
+            </form>
+          </div>
+        </section>
+      </div>
+    </div>
+    <section class="panel" id="plan" hidden>
+      <div class="panel-head row"><h2>게임별 최종 결정 <span id="plan-count" class="count"></span></h2><button id="go-report">리포트 보기</button></div>
+      <p class="explain">개발자가 이 주에 남긴 최신 결정입니다. 게임에는 자동으로 적용되지 않습니다.</p>
+      <div id="plan-list"></div>
+    </section>
+    <footer><span>협동 게임 지옥 &nbsp; / &nbsp; FEEDBACK LOOP</span><span>월요일 00:00 기준 · 한국 시간 (KST)</span></footer>
+  </main>
+
+  <dialog id="rules" aria-labelledby="rules-title">
+    <div class="row"><h2 id="rules-title">분석 기준</h2><button class="close" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div>
+    <p>위에서 처음 충족한 조건을 표시합니다. 반올림 전 값을 쓰며, 결정은 개발자가 내립니다.</p>
+    <ol id="rule-list"></ol>
+    <p>버그는 확인된 결함 수가 아닌 제보 수입니다. 한 응답에 캡션이 여러 개여도 투표는 한 번만 셉니다. 전주 대비 비율 차이는 %p로 표시합니다.</p>
+    <p>진행 중인 주는 현재까지의 응답과 전주 전체를 비교합니다. 응답은 고유 이용자 수가 아니며 전체 플레이를 대표하지 않습니다.</p>
+  </dialog>
+  <dialog id="download" aria-labelledby="download-title">
+    <div class="row"><h2 id="download-title">주간 자료 내보내기</h2><button class="close" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div>
+    <p id="download-info"></p>
+    <label for="scope">내보낼 범위</label>
+    <select id="scope"><option value="all">주간 전체</option><option value="one" id="selected-option"></option></select>
+    <p>검색·필터와 무관하게 범위 안의 전체 응답 원문, 분석 및 결정 이력을 포함합니다. 공유 전 내용을 확인하세요.</p>
+    <div class="buttons"><button id="txt">텍스트 저장</button><button id="json" class="primary">JSON 저장</button></div>
+  </dialog>
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <div class="row"><h2 id="confirm-title">결정을 기록할까요?</h2><button class="close" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div>
+    <p id="confirm-context"></p>
+    <strong id="confirm-action"></strong>
+    <blockquote id="confirm-note"></blockquote>
+    <p id="confirm-info"></p>
+    <p id="save-error" role="alert" hidden></p>
+    <div class="buttons"><button class="close">취소</button><button id="commit" class="primary">확정 기록</button></div>
+  </dialog>
+  <script>/* STUDIO_JS */</script>
+</body>
+</html>
