@@ -25,6 +25,18 @@
       return inflight.get(id);
     }));
   }
+  async function preloadCore(timeoutMs=800) {
+    const ids=['reactions','swordsman-web','mage-web','witch-web'].filter(id=>Object.hasOwn(sources,id));
+    let timer;
+    try {
+      await Promise.race([
+        Promise.allSettled(ids.map(id=>preload([id]))),
+        new Promise(resolve=>{timer=setTimeout(resolve,timeoutMs);})
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   function draw(ctx,id,x,y,w,h,{rotation=0,flip=false,alpha=1}={}) {
     const img=get(id);
     if(!img.complete || !img.naturalWidth)return;
@@ -41,5 +53,5 @@
     const sw=w/k, sh=h/k;
     ctx.drawImage(img,(img.naturalWidth-sw)/2,(img.naturalHeight-sh)/2,sw,sh,x,y,w,h);
   }
-  window.HellArt=Object.freeze({get,url:id=>get(id).src,draw,cover,preload,ids:Object.freeze(Object.keys(sources))});
+  window.HellArt=Object.freeze({get,url:id=>get(id).src,draw,cover,preload,preloadCore,ids:Object.freeze(Object.keys(sources))});
 })();

@@ -13,7 +13,8 @@
     $('singleMode').setAttribute('aria-pressed',String(value==='single'));
     $('startLabel').textContent=value==='single'?'미니게임 선택':'게임 시작';
     const description=$('modeDescription');
-    if(description)description.textContent=value==='story'?'랜덤 루트 · 실패하면 변신':value==='single'?'변신 미니게임 10종':
+    if(description)description.textContent=value==='story'?'랜덤 루트 · 실패하면 변신':value==='single'?
+      '검 × 지팡이 · 변신 '+window.HellBranchGames.LIST.length+'종':
       '♥ 3 · 5판마다 마녀 · 최고 '+window.HellEndless.bestWins()+'승';
     $('storyMode').setAttribute('aria-pressed',String(value==='story'));
     $('endlessMode').setAttribute('aria-pressed',String(value==='endless'));
@@ -452,8 +453,8 @@
   function chooseBoard(previous){
     if(mode!=='title')title();
     chooseMode('single');
-    const games=window.HellBranchGames.LIST;
-    const order=[3,4,0,1,2].flatMap(cycle=>games.filter(g=>g.cycle===cycle));
+    const games=window.HellBranchGames;
+    const order=[...games.SUCCESS_LIST,...[3,4,0,1,2].flatMap(cycle=>games.LIST.filter(g=>!g.success&&g.cycle===cycle))];
     pop('single','둘이서 한 판','<button type="button" class="quick-duel">'+
       '<img alt="" src="'+window.HellArt.url('intro-witch-taunt')+'"><b>마녀전</b><span>회전 결계</span>'+svg('ward')+'</button>'+
       '<div class="quick-grid"></div>',[],closePopup);
@@ -978,8 +979,12 @@
   mountPaintings(document);
   // The reaction face also appears in canvas text. Ask the document for it before the first event.
   document.fonts?.load?.('400 24px "Coop Hell Reactions"','쿵! 성공!').catch(()=>{});
-  document.querySelectorAll('.header-tools,.mode-select,#albumBtn,#onlineBtn').forEach(el=>{el.inert=false;});
-  delete document.body.dataset.loading;
+  function reveal(){
+    document.querySelectorAll('.header-tools,.mode-select,#albumBtn,#onlineBtn').forEach(el=>{el.inert=false;});
+    delete document.body.dataset.loading;
+  }
+  const faces=window.HellArt?.preloadCore?.(700);
+  if(faces)faces.then(reveal,reveal);else reveal();
   duet=window.HellDuet?.mount({activateAudio,sound,svg,read:readPair,apply:playPair,digest:pairDigest,
     pause:pausePair,launch:startPair,reset:resetPair,clearInput,optionButton});
   window.HellApp={get online(){return duet?.playing?duet:null;},get network(){return duet?.info??null;},chooseBoard,cueDown,hud,sound,dialogueTone,readLine,witchLine,stopWitchLine,cartWheels,title,startCampaign,startOutro,openGate,closeGate,returnToTitle,showMinigames,qaResult,showBag:bag,showHelp:help,passMode:()=>!duet?.playing&&passMode,refreshMusic:setMusic,clearInput};soundUI();title();duet?.invite();requestAnimationFrame(frame);

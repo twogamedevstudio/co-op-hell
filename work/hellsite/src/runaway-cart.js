@@ -2,6 +2,7 @@
   'use strict';
 
   const lanes = Object.freeze([0,1,2]);
+  const compactDuration=26, crossing=28;
   const base = [{id:'sword',name:'검'},{id:'wand',name:'지팡이'}];
   const {formId,profile,mark,combo,breaksRock,formEvents,hammerWindup,lightDuration,illuminated,illuminate,approachScale,
     prismChain}=window.HellCartCrossfire;
@@ -102,7 +103,7 @@
     };
   }
 
-  function route(random,mode,trial,round,trialRoll) {
+  function route(random,mode,trial,round,trialRoll,crossings) {
     const hazards=[];
     function add(type,at,lane=randomLane(random),options={}){
       const {lanes:footprint}=options;
@@ -116,9 +117,11 @@
       });
     }
     if(trial){
-      add('rock',6);
-      add('pit',14,1,{lanes});
-      add(['monster','ward','skeleton'][mode],36);
+      for(let i=0;i<=crossings;i++){
+        add('rock',6+i*crossing);
+        add('pit',14+i*crossing,1,{lanes});
+      }
+      add(['monster','ward','skeleton'][mode],36+crossings*crossing);
       return hazards;
     }
     add('rock',23+Math.floor(random()*3),1);
@@ -171,9 +174,9 @@
     return hazards;
   }
 
-  function makeSimulation(forms,mode,random,{trial=false,needed=1,duration=trial?92:108,endless=false}={}) {
+  function makeSimulation(forms,mode,random,{trial=false,needed=1,duration=trial?compactDuration:93,endless=false,crossings=0}={}) {
     const warningRange=trial?boltLaunchRange:39;
-    const tune=configurations[mode],length=trial?43:640,stopZone=trial?14:18;
+    const tune=configurations[mode],length=trial?43+crossings*crossing:640,stopZone=trial?14:18;
     let parts=loadout(forms);
     const team=key=>(parts[0][key]+parts[1][key])/2;
     const shortRange={lantern:.75,bucket:.70,bellows:.75};
@@ -201,7 +204,7 @@
       throttle:0,acceleration:0,drive:0,braking:0,laneHop:0,hopProgress:0,hopTime:0,landing:0,
       jumpAge:0,jumpTarget:null,targetLane:1,lane:1,target:1,laneWait:0,result:null,reason:null,trialJump:false,cooperation:null,
       actors:trial?base.map((_,i)=>({...slot(seatX(i),seatZ),boarded:true,boarding:1})):[slot(-1.64,1.16),slot(1.64,1.16)],
-      attack:[0,0],pulse:[0,0],combat:[null,null],hazards:route(random,mode,trial,0,trial?stopRoll:undefined),brake,events:[],controls:[sample(),sample()],
+      attack:[0,0],pulse:[0,0],combat:[null,null],hazards:route(random,mode,trial,0,trial?stopRoll:undefined,crossings),brake,events:[],controls:[sample(),sample()],
     };
     let originalInput=null, originalElapsed=null, serial=0, heated=0;
     const freeze=trial&&!endless?null:timeFreeze(parts.map(p=>p.timeFreeze));
@@ -697,7 +700,7 @@
       Object.assign(state,{distance:0,length,speed:tune.cruise,hp:maxHp,hit:0,jump:0,jumpAge:0,jumpTarget:null,trialJump:false,boost:0,boostCue:null,
         laneHop:0,hopProgress:0,hopTime:0,landing:0,combat:[null,null],ram:0,comboCue:null,
         shieldGuard:{ready:guardReady(),cooldown:0,pulse:0},
-        reset:success?.52:.76,hazards:route(retryRandom,mode,true,complete),phase:'rails',phaseTime:0});
+        reset:success?.52:.76,hazards:route(retryRandom,mode,true,complete,undefined,crossings),phase:'rails',phaseTime:0});
       updateHazards();
     }
 
@@ -1006,11 +1009,11 @@
     };
   }
 
-  function createTrial(mode,forms,random,needed) {
-    return makeSimulation(rosterFor(forms),mode,random,{trial:true,needed});
+  function createTrial(mode,forms,random,needed,crossings,duration) {
+    return makeSimulation(rosterFor(forms),mode,random,{trial:true,needed,crossings,duration});
   }
 
   const laneAroundRock=(rock,lane)=>lanes.find(other=>Math.abs(other-lane)===1&&!rock.lanes.includes(other))??
     lanes.find(other=>!rock.lanes.includes(other))??lane;
-  window.HellRunawayCart=Object.freeze({create,createTrial,laneAroundRock,loadout,timeFreeze,gapRadius,exteriorFar,exteriorPast});
+  window.HellRunawayCart=Object.freeze({create,createTrial,compactDuration,laneAroundRock,loadout,timeFreeze,gapRadius,exteriorFar,exteriorPast});
 })();

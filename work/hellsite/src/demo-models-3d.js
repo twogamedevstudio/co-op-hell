@@ -128,7 +128,7 @@
     if(!hinges||anchored||lowMotion){d.asset(asset);return;}
     const pieces=shellPieces(asset,hinges);
     d.asset(pieces[0]);
-    const beat=Number.isFinite(actionPhase)?Math.sin(Math.PI*actionPhase):action;
+    const beat=Number.isFinite(actionPhase)?effort(actionPhase):action;
     const power=Math.max(held?.65:0,beat),step=Math.sin(phase-.7)*strength;
     hinges.forEach(([,,x,y,z],i)=>{
       const side=i?1:-1;
@@ -229,6 +229,7 @@
   const chamberSize=(form,size)=>model(idOf(form))?size*Math.min(1,.82/bounds(form).footprint):size;
 
   const ease=n=>{const t=clamp(n,0,1);return t*t*(3-2*t);};
+  const effort=t=>ease(t/.42)*(1-ease((t-.56)/.44));
 
   function facingYaw(direction){
     if(Number.isFinite(direction))return direction;
@@ -244,10 +245,10 @@
     if(Number.isFinite(o.actionPhase)){
       const t=clamp(o.actionPhase,0,1);
       wind=ease(t/.30)*(1-ease((t-.34)/.14));
-      snap=ease((t-.34)/.24)*(1-ease((t-.62)/.38));
-      tail=Math.sin(Math.PI*ease((t-.62)/.38));
+      snap=ease((t-.34)/.19)*(1-ease((t-.59)/.37));
+      tail=.72*Math.sin(Math.PI*ease((t-.56)/.44));
       spin=ease((t-.34)/.58);
-    }else if(motion==='charge'||motion==='fill'||motion==='guard'||o.held&&!motion){
+    }else if(motion==='charge'||motion==='fill'||motion==='guard'||o.held&&(!motion||motion==='idle'||motion==='move')){
       wind=power;
     }else if(motion==='recoil'){
       tail=power;
@@ -294,6 +295,10 @@
       case 'unlock':pose=[.09*w+.31*s,hand*(-.64*w+1.13*s-.56*r),hand*(.16*w-.43*s),.09*w+.07*s,.06*s+.05*r,.19*s];break;
     }
     // A display plinth has less travel than the playfield. Keep the roll, cut the forward lunge.
+    if(!low){
+      pose[4]=.65*pose[4]+.048*w-.032*s+.021*r;
+      pose[3]-=.025*w;
+    }
     return pose.map((n,i)=>n*(i<3?k:low?.60:1)*(o.showcase?[kind==='roll'?1:.64,.8,.73,.21,.6,.12][i]:1));
   }
 
@@ -305,7 +310,7 @@
     const movement=o.velocity??o.direction??(typeof moving==='object'?moving:null);
     const heading=facingYaw(o.facing)??facingYaw(movement);
     const motion=o.motion==='walk'?'move':o.motion;
-    const strength=clamp(Math.abs(Number(moving))||(motion==='move'||facingYaw(movement)!==undefined?1:0),0,1);
+    const strength=low?0:clamp(Math.abs(Number(moving))||(motion==='move'||facingYaw(movement)!==undefined?1:0),0,1);
     const hit=clamp(Number(action)||0,0,1),acting=hit||held||motion&&motion!=='idle'&&motion!=='move';
     const mood=o.mood||(typeof face==='string'?face:motion==='hurt'?'hurt':acting?'action':'idle');
     const [spring,rock,tempo]=motions[id]||motions[player?'wand':'sword'];
@@ -318,15 +323,16 @@
     const {assembled,frame,stand}=stance;
     // 0 keeps limbs in the starter weapon's face rig, 1 in the torso frame; blended so docking a torso never snaps them.
     const joint=settle<1?blend(Number(from.assembled),Number(target.assembled),settle):Number(assembled);
-    const phase=o.stridePhase??time*(tempo+3*strength)+player*1.65,step=low?0:Math.sin(phase),bounce=Math.abs(step);
-    const arc=Math.pow(bounce,.72),land=Math.pow(1-bounce,3);
-    const [pitch,turn,lean,rise,press,lunge]=anchored?[0,0,0,0,0,0]:actionPose(id,{...o,time},hit,player?1:-1);
+    const phase=o.stridePhase??time*tempo+player*1.65,step=low?0:Math.sin(phase);
+    const arc=step*step,land=(1-arc)**3;
+    const [pitch,turn,lean,rise,press,lunge]=anchored||o.humanHead?[0,0,0,0,0,0]:actionPose(id,{...o,time},hit,player?1:-1);
     // Limbs and a torso make the body taller, so its hop needs a higher floor to read as the same bounce.
     const lively=parts.length>0&&!anchored;
     const springy=lively?Math.max(spring,.15)*(assembled?1.3:1.15):spring,sway=lively?Math.max(rock,.17):rock;
     const hop=low?0:clamp(Number(o.hop)||0,0,1),jolt=low?0:clamp(Number(o.squash)||0,-.5,.5);
-    const lift=anchored?size*.34*hop:size*(springy*((lively?.08:.16)+arc*(.17+.7*strength))+rise);
-    const squash=jolt+(anchored?0:strength*(.13*land-.05*arc*arc)+press);
+    const breathe=low?0:Math.sin(time*2.6+player*1.65)*(1-strength);
+    const lift=anchored?size*.34*hop:size*(springy*((lively?.08:.16)+.07*breathe+.87*arc*strength)+rise);
+    const squash=o.heldWeapon?0:jolt+(anchored?0:strength*(.085*land-.045*arc)+press-.009*breathe);
     const cameraYaw=billboard?Math.atan2(scene.eye[0]-x,scene.eye[2]-z):0;
     const delta=(heading??cameraYaw)-cameraYaw;
     const aim=billboard?Math.atan2(.70*Math.sin(delta),1+.70*Math.cos(delta)):delta;
@@ -334,8 +340,8 @@
     const toward=heading??yaw;
     const roll=actions[id]==='roll'&&!anchored&&model(id)?(assembled?frame.torso.y:bounds(id).midY)*size:0;
     const transform={x:x+lunge*size*Math.sin(toward),y:y+lift+roll+stand,z:z+lunge*size*Math.cos(toward),
-      rx:rx+pitch+(anchored?0:.08*step*strength),ry:yaw,
-      rz:rz+lean+(anchored?0:sway*step*(.15+.85*strength)),sx:1+squash,sy:1-squash,sz:1+squash};
+      rx:rx+pitch+(anchored?0:(.055*step+.072*Math.cos(toward-yaw))*strength),ry:yaw,
+      rz:rz+lean+(anchored?0:sway*(.15*breathe+step*strength)-.094*Math.sin(toward-yaw)*strength),sx:1+squash,sy:1-squash,sz:1+squash};
     const weapon={size,billboard:false,face:mood,inkFace:face!==false,shadow:false,action:hit,held,pose,time,player,winMix:o.winMix};
     const limbs={player,frame,time,phase,strength:anchored&&o.stridePhase==null?0:strength,action:hit,held,motion,heldWeapon:o.heldWeapon,pickup:o.pickup,highFive:o.highFive,restored:o.humanHead,
       actionPhase:o.actionPhase,lowMotion:low,jump:o.jump??o.hop??o.airborne,boarded:o.boarded,dockFlex:flexOf(o,low),joint,carryLow:o.carryLow};
@@ -409,7 +415,7 @@
     const d=scene.ink,start=d.data?.length;
     inRig(d,rig,()=>{
       if(!o.hideHead)d.group(rig.head,()=>{
-        if(o.humanHead)drawHead(d,player,{...o,mood,face:face!==false,time:limbs.time,lowMotion:limbs.lowMotion});
+        if(o.humanHead)drawHead(d,player,{...o,...limbs,mood,face:face!==false});
         else d.group(bounds(asset?id:starter),()=>{
           if(asset){
             movingShell(d,asset,id,limbs,o.anchored);
@@ -547,8 +553,8 @@
     const stride=low?0:side*swing*(opt.strength??0);
     const idle=low?0:.075*Math.sin(t*2.4+side);
     const motion=opt.motion,tuck=opt.boarded?1:clamp(Number(opt.jump)||0,0,1);
-    const move=low||opt.boarded?0:opt.strength??0,bounce=Math.abs(swing);
-    const arc=Math.pow(bounce,.72)*move,land=Math.pow(1-bounce,3)*move;
+    const move=low||opt.boarded?0:opt.strength??0;
+    const arc=swing*swing*move,land=(1-swing*swing)**3*move;
     if(id.endsWith('Leg')){
       if(opt.highFive!=null){
         const back=(opt.player===1)===(side>0);
@@ -561,7 +567,7 @@
       const kick=own*(.35+.75*Math.max(0,pump));
       return {...f,rx:.95*stride-1.05*tuck-.30*arc-kick,rz:side*(.04+.13*arc+.05*land+.16*own)};
     }
-    const busy=Number.isFinite(opt.actionPhase)?Math.sin(Math.PI*clamp(opt.actionPhase,0,1))
+    const busy=Number.isFinite(opt.actionPhase)?effort(opt.actionPhase)
       :Math.max(clamp(Number(opt.action)||0,0,1),opt.held||['charge','fill','guard','crank','strike','pour','whip','roll'].includes(motion)?.7:0);
     if(opt.restored||opt.highFive!=null){
       const main=side<0, mage=!!opt.player, beat=low?0:Math.sin(t*3.1+.81*side);
@@ -723,8 +729,7 @@
     let point;
     inRig(d,rig,()=>d.group(rig.head,()=>{
       if(o.humanHead){
-        const {time,lowMotion}=rig.limbs;
-        point=d.point(playerSkin(rig.player).facePoint({...o,mood:rig.mood,face:rig.face!==false,time,lowMotion}));
+        point=d.point(playerSkin(rig.player).facePoint({...o,...rig.limbs,mood:rig.mood,face:rig.face!==false}));
       }
       else d.group(bounds(asset?id:starter),()=>{
         if(asset)point=d.point(surfaceFace(id,asset).point);

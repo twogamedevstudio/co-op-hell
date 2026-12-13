@@ -232,7 +232,7 @@ async function select(host,id){
   if(['story','endless','witch'].includes(id))await host.locator('[data-mode='+id+']').click();
   else{
     await host.locator('[data-mode=single]').click();
-    await host.waitForSelector('[data-play]');assert.equal(await host.locator('[data-play]').count(),10);
+    await host.waitForSelector('[data-play]');assert.equal(await host.locator('[data-play]').count(),15);
     if(!host.sized){await layouts(host,'boards',false);host.sized=true;}
     await shot(host,'boards');
     await host.locator('[data-play='+id+']').click();
@@ -253,6 +253,7 @@ async function gate(pages,id,solo=false){
   }else await Promise.all(pages.map(hold));
   await Promise.all(pages.map(p=>p.waitForSelector('[data-campaign-phase=play]')));
   await Promise.all(pages.map(lift));
+  return state.map(s=>s.time);
 }
 async function pause(pages,seat=1,command=true){
   if(command)await pages[seat].locator('#optionsBtn').click();
@@ -319,9 +320,9 @@ async function smoke(pages,id){
     await shot(host,'intro');
     await host.locator('.ci-skip').click();
   }
-  await gate(pages,id,true);
-  await Promise.all(pages.map(p=>p.waitForFunction(()=>HellDemoCampaign.inspect()?.remaining<(HellDemoCampaign.inspect()?.duel?89.8:74.9)||
-    HellDemoCampaign.inspect()?.cart?.phase==='boarding')));
+  const startRem=await gate(pages,id,true);
+  await Promise.all(pages.map((p,i)=>p.waitForFunction(initial=>HellDemoCampaign.inspect()?.remaining<initial-0.1||
+    HellDemoCampaign.inspect()?.cart?.phase==='boarding',startRem[i])));
   for(const [i,p] of pages.entries()){
     if(!p.mobile)continue;
     const stick='#touchStick'+(i+1),action='#touchAction'+(i+1);
@@ -451,7 +452,7 @@ async function boards(pages){
   }
   await Promise.all(pages.map(watchPrompts));
   const ids=await host.evaluate(()=>HellBranchGames.LIST.map(g=>g.id));
-  assert.equal(ids.length,10);
+  assert.equal(ids.length,15);
   const selected=get('only','all')==='all'?ids:get('only','').split(',');
   const failed=[];
   for(const id of selected){

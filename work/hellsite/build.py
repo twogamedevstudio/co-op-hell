@@ -1,4 +1,6 @@
 from pathlib import Path
+from io import BytesIO
+from PIL import Image
 from scripts.prepare_fonts import heading
 import base64
 import hashlib
@@ -62,8 +64,12 @@ def character_skin(paintings, hero):
     offset = texture["byteOffset"]
     if offset + texture["byteLength"] != model["buffers"][0]["byteLength"]:
         raise ValueError(f"Expected the {hero} texture after the mesh and animation buffers")
-    pixels = base64.b64encode(data[offset:offset + texture["byteLength"]]).decode("ascii")
-    paintings[image_id] = f'data:{image["mimeType"]};base64,{pixels}'
+    encoded = BytesIO()
+    with Image.open(BytesIO(data[offset:offset + texture["byteLength"]])) as skin:
+        skin.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+        skin.save(encoded, "WEBP", quality=84, method=6)
+    pixels = base64.b64encode(encoded.getbuffer()).decode("ascii")
+    paintings[image_id] = f"data:image/webp;base64,{pixels}"
     motion = base64.b64encode(data[:offset]).decode("ascii")
     meta = json.dumps(model, separators=(",", ":")).replace("<", "\\u003c")
     adapter = read(f"{hero}-skin.js")
@@ -105,11 +111,15 @@ def build():
   for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
   return bytes.buffer;
 }""", read("character-skin.js"), read("hero-skin.js"), skins, "})();")))
-    code.extend(read(file) for file in ("demo-art.js","demo-scenes.js","body-parts.js","demo-models-3d.js","demo-transform-3d.js","demo-combine-3d.js","demo-form-tools.js","demo-tool-effects-3d.js","demo-mine-forge-3d.js","demo-prison-3d.js","demo-witch-3d.js","runaway-cart-3d.js","cart-crossfire.js","runaway-cart.js","cart-hud.js","witch-dialogue.js","witch-failure.js","branch-minigames-3d.js","branch-minigames.js","endless.js","demo-b.js","stage-demo.js","demo-campaign.js"))
+    code.extend(read(file) for file in ("demo-art.js","demo-scenes.js","body-parts.js","demo-models-3d.js","demo-transform-3d.js","demo-combine-3d.js","demo-form-tools.js","demo-tool-effects-3d.js","demo-mine-forge-3d.js","demo-prison-3d.js","demo-witch-3d.js","runaway-cart-3d.js","cart-crossfire.js","runaway-cart.js","cart-hud.js","witch-dialogue.js","witch-failure.js"))
+    for suffix in ("-3d.js", ".js"):
+        code.append(read("branch-minigames" + suffix))
+        code.append(read("success-minigames" + suffix))
+    code.extend(read(file) for file in ("endless.js","demo-b.js","stage-demo.js","demo-campaign.js"))
     if not DRAFT:
         music = read("music.js")
-        for key, file in [("MUSIC_THEME_URI", "castle.ogg"), ("MUSIC_BATTLE_URI", "battle.ogg")]:
-            music = music.replace(key, data_uri(ART / "audio" / file, "audio/ogg"))
+        for key, file in [("MUSIC_THEME_URI", "castle.mp3"), ("MUSIC_BATTLE_URI", "battle.mp3")]:
+            music = music.replace(key, data_uri(ART / "audio" / file, "audio/mpeg"))
         code.append(music)
     code.append(online_libs())
     code.extend(read(file) for file in ("touch-controls.js", "pad-input.js", "moon-score.js", "moon-album.js",

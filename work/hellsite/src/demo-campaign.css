@@ -58,9 +58,9 @@
   max-height:calc(100% - 62px);overflow:auto;padding:clamp(9px,1.2cqw,16px);border:1px solid var(--room-line);
   border-top-color:var(--card-accent);border-radius:9px;background:linear-gradient(120deg,#352639fa,var(--room-ink) 68%);
   box-shadow:inset 0 1px #fff0d525,inset 0 0 0 3px #0f0b1966,0 12px 28px #0a0718b3;
-  animation:campaign-reveal .28s ease-out both
+  animation:campaign-reveal .28s cubic-bezier(.18,.82,.23,1) both
 }
-.demo-card[data-layout="result"]{width:min(530px,calc(100% - 242px));animation-duration:.38s}
+.demo-card[data-layout="result"]{width:min(530px,calc(100% - 242px));animation-duration:.33s}
 .demo-card[data-layout="result"] .demo-card-head small{font-size:12px}
 #runView .demo-card[data-layout="result"] :is(p,.pop-action){font-size:clamp(14px,1.18cqw,15px);line-height:1.4}
 .demo-card[data-layout="debug"]{
@@ -120,14 +120,14 @@
 .demo-room[data-chapter="3"] .demo-beat[data-kind="go"]{top:clamp(110px,18cqh,168px)}
 .demo-beat strong{
   display:block;color:var(--card-accent);font:900 clamp(21px,4cqw,48px)/1.05 var(--ui);letter-spacing:-.05em;
-  white-space:nowrap;text-shadow:0 3px #170e24,0 0 18px #c0928554;animation:campaign-mark .26s ease-out both
+  white-space:nowrap;text-shadow:0 3px #170e24,0 0 18px #c0928554;animation:campaign-mark .26s cubic-bezier(.19,.8,.3,1) both
 }
 .demo-beat[data-kind="count"] strong{font:900 clamp(34px,6cqw,67px)/1 var(--mono)}
 .demo-beat[data-kind="upgrade"] strong{font-size:clamp(17px,2.6cqw,32px)}
 .demo-beat[data-kind="upgrade"] strong{font-family:var(--mono);white-space:pre}
 [data-demo-paused] :is(.demo-beat strong,.demo-card){animation-play-state:paused}
 @keyframes campaign-reveal{from{opacity:0;translate:0 8px}}
-@keyframes campaign-mark{0%{opacity:0;transform:scale(.73)} 65%{opacity:1;transform:scale(1.07)}}
+@keyframes campaign-mark{0%{opacity:0;transform:translateY(4px) scale(.91)} 67%{opacity:1;transform:scale(1.024)}}
 
 
 .game-set-heading{margin:4px 0 9px;color:#f8deb1;font-size:16px}
@@ -338,7 +338,7 @@ body[data-view="title"] .surface::after,body[data-view="demo"] .surface::after{d
 .part-seats footer kbd+span:not(:last-child){margin-right:5px}
 @keyframes part-float{0%,100%{translate:0 0}50%{translate:0 -7%}}
 @media (prefers-reduced-motion: reduce){
-  .part-float,.demo-card[data-layout="parts"]{animation:none}
+  .part-float,.demo-card,.demo-beat strong,.demo-card[data-layout="parts"]{animation:none}
   .gate-unlock[data-state="open"]::after{animation:none}
   .unlock-shackle,.unlock-bolt,.unlock-fill{transition:none}
 }

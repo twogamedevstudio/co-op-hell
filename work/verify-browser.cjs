@@ -138,19 +138,29 @@ async function preferences(browser){
   console.log('PASS  adaptive resolution, reduced motion, recovered parts in ending and replay');
   console.log('PASS  sound mix persisted, local Korean voice selection, speaker change, skip cancellation and offline fallback');
 }
-async function playDrum(page,hits){
+async function playDrum(page,targetComplete){
   const key=page.keyboard;
+  const progress=()=>page.evaluate(()=>{
+    const {phase,board}=HellDemoCampaign.inspect();
+    return {phase,complete:board?.complete};
+  });
+  let {phase,complete}=await progress();
   // Keyboard edges are generated only from visible cues. No automated solver, clock jump or debug outcome.
-  for(let i=0;i<hits;i++){
+  for(let i=0;i<targetComplete*4&&phase==='play'&&complete<targetComplete;i++){
     await page.waitForFunction(()=>HellDemoCampaign.inspect().board?.prompts[0]?.hold);
     await key.down('Space');
     await page.waitForFunction(()=>HellDemoCampaign.inspect().board?.prompts[0]?.release);
-    if(!i&&hits===3)await shot(page,'03-pull');
+    if(!i&&targetComplete===3)await shot(page,'03-pull');
     await key.up('Space');
     await page.waitForFunction(()=>HellDemoCampaign.inspect().board?.prompts[1]?.ready);
     await key.press('Enter');
-    await page.waitForFunction(n=>HellDemoCampaign.inspect().board?.complete>n,i,{timeout:8900});
+    await page.waitForFunction(before=>{
+      const {phase,board}=HellDemoCampaign.inspect();
+      return phase!=='play'||board.complete>before||!board.prompts[1]?.ready;
+    },complete,{timeout:8900});
+    ({phase,complete}=await progress());
   }
+  assert.ok(phase!=='play'||complete>=targetComplete);
 }
 // The empty hearts used to have the right DOM class but were painted full by
 // the shared symbol. Sample the three actual icon interiors after compositing.
@@ -191,8 +201,9 @@ async function marathon(browser){
       throw Error('Could not draw '+target);
     },id);
     await advance(3,id==='cart');
+    const startRem=await page.evaluate(()=>HellDemoCampaign.inspect().remaining);
     await key.down('Space');await key.down('Enter');await phase(page,'play');await key.up('Space');await key.up('Enter');
-    await page.waitForFunction(()=>HellDemoCampaign.inspect().remaining<74.9);
+    await page.waitForFunction(startRem=>HellDemoCampaign.inspect().remaining<startRem-0.08,startRem);
   };
   const advance=async (target,afterReload=false)=>{
     const result=await page.evaluate(goal=>{
@@ -278,12 +289,13 @@ async function desktop(browser){
   assert.ok(new Set(seeds).size>1);
   console.log('PASS  story starts, full opening + encore, seed and course mapping');
   await q('#singleMode').click();await q('#startBtn').click();
-  assert.equal(await q('[data-board]').count(),10);
+  assert.equal(await q('[data-board]').count(),15);
   await q('[data-board="ghostDrum"]').click();await phase(page,'brief');
+  const startRem=await page.evaluate(()=>HellDemoCampaign.inspect().remaining);
   await key.down('Space');await page.waitForFunction(()=>document.querySelector('.unlock-label[data-player="1"]').classList.contains('full'));
   assert.equal(await page.evaluate(()=>HellDemoCampaign.inspect().phase),'brief','one key must not open the gate');
   await key.down('Enter');await phase(page,'play');await key.up('Enter');await key.up('Space');
-  await page.waitForFunction(()=>HellDemoCampaign.inspect().remaining<74.92);
+  await page.waitForFunction(startRem=>HellDemoCampaign.inspect().remaining<startRem-0.08,startRem);
   await key.press('Escape');await page.getByRole('button',{name:'계속하기'}).waitFor();
   const remaining=await page.evaluate(()=>HellDemoCampaign.inspect().remaining);await page.waitForTimeout(350);
   assert.equal(await page.evaluate(()=>HellDemoCampaign.inspect().remaining),remaining);
@@ -358,7 +370,7 @@ async function keycaps(browser,filter){
   }
   await q('#singleMode').click();await q('#startBtn').click();
   const ids=await q('[data-board]').evaluateAll(items=>items.map(item=>item.dataset.board));
-  assert.equal(ids.length,10);
+  assert.equal(ids.length,15);
   const selected=filter==='all'?ids:filter.split(',');
   for(const id of selected){
     assert.ok(ids.includes(id),'Unknown board '+id);
@@ -416,7 +428,7 @@ async function journeys(browser){
   await page.locator('#soundBtn').click();
   const routeIds=[['barrelBlast','ghostTether'],['lanternLabyrinth','steamSluice'],['shieldVolley','sledGale'],
     ['magnetCrane','ghostDrum'],['duckParade','cakeFlight']];
-  const samples=[[0,'WWW'],...[0,1,2,3,4].map(c=>[c,'LLW']),[3,'LWW'],[4,'WLW']];
+  const samples=[...[0,1,2,3,4].map(c=>[c,'WWW']),...[0,1,2,3,4].map(c=>[c,'LLW']),[3,'LWW'],[4,'WLW']];
   for(const [cycle,script] of samples){
     await page.locator('#startBtn').click();await page.keyboard.press('Escape');
     const result=await page.evaluate(([cycle,script])=>{
@@ -452,9 +464,17 @@ async function journeys(browser){
         else c.update(1/30,empty,1/30,false);
       }
       return {branches,boards:info.boards,battle:info.battle,ending:q('.ci-shell')?.dataset.shot,total:b.count(),assisted:info.assisted,
+        pickedSuccess:[HellBranchGames.pickSuccess(1,seed),HellBranchGames.pickSuccess(2,seed)],
+        successIds:HellBranchGames.SUCCESS_LIST.map(g=>g.id),
         retried,unlocked:[localStorage.getItem('hell.story.true'),localStorage.getItem('hell.story.normal')]};
     },[cycle,script]);
-    const expected=[null,script[0]==='L'?routeIds[cycle][0]:null,script.slice(0,2).includes('L')?routeIds[cycle][1]:null];
+    const expected=[null,script[0]==='L'?routeIds[cycle][0]:result.pickedSuccess[0],
+      script.slice(0,2).includes('L')?routeIds[cycle][1]:result.pickedSuccess[1]];
+    if(script[0]==='W')assert.ok(result.successIds.includes(expected[1]));
+    if(!script.slice(0,2).includes('L')){
+      assert.ok(result.successIds.includes(expected[2]));
+      assert.notEqual(expected[1],expected[2]);
+    }
     const total=Math.min(10,6+2*script.split('').filter(x=>x==='W').length);
     assert.deepEqual(result.branches.slice(0,3),expected);
     assert.deepEqual(result.boards,expected);
@@ -496,15 +516,18 @@ async function controllers(browser){
   assert.ok((await q('.title-coop:not(.touch-title)').innerText()).includes('Ⓐ'));
   await tap(14);await tap(0);
   await page.waitForSelector('#popup .quick-grid');
-  await tap(15);assert.equal(await page.evaluate(()=>document.activeElement.dataset.board),'ghostDrum');
+  await tap(15);assert.equal(await page.evaluate(()=>document.activeElement.dataset.board),'runeAnvil');
+  await tap(13);await tap(13);await tap(13);await tap(14);
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.board),'ghostDrum');
   await tap(0);await phase(page,'brief');
+  const startRem=await page.evaluate(()=>HellDemoCampaign.inspect().remaining);
   assert.deepEqual(await q('.unlock-key-cue').allTextContents(),['Ⓐ 꾹','Ⓐ 꾹']);
   await shot(page,'11-pads');
   await step([0]);await page.waitForTimeout(800);
   assert.equal(await page.evaluate(()=>HellDemoCampaign.inspect().phase),'brief');
   await step([0],[0]);
   await phase(page,'play');await step();
-  await page.waitForFunction(()=>HellDemoCampaign.inspect().remaining<74.9);
+  await page.waitForFunction(startRem=>HellDemoCampaign.inspect().remaining<startRem-0.08,startRem);
   await step([0],[]);await page.waitForFunction(()=>HellDemoCampaign.inspect().board?.prompts[0]?.release);
   await step(null,[]);
   await q('#popup[data-dialog=pause]').waitFor();
@@ -542,10 +565,11 @@ async function touch(browser){
   await q('#albumBtn').tap();await q('[data-entry]').first().waitFor();await page.waitForTimeout(530);
   await shot(page,'07-book');await q('#popClose').tap();await q('#singleMode').tap();await q('#startBtn').tap();
   await q('[data-board="magnetCrane"]').tap();await phase(page,'brief');
+  const startRem=await page.evaluate(()=>HellDemoCampaign.inspect().remaining);
   await page.waitForTimeout(410);await checkBounds(page,'.demo-card,.unlock-label');await shot(page,'08-gate');
   const keys=await Promise.all([1,2].map(i=>point('.unlock-label[data-player="'+i+'"]',i)));
   await gesture(keys);await page.waitForFunction(()=>['play','opening'].includes(HellDemoCampaign.inspect().phase));await gesture([]);
-  await page.waitForFunction(()=>HellDemoCampaign.inspect().remaining<74.85);
+  await page.waitForFunction(startRem=>HellDemoCampaign.inspect().remaining<startRem-0.1,startRem);
   await gesture(await Promise.all(['#touchStick1','#touchAction1','#touchAction2','#touchStick2'].map((s,i)=>point(s,i+1,i===0?.3:i===3?-.3:0))));
   await page.waitForFunction(()=>document.querySelectorAll('[data-held]').length===4);
   await page.waitForTimeout(160);await shot(page,'09-four-touch');await gesture([]);

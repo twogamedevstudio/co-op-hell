@@ -14,6 +14,8 @@
   };
   const kindByGesture = {double:'fracture',release:'magic',steady:'guard',pull:'latch',roll:'roll',turn:'turn',tip:'pour'};
   const clamp = (n,low=0,high=1)=>Math.min(high,Math.max(low,n));
+  const release = pulse=>pulse*pulse*(3-2*pulse);
+  const sweep = pulse=>1-pulse**3;
   const mix = (a,b,t)=>a+(b-a)*t;
   const interpolate = (a,b,t)=>a.map((value,i)=>mix(value,b[i],t));
   const glow = (color,emissive=.80)=>({color,emissive});
@@ -30,7 +32,8 @@
 
   function impactBurst(d,origin,pulse,{scale=1,tint,accent=cream,low=false,heavy=false,plane='xz',rings=true}={}){
     if(pulse<=0)return;
-    const age=1-pulse, flight=low?0:age, reach=heavy?1.75:1;
+    const flight=low?0:sweep(pulse), reach=heavy?1.75:1;
+    pulse=release(pulse);
     const at=(x,y,z)=>point(origin,x*scale,y*scale,z*scale);
     const bright=glow(tint,.42+.58*pulse), hot=glow(accent,.46+.54*pulse);
     if(rings){
@@ -39,7 +42,7 @@
     }
     const count=low?4:heavy?20:10;
     for(let i=0;i<count;i++){
-      const a=i*2.39996, r=(.15+reach*flight*(.65+i%5*.16)), h=.10+Math.sin(flight*Math.PI*.9)*(.42+i%4*.18);
+      const a=i*2.39996, r=(.15+reach*flight*(.65+i%5*.16)), h=.10+4*flight*(1-flight)*(.42+i%4*.18);
       const x=Math.cos(a), z=Math.sin(a), trail=(.11+(i%3)*.047)*pulse;
       const tip=plane==='xy'?at(r*x,r*z,h*.24):at(r*x,h,r*z);
       const back=plane==='xy'?at((r-trail)*x,(r-trail)*z,h*.12):at((r-trail)*x,h-.16*pulse,(r-trail)*z);
@@ -60,33 +63,36 @@
 
   function slash(e) {
     const {d,from,to,fired,strength,tint,low,mode}=e;
-    const center=interpolate(from,to,fired?.76:mode==='flight'?.70:.14),age=1-fired;
-    const reach=(fired?.60+.25*age:.36)*strength;
+    const center=interpolate(from,to,fired?.76:mode==='flight'?.70:.14),age=low?0:sweep(fired);
+    const fade=fired?release(fired):1,weight=strength*fade;
+    const reach=fired?.60+.25*age:.36*strength;
     const slice=(t,r)=>{const a=(t-.5)*Math.PI*(fired?.94:.56)+(fired?.65*age:-.68);
       return offset(e,center,Math.sin(a)*r,(t-.50)*.16,Math.cos(a)*r);};
-    const path=samples(10,t=>slice(t,reach)),edge=samples(10,t=>slice(t,reach-Math.sin(t*Math.PI)*.19*strength));
-    ribbon(d,path,edge,glow('#e6a369',.67),glow(tint),.021*strength);
+    const path=samples(10,t=>slice(t,reach)),edge=samples(10,t=>slice(t,reach-Math.sin(t*Math.PI)*.19*weight));
+    ribbon(d,path,edge,glow('#e6a369',.67*fade),glow(tint,fade),.023*weight);
     if(mode==='soul')wire(d,[from,path[4],to],.018,glow(tint,.72));
-    if(fired>0)for(let i=0;i<(low?2:4);i++){
+    if(fired>0&&!low)for(let i=0;i<4;i++){
       const t=(i+1)/5,r=reach+.13+age*(.17+i*.069);
-      d.mesh([slice(t-.035,r),point(slice(t+.05,r+.13),0,.035),slice(t+.025,r-.07)],[[0,1,2],[0,2,1]],glow(i%2?tint:cream,fired));
+      d.mesh([slice(t-.035*fade,r),point(slice(t+.05*fade,r+.13*fade),0,.035*fade),slice(t+.025*fade,r-.07*fade)],
+        [[0,1,2],[0,2,1]],glow(i%2?tint:cream,fade));
     }
   }
 
   function magic(e) {
     const {d,from,to,fired,strength,tint,time,low}=e;
-    const phase=low?0:time*6;
+    const phase=low?0:time*4.2,fade=fired?release(fired):1;
     const coil=(t,side=1)=>{
       const a=phase+t*tau*1.7,r=.16*Math.sin(Math.PI*t)*side;
       return offset(e,interpolate(from,to,t),Math.cos(a)*r,Math.sin(a)*r);
     };
-    wire(d,samples(12,t=>coil(t)),.018+.018*strength,glow(tint));
-    wire(d,samples(8,t=>coil(t,-1)),.012,glow(cream,.71));
-    shard(d,to,.08*strength,.14*strength,phase,glow(cream));
+    wire(d,samples(12,t=>coil(t)),(.018+.018*strength)*fade,glow(tint));
+    wire(d,samples(8,t=>coil(t,-1)),.012*fade,glow(cream,.71));
+    shard(d,to,.08*strength*fade,.14*strength*fade,phase,glow(cream));
     for(let i=0;i<(low?3:6);i++){
-      const t=low?(i+1)/4:(time*1.45+i/6)%1,a=phase+i*2.40,r=.17+(1-fired)*.45;
-      const p=fired>0?offset(e,to,Math.cos(a)*r,.12+Math.sin(a)*r,Math.sin(a)*r*.47):coil(t,i%2?1:-1);
-      shard(d,p,.038*strength,.077*strength,a,glow(i%2?tint:cream));
+      const t=low?(i+1)/4:(time*1.14+i/6)%1,a=phase+i*2.40,r=.17+(low?0:sweep(fired)*(.35+i%3*.088));
+      const p=fired>0?offset(e,to,Math.cos(a)*r,.12+Math.sin(a)*r,Math.sin(a)*r*.47):coil(low?t:release(t),i%2?1:-1);
+      const size=strength*(fired?fade:4*t*(1-t));
+      shard(d,p,.038*size,.087*size,a,glow(i%2?tint:cream));
     }
   }
 

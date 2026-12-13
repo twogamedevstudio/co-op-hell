@@ -9,6 +9,10 @@
 .ci-shell[data-who="both"],.ci-shell[data-who="narrator"] { --ci-accent:#f1c486; }
 .ci-shell[data-who="witch"] { --ci-accent:#e1acfb; }
 .ci-header,.ci-dialog { z-index:8; position:relative; }
+.ci-matte { position:absolute; inset:0; pointer-events:none; z-index:6; }
+.ci-matte::before,.ci-matte::after { content:""; position:absolute; inset:0 0 auto; height:clamp(6px,3.8vh,46px); background:#090711; }
+.ci-matte::after { inset:auto 0 0; }
+.ci-shell[data-end] .ci-matte { display:none; }
 .ci-shell .ci-header { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px var(--tool-space) 6px clamp(10px,2.6vw,36px); min-height:48px; background:linear-gradient(110deg,#33243d,#1b1529 68%); border-bottom:1px solid #87675f; box-shadow:0 4px 14px #120b22a0; }
 .ci-heading { display:flex; align-items:center; gap:11px; color:var(--ci-gold); font-weight:800; font-size:14px; }
 .ci-knot { font:19px/1 Georgia,serif; }

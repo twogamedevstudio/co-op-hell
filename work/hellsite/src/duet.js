@@ -19,6 +19,11 @@
     const art=document.createElement('img');art.alt='';art.draggable=false;art.src=window.HellArt.url(name);return art;
   };
   const group=s=>s.slice(0,4)+' '+s.slice(4);
+  function extractCode(value){
+    const s=value.normalize('NFKC');
+    return /#join=([1-9]\d{7})(?!\d)/.exec(s)?.[1]??
+      /(?:^|\D)([1-9]\d{3}[ -]?\d{4})(?!\d)/.exec(s)?.[1].replace(/[ -]/,'');
+  }
   const number=n=>Number.isSafeInteger(n)&&n>=0&&n<=0xffffffff;
   const tabs=['story','endless','single','witch'];
   const valid=id=>['story','endless','witch'].includes(id)||window.HellBranchGames.LIST.some(board=>board.id===id);
@@ -40,12 +45,22 @@
     let connection=0,peerReady=false,peerPresent=false,latency=0,joined=false,paused=true;
     let watch=null,retryTimer=null,attempts=0,lastHear=0,lastPing=0,starting=false;
     let resumePending=false,homeFocus=null,problem='',locked=false;
+    let wakeLock=null,requesting=false,opened=false;
     const host=()=>seat===0;
     const relay=()=>!!code&&wire.relay(code);
     const now=()=>Math.round(performance.now());
     const portrait=()=>document.documentElement.classList.contains('touch-game')&&matchMedia('(orientation:portrait)').matches;
     const present=()=>!document.hidden&&!portrait();
     const send=msg=>!!room?.send(msg);
+    async function keepAwake(){
+      if(document.hidden||(!opened&&!joined&&!match)||requesting||wakeLock&&!wakeLock.released)return;
+      requesting=true;
+      try{
+        const lock=await navigator.wakeLock?.request('screen');
+        if(document.hidden||(!opened&&!joined&&!match))await lock?.release();
+        else wakeLock=lock;
+      }catch{}finally{requesting=false;}
+    }
     const focus=target=>{
       const el=target??main.querySelector('button:not(:disabled)')??$('duetClose');
       el.focus({preventScroll:true});
@@ -104,10 +119,26 @@
         connect(raw,1);
       };
       form.onsubmit=e=>{e.preventDefault();verify();};
+      function fill(value){
+        const digits=extractCode(value);
+        if(!digits)return false;
+        field.value=digits;field.oninput();return true;
+      }
+      const paste=action('붙여넣기',async()=>{
+        try{
+          const value=await navigator.clipboard.readText();
+          if(field===$('roomCode')&&!fill(value))inform('복사한 내용에 8자리 방 코드가 없어요.',true);
+        }catch{
+          if(field===$('roomCode'))inform('클립보드를 읽을 수 없어요. 입력칸을 길게 눌러 붙여넣어 주세요.',true);
+        }
+      },'duet-alt','pasteCode');
       field.onpaste=e=>{
-        const digits=/#join=([1-9][0-9]{7})$/.exec(e.clipboardData?.getData('text')?.trim()??'');
-        if(!digits)return;
-        e.preventDefault();field.value=digits[1];field.oninput();
+        const value=e.clipboardData?.getData('text');
+        if(!value)return;
+        if(fill(value))e.preventDefault();
+        else if(value.replace(/\D/g,'').length>8){
+          e.preventDefault();inform('방 코드 숫자 8자리를 확인해 주세요.',true);
+        }
       };
       field.oninput=()=>{
         const clean=s=>s.normalize('NFKC').replace(/[^0-9]/g,'').slice(0,8);
@@ -119,7 +150,7 @@
         else inform('');
       };
       if(wire.valid(prefill))field.value=group(prefill);
-      form.append(face(1),field,join);
+      form.append(face(1),block('duet-input',field,paste),join);
       main.append(block('duet-entry',block('duet-create',face(0),make,bridge),form));
       if(issue)inform(issue,true);
       else if(wire.valid(prefill))inform(wire.relay(prefill)?'중계 방 · EMQX':'직접 연결 · PeerJS');
@@ -157,12 +188,22 @@
       }
     }
     function waiting(message=''){
+      opened=true;keepAwake();
       show('waiting','친구 초대',cancel);
       const digits=text('strong',group(code));digits.id='roomDigits';digits.setAttribute('aria-label',code.split('').join(' '));
-      const buttons=block('duet-buttons',action('코드 복사',()=>copy(code),'duet-primary','copyCode'));
-      const info=block('duet-code',text('span','방 코드'),digits,buttons);
-      if(/^https?:$/.test(location.protocol)&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname)){
-        const invite=location.origin+location.pathname+'#join='+code;
+      const canShare=typeof navigator.share==='function';
+      const invite=location.protocol==='https:'&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname)
+        ?location.origin+location.pathname+'#join='+code:'';
+      const buttons=block('duet-buttons');
+      if(canShare)buttons.append(action('코드 공유',async()=>{
+        const current=code,payload={title:'협동 게임 지옥 · 온라인 2인',text:'협동 게임 지옥 · 방 코드: '+current};
+        if(invite){payload.url=invite;payload.text+='\n'+invite;}
+        try{await navigator.share(payload);}
+        catch(e){if(e?.name!=='AbortError'&&screen==='waiting'&&code===current)await copy(current);}
+      },'duet-primary','shareCode'));
+      buttons.append(action('코드 복사',()=>copy(code),canShare?'duet-alt':'duet-primary','copyCode'));
+      const info=block('duet-code',text('span','방 코드'),digits,buttons,text('small','탭을 바꿔도 방이 유지돼요'));
+      if(invite){
         buttons.append(action('링크 복사',()=>copy(invite),'duet-alt','copyInvite'));
         try{
           const qr=window.HellQrFactory()(0,'M');
@@ -213,21 +254,30 @@
     function boards(){
       if(!host()||!peerReady)return;
       show('boards','둘이서 한 판',lobby);
-      const grid=block('duet-games');
-      for(const i of [3,4,0,1,2])for(const meta of window.HellBranchGames.LIST.filter(b=>b.cycle===i)){
-        const b=action('',()=>launch(meta.id));b.dataset.play=meta.id;
-        b.innerHTML=env.svg(meta.icon);b.append(text('strong',meta.title));grid.append(b);
+      const list=window.HellBranchGames.LIST,success=list.filter(b=>b.success===true);
+      function section(label,games){
+        if(!games.length)return;
+        if(success.length)main.append(text('h3',label));
+        const grid=block('duet-games');
+        for(const meta of games){
+          const b=action('',()=>launch(meta.id));b.dataset.play=meta.id;
+          b.innerHTML=env.svg(meta.icon);b.append(text('strong',meta.title));grid.append(b);
+        }
+        main.append(grid);
       }
-      main.append(grid,action('돌아가기',lobby,'duet-exit'));
+      section('검·지팡이 협동 5종',success);
+      section('변신 미니게임 10종',[3,4,0,1,2].flatMap(i=>list.filter(b=>b.success!==true&&b.cycle===i)));
+      main.append(action('돌아가기',lobby,'duet-exit'));
       orientation();focus();
     }
     function dial(tries=0){
       const generation=++connection;
       const bind=fn=>(...args)=>{if(connection===generation)fn(...args);};
       room=wire.open({host:host(),code,ticket,
-        ready:bind(()=>{if(!joined){if(ticket)lostScreen();else waiting();}}),
+        ready:bind(()=>{if(!joined){attempts=0;if(ticket)lostScreen();else waiting();}}),
         connected:bind(key=>{
           ticket=key;joined=true;peerReady=false;peerPresent=true;
+          keepAwake();
           attempts=0;lastHear=now();lastPing=0;
           clearInterval(watch);watch=setInterval(heartbeat,650);
           if(match){
@@ -244,7 +294,7 @@
         }),
         lost:bind(disconnected),
         error:bind(reason=>{
-          if(ticket){
+          if(ticket||opened){
             if(reason==='expired'||reason==='version'||reason==='full'){fail(reason);return;}
             reconnect();return;
           }
@@ -263,7 +313,8 @@
       // A just-mounted 3D board may still be compiling its first shaders.
       // Its clock is driven exclusively by paired inputs, even during startup.
       const loading=match&&(starting||resumePending||!sim?.state.played);
-      if(age>(loading?16000:9000)){room?.disconnect();return;}
+      const quiet=!present()||!peerPresent;
+      if(age>(quiet?60000:loading?16000:9000)){room?.disconnect();return;}
       if(match&&!paused&&age>(loading?8000:3800))pause();
       if(host()&&t-lastPing>2200){
         lastPing=t;send(['ping',t,latency]);
@@ -327,11 +378,11 @@
       if(!joined)return;
       lastHear=now();
       const [type,n,a,b]=m;
-      if(type==='ping'&&!host()&&number(n)){
-        latency=number(a)?Math.min(a,9999):0;sim?.ping(latency);
-        badge();send(['pong',n]);return;
+      if(type==='ping'&&number(n)){
+        if(!host()){latency=number(a)?Math.min(a,9999):0;sim?.ping(latency);badge();}
+        send(['pong',n]);return;
       }
-      if(type==='pong'&&host()&&n===lastPing){
+      if(type==='pong'&&n===lastPing){
         latency=Math.min(9999,Math.max(1,now()-lastPing));sim?.ping(latency);badge();return;
       }
       if(type==='bye'){
@@ -485,17 +536,20 @@
         else if(previous==='boards')boards();else lobby();
       },'나가기');
     }
-    function dispose(){
+    function dispose(notify=false){
       clearInterval(watch);clearTimeout(retryTimer);connection++;
+      opened=false;
+      try{wakeLock?.release().catch(()=>{});}catch{}
+      wakeLock=null;
       const old=room;
-      if(old?.connected){old.send(['bye',epoch]);setTimeout(()=>old.close(),180);}
+      if(notify&&old?.connected){old.send(['bye',epoch]);setTimeout(()=>old.close(),180);}
       else old?.close();
       room=null;ticket='';joined=peerReady=peerPresent=false;
       epoch=latency=attempts=0;code='';
       resetGame();
     }
     function leave(){
-      dispose();hide();env.clearInput();
+      dispose(true);hide();env.clearInput();
       if(homeFocus?.isConnected)homeFocus.focus({preventScroll:true});
     }
     function results(phase,button){
@@ -529,6 +583,19 @@
       else if(screen==='pause')pauseScreen();
       orientation();
     }
+    function wake(){
+      if(document.hidden||!code)return;
+      keepAwake();
+      if(!joined&&['retry','reconnect'].includes(screen)){
+        attempts=0;reconnect();return;
+      }
+      if(!joined&&!opened)return;
+      room?.wake?.();
+      if(joined){
+        lastHear=lastPing=now();
+        send(['present',present()]);send(['ping',lastPing,latency]);
+      }
+    }
     function dismiss(){
       if(back)back();
       else if(screen!=='pause')askLeave();
@@ -537,14 +604,12 @@
     $('phoneOnline').onclick=()=>open();
     $('duetClose').onclick=dismiss;
     window.addEventListener('hashchange',invite);
-    document.addEventListener('visibilitychange',visibility);
+    document.addEventListener('visibilitychange',()=>{visibility();if(!document.hidden)wake();});
     window.addEventListener('resize',visibility);
-    window.addEventListener('pagehide',()=>{
-      if(room||match){dispose();hide();}
+    window.addEventListener('pagehide',event=>{
+      if(!event.persisted&&code){dispose(true);hide();}
     });
-    window.addEventListener('online',()=>{
-      if(screen==='reconnect'&&!joined){attempts=0;reconnect();}
-    });
+    for(const event of ['focus','pageshow','online'])window.addEventListener(event,wake);
     return Object.freeze({
       invite,back:dismiss,results,pause,choice:(...args)=>sim?.choice(...args),
       focusLost(){if(match&&!paused)pause();},

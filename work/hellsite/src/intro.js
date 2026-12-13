@@ -264,6 +264,8 @@
     auto=true;popupOpen=false;unfocused=!document.hasFocus();frozen=document.hidden||!linked()&&unfocused||lifecyclePaused;
     lastAutoCut=-Infinity;
     shell=el('div','ci-shell');
+    const matte=el('div','ci-matte');
+    matte.setAttribute('aria-hidden','true');
     shell.lang='ko';
     shell.dataset.auto='true';shell.dataset.frozen=String(frozen);
     shell.innerHTML='<div class="ci-header"><div class="ci-heading"><span class="ci-knot" aria-hidden="true">✦</span><span class="ci-place"></span></div><div class="ci-transport"><button class="ci-auto" type="button" data-intro-control="auto" aria-label="자동 넘김" aria-pressed="true" title="자동 넘김 끄기"><span>자동 넘김</span><b class="ci-auto-state">켬</b></button><button class="ci-skip" type="button" data-intro-control="skip" aria-keyshortcuts="Escape">건너뛰기 <kbd>(ESC)</kbd></button></div></div><div class="ci-frame" role="img"></div><div class="ci-dialog" aria-live="polite" aria-atomic="true"><div class="ci-credit"><span class="ci-speaker"></span><i class="ci-rule"></i><span class="ci-steps" aria-hidden="true"></span></div><div class="ci-speech"><p class="ci-line"></p><button class="ci-next" type="button" data-intro-control="next"><span class="ci-continue"></span><span aria-hidden="true">▸</span></button></div></div>';
@@ -272,6 +274,7 @@
       const skip=shell.querySelector('.ci-skip');
       skip.removeAttribute('aria-keyshortcuts');skip.querySelector('kbd').remove();
     }
+    shell.append(matte);
     const steps=shell.querySelector('.ci-steps');
     shots.forEach(()=>steps.append(el('i','ci-step')));
     host.replaceChildren(shell);

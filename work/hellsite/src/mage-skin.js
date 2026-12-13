@@ -30,7 +30,10 @@ function bindMageSkin(skin) {
       turn(b.RightHand,-.54*release);
       turn(b.RightUpperArm,0,.22*lift,-.15*lift);
     },
-    accent(power,wind,release){
+    accent(power,wind,release,recoil){
+      turn(b.Chest,.09*wind-.07*release+.055*recoil,.085*wind-.075*release);
+      turn(b.LeftSleeve,-.13*recoil);
+      turn(b.RightSleeve,-.13*recoil);
       turn(b.Head,.17*wind,-.19*power,-.09*release);
       turn(b.LeftLowerArm,0,-.26*power,.45*release);
       turn(b.LeftHand,-.71*power,0,.28*release);

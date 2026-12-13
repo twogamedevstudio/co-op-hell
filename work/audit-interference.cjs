@@ -9,7 +9,7 @@ const runs=[],status={both:0,single:0,park:0,resume:0,timeout:0,rewrites:0};
 const snapshot=v=>JSON.stringify([v.state.elapsed,v.state.complete,v.state.distance,v.state.hp,v.state.lane,
   v.state.hazards,v.state.brake,v.state.reset,v.state.phase,v.state.jump,v.state.boost]);
 const forms=v=>v.forms.map(f=>f.id);
-function check(seed,hz,{boards=[null,null,null],pair=['sword','wand'],duration=90,endless=false,lose=false,freeze=false,needed=2}={}){
+function check(seed,hz,{boards=[null,null,null],pair=['sword','wand'],endless=false,duration=endless?92:76,lose=false,freeze=false,needed=2}={}){
   const state=body.preset(freeze?'full':'fresh',0);
   state.mutations=pair.map((id,i)=>body.MUTATIONS[id]?.seat===i?id:null);
   body.activeState.set(state);
@@ -86,7 +86,7 @@ function check(seed,hz,{boards=[null,null,null],pair=['sword','wand'],duration=9
   }
   assert.equal(result,'win',who);assert.equal(visited.size,3);assert.equal(rewards.size,endless?0:3);
   assert.equal(v.totalDone,3*needed);assert.equal(v.phase,'won');
-  if(!freeze&&needed>1&&duration>=80){
+  if(!freeze&&needed>1&&duration>=76){
     assert.deepEqual(events.map(e=>e[0]),['turn','rewrite'],who);
     runs.push({gap:events[1][1]-events[0][1],cost:duration+bonus-v.timeLeft});
   }

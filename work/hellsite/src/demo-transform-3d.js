@@ -165,8 +165,18 @@
   }
 
   function failureCamera(spell,view,lowMotion=reduce(spell)){
-    if(lowMotion||!staged(spell)||spell.time>=timeline.bind)return view;
-    const {side,ease,arc,gaze}=window.HellWitchFailure.stage(spell);
+    if(lowMotion||!spell||spell.time>=rejoinEnd)return view;
+    const {time}=spell,side=spell.player?1:-1;
+    const dolly=smooth(interval(time,timeline.roulette,timeline.bind))*(1-smooth(interval(time,timeline.bind,rejoinEnd)));
+    const orbit=dolly*(1-2*smooth(interval(time,timeline.lock,rejoinStart)));
+    const viewAt=(eye,aim,zoom)=>({...view,
+      eye:view.eye.map((v,i)=>v+eye[i]+[side*.96*orbit,-.61*dolly,-.58*dolly][i]),
+      target:view.target.map((v,i)=>v+aim[i]+[side*.21*dolly,.08*dolly,0][i]),fov:view.fov+zoom-1.65*dolly});
+    if(!staged(spell)){
+      const summon=smooth(interval(time,0,castTime))*(1-smooth(interval(time,timeline.impact,timeline.roulette+.6)));
+      return viewAt([-side*.72*summon,-.49*summon,-.25*summon],[0,.12*summon,0],-summon);
+    }
+    const {ease,arc,gaze}=window.HellWitchFailure.stage(spell);
     const track=ease(.18,1.34),catchUp=ease(3.64,4.74),push=ease(4.78,5.84);
     let x,y,z,pan,tilt,zoom;
     switch(spell.vignette){
@@ -196,14 +206,13 @@
         pan=.64*side*gaze;tilt=.15*track+.52*lift;zoom=-1.7*lift;break;
       }
     }
-    const {time}=spell,settle=smooth(interval(time,timeline.impact+.08,timeline.roulette+.91));
+    const settle=smooth(interval(time,timeline.impact+.08,timeline.roulette+.91));
     const follow=1-smooth(interval(time,timeline.lock,timeline.bind));
     const hit=pulse(time,timeline.impact,timeline.impact+.22)*Math.sin((time-timeline.impact)*53);
     const offset=(a,b)=>between(a,b,settle)*follow;
     const eye=[side*offset(x,.63)+.035*hit,offset(y,.22)+.024*hit,offset(z-.42*push,-.18)];
     const aim=[side*offset(.77*pan+.08*push,.37),offset(tilt+.1*push,.25),0];
-    return {...view,eye:view.eye.map((v,i)=>v+eye[i]),target:view.target.map((v,i)=>v+aim[i]),
-      fov:view.fov+offset(zoom-1.47*push,-1.5)};
+    return viewAt(eye,aim,offset(zoom-1.47*push,-1.5));
   }
 
   function storyPose(spell,actor,story,low){
@@ -623,6 +632,60 @@
     ctx.restore();
   }
 
+  function summoningSeal(scene,anchor,time,tint,reduced,live){
+    const {impact,lock,bind}=timeline;
+    if(time<=impact||time>=bind+.28)return;
+    const power=smooth(interval(time,impact,impact+.3))*(1-smooth(interval(time,bind,bind+.28)));
+    const spin=reduced?0:time*1.35,reach=smooth(interval(time,impact,lock));
+    const {x,z,size}=anchor,y=anchor.y+.018,r=size*(.64+.11*reach);
+    const goldEdge=time>=lock?tint:lavender;
+    const point=(a,k,h=0)=>[x+Math.cos(a)*r*k,y+h*size,z+Math.sin(a)*r*k];
+    for(const k of [.75,1])scene.ring(x,y,z,r*k,.009*size*power,glow(k===1?goldEdge:plum),'xz',32);
+    for(let i=0;i<8;i++){
+      const a=spin+i*tau/8;
+      scene.ink.line([point(a-.12,.82),point(a,1.06),point(a+.12,.82)],.009*size*power,glow(i%2?plum:goldEdge),4);
+      if(!reduced)spark(scene,point(-a,.85,((time*.68+i*.375)%1)*1.14),.068*size*power,i%2?tint:pale);
+    }
+    if(!reduced)for(const side of [-1,1]){
+      const trail=Array.from({length:19},(_,i)=>{
+        const u=i/18;
+        return point(spin*2+side*Math.PI/2-u*5.8,.96-.31*u,.04+u*(.44+.74*reach));
+      });
+      scene.ink.line(trail,.008*size*power,glow(side>0?goldEdge:plum),4);
+    }
+    const p=scene.project(x,y,z);
+    if(!p.visible)return;
+    const width=r*scene.lens*scene.viewHeight/(2*p.depth);
+    scene.overlay(ctx=>{
+      const top=p.y-width*3.9;
+      ctx.save();ctx.globalCompositeOperation='screen';ctx.globalAlpha=power*(live?.55:1);
+      const wash=ctx.createLinearGradient(0,top,0,p.y);
+      wash.addColorStop(0,goldEdge+'00');wash.addColorStop(.6,goldEdge+'22');wash.addColorStop(1,goldEdge+'54');
+      ctx.fillStyle=wash;ctx.beginPath();
+      ctx.moveTo(p.x-width*.23,top);ctx.lineTo(p.x+width*.23,top);
+      ctx.lineTo(p.x+width,p.y);ctx.lineTo(p.x-width,p.y);ctx.fill();ctx.restore();
+    });
+  }
+
+  function bindBurst(scene,center,radius,tint,age,live){
+    const u=age/.62,power=(1-u)**2,spread=radius*(1.82-1.27*power);
+    const point=(a,r)=>center.map((v,j)=>v+r*(scene.r[j]*Math.cos(a)+scene.up[j]*Math.sin(a))+scene.f[j]*.12);
+    scene.ink.line(Array.from({length:33},(_,i)=>point(i*tau/32,spread)),radius*.048*power,glow('#fff8d6',1),4);
+    for(let i=0;i<14;i++){
+      const a=tau*i/14+.17,r=spread*(.76+.16*(i%4));
+      const p=point(a,r);p[1]+=radius*(.74*u-1.56*u*u);
+      const size=radius*(1-u)*.092;
+      if(i%2)spark(scene,p,size*1.9,tint);
+      else scene.box(...p,size,size*1.68,size*.24,glow(i%4?gold:lavender),u*6,a,u*8+a);
+    }
+    if(age<.16)scene.overlay(ctx=>{
+      const p=scene.project(center),r=scene.viewHeight*(live?.29:.64);
+      const flash=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,r);
+      flash.addColorStop(0,'#fffef5');flash.addColorStop(.38,'#ffedab99');flash.addColorStop(1,'#ffc97800');
+      ctx.save();ctx.globalAlpha=.84*(1-age/.16)**2;ctx.fillStyle=flash;ctx.fillRect(p.x-r,p.y-r,2*r,2*r);ctx.restore();
+    });
+  }
+
   function transformedBody(scene,transform,anchor,destination,reduced,live) {
     const {time,result,player}=transform;
     const models=window.HellDemoModels3D,tint=player===0?gold:mint;
@@ -638,7 +701,8 @@
     const [x,y,z]=still?from:live?front:lerp(lerp(from,front,into),to,rejoin);
     const yaw=(px,pz)=>Math.atan2(scene.eye[0]-px,scene.eye[2]-pz);
     const turn=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
-    const size=still?anchor.size:live?viewSize:between(between(anchor.size,viewSize,into),destination.size,rejoin);
+    const age=time-timeline.bind,pop=reduced||live?0:.16*Math.sin(age*23)*Math.exp(-age*6)*(1-rejoin);
+    const size=still?anchor.size:live?viewSize:between(between(anchor.size,viewSize,into),destination.size,rejoin)*(1+pop);
     const pitch=Math.asin(clamp(f[1],-1,1));
     const reaction=staged(transform)&&!reduced?pulse(time,timeline.bind,rejoinStart):0;
     const mood=staged(transform)?(time<timeline.bind+.3?'hurt':time<rejoinStart?'shock':'lose')
@@ -649,8 +713,9 @@
       rx:still?anchor.rx??0:between(between(anchor.rx??0,pitch,into),destination.rx??0,rejoin),
       rz:between(between(anchor.rz??0,0,into),destination.rz??0,rejoin)+reaction*.13*Math.sin((time-timeline.bind)*11)
     });
+    const center=[x,y,z].map((c,i)=>c+midY*size*up[i]),radius=size*span*(.58+.12*into);
+    if(!reduced&&age<.62)bindBurst(scene,center,radius,tint,age,live);
     if(emphasis>.10){
-      const center=[x,y,z].map((c,i)=>c+midY*size*up[i]),radius=size*span*(.58+.12*into);
       const burst=1-smooth(interval(time,timeline.bind+.28,timeline.bind+.80));
       const points=Array.from({length:25},(_,i)=>{
         const angle=i*tau/24;
@@ -740,18 +805,11 @@
     }
     if(casting)reverseBeam(scene,hands,face,time,lowMotion,live);
     clearImpact(scene,face,time,lowMotion);
+    summoningSeal(scene,anchor,time,tint,lowMotion,live);
     shelfMarks(scene,transform,anchors,time,lowMotion);
     if(time>=timeline.impact&&time<timeline.bind){
       hoveringFace(scene,player,face,landing,time,lowMotion,oldPose.size,mood,
         models.faceSize(forms[player],oldPose.size),models.faceSize(result,anchor.size),story);
-    }
-    if(!live&&!lowMotion&&time>=timeline.impact&&time<timeline.bind+.38){
-      const u=interval(time,timeline.impact,timeline.bind+.38),r=anchor.size*(.44+.12*Math.sin(u*Math.PI));
-      for(let k=0;k<9;k++){
-        const a=k*tau/9+4.9*u;
-        const pos=[anchor.x+r*Math.cos(a),anchor.y+anchor.size*(.49+.39*Math.sin(a+u*5)),anchor.z+r*.71*Math.sin(a)];
-        spark(scene,pos,.123*Math.sin(Math.PI*u),k%3?lavender:tint);
-      }
     }
     if(time>=timeline.bind)transformedBody(scene,transform,anchor,live?old:beside(scene,old,partner),lowMotion,live);
   }

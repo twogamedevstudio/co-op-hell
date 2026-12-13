@@ -47,9 +47,11 @@
     const state=body.clone({...note,mutations:note.forms});
     const history=note.bossBranches;
     if(history!=null&&(!Array.isArray(history)||history.length>3||!history.every((id,i)=>
-      id===null||window.HellBranchGames.LIST.some(game=>game.id===id&&game.stage===i))))return null;
-    const entry=target(original.stage,original.branch,state,history);
-    if(original.branch&&original.state.cycle!==state.cycle||entry.key!==original.key||
+      id===null||i>0&&window.HellBranchGames.LIST.some(game=>game.id===id&&(game.success||game.stage===i)))))return null;
+    const success=window.HellBranchGames.get(original.branch)?.success;
+    if(success&&note.stage!==1&&note.stage!==2)return null;
+    const entry=target(success?note.stage:original.stage,original.branch,state,history);
+    if(original.branch&&!success&&original.state.cycle!==state.cycle||entry.key!==original.key||
       !entry.forms.every((id,i)=>id===note.forms[i]&&state.parts[i].length===note.parts[i].length)||
       !original.branch&&original.stage!==3&&state.mutations.some(Boolean))return null;
     return {...entry,...replay};
@@ -201,7 +203,8 @@
   }
   function picker(root,previous,{play,legacy,lesson}){
     const lists=catalog();
-    const current=lists.current,branches=current.filter(game=>game.branch);
+    const current=lists.current,success=current.filter(game=>window.HellBranchGames.get(game.branch)?.success);
+    const branches=current.filter(game=>game.branch&&!success.includes(game));
     const tabs=element('nav','qa-tabs'),panel=element('div','qa-panel');
     tabs.setAttribute('aria-label','QA 목록');
     root.append(tabs);
@@ -244,7 +247,12 @@
       }
       panel.append(element('small','qa-hint','한 판 바로 시작 · 기록 제외 · F2로 메모'),grid);
       grid.append(...current.filter(game=>!game.branch).map(card));
-      panel.append(element('h3','','변신 '+window.HellBranchGames.LIST.length+'종 · '+branches.length+'조합'));
+      if(success.length){
+        const row=element('div','qa-grid');
+        row.append(...success.map(card));
+        panel.append(element('h3','','검 × 지팡이 · '+success.length+'종'),row);
+      }
+      panel.append(element('h3','','변신 '+new Set(branches.map(game=>game.id)).size+'종 · '+branches.length+'조합'));
       for(const [cycle] of body.CYCLES.entries()){
         const row=element('div','qa-cycle');
         row.append(element('b','',(cycle+1)+'회차'),...branches.filter(game=>game.state.cycle===cycle).map(card));

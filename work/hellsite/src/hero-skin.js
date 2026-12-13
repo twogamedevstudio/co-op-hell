@@ -23,12 +23,19 @@ function bindHeroSkin(skin,profile) {
     }
     const phase=Number.isFinite(o.actionPhase)?clamp(o.actionPhase):null;
     const gesture=phase!=null&&Object.hasOwn(gestures,o.motion)?gestures[o.motion]:null;
-    const action=phase==null?clamp(Number(o.action)||0):phase===1?0:Math.sin(Math.PI*phase);
+    const action=phase==null?clamp(Number(o.action)||0):beat(phase,0,.42,.56,1);
+    if(!o.lowMotion){
+      const breath=Math.sin(t*2*Math.PI/Idle.duration)*(1-action)*(1-stride);
+      const swing=stride*Math.sin(step);
+      turn(byName.Chest,-.024*breath,.082*swing,.025*swing);
+      turn(byName.Head,.013*breath,-.065*swing,-.018*swing);
+    }
     if(gesture){
       gesture(phase,beat(phase,0,.36,.64,1));
     }else if(action>0){
       play(actionClip,(phase??.52)*actionClip.duration,action);
-      profile.accent(action,phase==null?0:beat(phase,0,.22,.30,.49),phase==null?0:beat(phase,.34,.56,.63,1));
+      profile.accent(action,phase==null?0:beat(phase,0,.22,.30,.49),phase==null?0:beat(phase,.34,.56,.63,1),
+        phase==null?0:beat(phase,.58,.74,.76,1));
     }
     if(action||stride){
       const trail=phase==null?action:beat(phase,.16,.55,.76,1);
@@ -62,7 +69,8 @@ function bindHeroSkin(skin,profile) {
     },
     cheer(p,lift){
       const punch=beat(p,.06,.34,.45,.65)+beat(p,.54,.72,.79,1);
-      turn(byName.Chest,-.09*punch,0,-.09*lift);
+      const dip=beat(p,0,.095,.12,.26)+beat(p,.4,.52,.54,.68);
+      turn(byName.Chest,.066*dip-.09*punch,0,-.09*lift);
       turn(byName.Head,-.14*lift,0,.21*punch);
       turn(byName.LeftUpperArm,0,-.1*lift,1.25*lift+.49*punch);
       turn(byName.LeftLowerArm,0,0,.65*lift);
@@ -113,9 +121,11 @@ function bindHeroSkin(skin,profile) {
     pose(o);
     const {Head,Lids,Jaw}=byName;
     const gaze=Math.max(-1,Math.min(1,o.gaze??0));
-    const mood=o.expression||o.mood,flinch=o.expression==='hurt';
+    const mood=o.expression||o.mood;
+    const flinch=mood==='hurt'?(Number.isFinite(o.actionPhase)?beat(o.actionPhase,0,.13,.29,1):1):0;
     const talk=o.speaking&&!o.lowMotion?(o.voice??Math.sin((o.time??0)*11)**2):0;
-    turn(Head,flinch?.19:o.expression==='shock'?-.12:-.048*talk,.21*gaze,profile.tilt*(flinch?1:gaze*.36+talk*.24));
+    turn(Head,mood==='hurt'?.19*flinch:o.expression==='shock'?-.12:-.048*talk,.21*gaze,
+      profile.tilt*(flinch+(1-flinch)*(gaze*.36+talk*.24)));
     const open=o.lowMotion?1:o.open??Lids.scale[1];
     Lids.scale[1]=open;
     Jaw.scale[0]=1;
@@ -139,6 +149,9 @@ function bindHeroSkin(skin,profile) {
         o.motion==='cheer'?beat(o.actionPhase??0,.16,.34,.62,.86):0;
       Lids.scale[1]=mood==='cheer'?.96:open*(1-.27*delight);
       Jaw.scale[0]=1.03+.05*delight;Jaw.scale[1]=1.02+.09*delight;
+    }else if(o.paint&&mood==='idle'){
+      if(open<.52)o.paint.tile=o.paint.blink;
+      Lids.scale[1]=open<.52?.94:.94+.06*clamp((open-.52)/.48);
     }else if(mood==='blink'||mood==='idle'&&open<.5){
       if(o.paint)o.paint.tile=o.paint.blink;
       Lids.scale[1]=.91;

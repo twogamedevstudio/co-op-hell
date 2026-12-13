@@ -37,10 +37,11 @@ test('every registered game and classic is drawn once per bag, with legal pairs 
       if(seen.length===expected.length){assert.deepEqual(seen.splice(0).sort(),expected);cycles++;}
     }
     if(!r.bossBranches){
-      assert.ok(r.duration>=45&&r.duration<=75);
+      const base=r.branch?games.create(r.branch,r.forms,17).duration:[26,34,30][r.stage];
+      assert.ok(r.duration>=base*2/3&&r.duration<=base);
       assert.ok(r.needed===2||r.needed===3);
-      if(n===1)assert.deepEqual([r.duration,r.needed],[75,2]);
-      if(n>=30)assert.deepEqual([r.duration,r.needed],[45,3]);
+      if(n===1)assert.deepEqual([r.duration,r.needed],[Math.round(base*7.6)/10,2]);
+      if(n>=30)assert.deepEqual([r.duration,r.needed],[Math.round(base*9.3)/10,3]);
     }
     session.finish(true,parts);
   }
@@ -63,7 +64,7 @@ test('a new registry entry and new accepted object enter the draw without a camp
 });
 
 test('loss removes one part from the fuller seat; fifth-round boss restores a life; empty lives end the run',()=>{
-  const {body,start}=boot(),s=start(),parts=body.createState();
+  const {body,start,games}=boot(),s=start(),parts=body.createState();
   body.grant(parts,0,'leftLeg');body.grant(parts,1,'leftArm');body.grant(parts,1,'rightArm');
   s.next();const loss=s.finish(false,parts);
   assert.equal(s.state.lives,2);
@@ -72,7 +73,9 @@ test('loss removes one part from the fuller seat; fifth-round boss restores a li
   for(let i=2;i<=10;i++){const r=s.next();assert.equal(r.stage===3,i%5===0);s.finish(i!==10,parts);assert.equal(s.state.lives,i<5||i===10?2:3);}
   for(let i=0;i<2;i++){s.next();s.finish(false,parts);}
   assert.equal(s.state.over,true);assert.equal(s.state.cleared,8);assert.equal(s.next(),null);
-  const retry=start();assert.equal(retry.state.lives,3);assert.equal(retry.next().duration,75);
+  const retry=start();assert.equal(retry.state.lives,3);
+  const first=retry.next(),base=first.branch?games.create(first.branch,first.forms,17).duration:[26,34,30][first.stage];
+  assert.equal(first.duration,Math.round(base*7.6)/10);
 });
 
 test('full seats get points, best survives reload, and ending an Endless session restores Story exactly',()=>{

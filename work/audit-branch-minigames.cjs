@@ -91,7 +91,7 @@ function finite(game,label){
 function contractShape(game,label){
   for(const key of ['branchId','name','rule','verb','duration','briefRoles','sword','wand'])
     assert.ok(game[key]!==undefined,`${label}: missing ${key}`);
-  assert.equal(game.duration,75);
+  assert.ok(game.duration>=27&&game.duration<=36,`${label}: clock ${game.duration}`);
   for(const key of ['progress','view','setForms','releaseInputs','cues','tick','draw','autoInput'])
     assert.equal(typeof game[key],'function',`${label}: ${key}()`);
   const view=game.view();
@@ -155,7 +155,7 @@ for(const [id,list] of Object.entries(variants))for(const forms of list){
       assert.equal(result,'lose',`${label}: result ${result}`);
       assert.ok(game.progress()<1,`${label}: progress ${game.progress()}`);
       assert.equal(state.timeLeft,0);
-      assert.ok(time>=74.9&&time<=75.1,`${label}: lost at ${time.toFixed(2)}s`);
+      assert.ok(Math.abs(time-game.duration)<=.1,`${label}: lost at ${time.toFixed(2)}s`);
       assert.equal(scores.length,0,`${label}: lose autopilot scored ${scores}`);
       assert.equal(game.tick(dt,game.autoInput('lose')),'lose','lose is sticky');
       row.lose.push(+time.toFixed(1));
@@ -164,13 +164,13 @@ for(const [id,list] of Object.entries(variants))for(const forms of list){
   summary.push(row);
 }
 
-check('idle players lose cleanly on the 75s clock',()=>{
+check('idle players lose cleanly on each board’s clock',()=>{
   for(const {id,forms} of contract){
     const game=games.create(id,forms,5);
     let result,frames=0;
     for(;frames<76/dt&&!result;frames++)result=game.tick(dt,{});
     assert.equal(result,'lose',id);
-    assert.ok(Math.abs(frames*dt-75)<.05,`${id}: lost at ${(frames*dt).toFixed(2)}s`);
+    assert.ok(Math.abs(frames*dt-game.duration)<.05,`${id}: lost at ${(frames*dt).toFixed(2)}s`);
     assert.equal(game.progress(),0,id);
   }
 });
@@ -207,7 +207,7 @@ check('torso auto-freezes in the last 15s and extends a losing run by 5s',()=>{
     for(;frames<85/dt&&!result;frames++)result=game.tick(dt,game.autoInput('lose'));
     assert.equal(result,'lose',id);
     const t=game.view().state.elapsed;
-    assert.ok(t>79.9&&t<80.1,`${id}: lost at ${t.toFixed(2)}s with torso`);
+    assert.ok(Math.abs(t-game.duration-5)<.1,`${id}: lost at ${t.toFixed(2)}s with torso`);
   });
 });
 check('no torso means no freeze',()=>{
@@ -736,7 +736,7 @@ for(const [id,list] of Object.entries(variants))for(const forms of list){
     for(;f<60/dt&&!result;f++){feed.begin();result=game.tick(dt,game.autoInput('win'));}
     assert.equal(result,'win');
     assert.equal(game.view().state.complete,2);
-    assert.equal(game.view().state.timeLeft,75,'the boss owns the clock');
+    assert.equal(game.view().state.timeLeft,game.duration,'the boss owns the clock');
   });
 }
 
@@ -1360,6 +1360,10 @@ function bossStage(){
     worldMesh:record('worldMesh'),decal:record('decal'),textured:record('textured')};
   const base={ink,viewHeight:540,viewWidth:960,fieldHeight:540,lens:1.6,eye:[0,13,18],r:[1,0,0],up:[0,1,0],f:[0,0,-1],time:0,
     begin:record('begin'),end(){},overlay(){},
+    lightCampaign(...args){
+      record('scene.lightCampaign')(...args);
+      this.roomLight={origins:new Float32Array(16),colors:new Float32Array(16)};
+    },
     box:ink.box,ball:ink.ball,ring:ink.ring,line:(a,b,r,c)=>ink.line([a,b],r,c),
     project(x,y,z){const p=Array.isArray(x)?x:[x,y,z];numbers(p,'project');return {x:480+p[0]*40,y:300+p[2]*30-p[1]*30,visible:true,depth:14};}};
   const scene=new Proxy(base,{get:(target,key)=>key in target?target[key]:record('scene.'+String(key))});

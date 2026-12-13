@@ -47,9 +47,10 @@ function bindWitchSkin(skin) {
     turn(b.Hem,.12*Math.sin(2*cycle-.62),0,-.12*trail-.22*bank);
     turn(b.Cape,.12*Math.sin(2*cycle-.92)+.48*flight,.16*trail,-.31*bank);
     turn(b.Locks,.07*rise+.24*flight,0,-.12*trail-.14*bank);
-    turn(b.HatTip,.11*rise-.21*flight,0,.18*trail+.36*bank);
+    turn(b.HatTip,.11*Math.cos(2*cycle-.58)-.21*flight,0,.18*trail+.36*bank);
   }
   function castSpell(gather,throwing,trail){
+    b.Hips.translation[0]+=.017*gather-.026*throwing+.009*trail;
     b.Hips.translation[1]+=-.026*gather+.022*throwing-.009*trail;
     b.Hips.translation[2]+=-.025*gather+.052*throwing;
     turn(b.Chest,-.14*gather+.21*throwing,-.28*gather+.17*throwing,.08*gather-.13*throwing);
@@ -63,7 +64,7 @@ function bindWitchSkin(skin) {
     turn(b.LeftFingers,0,0,-.84*gather+.31*throwing);
     turn(b.RightFingers,0,0,.76*gather-.28*throwing);
     turn(b.RightLowerLeg,.38*gather+.17*trail);
-    turn(b.Cape,-.12*gather+.39*trail,.29*trail);
+    turn(b.Cape,-.12*gather+.39*trail,.29*trail,-.12*throwing+.09*trail);
     turn(b.Hem,.23*trail,-.18*trail);
     turn(b.HatTip,.23*gather-.44*throwing+.19*trail,0,.28*trail);
     turn(b.Locks,-.09*gather+.3*trail);
@@ -91,8 +92,11 @@ function bindWitchSkin(skin) {
       turn(b.Locks,.26*beat(p,.3,.6,.76,1));
     }else if(motion==='stagger'){
       play(clips.Recoil,p*clips.Recoil.duration,beat(p,0,.12,.56,1));
+      const settle=beat(p,.42,.69,.72,1);
+      turn(b.Chest,.085*settle,0,-.09*settle);
+      turn(b.Cape,-.19*lift+.22*settle);
       turn(b.RightUpperArm,0,0,-.52*lift);
-      turn(b.HatTip,.28*lift,0,.43*lift);
+      turn(b.HatTip,.28*lift-.27*settle,0,.43*lift-.18*settle);
     }
   }
 
@@ -125,7 +129,7 @@ function bindWitchSkin(skin) {
     lids[1]=mix(mix(lids[1],1.09,shock),.09,hurt);
     jaw[0]=mix(mix(jaw[0],.95,shock),1.05,hurt);
     jaw[1]=mix(mix(jaw[1],1.21,shock),.39,hurt);
-    return reshape(focus*(1-laugh)*(1-shock)*(1-hurt),shock*(1-hurt),hurt);
+    return reshape((focus-.20*smug)*(1-laugh)*(1-shock)*(1-hurt),shock*(1-hurt),hurt);
   }
 
   function pose(o,t,cast,low){
@@ -138,6 +142,11 @@ function bindWitchSkin(skin) {
     if(taunt!=null){
       const p=clamp(taunt);
       play(Taunt,p*Taunt.duration,lift);
+      const coil=beat(p,0,.16,.19,.39),flick=beat(p,.23,.42,.49,.75);
+      turn(b.Chest,.08*coil-.05*flick,.11*coil-.09*flick);
+      turn(b.Cape,.10*beat(p,.27,.58,.68,1),0,-.13*flick);
+      b.Lids.scale[1]*=1-.14*coil;
+      b.Jaw.scale[1]+=.12*flick;
       turn(b.LeftUpperArm,0,-.37*lift,.55*lift);
       turn(b.LeftHand,0,0,.42*lift);
       turn(b.LeftFingers,0,0,-.48*lift);
@@ -160,7 +169,7 @@ function bindWitchSkin(skin) {
     }
     if(phase!=null)gesture(o.motion,phase);
     if(o.hit>0&&!low)play(Recoil,(1-o.hit)*Recoil.duration,clamp(4*o.hit));
-    const reaction=o.recoil??(o.expression==='hurt'?1:0);
+    const reaction=o.recoil??(o.hit==null&&o.expression==='hurt'?1:0);
     if(reaction>0)play(Recoil,.17,reaction);
     else if(o.expression==='shock'&&!o.panic)play(Recoil,.08,.57);
     const gaze=o.gaze??(o.expression==='scan'?Math.sin(t*3.6):0);

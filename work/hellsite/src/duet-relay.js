@@ -21,10 +21,18 @@
     ws.binaryType='arraybuffer';
     let closed=false,connected=false,subscribed=false,id=1,tail=new Uint8Array(),last=Date.now();
     const pending=new Set();
-    const pulse=setInterval(()=>{
-      if(Date.now()-last>35000){fail('network');return;}
-      if(connected)send(192,[]);
-    },14000);
+    let grace;
+    function ping(probe){
+      if(closed)return;
+      if(ws.readyState!==1)return fail('network');
+      if(!connected)return;
+      if(!send(192,[]))return fail('network');
+      if(probe){
+        clearTimeout(grace);
+        grace=setTimeout(()=>fail('network'),6500);
+      }
+    }
+    const pulse=setInterval(()=>ping(Date.now()-last>35000),14000);
     function send(type,data){
       if(closed||ws.readyState!==1||data.length>16000||ws.bufferedAmount>65536)return false;
       const n=data.length;
@@ -33,7 +41,7 @@
     }
     function close(){
       if(closed)return;
-      clearInterval(pulse);
+      clearInterval(pulse);clearTimeout(grace);
       if(connected)send(224,[]);
       closed=true;ws.close();
     }
@@ -41,7 +49,7 @@
     ws.onopen=()=>send(16,join(field('MQTT'),[4,2,0,40],field(client)));
     ws.onclose=ws.onerror=()=>{if(!closed)fail('network');};
     function handle(type,d){
-      last=Date.now();
+      last=Date.now();clearTimeout(grace);
       if(type===32){
         if(connected||d.length!==2||d[1])return fail('network');
         connected=true;send(130,join([0,1],name,[1]));
@@ -74,7 +82,7 @@
       }
       tail=buf.slice(at);
     };
-    return {close,publish(text){
+    return {close,wake:()=>ping(true),publish(text){
       if(!subscribed||closed)return false;
       if(pending.size>=72)return false;
       id=id%65535+1;
@@ -191,7 +199,7 @@
       keys=data;
       hub=broker('ch'+me,keys.topic,begin,input,fail);
     }).catch(()=>{if(!closed)fail('unavailable');});
-    return {close(){
+    return {wake(){if(!closed)hub?.wake();},close(){
       if(closed)return;
       clearTimeout(timer);clearInterval(intro);
       for(const peer of peers.values())peer.close();

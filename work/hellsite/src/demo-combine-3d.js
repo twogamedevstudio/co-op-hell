@@ -47,16 +47,18 @@
     const hit=s>=0?Math.exp(-s*9):0;
     if(combine.kind==='loss'){
       const grip=1.2*ease(phase(t,.1,loss.tear))*(1-ease(phase(t,loss.tear,combine.duration-.1)));
-      const dx=.03*hit*Math.sin(s*41),dy=-.025*hit*Math.cos(s*29),move=p=>p.map((v,i)=>v+r[i]*dx+(i===1?dy:0));
+      const dx=.03*hit*Math.sin(s*41),dy=.065*grip-.025*hit*Math.sin(s*29),move=p=>p.map((v,i)=>v+r[i]*dx+(i===1?dy:0));
       return {eye:move(view.eye),target:move(view.target),fov:view.fov-grip};
     }
     const solo=Number(!!combine.picks[1])-Number(!!combine.picks[0]);
     const push=ease(phase(t,.08,T.touch))*(1-ease(phase(t,T.recoil,T.duration-.1)));
     const arc=Math.sin(Math.PI*phase(t,0,T.pose))**2;
-    const sweep=(solo||1)*.14*arc,crane=.16*arc;
+    const lock=ease(phase(t,T.approach,T.dock))*(1-ease(phase(t,T.pose,T.duration)));
+    const sweep=(solo||1)*(.14*arc+.32*lock*(1-2*ease(phase(t,T.align,T.pose+.32))));
+    const crane=.16*arc-.24*lock;
     const dx=solo*.074*push+(kinds.includes('arm')?.022*hit*Math.sin(s*37):0);
     const dy=-.036*push-(kinds.includes('leg')?.044*hit*Math.sin(s*33):0);
-    const zoom=1.35*push+(kinds.includes('torso')?1.7*hit*Math.sin(s*23):0);
+    const zoom=1.35*push+.72*lock+(kinds.includes('torso')?1.7*hit*Math.sin(s*23):0);
     // Orbit the foreground pair, not the chapel's distant vanishing point.
     const move=(p,k)=>p.map((v,i)=>v+r[i]*(dx+sweep*k)+(i===1?dy+crane*k:0));
     return {eye:move(view.eye,1),target:move(view.target,1-Math.hypot(...sub(view.target,view.eye))/stageDepth),fov:view.fov-zoom};
@@ -196,13 +198,15 @@
   }
 
   function magnet(scene,t,now,socket,height,color,tint){
-    const T=timeline,u=phase(t,T.approach,T.touch),power=ease(phase(u,.24,.62))*(1-ease(phase(u,.9,1)));
+    const T=timeline,u=phase(t,T.approach,T.touch),power=ease(phase(u,0,.29))*(1-ease(phase(u,.9,1)));
     if(!power)return;
     const dir=unit(sub(now,socket)),bow=unit(cross(scene.f,dir));
     for(const side of [-1,1]){
-      const at=v=>lerp(now,socket,v).map((x,i)=>x+side*bow[i]*height*.064*power*Math.sin(v*Math.PI));
-      scene.ink.line(Array.from({length:9},(_,i)=>at(i/8)),height*.004*power,glow(side>0?color:tint,.66),4);
-      star(scene,at((u*3+side*.25)%1),height*.036*power,cream);
+      const at=v=>lerp(now,socket,v).map((x,i)=>x+side*bow[i]*height*.089*power*Math.sin(v*Math.PI));
+      const nodes=Array.from({length:7},(_,i)=>at(i/6));
+      scene.ink.line(nodes,height*.005*power,glow(side>0?color:tint),4);
+      for(let i=1;i<6;i+=2)star(scene,nodes[i],height*.025*power,i===3?cream:color);
+      star(scene,at((u*2+side*.25+1)%1),height*.047*power,cream);
     }
   }
 
@@ -241,6 +245,26 @@
       else star(scene,front,size*.125*flash,cream);
     }
     const r=size*(.09+.55*ease(h));
+    if(lost){
+      for(let i=0;i<5;i++){
+        const a=i*tau/5+.35;
+        const jag=Array.from({length:6},(_,k)=>{
+          const b=a+(k%2?.18:-.12),len=size*k*.105*(.55+.45*h);
+          return offset(scene,front,len*Math.cos(b),len*Math.sin(b));
+        });
+        d.line(jag,size*.011*w*w,glow(i%2?violet:hex),4);
+      }
+    }else{
+      const back=offset(scene,pad,0,.53*size,.28*size);
+      const radius=size*(.47+.23*ease(h));
+      screenRing(scene,back,radius,size*.009*w,color,36);
+      for(let i=0;i<12;i++){
+        const a=i*tau/12+h*.58,x=Math.cos(a),y=Math.sin(a);
+        const ray=k=>offset(scene,back,radius*k*x,radius*k*y);
+        d.tube(ray(.85),ray(i%3?1.12:1.38),size*.017*w,0,glow(i%3?color:gold),4);
+        star(scene,ray(1),size*.046*w,cream);
+      }
+    }
     screenRing(scene,halo,r,size*(lost?.016:.008)*w,color);
     d.ring(...p,r*1.16,size*(lost?.012:.006)*w,glow('#fff5ce'),'xz',20);
     const out=kind==='arm'?(lost?-1:1)*sideOf(id):0;
@@ -572,9 +596,14 @@
     const toward=player?-1:1,shrink=Math.max(.001,1-ease(phase(u,.55,1)));
     const delta=outward.map((v,j)=>v*(.22+1.3*yank)+scene.up[j]*height*2.4*lift+scene.r[j]*toward*height*.5*lift);
     hook(scene,socket.map((v,j)=>v+delta[j]),height,t,1-u);
-    for(let k=1;k<=5;k++){
-      const back=Math.max(0,1-k*.12),sz=height*.016*(1-k*.15)*shrink;
-      d.ball(...socket.map((v,j)=>v+delta[j]*back),sz,sz,sz,glow(k%2?violet:hex),0);
+    for(let k=0;k<14;k++){
+      const a=k*2.4+u,sz=height*(.013+k%4*.006)*Math.sin(Math.PI*u);
+      const p=socket.map((v,j)=>v+delta[j]*(.09+.06*k));
+      const shard=offset(scene,p,height*.32*u*Math.cos(a),height*.28*u*Math.sin(a));
+      d.group({x:shard[0],y:shard[1],z:shard[2],rz:a+u*3},()=>{
+        d.tube([0,-sz,0],[0,0,0],0,sz*.6,glow(k%3?violet:hex),4);
+        d.tube([0,0,0],[0,sz*1.7,0],sz*.6,0,glow(k%3?'#dfbdff':violet),4);
+      });
     }
     d.group({x:delta[0],y:delta[1],z:delta[2]},()=>models.withPartSocket(scene,form,ghost,id,()=>
       d.group({rx:s*9,rz:s*12,sx:shrink,sy:shrink,sz:shrink},()=>models.bodyPart(d,id,player))));

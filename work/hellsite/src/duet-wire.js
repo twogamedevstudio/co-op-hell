@@ -26,7 +26,7 @@
   // successful join, only the same in-memory ticket may reconnect to a match.
   function open({host,code,ticket='',ready,connected,received,lost,error}){
     if(!valid(code))throw new TypeError('room code');
-    const protocol=5,links=new Set();
+    const protocol=6,links=new Set();
     let stopped=false,transport,seat=null,admitted=false,reserved=!!ticket;
     const timeout=setTimeout(()=>fail('timeout'),relay(code)?16000:19000);
     function close(){
@@ -111,6 +111,7 @@
         return text.length<=8192&&seat.send(text);
       },
       disconnect(){seat?.close();},
+      wake(){if(!stopped)transport?.wake();},
       forget(){
         if(!host)return;
         const old=seat;
@@ -192,17 +193,21 @@
       else if(e.type==='network'&&joined)return;
       else if(e.type!=='webrtc')fail('network');
     });
+    function reconnect(){
+      if(closed||!node.disconnected)return;
+      try{node.reconnect();}catch{fail('network');}
+    }
     node.on('disconnected',()=>{
       if(closed)return;
       clearTimeout(restart);
-      if(!joined||retry>=5){fail('network');return;}
-      restart=setTimeout(()=>{
-        if(closed||!node.disconnected)return;
-        try{node.reconnect();}catch{fail('network');}
-      },Math.min(8000,800*(2**retry++)));
+      if(!joined||retry>=8){fail('network');return;}
+      restart=setTimeout(reconnect,Math.min(8000,800*(2**retry++)));
     });
     node.on('close',()=>{if(!closed)fail('network');});
-    return {close(){
+    return {wake(){
+      if(closed||!node.disconnected)return;
+      clearTimeout(restart);retry=0;reconnect();
+    },close(){
       if(closed)return;
       closed=true;clearTimeout(restart);
       for(const link of links)link.close();

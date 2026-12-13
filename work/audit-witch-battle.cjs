@@ -521,7 +521,7 @@ function testCampaignRewards(){
     advance(.4);confirm();
     finishGate('open');
     const retry=campaign.inspect();
-    assert.equal(retry.stage,3);assert.equal(retry.phase,'play');assert.equal(retry.remaining,90);
+    assert.equal(retry.stage,3);assert.equal(retry.phase,'play');assert.equal(retry.remaining,76);
     assert.deepEqual(roster(retry.appearance),current,'retry must keep the latest curse as well as both levels');
     outcome('실패 처리');finishGate('close');click('처음부터 다시');
     assert.equal(campaign.stage,0);assert.deepEqual(roster(campaign.inspect().forms),[['sword',0],['wand',0]]);

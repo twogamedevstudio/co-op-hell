@@ -16,11 +16,15 @@
   }
 
   function create(games,body,random=Math.random){
+    const {forge,prison,endlessWitch}=window.HellDemoB.clocks;
+    const base=[window.HellRunawayCart.compactDuration,forge,prison];
     const native=['sword','wand'], classics=[0,1,2].map(stage=>({stage,branch:null,forms:()=>native.slice()}));
     const branches=games.LIST.map(meta=>{
+      const board={stage:meta.stage,branch:meta.id,seconds:meta.duration??games.durationFor?.(meta.id)??27};
+      if(meta.success)return {...board,forms:()=>meta.forms};
       const [left,right]=games.requiredForms(meta.id);
       const forms=bag(left.flatMap(a=>right.map(b=>[a,b])),random);
-      return {stage:meta.stage,branch:meta.id,forms};
+      return {...board,forms};
     });
     const draw=bag([...classics,...branches],random),recent=[];
     const state={round:0,lives:3,cleared:0,score:0,best:read(key),bestWins:bestWins(),record:false,over:false};
@@ -39,8 +43,12 @@
           recent.push(entry.branch);
           if(recent.length>2)recent.shift();
         }
+        const needed=boss||round<=5?2:3;
+        const seconds=entry.seconds??base[entry.stage];
+        const duration=boss?endlessWitch:needed===2?seconds*.76-.6*(round-1):
+          Math.max(seconds*.93,seconds-.4*(round-5));
         current={stage:entry.stage,branch:entry.branch,forms:entry.forms().slice(),bossBranches,
-          duration:boss?110:Math.max(45,75-2*(round-1)),needed:boss||round<=5?2:3};
+          duration:Math.round(duration*10)/10,needed};
         return current;
       },
       finish(win,parts,assisted=false){

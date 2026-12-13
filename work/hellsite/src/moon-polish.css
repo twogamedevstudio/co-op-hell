@@ -333,7 +333,7 @@ body[data-loading] #titleView .album-open{display:none}
 #runView .demo-card[data-finish]{width:min(548px,calc(100% - 34px));padding:18px 20px;gap:16px;bottom:clamp(18px,6.3cqh,62px);
   border:1px solid color-mix(in srgb,var(--card-accent) 54%,#403451);box-shadow:0 12px 42px #0b061acd,inset 0 0 0 4px #16102099;
   background:radial-gradient(ellipse at 4% 25%,color-mix(in srgb,var(--card-accent) 15%,transparent),transparent 65%),#211a30f7;
-  animation:finish-panel .39s cubic-bezier(.2,.75,.23,1.27) both}
+  animation:finish-panel .34s cubic-bezier(.17,.82,.23,1) both}
 #runView .demo-card[data-finish] .demo-actions{display:flex;flex-wrap:nowrap}
 #runView .demo-card[data-finish] .pop-action{min-width:0;flex:1;white-space:nowrap;padding-inline:5px}
 #runView .demo-card[data-finish] .pop-action:focus-visible{outline:2px solid #fff1bf;outline-offset:3px}
@@ -343,7 +343,7 @@ body[data-loading] #titleView .album-open{display:none}
 #runView .demo-card[data-finish] .finish-stamp{display:flex;align-items:center;justify-content:center;gap:3px 6px;
   margin-left:auto;flex-wrap:wrap;max-width:158px;font:700 15px var(--ui);color:#ffdc9d}
 #runView .finish-stamp>svg{width:35px;height:35px;stroke:#7e6882;stroke-width:2;fill:#3a2e44;stroke-linejoin:round}
-#runView .finish-stamp>svg.earned{stroke:#fff3ba;fill:#ffba45;filter:drop-shadow(0 3px #ab553a);animation:stamp-star .44s var(--delay) both}
+#runView .finish-stamp>svg.earned{stroke:#fff3ba;fill:#ffba45;filter:drop-shadow(0 3px #ab553a);animation:stamp-star .36s var(--delay) cubic-bezier(.2,.76,.29,1) both}
 #runView .finish-stamp>svg.earned:nth-child(2){translate:0 -5px;scale:1.11}
 #runView .finish-stamp b,#runView .finish-stamp em{width:100%;display:flex;align-items:center;justify-content:center;gap:5px;color:#fff2d7;font-style:normal}
 #runView .finish-stamp b svg{width:16px;height:16px;stroke:#fccb81;fill:none;stroke-width:2}
@@ -351,8 +351,8 @@ body[data-loading] #titleView .album-open{display:none}
 #runView [data-finish=endless] .finish-stamp b{color:#ffdc8b;font:700 25px/1.33 var(--display)}
 #runView [data-finish=endless] .finish-stamp em{font-size:14px;color:var(--p2)}
 .touch-game #runView [data-finish] .demo-shortcuts{display:none}
-@keyframes finish-panel{from{opacity:0;translate:0 40px;scale:.93;transform-origin:left center}}
-@keyframes stamp-star{from{opacity:0;transform:translateY(-14px) rotate(-45deg) scale(.32)}65%{opacity:1;transform:rotate(8deg) scale(1.2)}}
+@keyframes finish-panel{from{opacity:0;translate:0 16px;scale:.98}}
+@keyframes stamp-star{from{opacity:0;transform:translateY(-7px) rotate(-19deg) scale(.67)}64%{opacity:1;transform:rotate(4deg) scale(1.08)}}
 @container(max-height:495px){
   #runView .demo-card[data-finish]{gap:9px;bottom:9px;padding:11px 15px;width:min(480px,calc(100% - 20px))}
   #runView .demo-card[data-finish] .demo-card-head h2{font-size:24px}

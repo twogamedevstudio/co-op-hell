@@ -96,7 +96,10 @@ class BrokerSocket{
           }else s.deliver(bytes);
         }
       });
-    }else if(head===192)queueMicrotask(()=>this.deliver([208,0]));
+    }else if(head===192){
+      this.pings=(this.pings||0)+1;
+      if(!this.holdPing)queueMicrotask(()=>this.deliver([208,0]));
+    }
     else if(head===64)assert.equal(data.length,2);
     else assert.equal(head,224);
   }
@@ -131,7 +134,7 @@ async function oldTimeline(){
     await until(()=>host.open,'new story host');
     const channel=guest.connect('coophell-room-'+code,{label:'coophell-play',serialization:'raw'});
     const response=new Promise(resolve=>channel.once('data',message=>resolve(JSON.parse(message))));
-    channel.once('open',()=>channel.send(JSON.stringify(['hello',4,''])));
+    channel.once('open',()=>channel.send(JSON.stringify(['hello',5,''])));
     const [reply,reason]=await response;
     assert.equal(reply,'no','a guest with the shorter illustrated intro cannot share the new story clock');
     assert.equal(reason,'version');
@@ -185,6 +188,110 @@ async function session(relay){
     await until(()=>!nodes.size&&!sockets.size&&!negotiations.size,'socket cleanup');
   }
 }
+async function relaySleep(){
+  let time=0,pulse;
+  const timers=new Map();
+  const sandbox={...context,window:{WebSocket:BrokerSocket},Date:{now:()=>time},
+    setInterval(fn){pulse=fn;return fn;},clearInterval(){},
+    setTimeout(fn,ms){timers.set(fn,time+ms);return fn;},clearTimeout(fn){timers.delete(fn);}};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'hellsite/src/duet-relay.js'),'utf8'),sandbox);
+  const errors=[];
+  const relay=sandbox.window.HellDuetRelay.start({host:true,code:wire.newCode(true),token:wire.token,
+    waiting(){},fail:r=>errors.push(r)});
+  function advance(ms){
+    time+=ms;
+    for(const [fn,due] of timers)if(due<=time){timers.delete(fn);fn();}
+  }
+  try{
+    const before=traffic.length;
+    await until(()=>traffic.length>before,'relay probe');
+    const [socket]=sockets;
+    socket.holdPing=true;
+    advance(40000);pulse();
+    assert.deepEqual(errors,[],'sleep is not a dead socket');
+    assert.equal(socket.pings,1);
+    advance(6400);socket.deliver([208,0]);advance(200);
+    assert.deepEqual(errors,[]);
+    relay.wake();assert.equal(socket.pings,2);
+    advance(6500);assert.deepEqual(errors,['network']);
+  }finally{relay.close();await until(()=>!sockets.size,'sleep socket cleanup');}
+}
+async function mobile(){
+  const events=new EventEmitter(),ids=new Map(),shares=[];
+  let time=0,beat,clipboard='방 코드: 1234 5678';
+  class Element{
+    children=[];dataset={};classList={contains:()=>false,toggle(){},remove(){}};
+    insertAdjacentHTML(){}
+    set id(value){ids.set(value,this);}
+    append(...els){this.children.push(...els);}
+    prepend(...els){this.children.unshift(...els);}
+    replaceChildren(){this.children=[];}
+    setAttribute(){} focus(){} setSelectionRange(){} querySelectorAll(){return [];}
+    querySelector(){return new Element();}
+  }
+  const get=id=>{if(!ids.has(id))ids.set(id,new Element());return ids.get(id);};
+  const addEventListener=events.on.bind(events);
+  const document={hidden:false,body:new Element(),documentElement:new Element(),createElement:()=>new Element(),
+    getElementById:get,querySelector:get,addEventListener};
+  const win={...window,HellArt:{url:x=>x},HellBodyParts:{randomSeed:()=>42},HellApp:{},addEventListener};
+  const sandbox={window:win,document,crypto:webcrypto,performance:{now:()=>time},
+    location:{protocol:'https:',hostname:'example.org',origin:'https://example.org',pathname:'/game'},
+    navigator:{clipboard:{readText:async()=>clipboard},share:async payload=>shares.push(payload)},
+    setInterval(fn){beat=fn;return fn;},clearInterval(){},setTimeout,clearTimeout};
+  for(const name of ['duet-sync','duet'])
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname,'hellsite/src',name+'.js'),'utf8'),sandbox);
+  get('duet').hidden=true;
+  const ui=win.HellDuet.mount({activateAudio(){},sound(){},clearInput(){},svg:()=>'',
+    launch(){},pause(){},reset(){},read:()=>0,apply(){}});
+  get('onlineBtn').onclick();
+  const field=get('roomCode');
+  function paste(value){
+    field.onpaste({clipboardData:{getData:()=>value},preventDefault(){}});
+    return field.value;
+  }
+  assert.equal(paste('카카오톡 초대 · 방 코드: 1234-5678!'),'1234 5678');
+  assert.equal(paste('12345678 https://example.org/game#join=87654321 같이 하자'),'8765 4321');
+  await get('pasteCode').onclick();assert.equal(field.value,'1234 5678');
+  get('makeRoom').onclick();
+  await until(()=>ui.info.screen==='waiting','mobile host');
+  const code=get('roomDigits').textContent.replace(' ','');
+  const node=nodes.get('coophell-room-'+code);
+  let guest;
+  try{
+    await get('shareCode').onclick();
+    assert.equal(shares[0].url,'https://example.org/game#join='+code);
+    assert(shares[0].text.includes(code));
+    assert.equal(ui.info.screen,'waiting');
+    guest=endpoint(false,code);
+    await until(()=>guest.joins,'shared room join');
+    document.hidden=true;events.emit('visibilitychange');events.emit('pagehide',{persisted:true});
+    time+=40000;beat();
+    assert(ui.info.joined&&guest.room.connected);
+    node.disconnected=true;node.reconnect=()=>{node.disconnected=false;};
+    document.hidden=false;events.emit('visibilitychange');beat();
+    assert(!node.disconnected&&ui.info.joined);
+    await until(()=>guest.packets.includes('["present",true]')&&guest.packets.includes('["ping",40000,0]'),'wake probes');
+    guest.room.send(['seated',0,true]);
+    await Promise.resolve();
+    get('duetBody').children.flatMap(el=>el.children).find(el=>el.dataset.mode==='story').onclick();
+    guest.room.send(['loaded',1,0,true]);
+    guest.room.send(['playing',1,0]);
+    guest.room.send(['f',1,0,0,[0],0,0]);
+    await Promise.resolve();
+    ui.frame(1/60);
+    assert.equal(ui.info.sync.played,1);
+    time+=3801;beat();
+    assert(ui.info.joined&&ui.info.paused,'silent partner auto-pauses the match');
+    time+=5200;beat();
+    assert.equal(ui.info.screen,'lost','auto-pause must not extend the foreground timeout beyond 9s');
+
+    document.hidden=true;events.emit('visibilitychange');
+    node.disconnected=true;
+    document.hidden=false;events.emit('visibilitychange');
+    assert.equal(nodes.get(node.id),node,'lost host must retain its room registration');
+    assert(!node.disconnected,'lost host must wake the existing room');
+  }finally{guest?.room.close();events.emit('pagehide',{persisted:false});}
+}
 async function main(){
   for(const bad of [null,0,'','00001234','100000000','nine','1111 2222','10010010 ']){
     assert(!wire.valid(bad));assert.throws(()=>wire.open({code:bad}),/room code/);
@@ -199,6 +306,9 @@ async function main(){
   await session(false);
   await session(true);
   assert.equal(topics.size,1);
+  await mobile();
+  await relaySleep();
+  console.log('PASS mobile invite, background preservation, direct wake and relay ping grace');
   console.log('PASS both transports: occupied room, repeated open, third seat, resume, expired ticket, replacement and cleanup');
   console.log('PASS relay: encrypted Web Crypto packets, exact topic, QoS duplicate filtering, split/coalesced frames');
 }

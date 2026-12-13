@@ -163,24 +163,30 @@
     });
   }
 
+  const revealFall=(ms,i)=>ramp(ms-(i?610:468),-470,0);
   function camera(shot,ms,aspect){
     const u=ease(ms,0,shot.dwell),id=shot.id;
     let eye,target,fov;
     if(shot.set==='gate'){
-      const reply=id==='mage',side=reply?1:-1;
-      eye=[side*(1.25+u*.88),1.48+.26*u,reply?5.11+.83*u:6.45-1.46*u];
-      target=[side*(.16+.30*(reply?1-u:u)),.97+.15*(reply?1-u:u),0];
-      fov=reply?31:32;
+      const reply=id==='mage',arc=reply?u:0,arrival=reply?1:u;
+      eye=[-1.25-.88*arrival+4.26*arc,1.48+.26*arrival-.41*sin(PI*arc),6.45-1.46*arrival+.95*arc];
+      target=[-.16-.30*arrival+.62*arc,.97+.15*arrival-.15*arc,0];
+      fov=32-arc;
     }else if(id==='charge'){
-      const z=6.5-7.19*ramp(ms,0,shot.dwell);
+      const z=6.5-7.19*mix(ramp(ms,0,shot.dwell),u,.42);
       eye=[-1.38+1.95*u,1.28+.96*u,z+4.36];target=[0,1.22+.34*u,z-1.18];fov=42;
     }else if(id==='cast'){
       const push=ease(ms,cue.split,cue.vanish+380),pull=ease(ms,cue.spawn,cue.awaken);
-      eye=[-.48+.72*u,2.16-.67*push,7.76-2.55*push+.76*pull];target=[0,1.57-.43*push,-.69+.94*push];
-      fov=36+2.2*between(ms,cue.impact,cue.split,1410,1980);
+      const strike=between(ms,cue.fire,cue.impact,cue.split,1590);
+      const bind=between(ms,cue.flight,cue.awaken,cue.settled,shot.dwell);
+      eye=[-.48+.72*u+.52*sin(turn*u),2.16-.67*push+.37*strike-.42*bind,7.76-2.55*push+.76*pull-.65*strike-.54*bind];
+      target=[0,1.57-.43*push,-.69+.94*push];
+      fov=36+2.2*between(ms,cue.impact,cue.split,1410,1980)-1.6*bind;
     }else if(shot.set==='reveal'){
       const reply=id==='reveal-reply';
-      eye=[reply?-.6+1.56*u:-.95+.35*u,1.28+.31*u,4.93-.24*u];target=[reply?-.1+.27*u:-.1,.74,0];fov=32;
+      const drop=reply?0:1-(revealFall(ms,0)**2+revealFall(ms,1)**2)*.5;
+      eye=[reply?-.6+1.56*u:-.95+.35*u,reply?1.59-.62*u:1.28+.31*u+1.46*drop,reply?4.69+.38*u:4.93-.24*u+.86*drop];
+      target=[reply?-.1+.27*u:-.1,1.04+1.86*drop,0];fov=32;
     }else if(id==='outro-true-victory'){
       eye=[1.13-1.68*u,1.03+.6*u,6.78-1.36*u];target=[0,1.01,-.39];fov=33;
     }else if(id==='outro-true-ambush'){
@@ -189,13 +195,13 @@
     }else if(id==='outro-witch-flee'){
       eye=[-.69+.96*u,1.88+.14*u,6.49+1.55*u];target=[.49*u,1.73+.49*u,-2.69];fov=31;
     }else if(id==='outro-witch-shock'){
-      eye=[1.21-1.55*u,2.19,5.96-1.51*u];target=[0,2.09,-3.31];fov=28;
+      eye=[1.21-1.55*u,2.19,5.96-1.51*u];target=[0,1.94,-3.31];fov=28;
     }else if(id==='throne'){
-      eye=[-1.49+1.86*u,1.93+.69*u,6.14-3.82*u];target=[0,2.17+.23*u,-3.86];fov=31;
+      eye=[-1.49+1.86*u,1.93-.58*sin(PI*u)-.34*u,6.14-3.82*u];target=[0,2.17+.23*u,-3.86];fov=31;
     }else{
       eye=[1.46-2.33*u,2.56+.42*u,.81-.33*u];target=[0,2.69,-3.14];fov=29;
     }
-    const width=shot.set==='gate'?1.35:id==='cast'?1.52:1.24;
+    const width=id==='outro-witch-shock'?1.68:shot.set==='gate'?1.35:id==='cast'?1.52:1.24;
     return {eye,target,fov:360/PI*Math.atan(Math.tan(fov*PI/360)*Math.max(1,width/aspect))};
   }
 
@@ -247,6 +253,15 @@
       pose.panic=1;pose.pain=1;
     }
     const cast=window.HellDemoModels3D;
+    if(id==='throne'||id==='witch-taunt'||id==='cast'&&ms<cue.vanish){
+      const strength=id==='cast'?1-ease(ms,cue.split,cue.vanish):1;
+      const y=pose.y+1.54,z=pose.z-.67,r=1.39+.23*(pose.action??0);
+      for(const k of [1,1.08])s.ring(0,y,z,r*k,.012*strength,k===1?lilac:amber,'xy',48);
+      orbit(12,(a,i)=>{
+        const b=a+t*.21;
+        diamond(s.ink,r*cos(b),y+r*sin(b),z+.03,(i%3?.064:.133)*strength,i%3?ice:amber);
+      });
+    }
     cast.witch(s,pose);
     return cast.witchAnchors(s,pose);
   }
@@ -292,8 +307,8 @@
         pose.rx=.075;pose.rz=0;pose.mood='action';
         travel(pose,run*8*PI+i*1.65,1);
       }else if(shot.set==='reveal'){
-        const reply=id==='reveal-reply',age=ms-(i?610:468),fall=reply?1:ramp(age,-470,0);
-        const bounce=reply?0:Math.abs(sin(age*.01))*.34*Math.exp(-Math.max(0,age)*.004);
+        const reply=id==='reveal-reply',age=ms-(i?610:468),fall=reply?1:revealFall(ms,i);
+        const bounce=reply||low||age<0?0:sin(age*.01)**2*.34*Math.exp(-age*.004);
         const look=ease(ms,780,1710),hop=own?.145*speech.voice:0;
         let mood=speech.voice>.26?'action':'idle';
         if(!reply&&age<690)mood=age>=0&&age<220?'hurt':'shock';
@@ -303,8 +318,8 @@
           ry:-side*(.1+.32*look),rz:side*(.12+hop+.42*(1-fall)+.05*sin(t*4+i)),mood};
       }else if(id==='outro-true-victory'||id==='outro-true-ambush'){
         const ambush=id==='outro-true-ambush',age=ms-i*170;
-        const jump=low||ambush?0:sin(PI*ramp(age,290,920));
-        const land=low||ambush?0:sin(PI*ramp(age,920,1190));
+        const jump=low||ambush?0:sin(PI*ease(age,290,920));
+        const land=low||ambush?0:sin(PI*ease(age,920,1190));
         pose.x=side*(ambush?.99:1.12);pose.z=ambush?.72:0;
         pose.ry=side*(ambush?.19+.23*ease(ms,1800,3650):.23-.71*ease(ms,1010,2200));
         pose.gaze=ambush?side:-side*.94;
@@ -356,6 +371,29 @@
   }
 
   const recognize=cue.vanish+120;
+  function vortex(s,pose,side,ms,t,low){
+    const strength=between(ms,cue.charge,cue.impact,cue.split,cue.vanish);
+    if(!strength)return;
+    const {x,z}=pose,r=.25+.86*ease(ms,cue.charge,cue.split);
+    for(const k of [.73,1])s.ring(x,.049,z,r*k,.016*strength,k===1?lilac:amber,'xz',36);
+    orbit(8,a=>{
+      const b=a+side*t;
+      s.box(x+.86*r*cos(b),.05,z+.86*r*sin(b),.09*strength,.018,.09*strength,amber,0,.785-b);
+    });
+    if(ms<cue.impact||low)return;
+    const rise=ease(ms,cue.impact,cue.vanish),height=.4+2.9*ease(ms,cue.impact,cue.split+400);
+    orbit(3,(a,i)=>{
+      const points=[],faces=[];
+      for(let j=0;j<=28;j++){
+        const v=j/28,b=a+side*(v*7.2-t*5),w=.066*sin(PI*v)*strength;
+        const radius=r*(.63+.41*sin(v*PI)+rise*.26);
+        const px=x+cos(b)*radius,py=.08+v*height+rise*.55,pz=z+sin(b)*radius;
+        points.push([px,py-w,pz],[px,py+w,pz]);
+        if(j)faces.push([2*j-2,2*j-1,2*j+1,2*j]);
+      }
+      s.ink.mesh(points,faces,i?light('#d087ff',1):amber);
+    });
+  }
   function reverse(s,ms,t,low,witch,fx){
     const cast=window.HellDemoModels3D,charge=between(ms,cue.charge,cue.fire,cue.impact,cue.split+90);
     const wave=ramp(ms,cue.fire,cue.impact),shock=ramp(ms,cue.impact,cue.split);
@@ -368,6 +406,7 @@
         carryLow:1-ease(ms,cue.impact*.66,cue.impact),
         mood:ms<cue.fire?'action':ms<cue.impact?'shock':'hurt'};
       const chest=[pose.x,pose.y+1.21,pose.z+.16];
+      vortex(s,pose,side,ms,t,low);
       if(ms<cue.split)cast.hero(s,form,pose);
       else if(ms<cue.vanish)splinter(s,i,pose,ms);
       if(charge>0){
@@ -396,12 +435,21 @@
         const arc=sin(PI*fly);
         const [x,y,z]=home.map((v,k)=>mix(origin[k],v,fly)+[.09*side,.26,.51][k]*arc);
         const size=mix(mix(1.38,1.19,emerge)*lift,cast.faceSize(form,gear.size),fly);
-        fx.glows.push([[x,y,z],size,color,.10*(1-fly)]);
+        const soul=lift*(1-fly);
+        fx.glows.push([[x,y,z],size,color,.21*soul]);
+        if(soul>0)orbit(5,(a,k)=>{
+          const b=a+side*t*1.12,r=size*(.39+.04*cos(3*t+k));
+          diamond(s.ink,x+r*cos(b),y+.82*r*sin(b),z-.06,(k%2?.049:.027)*soul,light(color,1));
+        });
         const mood=ms>=recognize&&ms<cue.flight?'idle':'lose';
         cast.face(s,{player:i,x,y,z,size,mood,rz:side*(.05*sin(t*4)*(1-fly)+.28*arc)});
       }else if(settled){
         const eyes=cast.facePoint(s,form,gear);
-        if(stagger<.48)fx.glows.push([eyes,.94,color,.56*(1-ease(stagger,.03,.48))]);
+        const lock=ease(ms,cue.awaken,cue.settled+330);
+        if(lock<1&&!low){
+          fx.glows.push([eyes,1.1,color,.56*(1-ease(lock,.03,.78))]);
+          for(const k of [.72,1])s.ring(...eyes,(.39+.62*lock)*k,.019*(1-lock),light(k===1?color:'#fffbc9',1),'xy',36);
+        }
       }
     }
   }
@@ -448,7 +496,7 @@
 
   function stage(s,shot,ms,t,low,aspect){
     const id=shot.id,gate=shot.set==='gate',haunted=id==='outro-true-ambush';
-    s.begin('transparent',camera(shot,ms,aspect),t);
+    s.begin('transparent',camera(shot,low&&id==='cast'?cue.split:ms,aspect),t);
     s.palette={...s.palette,transparent:false};
     s.lightCampaign('witch',[0,2,1],.44);
     const look=s.roomLight;
@@ -480,7 +528,10 @@
       }
     }
     if(gate)doors(d,id==='mage'?.18+.82*ease(ms,0,2140):.18*ease(ms,720,2400));
-    if(!haunted)for(const [x,y,z] of lamps)fx.glows.push([[x,y,z],1.27,'#ff923c',(.55+.06*sin(t*6+x))*(1-hush)]);
+    if(!haunted)for(const [x,y,z] of lamps){
+      const heat=(.55+.06*sin(t*6+x))*(1-hush);
+      fx.glows.push([[x,y,z],1.27,'#ff923c',heat],[[x,y-1.15,z],1.02,'#ffaf55',heat*.53]);
+    }
     if(haunted)ambush(s,ms,t,fx);
     else if(!gate&&shot.set!=='reveal'){
       const anchors=witch(s,shot,ms,t,low);
@@ -518,11 +569,18 @@
       c.globalAlpha=1;
     }
     const haunted=shot.id==='outro-true-ambush';
-    for(let i=0;i<48;i++){
+    for(let i=0;i<36;i++){
       const x=w*((.12*sin(t*.41+i)+i*.618+1)%1),y=h*(1-(i*.394+t*.065)%1);
       const r=h*(.0014+.001*sin(i+t*3));
       c.fillStyle=i%3?'#ffca84bc':'#b6e5ffcf';c.fillRect(x-r,y-r,r*2,r*2);
       if(i%5===0)glow(c,x,y,r*8,'#ffc791',.52);
+    }
+    for(let i=0;i<14;i++){
+      const v=(i*.394+t*.058)%1,x=w*(.5+(i%2?1:-1)*(.34+.14*sin(i*3.1+t*.52)));
+      const y=h*v,r=h*(.004+i%4*.0016),a=t*1.48+i*2.1;
+      c.save();c.translate(x,y);c.transform(cos(a),sin(a),-sin(a),cos(a),0,0);
+      c.fillStyle=i%3?'#ffd895b0':'#aabfffa6';
+      c.beginPath();c.moveTo(-r,0);c.lineTo(0,-.47*r);c.lineTo(r,0);c.lineTo(.24*r,.21*r);c.fill();c.restore();
     }
     for(const side of sides){
       const x=w*(side>0?.92:.08)+h*.09*sin(t*.46+side);

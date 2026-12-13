@@ -83,6 +83,31 @@ for(const [name,raised,moves] of [
   ['mage','rightArm',['spell','wave','conjure','cheer','bow']]
 ]){
   const actor=witch.load(name);
+  test(`${name} painted eyelids stay near full height across both blink edges`,()=>{
+    function sample(open,lowMotion=false){
+      let tile,points;
+      actor.head({...ink,decal(patch,value){
+        tile=value;
+        points=patch.map(v=>v.slice(0,3));
+      }},{mood:'idle',open,lowMotion,paint:{frame:[0,.75,.22,.22],tile:'idle',blink:'blink'}});
+      return {tile,points};
+    }
+    const rest=sample(1);
+    for(const open of [.8,.52,.519,0]){
+      const {tile,points}=sample(open);
+      assert.equal(tile,open<.52?'blink':'idle');
+      assert.ok(points.every((p,i)=>distance(p,rest.points[i])<.004),`decal squashed at ${open}`);
+    }
+    assert.deepEqual(sample(0,true),sample(1,true));
+  });
+  test(`${name} eases into and out of attacks without a wrist velocity jump`,()=>{
+    const grip=actionPhase=>actor.part(ink,'leftArm',{motion:moves[0],time:.4,actionPhase}).grip;
+    for(const edge of [0,1]){
+      const at=grip(edge),dir=edge?-1:1;
+      const near=distance(at,grip(edge+dir*.002)),far=distance(at,grip(edge+dir*.004));
+      assert.ok(near<=.32*far+1e-7,`phase ${edge}: ${near} vs ${far}`);
+    }
+  });
   test(`${name} keeps the raised prop beside the face and registered to the moving wrist`,()=>{
     const player=Number(name==='mage'),id=player?'wand':'sword';
     const window={HellWorld:{palette:()=>({}),build(){}},HellSwordsmanSkin:actor,HellMageSkin:actor};

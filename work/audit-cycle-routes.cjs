@@ -51,7 +51,73 @@ test('every three-gate result sequence curses the intended seat in order',()=>{
   }
 });
 
-const modules=['demo-transform-3d','witch-dialogue','demo-campaign','demo-form-tools','cart-crossfire','runaway-cart','branch-minigames','demo-b'];
+const modules=['demo-transform-3d','witch-dialogue','demo-campaign','demo-form-tools','cart-crossfire','runaway-cart','branch-minigames','success-minigames','demo-b'];
+function successCampaign(){
+  const fixture=campaignFixture();
+  const file=path.join(__dirname,'hellsite','src','success-minigames.js');
+  vm.runInNewContext(fs.readFileSync(file,'utf8'),{window:fixture.w},{filename:file});
+  return fixture;
+}
+
+test('winning both draws uses the expedition seed and keeps the played boards on boss retry',()=>{
+  const {campaign,body,until,card,w}=successCampaign();
+  for(let cycle=0;cycle<5;cycle++){
+    const seed=Math.floor((cycle+.125)*4294967296/5);
+    const history=[null];
+    campaign.start(0,false,null,undefined,body.createState(cycle),{seed});
+    for(const stage of [0,1,2]){
+      until(s=>s.phase==='play');
+      if(stage){
+        const id=campaign.inspect().board.id;
+        assert.equal(id,w.HellBranchGames.pickSuccess(stage,seed));
+        assert.ok(!history.includes(id));
+        history.push(id);
+      }
+      assert.ok(campaign.forceOutcome('win'));
+      campaign.update(1/60,{p1:{action:true},p2:{action:true}},1/60,false);
+      until(s=>s.stage>stage);
+    }
+    until(s=>s.battle?.phase==='active');
+    assert.deepEqual(Array.from(campaign.inspect().battle.boards),history);
+    assert.ok(campaign.forceOutcome('lose'));
+    card().find(el=>el.textContent==='결계 재도전').click();
+    assert.deepEqual(Array.from(campaign.inspect().battle.boards),history);
+    campaign.start(3,false,null,undefined,body.createState(cycle),{seed});
+    assert.deepEqual(Array.from(campaign.inspect().boards),history);
+  }
+});
+
+test('a late failure keeps the first success board but sends the second draw to its original mutation route',()=>{
+  const {campaign,body,until,step,get}=successCampaign();
+  for(const [cycle,id] of ['ghostTether','steamSluice','sledGale','ghostDrum','cakeFlight'].entries()){
+    const seed=Math.floor((cycle+.8)*4294967296/5);
+    campaign.start(1,false,null,undefined,body.createState(cycle),{seed});
+    until(s=>s.phase==='play');
+    const first=campaign.inspect().board.id;
+    assert.ok(campaign.forceOutcome('lose'));
+    step(1);get('.spell-skip').click();
+    until(s=>s.stage===2&&s.phase==='play');
+    assert.equal(campaign.inspect().board.id,id);
+    assert.ok(campaign.forceOutcome('win'));
+    campaign.update(1/60,{p1:{action:true},p2:{action:true}},1/60,false);
+    until(s=>s.stage===3);
+    assert.deepEqual(Array.from(campaign.inspect().boards),[null,first,id]);
+  }
+});
+
+test('explicit classic QA gates stay playable; each single-board pick opens its own game',()=>{
+  const {campaign,body,w}=successCampaign();
+  for(const stage of [1,2]){
+    campaign.startQA({stage,branch:null,state:body.createState(),seed:13});
+    assert.equal(campaign.inspect().branches[stage],null);
+  }
+  for(const game of w.HellBranchGames.SUCCESS_LIST){
+    campaign.single(game.id,13);
+    const run=campaign.inspect();
+    assert.equal(run.branches[run.stage].id,game.id);
+    assert.deepEqual(Array.from(run.forms,f=>f.id),['sword','wand']);
+  }
+});
 for(const cycle of [2,3,4])test('unchanged curse on route '+(cycle+1)+' counts once and advances without a mutation',()=>{
   const {campaign,body,get,until,step}=campaignFixture(),state=body.createState(cycle);
   const forms=Array.from(body.stageForms[cycle]);
@@ -94,7 +160,7 @@ test('the shield and bellows clear each classic gate and all six classic boss se
 
 test('the witch binds both mismatched seats to the third-cycle final branch',()=>{
   const {HellBranchGames:games,HellDemoB:demo}=world(modules);
-  const board=games.LIST.find(b=>b.cycle===2&&b.stage===2);
+  const board=games.LIST.find(b=>!b.success&&b.cycle===2&&b.stage===2);
   assert.ok(board,'no third-cycle gate 3 in the loaded branch registry');
   const battle=demo.create(3,['sword','torch'],7,null,{boardRewards:true,bossBranches:[null,null,board.id]});
   const bindings=new Map();

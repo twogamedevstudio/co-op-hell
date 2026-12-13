@@ -1,4 +1,4 @@
-/* The original loopable Ogg recordings are embedded by the HTML build. */
+/* The HTML build embeds MP3 loops with encoder delay and padding metadata. */
 (() => {
   'use strict';
   const tracks = {

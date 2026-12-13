@@ -48,7 +48,7 @@ function play(seed,rtt,relay,delay,period){
  assert.deepEqual([intrusion.rotations,intrusion.rewrites],[1,1],debug);
  assert.equal(events.size,4,debug);
  assert(used.every(n=>n>20)&&pair.every(s=>s.state.verified>60),debug);
- return {cycle,spent:90-snap.timeLeft,frames:pair[0].state.verified};
+ return {cycle,spent:rooms[0].duration-snap.timeLeft,frames:pair[0].state.verified};
 }
 
 // Stratify the high bits across all five decks. Keep the six trial seeds

@@ -42,6 +42,11 @@
     ghostDrum:['당겼다 놓기','초록 원에 쿵!'],
     duckParade:['오리 부르기','우산 씌우기'],
     cakeFlight:['금빛에 뒤집기','접시에 착지'],
+    bladePrism:['금빛에 베기','빛 이어 주기'],
+    runeAnvil:['고리에 베기','룬 띄우기'],
+    blinkSlash:['포탈로 도약','등 뒤에 포탈'],
+    meteorParry:['유성 반사','유성 받기'],
+    twinSeal:['검 문양 꾹','마법 문양 꾹'],
   };
   const routeNames=['광차','대장간','감옥','결계'];
   const body=window.HellBodyParts;
@@ -306,17 +311,17 @@
     updateProfiles(baseForms);
   }
 
-  function start(stage=0,practice=false,scenario=null,losses=[0,0,0],state=body?.createState(),{branch=null,autoplay=null,outcome=null,quickStart=false,duel=false,bossBranches=null,seed=body?.randomSeed()??0,qa=false}={}){
+  function start(stage=0,practice=false,scenario=null,losses=[0,0,0],state=body?.createState(),{branch,successPath,autoplay=null,outcome=null,quickStart=false,duel=false,bossBranches=null,seed=body?.randomSeed()??0,qa=false}={}){
     clearScene();
     body?.activeState.set(state);
     run={variant:'b',seed:seed>>>0,cycle:state?.cycle??0,stage,practice,qa,duel,scenario,forms:activeForms(),losses,assisted:!!(scenario||autoplay||outcome),branches:[],
       bossBranches:bossBranches?bossBranches.slice(0,3):null,
-      forcedBranch:branch,autoplay,autoplayTime:0,autoplayRush:null,pendingOutcome:outcome};
+      forcedBranch:branch,successPath,autoplay,autoplayTime:0,autoplayRush:null,pendingOutcome:outcome};
     route=Array(stages.length).fill('');
     lastCues=[];mount();if(quickStart)begin();else autoBegin();
   }
 
-  function startQA({stage,state,seed,branch,bossBranches}){
+  function startQA({stage,state,seed,branch=null,bossBranches}){
     if(run)exit();
     const restore=body.activeState.isolate();
     start(stage,true,null,undefined,state,{qa:true,seed,branch,bossBranches});
@@ -326,8 +331,9 @@
   function duel(seed=body.randomSeed()){
     if(run)exit();
     const restore=body.activeState.isolate(),cycle=body.cycleForSeed(seed);
-    const pool=window.HellBranchGames.LIST.filter(board=>board.cycle===cycle);
-    const bossBranches=[null,...[1,2].map(stage=>pool.find(board=>board.stage===stage)?.id??null)];
+    const games=window.HellBranchGames,pool=games.LIST.filter(board=>!board.success&&board.cycle===cycle);
+    const bossBranches=[null,...[1,2].map(stage=>
+      (seed&1<<(stage-1)?games.pickSuccess(stage,seed):null)??pool.find(board=>board.stage===stage)?.id??null)];
     start(3,true,null,[0,0,0],body.preset('mid',cycle),{duel:true,bossBranches,seed});
     run.restoreBody=restore;
   }
@@ -609,27 +615,31 @@
     }).join('');
   }
 
-  function routeBranch(stage,state){
+  function routeBranch(stage,state,seed){
     const games=window.HellBranchGames;
-    if(!games?.LIST.some(meta=>meta.stage===stage&&meta.cycle===state.cycle))return null;
+    if(!games||stage!==1&&stage!==2)return null;
+    if(!state.mutations.some(Boolean))return games.pickSuccess(stage,seed??run?.seed??0);
+    if(!games.LIST.some(meta=>!meta.success&&meta.stage===stage&&meta.cycle===state.cycle))return null;
     return games.get(games.pick(stage,state))?.id??null;
   }
 
   function pickBranch(){
     const games=window.HellBranchGames;
     if(!body||!games||!run.endless&&(run.stage!==1&&run.stage!==2))return null;
-    const id=run.endless?run.forcedBranch:run.forcedBranch??routeBranch(run.stage,body.activeState.get());
-    return games.get(id);
+    if(run.endless||run.forcedBranch!==undefined)return games.get(run.forcedBranch);
+    const state=body.activeState.get();
+    if(run.successPath&&!state.mutations.some(Boolean))return games.get(run.successPath[run.stage]);
+    return games.get(routeBranch(run.stage,state,run.seed));
   }
 
-  function bossBoardBranches(state=body?.activeState.get(),recorded=run?.branches,explicit=run?.bossBranches){
+  function bossBoardBranches(state=body?.activeState.get(),recorded=run?.branches,explicit=run?.bossBranches,seed=run?.seed){
     const games=window.HellBranchGames;
     if(!games)return null;
     return [0,1,2].map(i=>{
       if(!i)return null;
       if(explicit&&explicit[i]!==undefined)return explicit[i]||null;
       if(recorded&&recorded[i]!==undefined)return recorded[i]?.id??null;
-      return state?routeBranch(i,state):null;
+      return state?routeBranch(i,state,seed):null;
     });
   }
 
@@ -770,7 +780,8 @@
     cycle.onchange=()=>{
       const meta=branchFor(stage.value);
       if(!meta){syncMutations();return;}
-      const next=branches.find(b=>b.stage===meta.stage&&b.cycle===Number(cycle.value));
+      if(meta.success)return;
+      const next=branches.find(b=>!b.success&&b.stage===meta.stage&&b.cycle===Number(cycle.value));
       stage.value=next?'branch:'+next.id:String(meta.stage);
       stage.onchange();
     };
@@ -837,18 +848,25 @@
       part('small','드래그로 이동 · + / − 버튼으로 확대/축소'));
     const dockShot=part('div',''),copy=part('div',''),dockTag=part('small',''),dockName=part('strong',''),dockCue=part('span','');
     const history=new WeakMap();
+    const seed=restore?.seed??run?.seed??body.randomSeed();
+    const successPath=[null,games.pickSuccess(1,seed),games.pickSuccess(2,seed)];
+    for(const i of [1,2]){
+      const id=restore?.stage===i?restore.branch:restore?.bossBranches?.[i]??branchOf(i)?.id;
+      if(games.get(id)?.success||id===null)successPath[i]=id;
+    }
     if(live)history.set(live,bossBoardBranches(live,run.branches,run.bossBranches).slice(0,run.stage));
     const boardsFor=state=>history.get(state)??null;
     const choices=part('div',''),startButton=button('게임 시작',()=>{
       body.setCycle(cycle);
-      launch(selected.stage,body.clone(selection),{branch:selected.branch,quickStart:true,bossBranches:boardsFor(selection)});
+      launch(selected.stage,body.clone(selection),{branch:selected.branch,quickStart:true,bossBranches:boardsFor(selection),
+        seed,successPath:successPath.slice()});
     });
     dockShot.className='bm-shot';copy.className='bm-copy';choices.className='bm-choices';startButton.className='bm-start';
     const actions=part('div','');actions.className='bm-launch';
     actions.append(startButton);
     if(test){
       const qa=button('QA 한 판',()=>test(window.HellQALab.fromMap(selected.card.dataset.node,selected.stage,selected.branch,
-        selection,boardsFor(selection),run?.seed)));
+        selection,boardsFor(selection),seed)));
       qa.className='bm-qa';actions.append(qa);
     }
     copy.append(dockTag,dockName,dockCue);dock.append(dockShot,copy,choices,actions);
@@ -964,13 +982,15 @@
           `M${x2-4} ${y2-5}l4 5 4 -5`:`M${x2-5} ${y2-4}l5 4 -5 4`}));
       }
     }
-    function render(){
+    function render(focusKey){
       [...tabs.children].forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i===cycle)));
       edges=[];grid.replaceChildren(svg);
       const fresh=body.createState(cycle);
+      const preview=(stage,state)=>stage===1||stage===2?
+        state.mutations.some(Boolean)?routeBranch(stage,state,seed):successPath[stage]:null;
       function advance(before,stage,win){
         const next=body.clone(before);
-        history.set(next,[...(boardsFor(before)??[]),routeBranch(stage,before)]);
+        history.set(next,[...(boardsFor(before)??[]),preview(stage,before)]);
         if(win){
           for(const seat of [0,1])body.grant(next,seat,body.missing(next,seat)[0]);
         }else{
@@ -986,7 +1006,7 @@
       final.className='bm-final';ends.className='bm-ends';
       let current;
       function node(key,stage,states,tag,title,cue){
-        const state=states[0],branch=routeBranch(stage,state),meta=games.get(branch);
+        const state=states[0],branch=preview(stage,state),meta=games.get(branch);
         const name=title??meta?.title??stages[stage];
         const card=part('article',''),ports=part('div',''),shot=part('span','');
         const main=button('',()=>select(info,selected===info?selection:info.state));
@@ -1007,14 +1027,27 @@
         for(const choice of info.states){
           const pair=pairButton(choice,()=>select(info,choice));info.pairs.push(pair);card.append(pair);
         }
-        card.onclick=e=>{if(!e.target.closest('button'))main.click();};
+        if((key==='forge'||key==='prison')&&games.SUCCESS_LIST.length){
+          const picker=part('select','');
+          picker.className='bm-pair';picker.setAttribute('aria-label',`${stage+1}관문 검 × 지팡이`);
+          for(const game of games.SUCCESS_LIST)picker.add(new Option(game.title,game.id));
+          picker.add(new Option('클래식 · '+stages[stage],''));
+          picker.value=branch??'';
+          picker.onchange=()=>{
+            const other=3-stage,next=picker.value||null;
+            if(next&&successPath[other]===next)successPath[other]=successPath[stage];
+            successPath[stage]=next;render(key);
+          };
+          card.append(picker);
+        }
+        card.onclick=e=>{if(!e.target.closest('button,select'))main.click();};
         card.append(ports);
         (title?ends:stage===3?final:grid).append(card);
         return info;
       }
       const cartNode=node('cart',0,[fresh],'01 관문');
-      const forgeNode=node('forge',1,[forge],'02 기본'),firstNode=node('first',1,[first],'02 분기');
-      const prisonNode=node('prison',2,[prison],'03 기본'),secondNode=node('second',2,[kept,second],'03 분기');
+      const forgeNode=node('forge',1,[forge],successPath[1]?'02 성공 · 검 × 지팡이':'02 클래식'),firstNode=node('first',1,[first],'02 분기');
+      const prisonNode=node('prison',2,[prison],successPath[2]?'03 성공 · 검 × 지팡이':'03 클래식'),secondNode=node('second',2,[kept,second],'03 분기');
       const outcomes=[prison,kept,late,second].flatMap(s=>[advance(s,2,true),advance(s,2,false)]);
       const pairs=[boss];
       for(const s of outcomes)if(!pairs.some(p=>samePair(p,s)))pairs.push(s);
@@ -1050,7 +1083,7 @@
           const state=body.clone(s);state.parts=target.state.parts;history.set(state,boardsFor(s));return state;
         },.5,true);
       }
-      const initial=[cartNode,forgeNode,firstNode,prisonNode,secondNode,bossNode,good,normal].find(node=>node.card.dataset.node===restore?.node)??current??cartNode;
+      const initial=[cartNode,forgeNode,firstNode,prisonNode,secondNode,bossNode,good,normal].find(node=>node.card.dataset.node===(focusKey??restore?.node))??current??cartNode;
       if(restore){
         initial.state=body.clone(restore.state);history.set(initial.state,restore.bossBranches);
         restore=null;
@@ -1590,7 +1623,7 @@
   }
 
   function advance(){
-    run.stage++;run.scenario=null;run.forcedBranch=null;mount();
+    run.stage++;run.scenario=null;run.forcedBranch=undefined;mount();
   }
 
   function playSound(sound){

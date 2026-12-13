@@ -9,13 +9,18 @@
     const cast=window.HellDemoModels3D;
     const ease=(x,y)=>{const v=limit((a-x)/(y-x),0,1);return v*v*(3-2*v);};
     const charge=ease(-.58,-.30)-ease(-.30,-.11),palm=ease(-.34,0)-ease(.13,.66);
-    const lift=low?0:.34*Math.max(0,1-((a+.008)/.34)**2);
+    const lift=low?0:.34*(ease(-.348,-.008)-ease(-.008,.332));
     const land=low?0:Math.sin(ease(.3,.53)*Math.PI),contact=ease(-.06,.016)-ease(.06,.37);
-    const lean=low?0:.25*Math.sin(clock*.64-.73),push=ease(-.5,.02)-.62*ease(.085,.96);
+    const lean=low?0:.49*Math.sin(clock*.64-.73),push=ease(-.5,.02)-.62*ease(.085,.96);
+    const triumph=low?0:ease(.38,1.92);
     const tall=!human&&pieces.some(p=>p.length);
-    const fov=Math.max(29,32-2.4*push+1.8*land)+Math.max(0,1.4-aspect)*19+(tall?1.2+1.9*push:0);
-    s.begin('moon-chapel',{eye:[lean,1.72-.19*push,6.58-.43*push],target:[0,1.22+.25*push+(tall?.055+.082*push:0),0],fov},clock);
+    const angle=Math.max(29,32-2.4*push+1.8*land)+(tall?1.2+1.9*push:0);
+    const fov=360/Math.PI*Math.atan(Math.tan(angle*Math.PI/360)*Math.max(1,1.34/aspect));
+    s.begin('moon-chapel',{eye:[lean,1.72-.19*push-.48*triumph,6.58-.43*push-.32*triumph],target:[0,1.22+.25*push+(tall?.055+.082*push:0),0],fov},clock);
     s.lightCampaign('witch',[0,1.2,.3],.81+.38*contact);
+    const rim=low?.62:.54+1.32*contact+.45*triumph;
+    s.roomLight.origins.set([-1.7,1.9,-.84,6,1.7,1.9,-.84,6]);
+    s.roomLight.colors.set([1,.56,.18,rim,.47,1,.84,rim]);
     let palmY=0;
     const partial=[];
     const d=s.ink,colors=['#ffcf72','#79f1df','#ff89a9','#cf9dfa'];
@@ -30,7 +35,7 @@
         const cast=window.HellDemoModels3D,form=i?'wand':'sword';
         const humanPose={...pose,humanHead:true,parts:window.HellBodyParts.ORDER,
           highFive:.30-.26*charge+.70*palm,squash:.108*charge+.077*land,jump:lift*2.67,gaze:-sign*.79,
-          speaking:i===speaker&&a<-.33&&Math.sin(t*16)>.05,
+          speaking:!low&&i===speaker&&a<-.33,voice:(1-ease(-.48,-.33))*Math.sin(t*8)**2,
           rz:sign*(.035-.12*charge+.10*land+.064*palm)};
         cast.withPartSocket(s,form,humanPose,i?'rightArm':'leftArm',()=>{
           const [x,y]=d.point([-sign*.262,.152,.135]);
@@ -81,10 +86,17 @@
         }else d.box(0,0,0,sz,sz*1.94,sz*.19,c);
       });
     }
-    for(let i=0;i<38;i++){
+    for(let i=0;i<30;i++){
       const x=Math.sin(i*1.9)*3.1,y=(i*.83+clock*.19)%3.8,z=-.75+Math.cos(i*1.7);
       const r=.011+.008*Math.sin(i+clock*2);
       d.ball(x,y,z,r,r*1.61,r,{color:colors[i%4],emissive:.75},0);
+    }
+    if(a>=0)for(let i=0;i<34;i++){
+      const v=(i*.618+a*(.26+.04*(i%4)))%1;
+      const x=3.69*Math.sin(i*2.41)+.64*v,y=4.4*(1-v),z=-.7-i%5*.61;
+      const r=(.036+.056*Math.sin(i+clock*1.8)**2)*Math.sin(Math.PI*v);
+      const star={color:i%3?'#fff3bf':'#bbfcff',emissive:1};
+      d.mesh([[x-r,y,z],[x,y+r*1.77,z],[x+r,y,z],[x,y-r*1.77,z]],[[0,1,2,3]],star);
     }
   }
   function render(canvas,mode,t=0,o={}) {

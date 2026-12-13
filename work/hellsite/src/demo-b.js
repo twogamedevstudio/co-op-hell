@@ -6,6 +6,7 @@
   const rooms = ['광산', '대장간', '지하 감옥'];
   const routeNames = ['광차', '대장간', '감옥'];
   const requirements = [3, 3, 3];
+  const clocks=Object.freeze({forge:34,prison:30,witch:76,endlessWitch:92});
   const bounds = (value, lower, upper) => Math.max(lower, Math.min(upper, value));
   const strength = form => bounds(Number(form.level) || 0, 0, 3);
   const family = form => window.HellFormTools.family(form);
@@ -98,11 +99,11 @@
     return [from,...Array.from({length:count},(_,i)=>pointAt(start+sweep*(i+1)/count,orbit)),to];
   }
 
-  function buildForge(mode, forms, random, needed, boss, audio, duration=60) {
+  function buildForge(mode, forms, random, needed, boss, audio, duration=clocks.forge) {
     const mission={rule:'펄펄 대장간',description:'매번 새 손잡이로 가서 함께 돌리고 표식에서 놓아요. 내 색 원에서 타격하고 원이 옮겨지면 따라가요.'};
     const {handleReach,centerRadius,edge,swingTime}=forgeLayout;
     const shiftAt=.50, power=boss?1.32:1.12;
-    const tolerance=boss?.27:.25, turnSpeed=boss?1:.88, brakeRate=4.2;
+    const tolerance=boss?.27:.25, turnSpeed=boss?1:.97, brakeRate=4.2;
     let parts=partsFor(forms);
     const freeze=boss?null:stageClock(forms,15);
     const mutated=(i,id)=>parts[i].mutation===id;
@@ -154,7 +155,7 @@
     function turn(dt,inputs){
       const [left,right]=state.turn, drive=left===right?left:0;
       const before=gap(), returning=recovering&&drive*before>0;
-      const wanted=drive*(returning?.64:turnSpeed);
+      const wanted=drive*(returning?.64:turnSpeed+(boss?0:.055*state.complete));
       const rate=drive&&drive*state.spin>=0?3.1:brakeRate;
       const next=state.spin+bounds(wanted-state.spin,-rate*dt,rate*dt);
       const step=(state.spin+next)*dt*.5;
@@ -308,7 +309,7 @@
       });
       if(parts.some(p=>p.mutation==='bucket')&&state.phase==='strike'){
         if(state.overheat>0)state.overheat=Math.max(0,state.overheat-dt);
-        else if((state.heatClock+=dt)>=5){state.heatClock=0;state.overheat=4;}
+        else if((state.heatClock+=dt)>=4-.35*state.complete){state.heatClock=0;state.overheat=4;}
       }
     }
 
@@ -404,7 +405,7 @@
     };
   }
 
-  function buildPrison(mode,forms,random,needed,boss,audio,duration=60){
+  function buildPrison(mode,forms,random,needed,boss,audio,duration=clocks.prison){
     const verb='이어진 룬을 누르고, 출발점에서 문까지 다리를 건넌 뒤, 섞이는 간수를 따라가요.';
     const steps=[{id:'seal',name:'룬 사다리'},{id:'chain',name:'쇠사슬 길'},{id:'warden',name:'간수 야바위'}].slice(0,boss?3:needed);
     const rule=steps.map(s=>s.name).join(' → ');
@@ -426,8 +427,8 @@
     const trails=[false,true].map(mirror=>({points:route.map(([x,y])=>[mirror?960-x:x,y]),next:0,off:false,
       active:false,done:false,startedAt:0,fallenAt:0,fallPoint:null}));
     const ghostCount=boss?5:7;
-    const keeperId=Math.floor(random()*ghostCount), watch=boss?.65:.95;
-    const tempo=boss?[.56,.30,.28,.50,.30,.32]:[.62,.32,.30,.28,.34,.52,.32,.28,.30,.34];
+    const keeperId=Math.floor(random()*ghostCount), watch=boss?.65:.8;
+    const tempo=boss?[.56,.30,.28,.50,.30,.32]:[.56,.3,.27,.25,.29,.49,.27,.24,.25,.26];
     const slots=Array.from({length:ghostCount},(_,k)=>[190+k*580/(ghostCount-1),k%2?302:248]);
     const ghosts=[], warden={phase:'waiting',age:0,round:0,sway:0,beats:[],beat:0};
     let parts=partsFor(forms);
@@ -761,8 +762,8 @@
     };
   }
 
-  function buildMineTrial(mode,forms,random,needed,boss,audio){
-    const raw=window.HellRunawayCart.createTrial(mode,forms,random,needed);
+  function buildMineTrial(mode,forms,random,needed,boss,audio,duration,crossings){
+    const raw=window.HellRunawayCart.createTrial(mode,forms,random,needed,crossings,duration);
     const state=raw.view().state;
     let last=0;
     return {...raw,tick(dt,input){
@@ -778,8 +779,8 @@
     }};
   }
   const builders = [buildMineTrial,buildForge,buildPrison].map((build,stage)=>
-    (mode,forms,random,needed,boss,audio=soundFeed(),duration)=>window.HellFormTools.wrap(stage,mode,forms,
-      build(mode,forms,random,needed,boss,audio,duration),audio,stage===0,!boss));
+    (mode,forms,random,needed,boss,audio=soundFeed(),duration,crossings)=>window.HellFormTools.wrap(stage,mode,forms,
+      build(mode,forms,random,needed,boss,audio,duration,crossings),audio,stage===0,!boss));
 
   function seeded(seed) {
     let word = (Number(seed) >>> 0) || 0x83a17;
@@ -822,7 +823,7 @@
     const spotlightRandom=seeded((Number(seed)>>>0)^0xa9d840c7);
     const audio=soundFeed();
     const victory=window.HellDemoTransform3D.victoryTimeline;
-    const duration=options?.duration??90, turnDuration=1.34, impactDuration=.28;
+    const duration=options?.duration??(options?.endless?clocks.endlessWitch:clocks.witch), turnDuration=1.34, impactDuration=.28;
     let finaleDuration=victory.duration, trueEnding=null;
     const countDuration=1.2, closeDuration=.90, turnWarning=1.82, curseWarning=1.76;
     const closePlayBeforeCurse=1, pullbackDuration=.96;
@@ -850,7 +851,7 @@
     const overview = () => !!(turn||closing||spell||talk?.step===0||phase==='finishing'||phase==='reward'||phase==='won'||phase==='lost');
     const sectors = builders.map((_,index)=>{
       const branchId=branchIds[index];
-      const branchGame=branchId&&window.HellBranchGames.create(branchId,forms.slice(),seed+index*97,{boss:true,needed,audio});
+      const branchGame=branchId&&window.HellBranchGames.create(branchId,forms.slice(),seed+index*97,{boss:true,needed,audio,endless:options?.endless});
       if(branchGame){
         const challenge=branchGame;
         const state=challenge.view().state;
@@ -862,7 +863,9 @@
       const mode = Number.isInteger(recorded)&&recorded>=0&&recorded<tasks[index].length
         ? recorded
         : chosen;
-      const challenge = builders[index](mode,forms.slice(),random,needed,true,audio);
+      const crossings=index===0&&interference&&needed===2?
+        2+branchIds.slice(1).filter(id=>!id).length+(options?.endless?2:0):0;
+      const challenge = builders[index](mode,forms.slice(),random,needed,true,audio,index===0?duration:undefined,crossings);
       const state = challenge.view().state;
       return {index,mode,challenge,state,visits:Number(index===stage),actors:actorTargets(index,state),sealed:false};
     });
@@ -959,8 +962,8 @@
 
     const formRoles={sword:['1P','cut'],wand:['2P','cast']};
     function formResult(targetId){
-      const prop=window.HellDemoCampaign.findProp?.(targetId)??window.HellDemoCampaign.props.flat().find(item=>item.id===targetId);
-      const [role,ability]=prop?[prop.role,prop.ability]:formRoles[targetId];
+      const prop=window.HellDemoCampaign?.findProp?.(targetId)??window.HellDemoCampaign?.props?.flat().find(item=>item.id===targetId);
+      const [role,ability]=prop?[prop.role,prop.ability]:formRoles[targetId]??[];
       return {id:targetId,name:prop?.name??window.HellFormTools.nameOf(targetId),role,ability};
     }
     function startFormFixSpell(player,targetId){
@@ -983,7 +986,7 @@
       const effect={player,forms:forms.map(form=>({...form})),props:[result],result,eligibleIds:[targetId],
         reducedMotion:!!(window.HellDisplay?.lowMotion??window.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
         order:[targetId],focusId:null,time:0,fix:true,fixAge:0,holding:true};
-      window.HellDemoCampaign.seekSpell(effect,Math.max(0,(window.HellDemoTransform3D.timeline.cast??1.04)-.32));
+      seekSpell(effect,Math.max(0,(window.HellDemoTransform3D.timeline.cast??1.04)-.32));
       effect.actors=sectors[stage].actors.map(actor=>({...actor}));
       return effect;
     }
@@ -1004,10 +1007,10 @@
       }
       if(!advanced||rewrites||!stage||parked||played-lastIntrusion<intrusion.gap||
          sector.state.complete!==needed-1||sectors.some(b=>b!==sector&&!b.sealed))return;
-      // Pick a different game AND at least one new prop. This stream never advances a
+      // Pick a different game AND change at least one form. This stream never advances a
       // suspended board's random generator. A retry with the same seed has the same curse.
       const pool=window.HellBranchGames.LIST.filter(meta=>!branchIds.includes(meta.id)&&
-        meta.forms.some((id,i)=>id!==forms[i].id&&id!==weapons[i].id));
+        meta.forms.some((id,i)=>id!==forms[i].id&&(meta.success||id!==weapons[i].id)));
       if(!pool.length)return;
       rewrite=pool[((seed^intrusion.salt)>>>0)%pool.length];
       rewrites++;
@@ -1062,11 +1065,11 @@
       visitTime=Math.min(visitTime,visitLimit()-4.5);
       spellCount++;
       lastSpellAt=duration-timeLeft;
-      nextSpellAt=lastSpellAt+18+random()*5;
+      nextSpellAt=lastSpellAt+14+random()*2;
     }
 
     function spellReady(done){
-      if(rewards||options?.endless||sectors[stage].branchId)return false;
+      if(rewards||options?.endless||sectors[stage].branchId||!window.HellDemoCampaign?.createSpell)return false;
       if(visitTime<closePlayBeforeCurse||spellCount>=3||isCleared(sectors[stage])||
         timeLeft<=curseWarning+window.HellDemoTransform3D.timeline.duration)return false;
       const activeTime=duration-timeLeft;
@@ -1075,11 +1078,15 @@
       return finalSealReady||activeTime>=nextSpellAt;
     }
 
+    function seekSpell(effect,time){
+      if(window.HellDemoCampaign?.seekSpell)window.HellDemoCampaign.seekSpell(effect,time);
+      else effect.time=time;
+    }
     function advanceSpell(wall){
       if(!spell)return;
       const {bind,duration:spellDuration}=window.HellDemoTransform3D.timeline;
       const before=spell.time, next=spell.fix?fixPose(spell.fixAge+=wall):Math.min(spellDuration,before+wall);
-      window.HellDemoCampaign.seekSpell(spell,next);
+      seekSpell(spell,next);
       spell.actors=sectors[stage].actors.map(actor=>({...actor}));
       if(before<bind&&next>=bind){
         if(spell.rewrite)bindRewrite();
@@ -1490,5 +1497,5 @@
     };
   }
 
-  window.HellDemoB = {create,forgeLayout,forgePath,trueFinale,fixTiming,fixPose,intrusion};
+  window.HellDemoB = {create,clocks,forgeLayout,forgePath,trueFinale,fixTiming,fixPose,intrusion};
 })();

@@ -139,6 +139,17 @@
     const turn=low?0:battle.elapsed*.19;
     const y=.328,r=1.85;
     const lit=glow(ward.tint,.42+.43*power), edge=glow(ward.tint,.33+.41*power);
+    for(let i=0;i<32;i++){
+      const u=(i*.618+turn*(.51+i%4*.06))%1;
+      const p=polar(8.02+.62*(i%4)+.24*Math.sin(i+turn*3),-1.21+u*4.4,i*2.4+.08*Math.sin(turn+i));
+      spark(scene,...p,(.068+.042*(i%3))*Math.sin(Math.PI*u),i%3?violet:ward.tint);
+    }
+    for(let i=0;i<3;i++){
+      const center=(i-battle.rotation)*angleStep;
+      const accent=i===battle.stage?rooms[i].accent:'#8852ba';
+      section(scene,7.92,7.97,-.48,-.48,center-.98,center+.98,glow(accent,.65),undefined,28);
+      section(scene,8.12,8.14,-.57,-.57,center-.89,center+.89,glow(accent,.49),undefined,28);
+    }
     scene.ring(0,y,0,r+.17,.023,lit,'xz',40);
     scene.ring(0,y,0,r-.15,.017,edge,'xz',36);
     for(let i=0;i<9;i++){
@@ -156,6 +167,14 @@
   function wedge(scene,data,active,incoming,time) {
     const room=rooms[data.stage],angle=angleStep*.5-.041;
     const trim=data.cleared?gold:active||incoming?room.accent:room.edge;
+    if(active||incoming){
+      const pulse=.51+.16*Math.sin(time*2.8);
+      for(const r of [2.24,7.14])section(scene,r,r+.027,floor+.023,floor+.023,-.95,.95,glow(trim,pulse),undefined,24);
+      for(let i=-4;i<=4;i++){
+        const a=i*.21;
+        scene.ink.line([[2.23,a-.031],[2.36,a],[2.23,a+.031]].map(([r,b])=>polar(r,floor+.035,b)),.019,glow(trim,pulse),4);
+      }
+    }
     section(scene,inner,rim,.055,floor,-angle,angle,room.top,room.deep);
     const span=angle-.075;
     for(let row=0;row<4;row++){
@@ -879,7 +898,7 @@
     const system=window.HellDemoTransform3D;
     const talk=witchTalk??(turn?{kind:'turn',step:1,progress:turn.progress,direction:turn.direction}:spell?{kind:'curse',step:1}:null);
     const beat=system.witchGesture(talk,spell?.time??0,lowMotion);
-    const arrival=turn ? smooth(clamp((turn.progress-.20)/.73)) : visitTime===undefined||phase!=='active'?0:(1-clamp(visitTime/.53));
+    const arrival=turn ? smooth(clamp((turn.progress-.20)/.73)) : visitTime===undefined||phase!=='active'?0:(1-smooth(clamp(visitTime/.53)));
     const defeat=phase==='lost';
     const hurt=Math.max(ward.hit,ward.seal*.74);
     const flinch=lowMotion?hurt*.32:hurt;
@@ -913,6 +932,7 @@
         pose.actionPhase=clamp((t-impact)/.92);
         pose.recoil=recoil*ease(t,impact+.52,impact+.91);
         pose.expression='hurt';
+        pose.gaze=-(1-ease(t,impact,impact+.31));
         pose.ry+=.24*(1-recoil);
         pose.y+=.16*(1-recoil);
         pose.z-=.22*(1-recoil);
@@ -930,6 +950,7 @@
       if(talk?.step===0&&(talk.kind==='turn'||talk.kind==='curse')){
         if(talk.forced||talk.rewrite)pose.action=0;
         pose.castProgress=.2*ease(talk.progress,.65,1);
+        if(talk.kind==='turn')pose.gaze=(talk.direction??0)*ease(talk.progress,.58,1);
       }else if(turn){
         pose.castProgress=.2+.8*ease(turn.progress,0,.66);
         pose.gaze=turn.direction*(1-ease(turn.progress,.18,.75));
@@ -969,6 +990,35 @@
     }
   }
 
+  function deckWave(scene,witch,battle,angles,quiet){
+    const {turn,spell,witchTalk}=battle;
+    const {cast,impact,roulette}=window.HellDemoTransform3D.timeline;
+    const surge=turn?ease(turn.progress,0,.7):spell?ease(spell.time,cast,roulette+.22):0;
+    const charge=quiet?.38:turn?1-ease(turn.progress,.48,.76):
+      spell?ease(spell.time,cast-.36,cast)*(1-ease(spell.time,impact,roulette+.28)):
+      Math.sin(Math.PI*clamp(witchTalk.progress));
+    if(!charge)return;
+    const tint=turn?rooms[turn.to].accent:violet;
+    scene.roomLight.origins.set([witch.x,witch.y+2.6,witch.z-.98,12],8);
+    scene.roomLight.colors.set([.79,.38,1,1.25+charge*1.67],8);
+    if(quiet||!surge)return;
+    const angle=turn?angles[turn.to]-turn.direction*.82*(1-surge):angles[battle.stage];
+    const r=inner+(rim-inner)*surge,y=floor+.13;
+    const palm=witch.hands[turn?.direction>0?0:1];
+    const end=polar(r,y,angle);
+    const mid=blend(palm,end,.44);mid[1]+=.8;
+    const path=Array.from({length:13},(_,k)=>bezier(palm,mid,end,k/12));
+    scene.ink.line(path,.042*charge,glow(tint),5);
+    for(const k of [0,1]){
+      const front=Array.from({length:23},(_,j)=>{
+        const a=(j-11)/11;
+        return polar(r-.16*k-.33*a*a,y+.25*k*(1-a*a),angle+a*(.19+.73*surge));
+      });
+      scene.ink.line(front,(k?.022:.049)*charge,glow(k?cream:tint),4);
+      if(k)for(let j=1;j<22;j+=3)spark(scene,...front[j],.26*charge,cream);
+    }
+  }
+
   function turnEffect(scene,witch,battle,angles,lowMotion) {
     const {turn,witchTalk,elapsed}=battle;
     const cue=turn??witchTalk;
@@ -978,11 +1028,6 @@
       if(!power)return;
       const color=cue.resuming?mint:rooms[to].accent;
       const a=angles[to],r=6.54,head=a-direction*.82;
-      if(!lowMotion&&turn&&t<.56){
-        const end=polar(2.45+ease(t,0,.39)*4,floor+.29,head);
-        beam(scene,witch.hands[direction>0?0:1],end,color,elapsed,.057*(1-ease(t,.29,.56)));
-        spark(scene,...end,.23*power,cream);
-      }
       const path=Array.from({length:17},(_,i)=>polar(r,floor+.32,head+direction*i*.09));
       scene.ink.line(path,.033*power,glow(color),5);
       for(let i=0;i<4;i++){
@@ -1041,6 +1086,18 @@
       mood:time>=impact?'cheer':active?'action':'win',winMix:active?0:1};
   }
 
+  function starLight(scene,point,color,radius,opacity){
+    const p=scene.project(point);
+    if(!p.visible||opacity<=0)return;
+    const r=radius*scene.viewHeight*scene.lens/(2*p.depth);
+    scene.overlay(ctx=>{
+      const light=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,r);
+      light.addColorStop(0,'#fffdf0');light.addColorStop(.18,color+'b8');light.addColorStop(1,color+'00');
+      ctx.save();ctx.globalCompositeOperation='screen';ctx.globalAlpha=opacity;
+      ctx.fillStyle=light;ctx.fillRect(p.x-r,p.y-r,2*r,2*r);ctx.restore();
+    });
+  }
+
   function victoryAttack(scene,witch,actors,time,lowMotion,T){
     const {attack,impact}=T;
     const start=T.grab?attack:attack-.46,leap=T.grab?impact-.84:attack;
@@ -1069,14 +1126,40 @@
         scene.ring(...edge,.31*pulse,.031,glow(mint),'xy',12);
         spark(scene,...edge,.43*pulse,gold);
       }
-      if(shoot>0){
-        arc(gem,[1.72,3.86,1.85],target,shoot,.075,mint);
-        arc(edge,[-.63,4.06,.91],target,shoot,.12,gold);
+      if(T.grab&&!lowMotion){
+        const charge=ease(time,start,leap);
+        for(const [i,tip] of [edge,gem].entries()){
+          starLight(scene,tip,playerColors[i],.8,.58*charge);
+          if(charge>0&&shoot<1)scene.ring(...tip,.13+.29*charge,.024*charge,glow(playerColors[i]),'xy',28);
+        }
+      }
+      if(shoot>0)for(const [i,tip] of [edge,gem].entries()){
+        const via=i?[1.72,3.86,1.85]:[-.63,4.06,.91],tint=playerColors[i];
+        const hit=arc(tip,via,target,shoot,i?.075:.12,tint);
+        if(!T.grab||lowMotion)continue;
+        const helix=Array.from({length:25},(_,j)=>{
+          const u=j/24,a=u*tau*1.75+time*8+i*Math.PI;
+          const radius=.26*Math.sin(Math.PI*u)*shoot;
+          return bezier(tip,via,target,u*shoot).map((v,k)=>v+radius*(scene.r[k]*Math.cos(a)+scene.up[k]*Math.sin(a)));
+        });
+        scene.ink.line(helix,.032*shoot,glow(tint,1),5);
+        for(let j=3;j<24;j+=5)spark(scene,...helix[j],.21*shoot,cream);
+        starLight(scene,hit,tint,1.27,.78*shoot);
       }
     }else{
       const age=clamp((time-impact)/.63),power=1-age;
       const flash=lowMotion?.52:ease(age,0,.58);
       spark(scene,...target,.62*power,cream);
+      if(T.grab&&!lowMotion){
+        starLight(scene,target,gold,3.28,.93*power);
+        const radius=.23+3.18*(1-power**3);
+        scene.ring(...target,radius,.074*power,glow(cream,1),'xz',48);
+        for(let i=0;i<12;i++){
+          const a=i*tau/12+.24;
+          const at=r=>target.map((v,k)=>v+r*(scene.r[k]*Math.cos(a)+scene.up[k]*Math.sin(a)));
+          scene.ink.tube(at(radius*.24),at(radius*(i%3?.78:1.36)),.115*power,0,glow(i%3?cream:gold,1),4);
+        }
+      }
       for(const sign of [-1,1]){
         const r=.53+flash*1.5;
         const tint=sign>0?gold:mint;
@@ -1126,14 +1209,14 @@
     const lift=step(T.grab,T.attack+.33), jump=step(T.impact-.84,T.impact),land=step(T.impact,T.pose-.08);
     const reach=step(T.grab-.42,T.grab-.07)*(1-step(T.grab,T.grab+.28));
     const crouch=lowMotion?0:ease(t,T.impact-1.15,T.impact-.85)*(1-ease(t,T.impact-.85,T.impact-.61));
-    const settle=lowMotion?0:Math.sin(Math.PI*clamp((t-T.pose+.26)/.34));
+    const settle=lowMotion?0:Math.sin(Math.PI*ease(t,T.pose-.26,T.pose+.08));
     const flight=jump*(1-land),arc=lowMotion?0:Math.sin(Math.PI*(.62*jump+.38*land));
     const ready=lift*(1-jump),joy=step(T.pose-.14,T.pose+.39);
     const cheer=lowMotion?0:clamp((t-T.pose-.11*player)/1.28);
     const nod=lowMotion?0:Math.sin(Math.PI*clamp((t-T.swap)/.53));
     const x=interpolate(pose.x,sign*(1.08+.18*ready+.24*arc-.22*flight-.38*land),gather);
     const y=interpolate(pose.y,deckY,gather)+.13*nod+.1*flight+arc*(player?.38:.78)-.09*crouch-.08*settle
-      +.23*Math.sin(Math.PI*clamp(cheer*2.4));
+      +.23*Math.sin(Math.PI*smooth(clamp(cheer*2.4)));
     const z=interpolate(pose.z,3.75,gather)-(player?1.51:2.37)*flight;
     const active=t>=T.grab&&t<T.pose;
     const prepare=.25*step(T.grab,T.attack-.23)+(player?.3:.24)*step(T.attack-.23,T.attack+.39);
@@ -1163,18 +1246,16 @@
       opening.eye[2]-=1.3*swing;
       return pan(opening,{eye:[0,3.69,9],target:[0,2.4,3.6],fov:36},ease(t,T.impact+.25,T.duration));
     }
-    if(t<T.attack+1){
-      const orbit=ease(t,T.swap,T.attack+.98);
-      const close={eye:[-1.08+2.52*orbit,3.08-.65*orbit,8.32+.43*orbit],target:[0,2.51,3.74],fov:34};
-      return pan(opening,close,ease(t,T.launch+.43,T.swap+.21));
-    }
-    if(t<T.impact-.84){
-      const pull=ease(t,T.attack+1,T.impact-.84);
-      return {eye:[.28-.62*pull,3.58,3.26-.46*pull],target:[0,3.73,.28],fov:36};
-    }
-    const swing=ease(t,T.impact-.84,T.impact+.24);
-    const impact={eye:[-1.56+3.37*swing,3.95-.38*swing,10.11-2.06*swing],target:[0,2.93,1.29],fov:36};
-    return pan(impact,pair,ease(t,T.impact+.31,T.pose+.13));
+    const orbit=ease(t,T.swap,T.attack+.98);
+    const close={eye:[-1.08+2.52*orbit,3.08-.65*orbit,8.32+.43*orbit],target:[0,2.51,3.74],fov:34};
+    const restore=pan(opening,close,ease(t,T.launch+.43,T.swap+.21));
+    const lift=ease(t,T.swap+.23,T.grab);
+    const grasp=pan(restore,{eye:[.92,2.16,8.64],target:[.04,2.46,3.68],fov:32},lift);
+    const chase=ease(t,T.grab,T.impact-.84);
+    const wide=pan(grasp,{eye:[-2.22,3.66,10.52],target:[0,2.97,1.66],fov:36},chase);
+    const strike=pan(wide,{eye:[1.26,3.27,8.85],target:[0,3.09,1.36],fov:33},ease(t,T.impact-.84,T.impact+.09));
+    const pose=pan(pair,{eye:[-.61,2.08,7.66],target:[0,2.45,3.75],fov:33},ease(t,T.pose-.27,T.duration));
+    return pan(strike,pose,ease(t,T.impact+.18,T.pose));
   }
 
   function finaleFlash(scene,t,T,lowMotion){
@@ -1212,11 +1293,28 @@
   }
 
   function recoverWeapon(scene,pose,i,t,T,quiet){
-    const {hand,approach}=pose.partAnchors.rightArm,tint=playerColors[i];
+    const {hand,approach,tip}=pose.partAnchors.rightArm,tint=playerColors[i];
     if(t<T.grab){
       const [x,y,z]=approach;
       scene.ring(x,deckY+.04,z,.44,.032*(1-pose.pickup.progress),glow(tint),'xz',18);
       spark(scene,x,y,z,.16,tint);
+      const {progress,origin}=pose.pickup;
+      if(!quiet&&progress>0){
+        const power=Math.sin(Math.PI*progress);
+        const crest=blend(origin,approach,.46);crest[1]+=.23*progress;
+        for(let strand=0;strand<2;strand++){
+          let prev=origin;
+          for(let j=1;j<=12;j++){
+            const u=j/12;
+            const p=bezier(origin,crest,approach,u);
+            p[0]+=(strand?1:-1)*.085*Math.sin(Math.PI*u)*power;
+            scene.ink.tube(prev,p,.041*power*(j-1)/12,.041*power*u,glow(strand?cream:tint,1),5);
+            prev=p;
+          }
+        }
+        starLight(scene,approach,tint,.72,.63*power);
+        starLight(scene,tip,tint,.43,.54*power);
+      }
     }else if(t<T.grab+.4){
       const age=quiet?.5:(t-T.grab)/.4;
       scene.ring(...hand,.1+.45*age,.035*(1-age),glow(tint),'xy',18);
@@ -1283,6 +1381,9 @@
     }
     if(t>=T.pose)actors.forEach((pose,i)=>{
       const tint=i?mint:gold, glowUp=lowMotion?1:smooth(clamp((t-T.pose)/.4));
+      scene.roomLight.origins.set([pose.x+(i?.61:-.61),pose.y+1.46,pose.z-.71,4.8],i*4);
+      scene.roomLight.colors.set(i?[.32,.91,1,1.92*glowUp]:[1,.63,.21,1.92*glowUp],i*4);
+      starLight(scene,[pose.x+(i?.64:-.64),pose.y+.91,pose.z-.8],tint,1.12,.41*glowUp);
       scene.ring(pose.x,deckY+.04,pose.z,.55*glowUp,.04,glow(tint,1),'xz',22);
       if(!lowMotion)for(let k=0;k<4;k++){
         const rise=((t-T.pose)*.8+k*.25)%1, angle=k*tau/4+t;
@@ -1576,6 +1677,15 @@
       wide.eye[1]-=1.37*follow;
       wide.target[0]+=turn.direction*.52*follow;
     }
+    if(!lowMotion&&spell&&phase==='spell'){
+      const {cast,impact,lock,bind,duration}=system.timeline;
+      const windup=ease(spell.time,0,cast)*(1-ease(spell.time,impact,lock));
+      const lockOn=ease(spell.time,impact,bind)*(1-ease(spell.time,bind,duration));
+      wide.eye[0]+=(spell.player?1:-1)*(1.57*windup-1.19*lockOn);
+      wide.eye[1]-=1.84*windup+.64*lockOn;
+      wide.target[2]+=1.12*lockOn;
+      wide.fov-=2.65*windup+2.1*lockOn;
+    }
     const finale=cinematic?battle.trueEnding:null, T=finale?.timeline;
     const impactAt=T?.impact??victory.impact;
     const kick=lowMotion?0:cinematic?(endTime>=impactAt?(1-clamp((endTime-impactAt)/.35))**2:0):
@@ -1629,6 +1739,7 @@
       scene.spotlight?.({x:0,y:deckY,z:3.75,size:2.64},.31*glow);
     }
     if(!cinematic)breakEffect(scene,witch,battle,ward,angles,lowMotion);
+    if(!cinematic&&(turn||spell||witchTalk?.kind==='turn'||witchTalk?.kind==='curse'))deckWave(scene,witch,battle,angles,lowMotion);
     if((turn||witchTalk?.kind==='turn')&&!spell&&!cinematic)turnEffect(scene,witch,battle,angles,lowMotion);
 
     const actors=[0,1].map(index=>{
