@@ -1,6 +1,10 @@
 import './policy.js';
+import './ranking.js';
 
-const { titles, normalize, asText, weekOf } = globalThis.HellLoopPolicy;
+const { titles, normalize, asText, weekOf, checkText } = globalThis.HellLoopPolicy;
+const { compare, validStats } = globalThis.HellRanking;
+const runFields = ['id', 'mode', 'team', 'best', 'wins', 'losses', 'ms'];
+const gameMode = mode => mode === 'story' || mode === 'endless';
 const actions = new Set(['keep', 'balance', 'feature', 'fix', 'remove', 'defer']);
 const maxBytes = 16384;
 
@@ -13,6 +17,19 @@ function validWeek(week) {
 function exactKeys(obj, names) {
   return obj && typeof obj === 'object' && Object.keys(obj).length === names.length &&
     names.every(name => Object.hasOwn(obj, name));
+}
+
+function finishedRun(body) {
+  if (!exactKeys(body, runFields)) return false;
+  const { mode, team, best, wins, losses, ms } = body;
+  if (!gameMode(mode) || !validStats(body, mode) ||
+      typeof team !== 'string' || !/^[\p{L}\p{N}]{2,4}단$/u.test(team)) return false;
+  const rounds = wins + losses;
+  if (rounds < 4 || ms < rounds * 1000 || ms > 86400000) return false;
+  // Only the final story gate can be retried; a retry breaks the initial streak.
+  if (mode === 'story') return wins !== 4 || !losses || best === 3;
+  // The last round costs a life. Only every fifth round can restore one.
+  return losses >= 3 && losses <= 3 + Math.floor((rounds - 1) / 5) && wins <= best * losses;
 }
 
 async function readJson(request) {
@@ -53,14 +70,18 @@ export async function api(request, db, { gameOrigin, adminStatus }) {
   const error = (status, code) => json({ error: code }, status);
   const invalid = () => error(400, 'invalid');
   const feedback = pathname === '/api/feedback';
+  const leaderboard = pathname === '/api/leaderboard';
   const review = pathname === '/api/review';
-  if (feedback) {
-    if (!gameOrigin || request.headers.get('origin') !== gameOrigin) return error(403, 'forbidden');
-    if (request.method === 'OPTIONS' || request.method === 'POST') {
+  const readBoard = leaderboard && request.method === 'GET';
+  if (feedback || leaderboard) {
+    const fromGame = gameOrigin && request.headers.get('origin') === gameOrigin;
+    if (!fromGame && !(readBoard && sameOrigin(request, origin))) return error(403, 'forbidden');
+    if (fromGame && (request.method === 'OPTIONS' || request.method === 'POST' || readBoard)) {
       headers.set('Access-Control-Allow-Origin', gameOrigin);
       if (request.method === 'OPTIONS') {
-        if (request.headers.get('access-control-request-method') !== 'POST') return error(403, 'forbidden');
-        headers.set('Access-Control-Allow-Methods', 'POST');
+        const methods = leaderboard ? ['GET', 'POST'] : ['POST'];
+        if (!methods.includes(request.headers.get('access-control-request-method'))) return error(403, 'forbidden');
+        headers.set('Access-Control-Allow-Methods', methods.join(', '));
         headers.set('Access-Control-Allow-Headers', 'Content-Type');
         return new Response(null, { status: 204, headers });
       }
@@ -71,10 +92,10 @@ export async function api(request, db, { gameOrigin, adminStatus }) {
     if (adminStatus !== 200 || request.headers.get('x-loop-studio') !== '1' || !sameOrigin(request, origin))
       return error(403, 'forbidden');
   }
-  if (request.method !== (review ? 'GET' : 'POST')) return error(405, 'method');
+  if (request.method !== (review || readBoard ? 'GET' : 'POST')) return error(405, 'method');
 
   let body;
-  if (!review) {
+  if (!review && !readBoard) {
     try {
       body = await readJson(request);
     } catch (e) {
@@ -86,6 +107,39 @@ export async function api(request, db, { gameOrigin, adminStatus }) {
     return results;
   }
   try {
+    const now = Date.now();
+    if (leaderboard) {
+      const start = Date.parse(`${weekOf(now)}T00:00:00+09:00`);
+      const weekStart = new Date(start).toISOString();
+      const weekEnd = new Date(start + 7 * 86400000).toISOString();
+      if (readBoard) {
+        const mode = searchParams.get('mode');
+        if (searchParams.size !== 1 || !gameMode(mode)) return invalid();
+        const runs = await rows(`SELECT id, team, best, wins, losses, ms FROM leaderboard
+          WHERE mode = ? AND createdAt >= ? AND createdAt < ? ORDER BY rowid`, mode, weekStart, weekEnd);
+        return json({ mode, rows: runs.sort(compare) });
+      }
+      if (searchParams.size || !finishedRun(body)) return invalid();
+      const { id, mode, team, best, wins, losses, ms } = body;
+      try {
+        checkText(team.slice(0, -1));
+      } catch (e) {
+        return e.code === 'blocked' ? error(400, 'blocked') : invalid();
+      }
+      const saved = await rows(`INSERT INTO leaderboard(id, mode, team, best, wins, losses, ms, createdAt)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE (SELECT COUNT(*) FROM leaderboard WHERE createdAt > ?) < 60
+          AND (SELECT COUNT(*) FROM leaderboard WHERE mode = ? AND createdAt >= ? AND createdAt < ?) < 500
+        ON CONFLICT(id) DO NOTHING RETURNING id`,
+        id, mode, team, best, wins, losses, ms, new Date(now).toISOString(),
+        new Date(now - 60000).toISOString(), mode, weekStart, weekEnd);
+      if (!saved.length) {
+        const [prior] = await rows('SELECT * FROM leaderboard WHERE id = ?', id);
+        if (!prior) return error(429, 'rate_limit');
+        if (runFields.some(field => prior[field] !== body[field])) return error(409, 'conflict');
+      }
+      return json({ ok: true, id });
+    }
     if (review) {
       const week = searchParams.get('week');
       if (!validWeek(week)) return invalid();
@@ -95,7 +149,6 @@ export async function api(request, db, { gameOrigin, adminStatus }) {
       const decisions = await rows(`SELECT * FROM decisions WHERE week = ? ORDER BY createdAt, rowid`, week);
       return json({ week, entries, decisions });
     }
-    const now = Date.now();
     const createdAt = new Date(now).toISOString();
     if (feedback) {
       if (!exactKeys(body, ['entry', 'text'])) return invalid();

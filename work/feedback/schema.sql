@@ -17,3 +17,16 @@ CREATE TABLE IF NOT EXISTS decisions (
   createdAt TEXT NOT NULL,
   PRIMARY KEY (week, gameId, revision)
 );
+
+CREATE TABLE IF NOT EXISTS leaderboard (
+  id TEXT PRIMARY KEY NOT NULL,
+  mode TEXT NOT NULL CHECK (mode IN ('story', 'endless')),
+  team TEXT NOT NULL,
+  best INTEGER NOT NULL,
+  wins INTEGER NOT NULL,
+  losses INTEGER NOT NULL,
+  ms INTEGER NOT NULL,
+  createdAt TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS leaderboard_mode_time ON leaderboard(mode, createdAt);
+CREATE INDEX IF NOT EXISTS leaderboard_time ON leaderboard(createdAt);
