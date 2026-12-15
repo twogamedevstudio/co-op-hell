@@ -27,7 +27,13 @@ Open `work/hellsite/dist/index.html` in a browser. The build bundles scripts, st
 
 Include the stage, both players’ forms, browser and input method. List what each player pressed and whether the inputs were simultaneous. Describe the expected and actual result. For timing issues, a short recording helps.
 
-See the [source guide and gameplay notes](AI_HANDOFF.md) for the files behind each stage. Music and font credits are available in the game. No general reuse license is granted here for the code, artwork or branding. Third-party materials retain their respective terms.
+See the [source guide and gameplay notes](AI_HANDOFF.md) for the files behind each stage. Music and font credits are available in the game. See the license scope below.
+
+## License · 라이선스
+
+The [MIT License](LICENSE) applies only to original source code authored for Co-op Hell, including game logic, UI code, build scripts and tests. It does not cover artwork, models, audio, fonts, story text, logos, names or other branding. Third-party materials remain under their own terms. Bundling files into a single HTML page does not change these boundaries.
+
+이 프로젝트에서 직접 작성한 게임 로직, UI 코드, 빌드 스크립트와 테스트 등 원본 소스 코드에만 [MIT 라이선스](LICENSE)를 적용합니다. 그림, 모델, 음원, 글꼴, 스토리 문구, 로고, 명칭과 브랜드는 제외합니다. 외부 자료는 각 자료의 이용 조건을 따릅니다. 단일 HTML 빌드에 포함된 자료에도 같은 구분이 적용됩니다.
 
 ## 한국어 안내
 
