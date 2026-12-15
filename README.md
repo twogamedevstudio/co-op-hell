@@ -1,4 +1,36 @@
-# 협동 게임 지옥
+# Co-op Hell · 협동 게임 지옥
+
+[Play in your browser · 바로 플레이](https://co-op-hell.goldenacorn4096.chatgpt.site/) · [Report a bug · 버그 제보](https://github.com/twogamedevstudio/co-op-hell/issues)
+
+Two players share one keyboard or touchscreen. Start with **게임 시작**. On the mine cart, both players must steer in the same direction and jump together. Open **옵션 → 미니게임 선택** to practice a specific challenge.
+
+| Player | Move | Action |
+| --- | --- | --- |
+| 1 | W A S D | Space |
+| 2 | Arrow keys | Enter |
+
+On a phone or tablet, turn the device sideways. Each player uses one half of the screen.
+
+## Run and test locally
+
+From the repository root, use Python 3.10+ and Node.js 18+. No package installation is needed.
+
+```sh
+python3 work/hellsite/build.py
+node work/audit-runaway-cart.cjs
+node work/audit-gate-input.cjs
+```
+
+Open `work/hellsite/dist/index.html` in a browser. The build bundles scripts, styles, artwork, fonts and music into one HTML file. The full check list appears under **빌드와 확인** below.
+
+## Reproduce a gameplay issue
+
+Include the stage, both players’ forms, browser and input method. List what each player pressed and whether the inputs were simultaneous. Describe the expected and actual result. For timing issues, a short recording helps.
+
+See the [source guide and gameplay notes](AI_HANDOFF.md) for the files behind each stage. Music and font credits are available in the game. No general reuse license is granted here for the code, artwork or branding. Third-party materials retain their respective terms.
+
+## 한국어 안내
+
 
 믹스독과 Codex에서 개발을 이어갈 때는 [공동 작업 안내](AGENTS.md)에서 최신 변경을 받는 방법을, [개발 인수인계](AI_HANDOFF.md)에서 기능별 소스 위치를 확인하세요.
 
